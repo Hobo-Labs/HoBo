@@ -91,7 +91,7 @@ export async function completeOwnerHandoff(
 		check();
 		const args = { family, cwd, reselect };
 		reselect = true;
-		session.request = prompt;
+		session.privateRequest = prompt;
 		try {
 			return await session.storeChoice?.callTool(
 				CHOOSE_SECRET_STORE_TOOL,
@@ -100,7 +100,7 @@ export async function completeOwnerHandoff(
 				prompt,
 			);
 		} finally {
-			session.request = request;
+			session.privateRequest = request;
 		}
 	});
 	await import("./typescript-loader.js");

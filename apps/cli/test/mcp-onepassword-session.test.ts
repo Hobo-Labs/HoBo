@@ -47,7 +47,7 @@ async function runHandOff(options: {
 		formElicitation: options.formAvailable,
 		urlElicitation: false,
 	};
-	mcp.session.request = vi.fn(async (_method, params) => {
+	mcp.session.privateRequest = vi.fn(async (_method, params) => {
 		prompts.push(JSON.stringify(params));
 		return { action: "accept", content: { value: options.token } };
 	});

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { finished } from "node:stream";
@@ -27,6 +27,7 @@ import { prepareHoboHome } from "@hobo/core/hobo-home";
 import {
 	capabilityForTool,
 	createHoboMcpServer,
+	NO_HOST_SUPPORT,
 	type ObservationProjections,
 	scopeAuthorizesCapability,
 } from "@hobo/mcp";
@@ -55,6 +56,7 @@ import {
 import type { DeploymentRecords } from "./deployment-records.js";
 import { loadDeploymentRecordReaders } from "./deployment-records-adapter.js";
 import { openHomeRuntime } from "./home-runtime.js";
+import { isJsonObject } from "./json.js";
 import {
 	createLocalObservationProjections,
 	LOCAL_OBSERVATION_SOURCES,
@@ -190,12 +192,6 @@ function waitForReadOnlyPreparation<T>(
  * answered the host's `initialize` (see mcp-handshake.ts).
  */
 
-/**
- * The HoBo MCP server's parts, wired once for the binary and its evals: the
- * owner channel, whose every step is a form in the owner's host asked in the
- * call that needs it; the composed CLI on that channel; the secret capture
- * and store choice apps; and the session they share.
- */
 export function composeHoboMcp(options: {
 	readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 	readonly operations?: OperationResolver;
@@ -237,6 +233,8 @@ export function composeHoboMcp(options: {
 		session?.support.formElicitation === true && options.remote
 			? session
 			: undefined;
+	const ownerInput = () => forms()?.privateRequest;
+	const choicePrompt = () => forms()?.request ?? ownerInput();
 	const canonical = (cwd: string) => {
 		const absolute = path.resolve(cwd);
 		try {
@@ -825,14 +823,34 @@ export function composeHoboMcp(options: {
 				storeSettings: settings,
 			};
 		},
-		// Every step that needs the owner is a form in their host, asked in
-		// the call that needs it: nothing is relayed through the agent.
-		form: (params) =>
-			forms()?.request?.("elicitation/create", params) ?? undefined,
-		canConfirm: () => forms()?.request !== undefined,
-		ask: async (name) => {
+		form: (params) => choicePrompt()?.("elicitation/create", params),
+		privateForm: async (params) => ownerInput()?.("elicitation/create", params),
+		canConfirm: () => choicePrompt() !== undefined,
+		ask: async (name): Promise<boolean> => {
 			const host = forms();
-			if (host === undefined || capture === undefined) return false;
+			if (!host?.privateRequest) {
+				const handoff = owner.handoffFor(name);
+				const link = handoff?.link();
+				if (
+					link &&
+					session?.support.apps &&
+					session.support.urlElicitation &&
+					session.request
+				) {
+					const reply = await session
+						.request("elicitation/create", {
+							mode: "url",
+							message: link.message,
+							url: link.url,
+							elicitationId: randomUUID(),
+						})
+						.catch(() => undefined);
+					if (!isJsonObject(reply) || reply.action !== "accept")
+						handoff?.cancel();
+				}
+				return false;
+			}
+			if (capture === undefined) return false;
 			const outcome = await capture.callTool(
 				"capture_secret",
 				{ name },
@@ -1160,12 +1178,8 @@ export function composeHoboMcp(options: {
 	capture = createOwnerCaptureApp({
 		owner,
 		remote: options.remote,
-		elicit: (params) => {
-			const request = session?.request;
-			if (request === undefined)
-				return Promise.reject(new Error("the transport is not connected"));
-			return request("elicitation/create", params);
-		},
+		canElicit: () => ownerInput() !== undefined,
+		elicit: async (params) => ownerInput()?.("elicitation/create", params),
 		connector: createInfisicalCaptureConnector({
 			bindingStore: ownerSecretStoreBindingStore(
 				sessions.entries(options.projectDir, "ci"),
@@ -1180,6 +1194,7 @@ export function composeHoboMcp(options: {
 	session = createMcpStdioSession(
 		capture,
 		createStoreChoiceApp({
+			ownerInput,
 			sessions,
 			reuse,
 			locatorFor: (cwd, family) => storeSettingsFor(family, cwd),
@@ -1290,9 +1305,9 @@ export function composeHoboMcp(options: {
 			sessionSettings.set(key, saved);
 			selectionRequiredScopes.delete(key);
 			sessionChoices.add(key);
-			const previous = session?.request;
+			const previous = session?.support;
 			let restored = false;
-			if (session) session.request = async () => undefined;
+			if (session) session.support = NO_HOST_SUPPORT;
 			try {
 				const result = await sessions.establish(cwd, "ci");
 				settings.assertCurrent();
@@ -1321,8 +1336,7 @@ export function composeHoboMcp(options: {
 					}
 					vault.clear();
 				}
-				if (session && previous) session.request = previous;
-				else if (session) delete session.request;
+				if (session && previous) session.support = previous;
 			}
 		},
 		owner,

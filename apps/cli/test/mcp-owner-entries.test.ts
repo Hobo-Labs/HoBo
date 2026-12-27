@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import type { JsonObject, JsonValue } from "../src/json.js";
@@ -156,7 +156,13 @@ describe("store_owner_entries", () => {
 	it("is listed and routed by the store choice app when a session store exists", async () => {
 		expect(STORE_CHOICE_TOOL_NAMES).toContain("store_owner_entries");
 		const held = new Map<string, string>();
+		let connected = false;
+		const ownerInput = async () => ({
+			action: "accept",
+			content: { value: HOSTINGER },
+		});
 		const app = createStoreChoiceApp({
+			ownerInput: () => (connected ? ownerInput : undefined),
 			cwd: "/p",
 			locatorFor: () => ({ read: async () => ({}), write: async () => {} }),
 			sessions: fakeSessions(held),
@@ -165,12 +171,21 @@ describe("store_owner_entries", () => {
 		expect(app.tools(support).map((t) => t.name)).toContain(
 			"store_owner_entries",
 		);
-		const result = await app.callTool(
-			"store_owner_entries",
-			{ entries: ["HOSTINGER_API_TOKEN"] },
-			support,
-			async () => ({ action: "accept", content: { value: HOSTINGER } }),
-		);
+		const client = vi.fn(async () => undefined);
+		const submit = () =>
+			app.callTool(
+				"store_owner_entries",
+				{ entries: ["HOSTINGER_API_TOKEN"] },
+				support,
+				client,
+			);
+		expect((await submit()).structuredContent).toMatchObject({
+			status: "secure-form-unavailable",
+		});
+		expect(held.size).toBe(0);
+		connected = true;
+		const result = await submit();
+		expect(client).not.toHaveBeenCalled();
 		expect(result.structuredContent).toMatchObject({
 			stored: ["HOSTINGER_API_TOKEN"],
 		});

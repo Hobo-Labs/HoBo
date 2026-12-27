@@ -129,6 +129,7 @@ export interface McpStdioSession {
 	storeSupport: StoreChoiceSupport;
 	/** Send a request to the client (set by the transport: elicitation). */
 	request?: ClientRequest;
+	privateRequest?: ClientRequest;
 	notify?: (method: string, params: JsonObject) => void;
 }
 
@@ -236,23 +237,27 @@ const OWNER_SETUP_STATUSES = new Set([
 	"throttled",
 ]);
 
-const OWNER_STEP_CODES = new Set([
-	"HOBO_CI_APP_NEEDS_OWNER",
-	"HOBO_CI_SETTINGS_NEEDED",
-	"HOBO_CD_VERCEL_AWAITING_APPROVAL",
-	"HOBO_CD_VERCEL_DEVICE_EXPIRED",
-	...["CI", "CD"].flatMap((family) =>
-		[
-			"STORE_CHOICE",
-			"STORE_NEEDS_SIGN_IN",
-			"INFISICAL_SIGN_IN",
-			"ONEPASSWORD_SIGN_IN",
-			"BITWARDEN_ORGANIZATION",
-			"BITWARDEN_APPROVAL_REQUIRED",
-			"BITWARDEN_NEEDS_API_KEY",
-		].map((suffix) => `HOBO_${family}_${suffix}`),
-	),
+const OWNER_STEP_CHANNELS = new Map<string, "capture" | "form" | "picker">([
+	["HOBO_CI_APP_NEEDS_OWNER", "capture"],
+	["HOBO_CI_SETTINGS_NEEDED", "form"],
+	["HOBO_CD_VERCEL_AWAITING_APPROVAL", "form"],
+	["HOBO_CD_VERCEL_DEVICE_EXPIRED", "form"],
 ]);
+for (const family of ["CI", "CD"]) {
+	OWNER_STEP_CHANNELS.set(`HOBO_${family}_STORE_CHOICE`, "picker");
+	for (const suffix of [
+		"BITWARDEN_ORGANIZATION",
+		"BITWARDEN_APPROVAL_REQUIRED",
+	])
+		OWNER_STEP_CHANNELS.set(`HOBO_${family}_${suffix}`, "form");
+	for (const suffix of [
+		"STORE_NEEDS_SIGN_IN",
+		"INFISICAL_SIGN_IN",
+		"ONEPASSWORD_SIGN_IN",
+		"BITWARDEN_NEEDS_API_KEY",
+	])
+		OWNER_STEP_CHANNELS.set(`HOBO_${family}_${suffix}`, "capture");
+}
 
 function ownerSetupResponse(
 	result: {
@@ -263,6 +268,7 @@ function ownerSetupResponse(
 	},
 	formAvailable: boolean,
 	ci: boolean,
+	session?: McpStdioSession,
 ) {
 	const completed =
 		result.ok &&
@@ -281,8 +287,17 @@ function ownerSetupResponse(
 			action: "run-setup",
 			message: "HoBo did not report a completed deployment.",
 		};
-	const missingForm =
-		!result.ok && !formAvailable && OWNER_STEP_CODES.has(result.code);
+	const step = OWNER_STEP_CHANNELS.get(result.code);
+	const privateForm =
+		session?.support.formElicitation === true &&
+		session.privateRequest !== undefined;
+	const form = privateForm || formAvailable;
+	const channels = {
+		form,
+		picker: form || session?.storeSupport.apps === true,
+		capture: privateForm || session?.support.apps === true,
+	};
+	const missingForm = !result.ok && step !== undefined && !channels[step];
 	const unavailableApproval =
 		!result.ok &&
 		(result.code === "HOBO_CI_HANDOFF_SILENT" ||
@@ -364,7 +379,7 @@ function ownerSetupResponse(
 												? "This HoBo session cannot provision that connection privately."
 												: code === "HOBO_CD_VERCEL_DEVICE_EXPIRED"
 													? "Run again to request a new Vercel approval."
-													: !result.ok && OWNER_STEP_CODES.has(result.code)
+													: !result.ok && step !== undefined
 														? "Run again when the owner is ready."
 														: (completedMessage ??
 															"HoBo returned a setup status. Owner steps use the secure form."),
@@ -679,7 +694,7 @@ export async function handleMcpMessage(
 					session.notify === undefined
 						? session.storeSupport
 						: { ...session.storeSupport, notify: session.notify },
-					session.request,
+					session.request ?? session.privateRequest,
 				);
 				return { jsonrpc: "2.0", id, result: outcome };
 			}
@@ -908,12 +923,18 @@ export async function handleMcpMessage(
 					? (await import("./ci-relay-preflight.js")).relaySetupRefusal(
 							result.code,
 							isJsonObject(result.output) ? result.output : undefined,
-							formAvailable,
+							session?.support.formElicitation === true &&
+								session.privateRequest !== undefined,
 						)
 					: undefined;
 			const safe = ownerUp
 				? (relayRefusal ??
-					ownerSetupResponse(result, formAvailable, params.name === "ci"))
+					ownerSetupResponse(
+						result,
+						formAvailable,
+						params.name === "ci",
+						session,
+					))
 				: undefined;
 			return {
 				jsonrpc: "2.0",
