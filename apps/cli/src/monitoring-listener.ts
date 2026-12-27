@@ -8,7 +8,7 @@ import {
 	type HoboMcpServer,
 	type ObservationProjections,
 } from "@hobo/mcp";
-import type { MonitorTarget } from "./local-observations.js";
+import { type MonitorTarget, monitoringProfile } from "./local-observations.js";
 import { listenOnLoopback, loopbackPort } from "./loopback-server.js";
 import { handleMonitoringPost } from "./mcp-stdio.js";
 
@@ -84,21 +84,24 @@ export async function serveMonitoringHttp(options: {
 	const listener = await listenOnLoopback(async (request) => {
 		if (new URL(request.url).pathname !== MCP_PATH)
 			return new Response(null, { status: 404 });
-		return handleMonitoringPost(request, server, async (received) => {
-			const version = await options.version();
-			return createMonitoringVerifier(identity, {
+		const verifier = (version: string, isCurrent: () => boolean) =>
+			createMonitoringVerifier(identity, {
 				tenant,
 				subject: svid.subject,
 				identityId: svid.identityId,
 				audience: AUDIENCE,
-				profile: "sre",
+				profile: monitoringProfile(target),
 				version,
 				cwd: target.cwd,
 				camp: target.camp,
 				sources,
-				isCurrent: () => options.isCurrent(version),
+				isCurrent,
 				now,
-			})(received);
+			});
+		return handleMonitoringPost(request, server, async (received) => {
+			if (!(await verifier("unread", () => true)(received))) return undefined;
+			const version = await options.version();
+			return verifier(version, () => options.isCurrent(version))(received);
 		});
 	}, options.port);
 	const url = `http://127.0.0.1:${loopbackPort(listener)}${MCP_PATH}`;

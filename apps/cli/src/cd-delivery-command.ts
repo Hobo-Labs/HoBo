@@ -2,6 +2,7 @@ import type { CredentialResolver, Outcome } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
 import { HostingTransitionPhase } from "@hobo/control-plane";
 import { checkHash } from "./_generated/cue/controller/parse.js";
+import type { ModuleImporter } from "./cd-delivery-module.js";
 import {
 	type CdDeployFlags,
 	type CdDeployHost,
@@ -27,6 +28,7 @@ export type CdHostOpener = (
 		env: Readonly<Record<string, string | undefined>>;
 		home: string;
 		topologyFiles?: readonly string[];
+		importModule?: ModuleImporter;
 		credentials?: CredentialResolver;
 	}>,
 ) => Promise<Outcome<OpenedCdHost>>;
@@ -83,6 +85,7 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 		...(input.topologyFiles
 			? { topologyFiles: input.topologyFiles }
 			: undefined),
+		...(input.importModule ? { importModule: input.importModule } : undefined),
 		...(credentials ? { credentials } : undefined),
 	}).catch(async (error) => {
 		await owner?.close();

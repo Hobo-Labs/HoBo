@@ -1189,6 +1189,50 @@ describe("MCP owner store session", () => {
 		}
 	});
 
+	it("reserves ordinary forms for choices and keeps credential prompts off the client", async () => {
+		const mcp = composeHoboMcp({
+			output: new PassThrough(),
+			projectDir: tmpdir(),
+			remote: true,
+		});
+		try {
+			const client = vi.fn(async () => undefined);
+			mcp.session.request = client;
+			const support = {
+				apps: false,
+				formElicitation: true,
+				urlElicitation: false,
+			};
+			mcp.session.support = support;
+			const name = INFISICAL_CLI_SESSION;
+			const owner = mcp.owner.forScope?.("ci", tmpdir());
+			await owner?.openUrl("https://example.org", "Sign in", name);
+			await owner?.captureSecret({ name, title: "Owner", instructions: "" });
+			expect(
+				await mcp.session.capture.callTool("capture_secret", { name }, support),
+			).toMatchObject({
+				kind: "result",
+				result: {
+					isError: true,
+					structuredContent: { code: "SECRET_CAPTURE_NO_OWNER_FORM" },
+				},
+			});
+			const app = await mcp.session.capture.callTool(
+				"capture_secret",
+				{ name },
+				{ ...support, apps: true, formElicitation: false },
+			);
+			expect(app).toMatchObject({
+				kind: "result",
+				result: {
+					structuredContent: { channel: "mcp-app", state: "awaiting-owner" },
+				},
+			});
+			expect(client).not.toHaveBeenCalled();
+		} finally {
+			await mcp.close();
+		}
+	});
 	it("collects a multi-field owner handoff privately and starts a fresh request after a decline", async () => {
 		const mcp = composeHoboMcp({
 			output: new PassThrough(),
@@ -1215,18 +1259,18 @@ describe("MCP owner store session", () => {
 				{ action: "accept", content: { value: "synthetic-owner" } },
 				{ action: "accept", content: { value: "https://synthetic.example" } },
 			];
-			mcp.session.request = vi.fn(async () => answers.shift());
+			mcp.session.privateRequest = vi.fn(async () => answers.shift());
 			const first = mcp.owner.forScope?.("ci", tmpdir());
 			if (!first) throw new Error("No scoped owner channel.");
 			expect(await captureAll(first, fields)).toBeUndefined();
-			expect(mcp.session.request).toHaveBeenCalledTimes(2);
+			expect(mcp.session.privateRequest).toHaveBeenCalledTimes(2);
 			const retry = mcp.owner.forScope?.("ci", tmpdir());
 			if (!retry) throw new Error("No scoped owner channel.");
 			expect(await captureAll(retry, fields)).toEqual([
 				"synthetic-owner",
 				"https://synthetic.example",
 			]);
-			expect(mcp.session.request).toHaveBeenCalledTimes(4);
+			expect(mcp.session.privateRequest).toHaveBeenCalledTimes(4);
 		} finally {
 			await mcp.close();
 		}

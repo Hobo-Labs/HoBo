@@ -4,10 +4,15 @@ import { PromotionState } from "@hobo/cd-core";
 import {
 	type AuthContext,
 	capabilityForTool,
+	type MonitoringProfile,
 	type ObservationProjection,
 	type ObservationProjections,
 	restrictMonitoring,
 } from "@hobo/mcp";
+import {
+	checkGovernanceOwner,
+	checkGovernedCamp,
+} from "./_generated/cue/hobo/parse.js";
 import {
 	type DeploymentRecord,
 	type DeploymentRecords,
@@ -39,6 +44,7 @@ export interface MonitorTarget {
 	readonly camp: string;
 	readonly signals?: string;
 	readonly listen?: number;
+	readonly govern?: string;
 }
 
 export interface MonitorGrant {
@@ -230,6 +236,12 @@ export function createLocalObservationProjections(
 	});
 }
 
+export function monitoringProfile({
+	govern,
+}: MonitorTarget): MonitoringProfile {
+	return govern === undefined ? "sre" : "governance-observer";
+}
+
 export function localMonitoringAuth(
 	operator: AuthContext,
 	target: MonitorTarget,
@@ -249,7 +261,7 @@ export function localMonitoringAuth(
 			],
 		},
 		{
-			profile: "sre",
+			profile: monitoringProfile(target),
 			cwd: target.cwd,
 			camp: target.camp,
 			...(version === undefined ? undefined : { version }),
@@ -269,16 +281,31 @@ export function monitorTargetOf(
 	const cwd = flagValue(argv, "--monitor");
 	const signals = flagValue(argv, "--signals");
 	const listen = flagValue(argv, "--listen");
+	const govern = flagValue(argv, "--govern");
 	if (cwd === undefined) {
-		if (signals !== undefined || listen !== undefined)
-			throw new Error("--signals and --listen need --monitor");
+		if (signals !== undefined || listen !== undefined || govern !== undefined)
+			throw new Error("--signals, --listen and --govern need --monitor");
 		return undefined;
 	}
 	const camp = flagValue(argv, "--camp") ?? "local";
 	if (!isAbsolute(cwd))
 		throw new Error("--monitor needs the project's absolute directory");
-	if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(camp))
+	if (
+		govern === undefined
+			? !/^[a-z0-9][a-z0-9-]{0,62}$/.test(camp)
+			: !checkGovernedCamp(camp).ok
+	)
 		throw new Error("--camp needs a Camp name");
+	if (govern !== undefined) {
+		if (!checkGovernanceOwner(govern).ok)
+			throw new Error("--govern needs the accountable owner's name");
+		if (!argv.includes("--camp"))
+			throw new Error("--govern needs the --camp it observes");
+		if (signals !== undefined)
+			throw new Error(
+				"--govern and --signals are separate monitoring profiles; run one server for each",
+			);
+	}
 	if (signals !== undefined && !isAbsolute(signals))
 		throw new Error("--signals needs the registration file's absolute path");
 	if (
@@ -291,5 +318,6 @@ export function monitorTargetOf(
 		camp,
 		...(signals === undefined ? undefined : { signals }),
 		...(listen === undefined ? undefined : { listen: Number(listen) }),
+		...(govern === undefined ? undefined : { govern }),
 	});
 }

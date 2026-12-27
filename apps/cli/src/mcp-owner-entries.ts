@@ -137,7 +137,7 @@ export async function storeOwnerEntries(input: {
 	const family = args.family ?? "cd";
 	if (ask === undefined)
 		return {
-			text: "This host shows no MCP forms, so HoBo cannot ask the owner for these entries privately. Nothing was asked or stored.",
+			text: "These credentials require a private HoBo owner session. Standard MCP forms cannot collect them. No entries were requested or stored.",
 			structured: { status: "secure-form-unavailable" },
 			isError: true,
 		};

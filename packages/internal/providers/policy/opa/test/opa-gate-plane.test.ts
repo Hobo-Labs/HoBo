@@ -96,6 +96,65 @@ describe("createOpaGatePlane", () => {
 		).toBe("policy-engine-unavailable");
 	});
 
+	it("denies with a reason when the answer is not JSON", async () => {
+		const plane = createOpaGatePlane({
+			endpoint: "http://opa:8181",
+			fetchFn: async () => ({
+				status: 200,
+				json: async () => JSON.parse("<html>proxy sign-in</html>"),
+			}),
+		});
+		expect(await plane.evaluate({ request, costQuota })).toEqual({
+			effect: "deny",
+			reasons: [
+				{
+					plane: "policy",
+					code: "policy-engine-unavailable",
+					message: "OPA Data API returned a body that is not JSON",
+				},
+			],
+			events: [],
+		});
+	});
+
+	it.each([
+		[
+			"throws",
+			() => {
+				throw new Error("EXAMPLE-TOKEN expired");
+			},
+		],
+		["rejects", () => Promise.reject(new Error("EXAMPLE-TOKEN expired"))],
+	])(
+		"denies without asking OPA when the tokenProvider %s",
+		async (_how, tokenProvider) => {
+			let asked = false;
+			const plane = createOpaGatePlane({
+				endpoint: "http://opa:8181",
+				tokenProvider,
+				fetchFn: async () => {
+					asked = true;
+					return {
+						status: 200,
+						json: async () => ({ result: { effect: "allow" } }),
+					};
+				},
+			});
+			expect(await plane.evaluate({ request, costQuota })).toEqual({
+				effect: "deny",
+				reasons: [
+					{
+						plane: "policy",
+						code: "policy-engine-unavailable",
+						message: "the OPA credential could not be resolved",
+					},
+				],
+				events: [],
+			});
+			expect(asked).toBe(false);
+		},
+	);
+
 	it("unknown effects fail closed to deny with a reason; allow records the fact", async () => {
 		const weird = createOpaGatePlane({
 			endpoint: "http://opa:8181",

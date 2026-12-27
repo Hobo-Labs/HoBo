@@ -204,7 +204,8 @@ at a pinned revision by `scripts/nod-assets.mts`, and a small model that runs in
 a worker in the tab. A service worker under `/examples/nod-app/` forwards Nod's
 pages and API to the guest, so Nod opens in the app view. The
 worker signs in with the owner key that the guest creates, and
-finishes its setup with usage reporting off, so Nod opens on a chat. Its disk is kept in the origin's
+finishes its setup with usage reporting off, so Nod opens on a chat. Inside the Examples page, `paths.ts` stops Nod's scrolling from moving the page
+around it and keeps Nod's menu icons on one row on a phone. Its disk is kept in the origin's
 private file system, so chats and the sign-in survive a close or reload.
 `scripts/nod-assets.mts` splits the Debian image into content-hashed 4 MiB
 parts, because GitHub refuses large files. The guest loads and verifies each
@@ -243,7 +244,7 @@ and any target that is busy.
 
 | Target | Setup | Run with |
 | --- | --- | --- |
-| This browser | None. SmolLM2 runs in the tab. | Nod |
+| This browser | None. SmolLM2 360M runs in the tab, or the 135M model when the browser reports less than 8 GB of memory. | Nod |
 | [Kilo](https://kilo.ai/docs/gateway/authentication) | None. Free models, limited per IP address. | Nod |
 | [OpenRouter](https://openrouter.ai/docs/guides/overview/auth/oauth) | None for Nemotron 3 Ultra, through Kilo. Sign in or add a key for your own limit and every model. | Nod, Pi after sign-in |
 | Vercel AI Gateway | API key. Starts on a free model. | Nod, Pi, fx, OpenCode |

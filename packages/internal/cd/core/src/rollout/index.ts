@@ -17,7 +17,22 @@ export {
 	pointer,
 	withAnalysisWebhooks,
 } from "./analysis.js";
-export { createCanaryRehearsal } from "./canary.js";
+export {
+	CANARY_TRIAL_COOLDOWN_MS,
+	CANARY_TRIAL_EVENT,
+	type CanaryMeasurement,
+	type CanaryTrialGrant,
+	type CanaryTrialGrantRequest,
+	CanaryTrialJournalError,
+	type CanaryTrialMode,
+	type CanaryTrialOptions,
+	type CanaryTrialRecord,
+	type CanaryTrialRoute,
+	type CanaryTrialSubject,
+	canaryTrialStream,
+	createCanaryTrial,
+	readCanaryTrials,
+} from "./canary-trial.js";
 export {
 	type CanaryCapacity,
 	type CanaryQuote,
@@ -41,6 +56,7 @@ export {
 	TRAFFIC_LADDER,
 } from "./lowering.js";
 export {
+	CANARY_TRIAL_PERCENT,
 	createRolloutOrchestrator,
 	type ExperimentConclusions,
 	type ExperimentVerdict,

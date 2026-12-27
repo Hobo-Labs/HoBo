@@ -233,7 +233,7 @@ describe("MCP owner setup privacy", () => {
 		}
 	});
 
-	it("keeps owner information out of setup results and reports missing forms", async () => {
+	it("allows sealed Apps capture without ordinary forms and reports missing channels privately", async () => {
 		const f = fixture();
 		const privateValue = "private-owner-project-and-sign-in";
 		try {
@@ -251,7 +251,7 @@ describe("MCP owner setup privacy", () => {
 			});
 			f.owner.session.support = {
 				apps: true,
-				formElicitation: true,
+				formElicitation: false,
 				urlElicitation: false,
 			};
 			f.owner.session.request = vi.fn(async () => undefined);
@@ -264,7 +264,7 @@ describe("MCP owner setup privacy", () => {
 			expect(JSON.stringify(available.response)).not.toContain(privateValue);
 			expect(JSON.stringify(available.response)).not.toContain("https:");
 			f.owner.session.support = {
-				apps: true,
+				apps: false,
 				formElicitation: false,
 				urlElicitation: false,
 			};

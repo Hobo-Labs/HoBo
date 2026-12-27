@@ -79,6 +79,7 @@ import {
 	UNRESTRICTED_SUBJECT,
 	unpricedFanouts,
 } from "./cd-fanout.js";
+import type { CdGovernance } from "./cd-governance.js";
 import { readPipelineGraph } from "./cd-pipeline-graph.js";
 import {
 	isMoving,
@@ -123,6 +124,7 @@ export interface CdDeployHost {
 		set: SetRecord,
 		resource?: string,
 	) => Promise<readonly JsonObject[]>;
+	readonly governance?: CdGovernance;
 	readonly ctx: CdContext;
 	readonly cwd: string;
 	/** True when composed with --simulate; echoed in every result. */
@@ -1899,6 +1901,7 @@ export const CD_DEPLOY_SUBCOMMANDS: { readonly [S in CdSubcommand]: Sub<S> } =
 						desired: await host.cd.desired.current(campId),
 						observed,
 						drift: observedDrift(observed),
+						...(await host.governance?.proposals(campId)),
 					},
 				);
 			},

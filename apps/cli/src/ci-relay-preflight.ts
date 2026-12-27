@@ -28,8 +28,8 @@ import { type JsonObject, parseJsonObject } from "./json.js";
 
 type PreflightOwner = Pick<
 	OwnerChannel,
-	"askForm" | "privateCaptureAllowed" | "canConfirm" | "storeSettings"
->;
+	"privateCaptureAllowed" | "canConfirm" | "storeSettings"
+> & { readonly askPrivateForm?: OwnerChannel["askForm"] };
 export interface RelayPreflight {
 	readonly placement: RelayPlacement;
 	readonly store: SecretStoreBindingStore | undefined;
@@ -174,7 +174,7 @@ async function complete(
 	const settings = owner?.storeSettings;
 	if (
 		owner?.privateCaptureAllowed !== true ||
-		!owner.askForm ||
+		!owner.askPrivateForm ||
 		!owner.canConfirm?.() ||
 		!settings?.runStoreWrite
 	)
@@ -187,7 +187,7 @@ async function complete(
 	settings.assertCurrent?.();
 	const form = relaySetupForm(fields);
 	const result = Answer.safeParse(
-		await owner.askForm(parseJsonObject(JSON.stringify(form))),
+		await owner.askPrivateForm(parseJsonObject(JSON.stringify(form))),
 	);
 	if (!result.success) return incomplete(gaps);
 	const content = result.data.content;

@@ -51,7 +51,7 @@ try {
 			String.raw`/\ disclosure' = "denied" /\ clockFailedAfterDispatch' = TRUE`,
 			"ClockFailureAfterIsUnknown",
 		],
-	];
+	] as const;
 	for (const [index, [from, to, invariant]] of mutations.entries()) {
 		if (!model.includes(from)) throw new Error(`Missing mutation ${index}`);
 		check(

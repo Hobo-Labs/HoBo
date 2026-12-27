@@ -1,6 +1,6 @@
 {
-  "supported": 130,
-  "total": 139,
+  "supported": 134,
+  "total": 143,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -204,6 +204,30 @@
       "name": "MachineEnrollment",
       "file": "cd_machine_enrollment.cue",
       "line": 5,
+      "supported": true
+    },
+    {
+      "name": "GovernanceDigest",
+      "file": "cd_governance.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "GovernanceOwner",
+      "file": "cd_governance.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "GovernedCamp",
+      "file": "cd_governance.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "CdGovernanceProposal",
+      "file": "cd_governance.cue",
+      "line": 9,
       "supported": true
     },
     {

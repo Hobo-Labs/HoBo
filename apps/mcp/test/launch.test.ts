@@ -44,6 +44,15 @@ afterEach(() => {
 });
 
 describe("hobo-mcp startup", () => {
+	it("offers a supported revision when the client requests a newer protocol", () => {
+		expect(initializeResult("2099-01-01", true).protocolVersion).toBe(
+			"2025-11-25",
+		);
+		expect(initializeResult("2025-06-18", false).protocolVersion).toBe(
+			"2025-06-18",
+		);
+	});
+
 	it("answers the handshake before the server loads and drops the server's own answer", async () => {
 		const loading = Promise.withResolvers<void>();
 		let received = "";
@@ -62,6 +71,7 @@ describe("hobo-mcp startup", () => {
 		});
 		host.write(line(initialize));
 		await vi.waitFor(() => expect(sent).toBe(line(answer)));
+		expect(sent).toContain("Tool discovery needs no store");
 
 		const rest = `not json\n${line({ ...initialize, id: 2 })}`;
 		host.end(rest);

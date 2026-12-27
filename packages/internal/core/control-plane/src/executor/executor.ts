@@ -47,7 +47,7 @@ export interface ExecEvent {
 export interface ExecSandboxContext {
 	execId: string;
 	backend: "firecracker" | "container" | "in-process";
-	readonly ambientCredentials: false;
+	readonly ambientCredentials?: boolean;
 	credentialId: string;
 	allowedEgress: string[];
 }
@@ -158,10 +158,21 @@ export function createInProcessExecutor(
 				events.push({ type, execId, seq, data });
 			};
 
+			const { ambientEnv } = runOptions;
+			const leaked = Object.entries(ambientEnv ?? {})
+				.filter(
+					([key, value]) =>
+						isAmbientCredentialKey(key) &&
+						isJsonString(value) &&
+						value.length > 0,
+				)
+				.map(([key]) => key);
+			const ambientCredentials =
+				ambientEnv === undefined ? undefined : leaked.length > 0;
 			const sandbox: ExecSandboxContext = {
 				execId,
 				backend: "in-process",
-				ambientCredentials: false,
+				...(ambientCredentials !== undefined && { ambientCredentials }),
 				credentialId: credential.id,
 				allowedEgress: [...allowedEgress],
 			};
@@ -180,15 +191,6 @@ export function createInProcessExecutor(
 					"sandbox.ambient_credentials: injected credential is not scoped",
 				);
 			}
-			const ambientEnv = runOptions.ambientEnv ?? {};
-			const leaked = Object.entries(ambientEnv)
-				.filter(
-					([key, value]) =>
-						isAmbientCredentialKey(key) &&
-						isJsonString(value) &&
-						value.length > 0,
-				)
-				.map(([key]) => key);
 			if (leaked.length > 0) {
 				return fail(
 					events,
@@ -201,7 +203,7 @@ export function createInProcessExecutor(
 
 			push("exec.Output", {
 				stream: "stdout",
-				line: `sandbox=in-process driver=${program.driver} action=${program.action} ambientCredentials=false scope=${credential.scope}`,
+				line: `sandbox=in-process driver=${program.driver} action=${program.action} ambientCredentials=${ambientCredentials ?? "unchecked"} scope=${credential.scope}`,
 			});
 
 			for (const attempt of runOptions.egressAttempts ?? []) {

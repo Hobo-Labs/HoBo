@@ -1705,6 +1705,8 @@ depends on this package through `@hobo/testing-conformance`.
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Reproducing a replay failure
 
 Following [Trigger.dev’s deterministic testing work](https://trigger.dev/blog/deterministic-firecracker-vms),

@@ -606,7 +606,9 @@ container runs the image instead, which this rule does not check.
 
 ### Reading drift
 
-`camp show <camp>` reports `drift` from the latest journaled observation.
+`camp show <camp>` reports `drift` from the latest journaled observation. Its
+`proposals` are the findings a [governance
+observer](README.md#governance-observation) recorded, oldest first.
 `drift.resources` lists each out-of-sync resource with its drift class and
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
@@ -2226,8 +2228,11 @@ hobo cd rollback --camp south/production --to set-1 --reason settle --idempotenc
 
 For a policy mismatch or expired approval, read the current plan again. After
 `STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.
-After `REVOKED`, renew the scoped session or stop. The repeat read below uses
-the same fixture identifiers.
+After `REVOKED`, renew the scoped session or stop. `AUTHORITY_UNAVAILABLE` means
+that a dependency failed before the check finished, and `CANCELLED` that the
+request ended first. Neither says that approval was withdrawn, and neither
+permits the action. Inspect the release, restore the dependency, and submit the
+action again. The repeat read below uses the same fixture identifiers.
 
 ```sh
 hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --wait 60 --json

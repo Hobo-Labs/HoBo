@@ -86,6 +86,7 @@ export async function startOwnerService(
 		const reset = () => {
 			delete session.notify;
 			delete session.request;
+			delete session.privateRequest;
 			const clean = createMcpStdioSession(session.capture, session.storeChoice);
 			session.support = clean.support;
 			session.storeSupport = clean.storeSupport;

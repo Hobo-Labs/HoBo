@@ -60,3 +60,7 @@ never claimed.
 Physical names are deterministic: `deterministicLocalResourceName` derives
 `hobo-local--<product>--<logical>` purely from its inputs and refuses
 path-shaped logical ids rather than sanitizing them into a different name.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

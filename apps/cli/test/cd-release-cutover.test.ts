@@ -12,6 +12,7 @@ import {
 	type CutoverAuthority,
 	createReleaseCutover,
 	type ReleaseComparison,
+	releaseHold,
 } from "../src/cd-release-cutover.js";
 import { openCdStore } from "../src/cd-store.js";
 
@@ -57,6 +58,29 @@ function command(): ReleaseActionIntent {
 		},
 	};
 }
+it.each<[string, string | undefined, () => Promise<boolean>]>([
+	["is not held", undefined, async () => false],
+	["is held", "REVOKED", async () => true],
+	[
+		"cannot be checked",
+		"AUTHORITY_UNAVAILABLE",
+		() => Promise.reject(new Error("store closed")),
+	],
+])("a release writer that %s answers %s", async (_case, code, held) => {
+	const refusal = await releaseHold(ctx, held);
+	expect(refusal?.reasons[0]?.code).toBe(code);
+});
+it.each([true, false])(
+	"a request cancelled while its hold reads %s answers CANCELLED",
+	async (held) => {
+		const cancel = new AbortController();
+		const refusal = await releaseHold({ signal: cancel.signal }, async () => {
+			cancel.abort();
+			return held;
+		});
+		expect(refusal?.reasons[0]?.code).toBe("CANCELLED");
+	},
+);
 it("compares 1,000 records twice, reopens the SQLite gate after promotion, holds drift and restores the legacy reader", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "hobo-cutover-"));
 	const open = () =>
