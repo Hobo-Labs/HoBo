@@ -108,7 +108,7 @@ import {
 	savePerson,
 	writeAtomic,
 } from "./fleet-home.js";
-import { freshCurveSeed, publicOfSeed } from "./fleet-nkeys.js";
+import { publicOfSeed } from "./fleet-nkeys.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -429,10 +429,35 @@ export async function provisionWith(
 		provisioned.staticCredentials,
 	))
 		await input.secrets.put(`${prefix}/nats-${user}`, credentials);
-	for (const [role, seed] of Object.entries(provisioned.scopedSeeds)) {
-		const kid = `scoped-${role}#1`;
+	const { calloutSeeds, scopedSeeds, signingKeys } = provisioned;
+	const slots = [
+		{
+			name: "account-signing",
+			seed: calloutSeeds.accountSigningSeed,
+			listed: signingKeys.account,
+		},
+		...(["observer", "executor", "dispatcher"] as const).map((role) => ({
+			name: `scoped-${role}`,
+			seed: scopedSeeds[role],
+			listed: signingKeys.scoped[role],
+		})),
+	];
+	for (const { name, seed, listed } of slots) {
+		const stored = await secretText(input.secrets, `${prefix}/${name}`);
+		if (!stored.ok) return stored;
+		const active =
+			stored.value === undefined ? undefined : activeSeed(stored.value);
+		const isListed = (candidate: string) =>
+			listed.includes(publicOfSeed(candidate) ?? "");
+		if (active !== undefined && isListed(active)) continue;
+		if (!isListed(seed))
+			return refused(
+				"invalid-request",
+				`the account lists other keys than the one at ${prefix}/${name}; restore that slot from the secret store's history, then provision again`,
+			);
+		const kid = `${name}#1`;
 		await input.secrets.put(
-			`${prefix}/scoped-${role}`,
+			`${prefix}/${name}`,
 			JSON.stringify({
 				v: 1,
 				active: kid,
@@ -440,17 +465,13 @@ export async function provisionWith(
 			}),
 		);
 	}
-	const xkey = await secretText(input.secrets, `${prefix}/callout-xkey`);
-	if (!xkey.ok) return xkey;
-	const xkeySeed = xkey.value ?? freshCurveSeed();
-	if (xkey.value === undefined)
-		await input.secrets.put(`${prefix}/callout-xkey`, xkeySeed);
+	await input.secrets.put(`${prefix}/callout-xkey`, calloutSeeds.xkeySeed);
 	return {
 		ok: true,
 		value: [
 			`Provisioned tenant ${tenant}: account ${provisioned.accountPublicKey}.`,
-			`Stored the static users' credentials at ${prefix}/nats-<user> and the scoped signing keys at ${prefix}/scoped-<role>.`,
-			`Callout xkey (put it in the server's auth_callout xkey): ${publicOfSeed(xkeySeed) ?? "?"}`,
+			`Stored the static users' credentials at ${prefix}/nats-<user>, the callout's keys at ${prefix}/callout-xkey and ${prefix}/account-signing, and the scoped signing keys at ${prefix}/scoped-<role>. A rotated key the account still lists was kept.`,
+			"Restart the authority so its callout reads them.",
 		].join("\n"),
 	};
 }
@@ -505,13 +526,11 @@ export async function rotateKeyWith(
 			"invalid-request",
 			`${rotated.error.message}; publishing needs the operator signing key at ${prefix}/operator-signing`,
 		);
-	const keysOf = async (
-		name: string,
-		absent: readonly string[] | undefined,
-	): Promise<Outcome<readonly string[]>> => {
+	const keysOf = async (name: string): Promise<Outcome<readonly string[]>> => {
 		const text = await secretText(input.secrets, `${prefix}/${name}`);
 		if (!text.ok) return text;
-		const keys = text.value === undefined ? absent : slotPublicKeys(text.value);
+		const keys =
+			text.value === undefined ? undefined : slotPublicKeys(text.value);
 		return keys === undefined
 			? refused(
 					"invalid-request",
@@ -519,13 +538,13 @@ export async function rotateKeyWith(
 				)
 			: { ok: true, value: keys };
 	};
-	const account = await keysOf("account-signing", []);
+	const account = await keysOf("account-signing");
 	if (!account.ok) return account;
-	const observer = await keysOf("scoped-observer", undefined);
+	const observer = await keysOf("scoped-observer");
 	if (!observer.ok) return observer;
-	const executor = await keysOf("scoped-executor", undefined);
+	const executor = await keysOf("scoped-executor");
 	if (!executor.ok) return executor;
-	const dispatcher = await keysOf("scoped-dispatcher", undefined);
+	const dispatcher = await keysOf("scoped-dispatcher");
 	if (!dispatcher.ok) return dispatcher;
 	const published = await input.publish({
 		servers: natsUrls,
