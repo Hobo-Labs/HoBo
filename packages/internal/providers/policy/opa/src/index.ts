@@ -215,9 +215,12 @@ export function createOpaGatePlane(
 	const url = `${options.endpoint.replace(/\/$/u, "")}/v1/data/${decisionPath}`;
 	return {
 		async evaluate(input) {
-			const token = options.tokenProvider
-				? await options.tokenProvider()
-				: undefined;
+			let token: string | undefined;
+			try {
+				token = await options.tokenProvider?.();
+			} catch {
+				return unavailable("the OPA credential could not be resolved");
+			}
 			let response: PolicyEngineResponse;
 			try {
 				response = await options.fetchFn(url, {
@@ -237,7 +240,12 @@ export function createOpaGatePlane(
 			if (response.status !== 200) {
 				return unavailable(`OPA Data API returned HTTP ${response.status}`);
 			}
-			const body = await response.json();
+			let body: JsonValue;
+			try {
+				body = await response.json();
+			} catch {
+				return unavailable("OPA Data API returned a body that is not JSON");
+			}
 			if (!isJsonObject(body)) {
 				return parseRegoResult(undefined, input.request);
 			}
