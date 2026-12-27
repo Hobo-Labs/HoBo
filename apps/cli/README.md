@@ -3632,7 +3632,16 @@ The relay delivery test advances fake timers past the wait budget, and the CD te
 ## Reuse connections from an agent host
 
 An embedding host can pass `providerHost` to `serveHoboMcpOn` from
-`@hobo/cli/owner-host`. Use `registeredProviders(relayDirectory, registrations)`
+`@hobo/cli/owner-host`. A persistent host can pass the same registry as
+the fifth argument to `startOwnerService(projectDir, bindingFile, runtime,
+state, providerHost)`. Its canonical project directory must match the
+owner service. Each private control client negotiates form support on
+connect and approves each use. Disconnecting a client on a registry-backed
+control socket signals cancellation to its pending requests, including
+provider discovery. Providers should honor the abort signal promptly so
+the next client can connect. The HTTPS reader and the separate device
+pairing flow retain their existing Bitwarden requirements.
+Use `registeredProviders(relayDirectory, registrations)`
 to scope offers to a canonical project directory, Yard provider, project,
 repository and environment. Each registration contains a `target` and an
 `offer`. Standard MCP does not expose a list of sibling servers. The host

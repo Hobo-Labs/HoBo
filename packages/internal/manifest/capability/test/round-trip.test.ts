@@ -36,16 +36,16 @@ const REQUIREMENT_KEYS = [
 ] as const;
 
 function projectRequirement(
-	body: JsonObject,
+	body: Partial<CapabilityRequirementInput>,
 ): CapabilityRequirementInput | undefined {
-	if (!Array.isArray(body.requiredProfiles)) return undefined;
-	const projected = Object.fromEntries(
+	const { requiredProfiles } = body;
+	if (!Array.isArray(requiredProfiles)) return undefined;
+	const projected: Partial<CapabilityRequirementInput> = Object.fromEntries(
 		REQUIREMENT_KEYS.flatMap((key) =>
 			Object.hasOwn(body, key) ? [[key, body[key]]] : [],
 		),
 	);
-	// SAFETY: requiredProfiles is present and the projection retains only input keys.
-	return projected as CapabilityRequirementInput;
+	return { ...projected, requiredProfiles };
 }
 
 type Fixture = {
@@ -62,7 +62,7 @@ function fixturesFromJsonl(relative: string): readonly Fixture[] {
 		// SAFETY: committed JSONL fixtures follow the selection-case shape.
 		const parsed = JSON.parse(trimmed) as {
 			name?: string;
-			input?: readonly { requirement?: JsonObject }[];
+			input?: readonly { requirement?: Partial<CapabilityRequirementInput> }[];
 		};
 		for (const entry of parsed.input ?? []) {
 			if (!entry.requirement) continue;

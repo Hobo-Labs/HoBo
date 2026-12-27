@@ -160,3 +160,7 @@ Where each of those responsibilities actually lives:
 If this package ever grows a mutable catalog — profiles registered at runtime
 rather than compiled in — that changes, and the registration would become the
 command and the event. It has not, and the digest test is what would notice.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

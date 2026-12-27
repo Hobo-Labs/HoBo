@@ -990,6 +990,7 @@ export async function serveMcpStdio(options: {
 	readonly input: NodeJS.ReadableStream;
 	readonly output: NodeJS.WritableStream;
 	readonly session?: McpStdioSession;
+	readonly cancelOnDisconnect?: boolean;
 	/**
 	 * How long a form this server asks the host for may stay unanswered.
 	 * A host can accept a form and never show it (the live run's form sat
@@ -1009,12 +1010,16 @@ export async function serveMcpStdio(options: {
 	const asking = new AsyncLocalStorage<Set<string>>();
 	const askedFor = new Map<string, Set<string>>();
 	const requests = new Map<string, AbortController>();
+	const connection = options.cancelOnDisconnect
+		? new AbortController()
+		: undefined;
 	let next = 0;
 	if (options.session !== undefined) {
 		options.session.notify = (method, params) => {
 			write({ jsonrpc: "2.0", method, params });
 		};
 		options.session.request = (method, params) => {
+			if (connection?.signal.aborted) return Promise.resolve(undefined);
 			next += 1;
 			const id = `hobo-${next}`;
 			asking.getStore()?.add(id);
@@ -1143,7 +1148,9 @@ export async function serveMcpStdio(options: {
 						(await options.refreshAuth?.()) ?? options.auth,
 						line,
 						options.session,
-						controller.signal,
+						connection
+							? AbortSignal.any([controller.signal, connection.signal])
+							: controller.signal,
 					),
 				)
 				.then((response) => {
@@ -1164,6 +1171,7 @@ export async function serveMcpStdio(options: {
 		}
 	}
 	// Input ended: an elicitation still open will never be answered.
+	connection?.abort();
 	for (const resolve of waiting.values()) resolve(undefined);
 	await Promise.all(inFlight);
 }

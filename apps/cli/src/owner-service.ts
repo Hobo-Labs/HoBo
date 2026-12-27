@@ -5,6 +5,7 @@ import { applyEgressToProcess } from "@hobo/ci";
 import { parseBitwardenBinding } from "@hobo/relay/preflight";
 import { createBitwardenRelayHost } from "./bitwarden-host.js";
 import { bitwardenProductionOrigin } from "./ci-relay-preflight.js";
+import type { ProviderHost } from "./mcp-provider-host.js";
 import { composeHoboMcp } from "./mcp-serve.js";
 import {
 	createMcpStdioSession,
@@ -26,11 +27,13 @@ export async function startOwnerService(
 	bindingFile: string,
 	runtime = "/run/hobo-owner",
 	state = "/var/lib/hobo-owner-grants",
+	providerHost?: ProviderHost,
 ) {
 	const binding = parseBitwardenBinding(readFileSync(bindingFile, "utf8"));
 	if (
 		binding?.environment !== "production" ||
-		realpathSync(projectDir) !== projectDir
+		realpathSync(projectDir) !== projectDir ||
+		(providerHost && providerHost.projectDir !== projectDir)
 	)
 		throw Error("Invalid host configuration");
 	const productionOrigin = await bitwardenProductionOrigin(projectDir, binding);
@@ -84,6 +87,7 @@ export async function startOwnerService(
 		await recover().catch(() => undefined);
 		const { session } = owner;
 		const reset = () => {
+			delete session.providerHost;
 			delete session.notify;
 			delete session.request;
 			delete session.privateRequest;
@@ -104,12 +108,14 @@ export async function startOwnerService(
 				if (pairing || lifetime.signal.aborted) return;
 				connection = target;
 				reset();
+				if (providerHost) session.providerHost = providerHost;
 				try {
 					if (!owner.sessions.status(projectDir, "ci").established)
 						await recover().catch(() => undefined);
 					await serveMcpStdio({
 						server: owner.server,
 						session,
+						cancelOnDisconnect: providerHost !== undefined,
 						auth: localOperatorAuth(),
 						input,
 						output: target,

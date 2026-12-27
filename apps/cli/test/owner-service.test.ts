@@ -14,12 +14,14 @@ import { request } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { repoPath } from "@hobo/repo-root";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { JsonObject } from "../src/json.js";
 import { OwnerDeviceFailure } from "../src/owner-device-failure.js";
 import * as deviceStore from "../src/owner-device-store.js";
 import { ownerGrant } from "../src/owner-grant.js";
-import { startOwnerService } from "../src/owner-host.js";
+import { type ProviderHost, startOwnerService } from "../src/owner-host.js";
 import { ownerTransport } from "../src/owner-transport.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 import { createRelayProject } from "./support/relay-project.js";
@@ -257,6 +259,158 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 				expect(await read()).toBe(401);
 			} finally {
 				await stop();
+			}
+		});
+		it("limits registered providers to the private form-capable connection across reconnects", async () => {
+			const source = repoPath(import.meta.url, "apps/relay/");
+			const project = createRelayProject(source, (target) =>
+				symlinkSync(join(source, "node_modules"), target, "dir"),
+			);
+			vi.stubEnv("HOBO_HOME", root);
+			const discover = vi.fn(async () => []);
+			try {
+				const cwd = await realpath(project);
+				await writeFile(
+					config,
+					JSON.stringify({ ...binding, vercelProjectName: "hobo-ci" }),
+				);
+				await expect(
+					startOwnerService(cwd, config, runtime, state, {
+						projectDir: root,
+						discover,
+					}),
+				).rejects.toThrow("Invalid host configuration");
+				const stop = await startOwnerService(cwd, config, runtime, state, {
+					projectDir: cwd,
+					discover,
+				});
+				try {
+					expect(await read()).toBe(401);
+					expect(discover).not.toHaveBeenCalled();
+					for (const capabilities of [
+						{ elicitation: { form: {} } },
+						{},
+					] as const) {
+						const sock = connect(join(runtime, "control.sock"));
+						try {
+							await once(sock, "connect");
+							const replies = createInterface({ input: sock });
+							const call = async (
+								id: number,
+								method: string,
+								params: JsonObject,
+							) => {
+								sock.write(
+									`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
+								);
+								const [data] = await once(replies, "line");
+								expect(JSON.parse(data.toString())).toMatchObject({
+									id,
+									result: {},
+								});
+							};
+							await call(1, "initialize", {
+								protocolVersion: "2025-11-25",
+								capabilities,
+								clientInfo: { name: "test", version: "1" },
+							});
+							await call(2, "tools/call", {
+								name: "can-deploy",
+								arguments: { cwd },
+							});
+							expect(discover).toHaveBeenCalledTimes(1);
+							expect(discover).toHaveBeenCalledWith(
+								expect.objectContaining({
+									project: "hobo-ci",
+									operation: "check",
+									environment: "production",
+								}),
+								expect.any(AbortSignal),
+							);
+						} finally {
+							sock.end();
+							await once(sock, "close");
+						}
+					}
+				} finally {
+					await stop();
+				}
+			} finally {
+				await rm(project, { recursive: true, force: true });
+			}
+		});
+		it("cancels pending provider discovery when a private client disconnects", async () => {
+			const source = repoPath(import.meta.url, "apps/relay/");
+			const project = createRelayProject(source, (target) =>
+				symlinkSync(join(source, "node_modules"), target, "dir"),
+			);
+			vi.stubEnv("HOBO_HOME", root);
+			const started = Promise.withResolvers<AbortSignal>();
+			const release = Promise.withResolvers<void>();
+			const discover: ProviderHost["discover"] = async (_, signal) => {
+				started.resolve(signal);
+				if (!signal.aborted)
+					signal.addEventListener("abort", () => release.resolve(), {
+						once: true,
+					});
+				else release.resolve();
+				await release.promise;
+				return [];
+			};
+			try {
+				const cwd = await realpath(project);
+				await writeFile(
+					config,
+					JSON.stringify({ ...binding, vercelProjectName: "hobo-ci" }),
+				);
+				const stop = await startOwnerService(cwd, config, runtime, state, {
+					projectDir: cwd,
+					discover,
+				});
+				const path = join(runtime, "control.sock");
+				const sock = connect(path);
+				try {
+					await once(sock, "connect");
+					const replies = createInterface({ input: sock });
+					const initialize = JSON.stringify({
+						jsonrpc: "2.0",
+						id: 1,
+						method: "initialize",
+						params: {
+							protocolVersion: "2025-11-25",
+							capabilities: { elicitation: { form: {} } },
+							clientInfo: { name: "test", version: "1" },
+						},
+					});
+					sock.write(`${initialize}\n`);
+					await once(replies, "line");
+					sock.write(
+						`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "can-deploy", arguments: { cwd } } })}\n`,
+					);
+					const signal = await started.promise;
+					expect(signal.aborted).toBe(false);
+					sock.end();
+					await once(sock, "close");
+					await vi.waitFor(() => expect(signal.aborted).toBe(true));
+					const next = connect(path);
+					try {
+						await once(next, "connect");
+						next.write(`${initialize}\n`);
+						const [data] = await once(next, "data");
+						expect(JSON.parse(data.toString())).toMatchObject({
+							id: 1,
+							result: { serverInfo: {} },
+						});
+					} finally {
+						next.destroy();
+					}
+				} finally {
+					release.resolve();
+					sock.destroy();
+					await stop();
+				}
+			} finally {
+				await rm(project, { recursive: true, force: true });
 			}
 		});
 		it("keeps MCP private and reconnectable with an unconfigured reader across restarts", async () => {
