@@ -410,6 +410,11 @@
 			"from": "packages/internal/providers/runners/agent37/src/fake/container.ts",
 			"needs": ["@hobo/core#build"],
 			"why": "copies the built core modules the fake server imports into its container"
+		},
+		{
+			"from": "packages/internal/providers/cd/vercel/test/governance-clients.test.ts",
+			"needs": ["@hobo/cli#build"],
+			"why": "starts the built hobo and hobo-mcp commands through workspace paths"
 		}
 	]
 }
