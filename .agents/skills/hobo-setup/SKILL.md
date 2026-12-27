@@ -52,8 +52,13 @@ all connections.
 
 ## Connect the owner's store
 
-Verify that the host supports a private owner hand-off. For a store
-workflow, first call HoBo's `choose_secret_store` with the project directory
+Verify that the host supports a private owner hand-off. Use ordinary MCP
+form elicitation for non-sensitive choices and confirmations only. Require a
+verified private channel for credentials. If the host lacks one, continue
+only the steps that need no credentials.
+
+For a store workflow, first call HoBo's `choose_secret_store` with the
+project directory
 as `cwd` and no store settings or credentials in its arguments. It reuses an
 established owner store session. Otherwise the owner selects a store in a
 host-rendered form (MCP form elicitation) or HoBo's store picker widget

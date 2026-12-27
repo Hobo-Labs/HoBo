@@ -238,13 +238,13 @@ Verify the private owner channel as described above; a displayed form alone does
    separate capture, use `capture_secret` once per requested name through a
    privacy-verified form. Its guide is shown directly to the owner; do not
    relay it through the agent. Run again when the captures are complete.
-   A compatible `capture_secret` shows a privacy-verified form the host renders: HoBo's MCP
-   App, or, where the host has none, the host's own elicitation form (its
-   result's `hostSupport` says which). Tell the owner to use the form only
-   when the result shows one (`channel` `mcp-app`, or `status: stored` from
-   the elicitation form). On `SECRET_CAPTURE_NO_OWNER_FORM` (a remote box
-   whose host shows neither), report that this host cannot collect the value;
-   never send the owner to a page, a preview or the chat.
+   A standard MCP elicitation form is for non-sensitive choices and
+   confirmations only. Before invoking `capture_secret`, verify that the
+   host can render HoBo's private MCP App. Use `channel: auto` with
+   advertised MCP Apps support. Check for `channel: mcp-app` before
+   directing the owner to the form. On `SECRET_CAPTURE_NO_OWNER_FORM` or an unverified
+   channel, report that this host cannot collect the value. Never send
+   the owner to a preview or the chat for a secret.
 5. On `HOBO_OWNER_BITWARDEN_APPROVE` or `HOBO_*_BITWARDEN_ORGANIZATION`,
    the approval or organization choice must appear directly in a verified
    secure owner form. Never relay a private host, organization, or fingerprint
