@@ -61,6 +61,7 @@ it exists they use an `unsaved-…` id that no deployment can be recorded under.
 - `HOBO_PROJECT_ID_MISSING`: live resources are recorded under the folder name and
   the project has no id. `up` and `down` change nothing. Run `hobo import`
   if the resources are this project's, or rename the folder if they are not.
+  `folderNamedResources` lists them for `hobo import`.
 
 A CD grant or trusted publisher that names a project must name this id. The
 cost estimate still shows the folder name, as a label only.

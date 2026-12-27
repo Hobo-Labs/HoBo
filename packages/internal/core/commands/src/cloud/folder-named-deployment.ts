@@ -5,13 +5,12 @@ import { folderName, PROJECT_FILE, readProjectId } from "./project-id.js";
 
 const GONE: ReadonlySet<string> = new Set(["planned", "destroyed"]);
 
-export async function folderNamedRefusal(
+export async function folderNamedResources(
 	store: YardRuntime["store"],
 	projectDir: string,
 	tenant: string,
-	command: "up" | "down",
-): Promise<CommandResult | undefined> {
-	if (readProjectId(projectDir) !== undefined) return undefined;
+): Promise<readonly string[]> {
+	if (readProjectId(projectDir) !== undefined) return [];
 	const name = folderName(projectDir);
 	const history = await collectStream(store, `deployment:${name}`);
 	const recorded = deploymentViewProjection.get(
@@ -20,11 +19,21 @@ export async function folderNamedRefusal(
 		),
 		name,
 	);
-	const resources = Object.entries(recorded?.resources ?? {})
+	return Object.entries(recorded?.resources ?? {})
 		.filter(([, state]) => !GONE.has(state))
 		.map(([resource]) => resource)
 		.sort();
+}
+
+export async function folderNamedRefusal(
+	store: YardRuntime["store"],
+	projectDir: string,
+	tenant: string,
+	command: "up" | "down",
+): Promise<CommandResult | undefined> {
+	const resources = await folderNamedResources(store, projectDir, tenant);
 	if (resources.length === 0) return undefined;
+	const name = folderName(projectDir);
 	return {
 		ok: false,
 		status: "rejected",
