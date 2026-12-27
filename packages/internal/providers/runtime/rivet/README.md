@@ -154,6 +154,8 @@ processes compete for one lease, and hosts are killed during a write.
 `test/actor-process-live.test.ts` uses the distributed journal on a self-hosted
 engine, and also kills and restarts the engine during a write.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Journal and `DurableEventStore`
 
 The local journal is not a `DurableEventStore`.

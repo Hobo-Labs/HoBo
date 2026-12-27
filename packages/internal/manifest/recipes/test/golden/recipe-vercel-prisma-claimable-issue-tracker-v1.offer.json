@@ -1,10 +1,10 @@
 {
 	"schemaVersion": "hobo.deployment-offer/v1",
-	"offerId": "offer/b376a4449b2587156e18786ae4d38c004e6fa94e818986043981aaab5a28225b",
+	"offerId": "offer/771b0450bc26156429ad5cab18f79ddf842f36083650a34f1bfdb9604d3650a1",
 	"recipeId": "recipe.vercel-prisma.claimable-issue-tracker/v1",
 	"deploymentRef": "junction/recipe-vercel-prisma-claimable-issue-tracker-v1",
 	"topologyDigest": "sha256:6b9aeb293fd5f345dcd42bcb27eeafcb9435a32f2e12e0f005fc78df24ef91a8",
-	"resolutionDigest": "sha256:1f9f70813ea206baca3def6274376eb5c48ca8f799cab3edddeb801ca6db0a5d",
+	"resolutionDigest": "sha256:cf9f55e9b266e7eb091d12a904147ada339adb8e8469092ccd3d96bf60f519a0",
 	"catalogDigest": "sha256:891553d43ffb3f1d80a58f35c14df4500216e82df0e5f0ce617008df67f3caec",
 	"profileRegistryDigest": "sha256:5c876e208189e2d5d7a0762708c5f59fe1ba2b7c0bb79665a79aa5eebbb029d4",
 	"placements": [
@@ -46,7 +46,7 @@
 		"actionCount": 2,
 		"providerCount": 2,
 		"atomicity": "best-effort-saga",
-		"earliestDeadlineMs": 1700172800000,
+		"earliestDeadlineMs": 1700086400000,
 		"items": [
 			{
 				"claimId": "claim/db",
@@ -54,7 +54,7 @@
 				"providerId": "prisma",
 				"mode": "resource-claim",
 				"actionCount": 1,
-				"deadlineMs": 1700172800000,
+				"deadlineMs": 1700086400000,
 				"creatorAuthorityAfterClaim": "rotatable"
 			},
 			{
@@ -63,7 +63,7 @@
 				"providerId": "vercel",
 				"mode": "project-transfer",
 				"actionCount": 1,
-				"deadlineMs": 1700172800000,
+				"deadlineMs": 1700086400000,
 				"creatorAuthorityAfterClaim": "reauthorization-required"
 			}
 		]
@@ -84,7 +84,7 @@
 			"bootstrapClass": "sponsor",
 			"cleanupPolicy": "transfer",
 			"renewable": false,
-			"claimByMs": 1700172800000
+			"claimByMs": 1700086400000
 		},
 		{
 			"leaseId": "lease/data",
@@ -92,7 +92,7 @@
 			"bootstrapClass": "anonymous-claimable",
 			"cleanupPolicy": "retain-until-provider-expiry",
 			"renewable": false,
-			"claimByMs": 1700172800000
+			"claimByMs": 1700086400000
 		}
 	],
 	"trustEvidenceRefs": [
@@ -120,7 +120,7 @@
 	"signature": {
 		"algorithm": "test.detached-digest/v1",
 		"keyId": "test-key-1",
-		"payloadDigest": "sha256:f2e913e7e59f87fcd082d428753effd3d003cad97fbb35e6a1e8ce9aa114ee86",
-		"signature": "sig:f2e913e7e59f87fc"
+		"payloadDigest": "sha256:21b56aa8a16f944cb40fac7e472ecae8cd8ad42f21454b015f793a00d3edac39",
+		"signature": "sig:21b56aa8a16f944c"
 	}
 }

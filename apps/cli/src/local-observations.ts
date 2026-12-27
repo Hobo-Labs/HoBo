@@ -4,10 +4,15 @@ import { PromotionState } from "@hobo/cd-core";
 import {
 	type AuthContext,
 	capabilityForTool,
+	type MonitoringProfile,
 	type ObservationProjection,
 	type ObservationProjections,
 	restrictMonitoring,
 } from "@hobo/mcp";
+import {
+	checkGovernanceOwner,
+	checkGovernedCamp,
+} from "./_generated/cue/hobo/parse.js";
 import {
 	type DeploymentRecord,
 	type DeploymentRecords,
@@ -39,6 +44,7 @@ export interface MonitorTarget {
 	readonly camp: string;
 	readonly signals?: string;
 	readonly listen?: number;
+	readonly govern?: string;
 }
 
 export interface MonitorGrant {
@@ -147,7 +153,7 @@ function releaseRow(record: DeploymentRecord): Unsequenced {
 			return {
 				observedAtMs: Date.parse(record.receipt.startedAt),
 				evidence: evidenceOf(record),
-				state: record.alive ? "healthy" : "unhealthy",
+				state: record.condition.state === "running" ? "healthy" : "unhealthy",
 				metric: "deployment",
 				serviceRef: digest("service", record.receipt.primaryUrl),
 			};
@@ -183,36 +189,41 @@ export function createLocalObservationProjections(
 	const { projectDir, deploymentId, now, records } = host;
 	if (!isAbsolute(projectDir))
 		throw new Error("Local observations need an absolute project directory");
-	async function read(signal: AbortSignal) {
-		const set = await records.read(projectDir, deploymentId, signal);
-		const [gap] = set.unreadable;
-		if (gap) throw new Error(gap.reason);
-		return set.records;
-	}
 	function bound(
 		rows: (records: readonly DeploymentRecord[]) => readonly Row[],
+		scope?: "local",
 	) {
 		return async (request: Request): Promise<Page> => {
 			if (request.cwd !== projectDir)
 				throw new Error("Observation outside the monitored project");
 			request.signal.throwIfAborted();
-			const found = await read(request.signal);
+			const set = await records.read(
+				projectDir,
+				deploymentId,
+				request.signal,
+				scope,
+			);
 			request.signal.throwIfAborted();
-			return page(rows(found), request.after, request.limit);
+			const [gap] = set.unreadable;
+			if (gap) throw new Error(gap.reason);
+			return page(rows(set.records), request.after, request.limit);
 		};
 	}
 	return Object.freeze({
-		"monitoring-health": bound((found) =>
-			found
-				.filter((record) => record.mode === "local")
-				.map((record, index) => ({
-					seq: index + 1,
-					observedAtMs: now(),
-					evidence: evidenceOf(record),
-					state: record.alive ? "healthy" : "unhealthy",
-					metric: "health",
-					serviceRef: digest("service", record.receipt.primaryUrl),
-				})),
+		"monitoring-health": bound(
+			(found) =>
+				found
+					.filter((record) => record.mode === "local")
+					.map((record, index) => ({
+						seq: index + 1,
+						observedAtMs: now(),
+						evidence: evidenceOf(record),
+						state:
+							record.condition.state === "running" ? "healthy" : "unhealthy",
+						metric: "health",
+						serviceRef: digest("service", record.receipt.primaryUrl),
+					})),
+			"local",
 		),
 		"monitoring-releases": bound((found) => sequenced(found.map(releaseRow))),
 		"monitoring-incidents": bound((found) =>
@@ -223,6 +234,12 @@ export function createLocalObservationProjections(
 			),
 		),
 	});
+}
+
+export function monitoringProfile({
+	govern,
+}: MonitorTarget): MonitoringProfile {
+	return govern === undefined ? "sre" : "governance-observer";
 }
 
 export function localMonitoringAuth(
@@ -244,7 +261,7 @@ export function localMonitoringAuth(
 			],
 		},
 		{
-			profile: "sre",
+			profile: monitoringProfile(target),
 			cwd: target.cwd,
 			camp: target.camp,
 			...(version === undefined ? undefined : { version }),
@@ -264,16 +281,31 @@ export function monitorTargetOf(
 	const cwd = flagValue(argv, "--monitor");
 	const signals = flagValue(argv, "--signals");
 	const listen = flagValue(argv, "--listen");
+	const govern = flagValue(argv, "--govern");
 	if (cwd === undefined) {
-		if (signals !== undefined || listen !== undefined)
-			throw new Error("--signals and --listen need --monitor");
+		if (signals !== undefined || listen !== undefined || govern !== undefined)
+			throw new Error("--signals, --listen and --govern need --monitor");
 		return undefined;
 	}
 	const camp = flagValue(argv, "--camp") ?? "local";
 	if (!isAbsolute(cwd))
 		throw new Error("--monitor needs the project's absolute directory");
-	if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(camp))
+	if (
+		govern === undefined
+			? !/^[a-z0-9][a-z0-9-]{0,62}$/.test(camp)
+			: !checkGovernedCamp(camp).ok
+	)
 		throw new Error("--camp needs a Camp name");
+	if (govern !== undefined) {
+		if (!checkGovernanceOwner(govern).ok)
+			throw new Error("--govern needs the accountable owner's name");
+		if (!argv.includes("--camp"))
+			throw new Error("--govern needs the --camp it observes");
+		if (signals !== undefined)
+			throw new Error(
+				"--govern and --signals are separate monitoring profiles; run one server for each",
+			);
+	}
 	if (signals !== undefined && !isAbsolute(signals))
 		throw new Error("--signals needs the registration file's absolute path");
 	if (
@@ -286,5 +318,6 @@ export function monitorTargetOf(
 		camp,
 		...(signals === undefined ? undefined : { signals }),
 		...(listen === undefined ? undefined : { listen: Number(listen) }),
+		...(govern === undefined ? undefined : { govern }),
 	});
 }

@@ -12,10 +12,18 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import type { Browser } from "playwright";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+	expect,
+	it,
+	onTestFinished,
+} from "vitest";
 import { catalogPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/catalogs";
@@ -51,6 +59,46 @@ capabilities:
     - { id: kv/racks, port: kv, resourceClass: kv, providerService: racks.kv, features: [eventual] }
 `;
 
+const listing = (outcome = "See who works today.") =>
+	JSON.stringify({
+		schemaVersion: "hobo.contributed-app/v1",
+		id: "racks",
+		title: "Staff rota",
+		version: "1.0.0",
+		outcome,
+		contributor: { name: "Acme", url: "https://acme.example" },
+		support: "https://acme.example/help",
+		folder: "app",
+		source: {
+			repository: "https://git.acme.example/rota.git",
+			revision: "a".repeat(40),
+		},
+		requirements: ["Git"],
+		settings: [],
+		credentials: [],
+		generatedSecrets: [],
+		data: [{ what: "Shifts", goes: "Stay on this computer." }],
+		targets: [
+			{
+				id: "computer",
+				name: "This computer",
+				offer: "A page only you can open",
+				evidence: { mode: "local", availability: "available" },
+			},
+		],
+		health: [{ target: "computer", path: "/", status: 200 }],
+		firstUse: ["Open the page."],
+		outputs: [{ name: "Page address", use: "Open it in a browser." }],
+		teardown: { removes: ["The page."], keeps: [] },
+		notices: [
+			{
+				subject: "Staff rota",
+				license: "MIT",
+				url: "https://acme.example/mit",
+			},
+		],
+	});
+
 let browser: Browser;
 let directory: string;
 let store: RuntimeLocalEventStore;
@@ -60,7 +108,7 @@ const open = (member: ConsoleSession) => ({
 	organizations: openOrganizations({
 		store,
 		member,
-		newId: () => "acme-1",
+		newId: () => `${member.tenant}-1`,
 		mayAssignProject: async () => true,
 	}),
 	catalogs: openCatalogs({ store, member, registry }),
@@ -149,7 +197,7 @@ it.each([
 	);
 	expect(pages.join("")).toContain("Runs in our own &lt;racks&gt;.");
 	expect(pages.join("")).not.toMatch(/Save rule|Save decision/u);
-	expect(pages.join("").includes("Propose provider")).toBe(role === "operator");
+	expect(pages.join("").includes("Propose entry")).toBe(role === "operator");
 	const answers = [];
 	for (const [to, fields] of attempts(path, digest))
 		answers.push((await bo.post(to, { _csrf, ...fields })).status);
@@ -170,6 +218,94 @@ it("accepts the largest manifest that a browser can send", async () => {
 	expect((await held()).entries).toContainEqual(
 		expect.objectContaining({ id: "large", content }),
 	);
+});
+
+it("lists, decides on and hides an app that shares an ID with a provider", async () => {
+	const { id, path, held } = await staffed();
+	const ada = await world.signIn("ada");
+	const _csrf = await ada.csrf(LIST);
+	const added = await ada.post(`${path}/entries`, {
+		_csrf,
+		kind: "template",
+		manifest: listing(),
+	});
+	const app = `${path}/entry?source=private&id=racks&kind=template`;
+	expect([added.status, added.headers.get("location")]).toEqual([303, app]);
+	const read = async (to: string) => (await ada.get(to)).text();
+	expect(await read(path)).toContain("App. Not verified by HoBo");
+	const waiting = await read(app);
+	expect(waiting).toContain("Awaiting approval");
+	expect(waiting).not.toContain("git clone");
+	expect(waiting).toContain("hobo down --cwd");
+	const digest =
+		(await held()).entries.find(({ kind }) => kind === "template")?.digest ??
+		"";
+	const decided = await ada.post(`${path}/entry`, {
+		_csrf,
+		source: "private",
+		kind: "template",
+		id: "racks",
+		digest,
+		state: "approved",
+	});
+	expect([decided.status, decided.headers.get("location")]).toEqual([303, app]);
+	const allowed = await read(app);
+	expect(allowed).toContain("Allowed");
+	expect(allowed).toContain("HoBo has not run or verified this app");
+	expect(allowed).toContain("https://git.acme.example/rota.git");
+	expect(allowed).toContain("hobo down --cwd");
+	expect(await read(entry(path, "private", "racks"))).toContain("Our racks");
+	expect(
+		(await held()).entries
+			.filter(({ source }) => source === "private")
+			.map(({ kind, state }) => [kind, state]),
+	).toEqual([
+		["provider", "proposed"],
+		["template", "approved"],
+	]);
+
+	const elsewhere = await open({
+		tenant: "globex",
+		principal: "idp.example/cy",
+	}).organizations.create("Globex");
+	const cy = await world.signIn("cy");
+	for (const to of [LIST, `${LIST}/${elsewhere.id}`])
+		expect(await (await cy.get(to)).text()).not.toMatch(/rota|racks/u);
+	for (const to of [path, app]) {
+		const answer = await cy.get(to);
+		expect(answer.status).toBe(404);
+		expect(await answer.text()).not.toMatch(/Staff rota|acme\.example/u);
+	}
+	expect(id).not.toBe(elsewhere.id);
+});
+
+it("accepts the largest app listing that a browser can send", async () => {
+	const { path, held } = await staffed();
+	const ada = await world.signIn("ada");
+	const text = listing();
+	const answer = await ada.post(`${path}/entries`, {
+		_csrf: await ada.csrf(LIST),
+		kind: "template",
+		manifest: `${text}${"\r\n".repeat(20_000 - text.length)}`,
+	});
+	expect(answer.status).toBe(303);
+	expect((await held()).entries).toContainEqual(
+		expect.objectContaining({ kind: "template", content: text }),
+	);
+});
+
+it("names the field of a refused app listing and never repeats a secret", async () => {
+	const { path } = await staffed();
+	const ada = await world.signIn("ada");
+	const answer = await ada.post(`${path}/entries`, {
+		_csrf: await ada.csrf(LIST),
+		kind: "template",
+		manifest: listing("password=hunter2"),
+	});
+	const page = await answer.text();
+	expect(answer.status).toBe(400);
+	expect(page).toContain("not a valid app listing. /outcome");
+	expect(page).not.toContain("hunter2");
 });
 
 it("sends a visitor without a session to sign in", async () => {
@@ -218,59 +354,66 @@ it.each([
 	"governs a catalog by keyboard on a %s",
 	async (_device, width, height, colorScheme) => {
 		const { id } = await open(ADA).organizations.create("Acme");
-		const context = await browser.newContext({
-			viewport: { width, height },
-			colorScheme,
-		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
+		const visitor = await openVisitor(browser, { width, height, colorScheme });
+		const { page, problems, follow, heading, inspect } = visitor;
 		const decide = async (state: string, reason: string) => {
 			await page.getByLabel("Decision").focus();
-			await page.keyboard.type(state);
-			await page.keyboard.press("Tab");
-			await page.keyboard.type(reason);
-			await page.keyboard.press("Enter");
+			await visitor.type(state);
+			await visitor.tabTo("Reason, shown when a deployment is refused");
+			await visitor.type(reason);
+			await visitor.enter();
 			await page.getByText(`: ${reason}`).waitFor();
 		};
-		await page.goto(`${world.origin}${LIST}`);
+		await visitor.open(`${world.origin}${LIST}`);
 		await follow("Continue with example");
 		await heading("Catalogs");
 		await follow("Acme");
 		await heading("Catalog of Acme");
-		await inspect(page, width);
+		await inspect();
 		await follow(SHARED);
 		await heading(SHARED);
 		await decide("Not allowed", "No contract");
-		await inspect(page, width);
+		await inspect();
 		await follow("Catalog of Acme");
 		await heading("Catalog of Acme");
-		await page.getByLabel("Provider manifest (YAML)").focus();
-		await page.keyboard.insertText(manifest("racks"));
-		await follow("Propose provider");
+		await page.getByLabel("Manifest or listing").focus();
+		await visitor.paste(manifest("racks"));
+		await follow("Propose entry");
 		await heading("Our racks");
 		await page.getByText("Awaiting approval").waitFor();
-		await inspect(page, width);
+		await inspect();
 		await follow("Save decision");
 		await page.getByText("Awaiting approval").waitFor();
 		await decide("Allowed", "Reviewed");
 		await follow("Catalog of Acme");
 		await heading("Catalog of Acme");
-		await inspect(page, width);
+		await inspect();
 		expect(problems).toEqual([]);
 		expect((await open(ADA).catalogs.get(id)).entries).toMatchObject([
 			{ id: SHARED, state: "blocked", reason: "No contract" },
 			{ id: "racks", state: "approved", reason: "Reviewed" },
 		]);
-		await context.close();
+		await visitor.close();
 	},
 	60_000,
 );
+
+it("says when a capability review still stops an allowed provider", async () => {
+	const { id } = await open({
+		tenant: "acme",
+		principal: "idp.example/ada",
+	}).organizations.create("Acme");
+	const ada = await world.signIn("ada");
+	const page = async () => (await ada.get(`/console/catalogs/${id}`)).text();
+	expect(await page()).not.toContain("The capability review does not allow");
+	const definitions = registry.definitions;
+	onTestFinished(() => {
+		registry.definitions = definitions;
+	});
+	registry.definitions = () =>
+		definitions().map((definition) => ({
+			...definition,
+			registeredVersion: `sha256:${"0".repeat(64)}`,
+		}));
+	expect(await page()).toContain("The capability review does not allow");
+});

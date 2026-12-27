@@ -21,6 +21,7 @@ import {
 import { foldPromotion, STEP } from "@hobo/cd-core/promotion";
 import {
 	asCamp,
+	CANARY_TRIAL_PERCENT,
 	type CampRoutingContext,
 	createCutoverTrafficShifter,
 	cutoverPlanId,
@@ -118,8 +119,15 @@ function ownedRoutes(rollout: RolloutLedgerState, camp: CampId) {
 	const { rolloutId } = rollout;
 	const observed = rollout.observedExposure.get(camp) ?? 0;
 	const routes = new Map<string, number>();
-	if (observed > 0)
-		routes.set(cutoverPlanId(stagePlanId(rolloutId, camp, observed)), observed);
+	const serving = rollout.serving.get(camp);
+	if (observed > 0 && serving) routes.set(cutoverPlanId(serving), observed);
+	for (const receipt of rollout.trials.keys()) {
+		const plan = (percent: number) =>
+			stagePlanId(rolloutId, camp, percent, receipt);
+		routes.set(`${plan(0)}:p0`, CANARY_TRIAL_PERCENT);
+		routes.set(cutoverPlanId(plan(CANARY_TRIAL_PERCENT)), CANARY_TRIAL_PERCENT);
+		routes.set(`${plan(CANARY_TRIAL_PERCENT)}:p0`, CANARY_TRIAL_PERCENT);
+	}
 	const last = [...rollout.stages.values()]
 		.reverse()
 		.map((s) => s.shift)
@@ -139,10 +147,8 @@ async function routeOwner(
 ) {
 	const id = planId.split(":")[0] ?? "";
 	if (!isRollout(id)) throw new Error("Unknown Station route owner.");
-	const rollout = foldRollout(
-		id,
-		await ledger(scope, ROLLOUT_LEDGER.stream(id)),
-	);
+	const entries = await ledger(scope, ROLLOUT_LEDGER.stream(id));
+	const rollout = foldRollout(id, entries);
 	if (
 		!rollout ||
 		rollout.refused ||
@@ -156,7 +162,7 @@ async function routeOwner(
 	const progress = foldPromotion(promotionId, events)?.camps.get(camp);
 	if (progress?.steps.get(STEP.applied)?.handle !== set.setId)
 		throw new Error("The Station route belongs to another Set.");
-	return { rollout, progress, promotionSeq: events.at(-1)?.seq };
+	return { rollout, entries, progress, promotionSeq: events.at(-1)?.seq };
 }
 
 async function rollbackSource(
@@ -175,6 +181,63 @@ async function rollbackSource(
 	return { share, rolloutSeq: rollout.seq, promotionSeq };
 }
 
+function servingRoutes(
+	{ serving, observedExposure, trial }: RolloutLedgerState,
+	camp: CampId,
+): readonly (readonly [planId: string, percent: number])[] {
+	const planId = serving.get(camp);
+	const percent = observedExposure.get(camp) ?? 0;
+	return [
+		...(planId && percent > 0
+			? [[cutoverPlanId(planId), percent] as const]
+			: []),
+		...(trial?.campId === camp
+			? [
+					[cutoverPlanId(trial.reducePlanId), 0] as const,
+					[`${trial.reducePlanId}:p0`, trial.percent] as const,
+					[cutoverPlanId(trial.restorePlanId), trial.percent] as const,
+					[`${trial.restorePlanId}:p0`, 0] as const,
+					[`${trial.restorePlanId}:p0`, trial.percent] as const,
+				]
+			: []),
+	];
+}
+
+function requestedTrial(
+	rollout: RolloutLedgerState,
+	camp: CampId,
+	planId: RoutingPlanId,
+	observe: boolean,
+) {
+	const trial = observe ? (rollout.trial ?? rollout.superseded) : rollout.trial;
+	if (trial?.campId !== camp || rollout.finished) return undefined;
+	const { percent, servingPlanId, reducePlanId, restorePlanId } = trial;
+	const reducing = planId === reducePlanId;
+	if (
+		observe
+			? !reducing && planId !== restorePlanId
+			: trial.acknowledged.has(reducing ? "reduce" : "restore") ||
+				(!reducing && planId !== restorePlanId) ||
+				reducing === trial.restoring
+	)
+		return undefined;
+	return {
+		percent: reducing ? 0 : percent,
+		incumbents: new Map(
+			observe
+				? [[cutoverPlanId(planId), reducing ? 0 : percent]]
+				: reducing
+					? [[cutoverPlanId(servingPlanId), percent]]
+					: [
+							[cutoverPlanId(reducePlanId), 0],
+							[`${reducePlanId}:p0`, percent],
+							[`${restorePlanId}:p0`, percent],
+							[cutoverPlanId(servingPlanId), percent],
+						],
+		),
+	};
+}
+
 async function requestedStage(
 	scope: RoutingScope,
 	camp: CampId,
@@ -182,13 +245,36 @@ async function requestedStage(
 	set: SetRecord,
 	observe: boolean,
 ) {
-	const { rollout, progress, promotionSeq } = await routeOwner(
+	const { rollout, entries, progress, promotionSeq } = await routeOwner(
 		scope,
 		camp,
 		set,
 		planId,
 	);
 	const id = rollout.rolloutId;
+	const owned = {
+		planId,
+		rolloutSeq: rollout.seq,
+		promotionSeq,
+		routes: ownedRoutes(rollout, camp),
+	};
+	const trial = requestedTrial(rollout, camp, planId, observe);
+	if (trial && !progress.terminal) {
+		if (observe && trial.percent > 0) {
+			const receipt = (rollout.trial ?? rollout.superseded)?.receipt;
+			const verified = entries.some(
+				({ type, data }) =>
+					type === ROLLOUT_LEDGER.trialShifted &&
+					isJsonObject(data) &&
+					data.receipt === receipt &&
+					data.phase === "restore" &&
+					data.realized === "full",
+			);
+			if (!verified)
+				throw new Error("The Station has not verified the canary restoration.");
+		}
+		return { ...owned, ...trial };
+	}
 	const shift = rollout.rollback
 		? rollout.rollback.zero.get(camp)
 		: [...rollout.stages.values()].find(
@@ -210,14 +296,19 @@ async function requestedStage(
 	const expected = observe
 		? shift.percent
 		: (rollout.observedExposure.get(camp) ?? 0);
+	const active = observe ? planId : rollout.serving.get(camp);
 	return {
-		planId,
-		rolloutSeq: rollout.seq,
-		promotionSeq,
-		routes: ownedRoutes(rollout, camp),
+		...owned,
 		percent: shift.percent,
-		expected,
-		activeId: cutoverPlanId(stagePlanId(id, camp, expected)),
+		incumbents:
+			expected > 0
+				? new Map([
+						[
+							cutoverPlanId(active ?? stagePlanId(id, camp, expected)),
+							expected,
+						],
+					])
+				: undefined,
 	};
 }
 
@@ -420,13 +511,15 @@ async function cutover(
 				incumbentPlan.backends.length
 		);
 	};
-	if (
-		stage &&
-		percent !== 0 &&
-		(!matches(stage.expected) ||
-			(stage.expected > 0 && incumbentPlan.planId !== stage.activeId))
-	)
-		throw new Error("The active Station route is not the last verified split.");
+	if (stage && percent !== 0) {
+		const share = stage.incumbents
+			? stage.incumbents.get(incumbentPlan.planId)
+			: 0;
+		if (share === undefined || !matches(share))
+			throw new Error(
+				"The active Station route is not the last verified split.",
+			);
+	}
 	const source =
 		restore && !matches(0)
 			? await rollbackSource(scope, campId, previous, incumbentPlan.planId)
@@ -504,16 +597,14 @@ async function cutover(
 		return true;
 	}
 	async function serving(final: boolean) {
-		const share = incumbentPlan.backends.find(
-			(b) => b.id === candidateBackendId,
-		)?.weight;
+		const share =
+			incumbentPlan.backends.find((b) => b.id === candidateBackendId)?.weight ??
+			0;
 		const id = incumbentPlan.planId.split(":")[0] ?? "";
 		if (
-			!share ||
 			(final && share !== 100) ||
 			!isRollout(id) ||
 			!matches(share) ||
-			incumbentPlan.planId !== cutoverPlanId(stagePlanId(id, campId, share)) ||
 			!incumbentPlan.backends.every((b) =>
 				topology.backends.some((live) => live.id === b.id && live.healthy),
 			)
@@ -528,7 +619,10 @@ async function cutover(
 			rollout.refused ||
 			rollout.rollback ||
 			rollout.buildId !== set.buildId ||
-			rollout.observedExposure.get(campId) !== share ||
+			!servingRoutes(rollout, campId).some(
+				([planId, percent]) =>
+					percent === share && incumbentPlan.planId === planId,
+			) ||
 			(final && rollout.finished?.status !== "promoted")
 		)
 			return false;

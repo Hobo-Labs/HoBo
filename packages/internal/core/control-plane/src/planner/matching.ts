@@ -54,7 +54,7 @@ export function catalogRefusal(
 		requiredPort: intent.port,
 		requiredFeatures: intent.require,
 		missing: [],
-		remediation: `${reasons.join(" ")} Ask an owner of the organization to change its catalog, or change what ${intent.name} requires.`,
+		remediation: `${reasons.join(" ")} Ask an owner of the organization to change its decision, or change what ${intent.name} requires.`,
 	};
 }
 

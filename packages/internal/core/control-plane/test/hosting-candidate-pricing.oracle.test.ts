@@ -253,7 +253,7 @@ oracleProperty({
 		statement:
 			"The expected bill ranks candidates and the maximum bill funds them. Minimums and rounding apply in the quote's billing units before credits. Each credit is claimed once and each charge remains with its payer.",
 		authority:
-			"docs/design/hosting-budget-transitions.md, Money and periods; packages/cloud/data-models/hosting_planning.proto, HostingPriceQuote and HostingEntitlement",
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods; packages/internal/core/control-plane/data-models/hosting_planning.proto, HostingPriceQuote and HostingEntitlement",
 		limits:
 			"Two candidates share two account ceilings, a destination cleanup obligation and source egress. Generated units are quarter requests or exact quarter billing periods.",
 	},
@@ -619,7 +619,8 @@ oracleProperty({
 	law: {
 		statement:
 			"A candidate needs a named quote, evidenced usage, sufficient parent and payer headroom, and credits whose account, class, offering, unit and expiry cover their charge. Refused candidates give a reason.",
-		authority: "docs/design/hosting-budget-transitions.md, Money and periods",
+		authority:
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods",
 		limits:
 			"One resource, two payers, one usage horizon, and itemized obligations whose latest possible charge follows the usage horizon.",
 	},
@@ -674,7 +675,7 @@ oracleProperty({
 		statement:
 			"Sequential reservations consume the original fractional allowance exactly. Every remaining billable unit is charged at the quoted rate.",
 		authority:
-			"docs/design/hosting-budget-transitions.md, shared entitlement buckets and bounded variable usage",
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods: shared entitlement buckets and bounded variable usage",
 		limits:
 			"Five equal CPU allocations share one native seconds credit. The model counts whole ticks at a fixed resolution, independently of the planner’s rational arithmetic.",
 	},

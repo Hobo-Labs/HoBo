@@ -1,10 +1,3 @@
-/**
- * The hosted relay's runtime configuration, as the config-service loader
- * parses it. Its record is `RelayRuntimeConfig` in `data-models/relay_runtime_config.proto`,
- * whose JSON names are these keys, with CUE constraints in
- * `data-models/relay-runtime-config/relay_runtime_config.cue`.
- */
-
 import { createHash, createPrivateKey } from "node:crypto";
 import { z } from "zod";
 
@@ -32,7 +25,6 @@ const origin = z
 		}
 	});
 
-/** Configuration owned by HoBo; platform credentials stay out. */
 const hoboSettings = {
 	HOBO_CI_PUBLIC_URL: origin,
 	HOBO_CI_SESSION_KEY: canonicalKey,
@@ -74,7 +66,6 @@ function rsaKey(value: string): boolean {
 	}
 }
 
-/** The GitHub App's identity and credentials, as `hobo ci app create` deposits them. */
 const appSettings = {
 	HOBO_CI_GITHUB_APP_ID: z.string().regex(/^[1-9]\d{0,15}$/),
 	HOBO_CI_GITHUB_APP_PRIVATE_KEY: z.string().max(32_768).refine(rsaKey, {
@@ -90,21 +81,10 @@ const appSettings = {
 	HOBO_CI_GITHUB_APP_CLIENT_SECRET: z.string().regex(/^[!-~]{20,256}$/),
 };
 
-/**
- * Secrets of the relay itself. The Sandbox proxy token key: each proxy session token is derived
- * from it (an HMAC of the lease id), so no token is stored anywhere.
- */
 const relaySecrets = {
 	HOBO_CI_SANDBOX_PROXY_TOKEN_KEY: canonicalKey.optional(),
 };
 
-/**
- * Cache bindings and offers the config service may hold (ADR-0179 phase 4c):
- * a backend's connection the Marketplace does not inject (an Aiven Valkey URL
- * is the expected one), and the declared offers and switch marks. Each value
- * is checked for shape only; it reaches the cache's client and nothing else,
- * and every error names the key.
- */
 const cacheSettings = {
 	VALKEY_URL: z
 		.string()
@@ -153,7 +133,6 @@ function planPair(
 	});
 }
 
-/** The onboarding token must be one of the owner's control tokens. */
 function onboardingBinding(
 	value: z.infer<typeof hoboFields>,
 	context: z.RefinementCtx,
@@ -187,16 +166,13 @@ function onboardingBinding(
 			)
 		)
 			return;
-	} catch {
-		// Never expose the control-token configuration in a parse error.
-	}
+	} catch {}
 	context.addIssue({
 		code: "custom",
 		message: "invalid onboarding control binding",
 	});
 }
 
-/** Each setting the config service holds for the relay, with its parser. */
 export const RELAY_RUNTIME_CONFIG_SETTINGS = Object.freeze({
 	...hoboSettings,
 	...appSettings,
@@ -206,14 +182,12 @@ export const RELAY_RUNTIME_CONFIG_SETTINGS = Object.freeze({
 	...planSettings,
 });
 
-/** The relay's whole runtime configuration as the config service holds it. */
 export const RelayRuntimeConfigSchema = z
 	.object(RELAY_RUNTIME_CONFIG_SETTINGS)
 	.strict()
 	.superRefine(onboardingBinding)
 	.superRefine(planPair);
 
-/** Every key the config service may hold for the relay, and nothing else. */
 export const RELAY_RUNTIME_CONFIG_KEYS: readonly string[] = Object.freeze(
 	Object.keys(RELAY_RUNTIME_CONFIG_SETTINGS),
 );

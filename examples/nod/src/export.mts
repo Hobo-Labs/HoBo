@@ -14,7 +14,10 @@ import {
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
+import {
+	openLocalContainerMaintenance,
+	requireLocalDeploymentOwner,
+} from "@hobo/cli/local-container-maintenance";
 import { withSqliteLease } from "@hobo/data-sqlite";
 import { parseExportManifest } from "./_generated/cue/nod_export/parse.js";
 import { ensureAsset, privateDirectory } from "./assets.mts";
@@ -513,6 +516,14 @@ export function describeExports(report: ExportReport, at: number) {
 const usage =
 	"Use: pnpm --silent export <create|retrieve|revoke|report> --home <absolute HoBo home>";
 
+export async function nodExportJournal(home: string, projectDir: string) {
+	await requireLocalDeploymentOwner(projectDir);
+	const id = createHash("sha256")
+		.update(await realpath(projectDir))
+		.digest("hex");
+	return exportLayout(await realpath(home), id).journal;
+}
+
 async function main(args: readonly string[]) {
 	const { values, positionals } = parseArgs({
 		args: args.filter((arg) => arg !== "--"),
@@ -533,11 +544,12 @@ async function main(args: readonly string[]) {
 		throw new Error(usage);
 	const projectDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 	if (action === "report") {
-		const id = createHash("sha256")
-			.update(await realpath(projectDir))
-			.digest("hex");
-		const { journal } = exportLayout(await realpath(home), id);
-		console.log(describeExports(await readExportReport(journal), Date.now()));
+		console.log(
+			describeExports(
+				await readExportReport(await nodExportJournal(home, projectDir)),
+				Date.now(),
+			),
+		);
 		return;
 	}
 	if (!["create", "retrieve", "revoke"].includes(action))

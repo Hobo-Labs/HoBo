@@ -85,7 +85,7 @@ oracleProperty({
 		statement:
 			"A typed quote, its binary replay and its event JSON authorize the same documented amounts and SHA-256 digest. A real pricing or provenance change alters the digest. An unrecognized wire charge cannot authorize placement.",
 		authority:
-			"packages/cloud/data-models/hosting_planning.proto, HostingPlanCommitment; packages/cloud/README.md, Budget-aware hosting placement and admission",
+			"packages/internal/core/control-plane/data-models/hosting_planning.proto, HostingPlanCommitment; packages/internal/core/control-plane/README.md, Budget-aware hosting placement",
 		limits:
 			"One golden application, its 100-microdollar native credit, a second source-egress payer, one changed quote fact, and the real protobuf and canonical JSON codecs.",
 	},

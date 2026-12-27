@@ -80,8 +80,10 @@ import { lazyCommand } from "./lazy-command.js";
 import { previewLocalUp, upRunsHere } from "./local-definition.js";
 import { createLocalDeploymentDownCommand } from "./local-deployment.js";
 import { createLocalProvider } from "./local-provider.js";
+import { isUnattended } from "./operational-session.js";
 import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
+import { guardProjectPlace } from "./project-place.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import type { RelayOwnerSessions } from "./relay-owner-session.js";
 import type { CaptureRelayWriter } from "./relay-writer-capture.js";
@@ -252,6 +254,7 @@ export function createComposedHoboCli(
 	const deploymentRecords = openDeploymentRecords({ store: runtime.store });
 	const explicitFixture =
 		options.yardRuntime !== undefined && options.requireRealExecution !== true;
+	const unattended = !explicitFixture && isUnattended(process.env);
 	const deployEnv = deployEnvironment();
 	const cloudConfigured =
 		runtime.hostingBudgetRequired === true ||
@@ -296,6 +299,7 @@ export function createComposedHoboCli(
 			offerRuntime: runtime,
 			ownerAbsent: options.ownerAbsent === true,
 			persistentLocal: !explicitFixture,
+			unattended,
 			ownershipStore: runtime.store,
 			ownerEntries: containerOwner
 				? (cwd) => containerOwner.entries(cwd, "cd")
@@ -315,7 +319,10 @@ export function createComposedHoboCli(
 	const localDown = createLocalDeploymentDownCommand(
 		runtime.store,
 		deployRuntime
-			? createDownCommand({ runtime: deployRuntime, execution })
+			? guardProjectPlace(
+					"down",
+					createDownCommand({ runtime: deployRuntime, execution }),
+				)
 			: undefined,
 		undefined,
 		undefined,
@@ -359,13 +366,16 @@ export function createComposedHoboCli(
 		);
 		return createLocalDeploymentDownCommand(
 			runtime.store,
-			createDownCommand({
-				execution,
-				runtime: {
-					...cdPlacementRuntime(deployRuntime),
-					executor: retainPreparedOnDown(deployRuntime.executor),
-				},
-			}),
+			guardProjectPlace(
+				"down",
+				createDownCommand({
+					execution,
+					runtime: {
+						...cdPlacementRuntime(deployRuntime),
+						executor: retainPreparedOnDown(deployRuntime.executor),
+					},
+				}),
+			),
 		);
 	});
 	// `plan` (and every `--what-if`) never opens a page, but a rejection for a
@@ -616,6 +626,7 @@ export function createComposedHoboCli(
 											runtime: placed,
 											execution: LIVE_EXECUTION,
 											persistentLocal: !explicitFixture,
+											unattended,
 											ownershipStore: runtime.store,
 											ownerAbsent: options.ownerAbsent === true,
 											authMdFetch: options.authMdFetch ?? fetch,
@@ -836,6 +847,7 @@ export function createComposedHoboCli(
 						controlMounts: options.controlMounts,
 					}),
 					deployments: runtime.store,
+					teardownRuntime: deployRuntime,
 					ownerEntries: containerOwner
 						? (cwd) => containerOwner.entries(cwd, "cd")
 						: undefined,
@@ -936,7 +948,7 @@ export function createComposedHoboCli(
 			add,
 			import: lazyCommand(async () => {
 				const { createImportCommand } = await import("./import-command.js");
-				return createImportCommand({ runtime });
+				return guardProjectPlace("import", createImportCommand({ runtime }));
 			}),
 			generate: lazyCommand(async () => {
 				const { createGenerateCommand } = await import("./generate-command.js");
@@ -965,7 +977,7 @@ export function createComposedHoboCli(
 			}),
 			erase: lazyCommand(async () => {
 				const { createEraseCommand } = await import("./erase-command.js");
-				return createEraseCommand({ runtime });
+				return guardProjectPlace("erase", createEraseCommand({ runtime }));
 			}),
 			sandbox,
 			test: sandbox,

@@ -34,7 +34,6 @@ message PublicDnsEntrypointRecord {
 // ADR-0027 secretless connector lease — public view only (no credential material).
 message SecretlessLeaseRecord {
   string lease_id = 1;
-  // postgres | tcp | mysql | redis | extension plugin id
   string protocol = 2;
   // Workload dials this named/local endpoint only (ADR-0130).
   string local_endpoint = 3;

@@ -1,6 +1,6 @@
 # @hobo/cloud-local
 
-Definitions for the localhost Yard. This package declares
+Definitions and the down loop for the localhost Yard. This package declares
 `ResourceDefinition` semantics (`hobo.resource-definition`) for the
 seeded `yard:local` products that have a real engine in
 `@hobo/runtime-local`, so a composed local deploy can *select* local
@@ -24,6 +24,45 @@ exactly.
 | `local.in-memory-queue/v1` | `local:in-memory-queue` | `queue.at-least-once/v1` | `createLocalQueue` — leased delivery, idempotent enqueue, in-memory |
 | `local.in-process-worker/v1` | `local:in-process-worker` | `service.worker/v1` | `createLocalRuntimeHost` — in-process fetch handlers, no OS sandbox |
 
+## Taking local resources down
+
+Every claimed product declares `supportsRevocation: true` because
+`createLocalDownLoop` can remove what a host created. Register one realization
+for each resource, then call `down()`:
+
+| Realization | What `down()` does |
+|---|---|
+| `localHttpServerRealization(logicalId, server, teardown?)` | Stops listening, gives open responses 5 seconds to finish (a fourth argument changes it), closes every connection, upgraded ones included, then calls `teardown`. Pass the component host's `teardownComponent` there. A server that already listens is refused, because connections made before the realization could not be closed. |
+| `localSqliteFileRealization(logicalId, file, close?)` | Calls `close`, then deletes the `-wal`, `-shm` and `-journal` files and `file` itself. A symbolic link is refused, because the store behind it would stay. |
+| `revocableQueueRealization(logicalId, queue)` | Stops deliveries, waits for the message `handle` is processing and drops the queue. Every operation of the returned `handle` then fails. |
+| `revocableWorkerRealization(logicalId, handler, close?)` | Refuses new requests, waits until every running handler has returned, drops the handler and calls `close`. |
+
+Resources go in reverse order of registration. One counts as revoked only after
+it was observed gone. A resource that could not be removed within the time
+limit (30 seconds each, `createLocalDownLoop(timeoutMs)` changes it) appears in
+`remaining` with the reason, does not stop the others, and is tried again by the
+next `down()`. While the first attempt is still running, the next `down()` waits
+for it instead of starting a second one. If removal finishes after the deadline,
+the next run reports that success without deleting a replacement at the same
+path. Custom realizations must register a physical name in the format returned
+by `deterministicLocalResourceName`.
+
+`teardown` and `close` must also succeed on a resource that is already closed.
+Three things are not waited for, so stop them first if they use a resource you
+registered: a message a consumer took with `dequeue`, a response body a worker is
+still streaming, and an HTTP handler that runs on after its connection closed.
+
+Open the database at the path you pass to `localSqliteFileRealization`:
+`createRuntimeLocalEventStore({ dataDir, dbPath })` uses its own file name when
+`dbPath` is missing. `localSqliteFilePath(directory, logicalId)` depends only on
+its arguments, so a new process can delete a store a crashed one left. A file
+that is already gone counts as revoked.
+
+Give callers the `handle`, never the queue or handler behind it: a caller that
+holds the original keeps it. A process that opened the SQLite file on its own
+keeps its open copy until it closes it, so pass the `close` of every connection
+the host opened.
+
 ## Not claimed (seed products with no local engine)
 
 `local:filesystem-bucket`, `local:in-memory-kv`,
@@ -37,11 +76,11 @@ never claimed.
 
 ## Honest non-claims
 
-- **Definitions only.** No engine, driver, or apply loop lives here; the
+- **No engine or apply loop.** The
   single local engine owner is `@hobo/runtime-local`. `executorRef` values
   name those engines. HoBo CD refuses local delivery with
   `RESOLVER_PRODUCT_UNSUPPORTED` until a local delivery resolver and
-  apply/down executor are wired in.
+  apply executor are wired in.
 - **Not L2-live.** Nothing here ran the six lifecycle cases against real
   local processes. Conformance refs end `@engine-traced@2026-11-08` and the
   shipped constants carry `conformance: "unknown"`,
@@ -60,3 +99,10 @@ never claimed.
 Physical names are deterministic: `deterministicLocalResourceName` derives
 `hobo-local--<product>--<logical>` purely from its inputs and refuses
 path-shaped logical ids rather than sanitizing them into a different name.
+
+## Testing
+
+`test/revocation.test.ts` runs the down loop against a listening HTTP server and
+SQLite files on disk.
+
+The package `typecheck` covers every file under `test/`.

@@ -19,6 +19,7 @@ const RULES = [
 ];
 const PROVIDER_TEST_RULE = "anti-slop-hobo/no-provider-double-without-pact";
 const PROVIDER_FAKE_RULE = "anti-slop-hobo/no-handmade-provider-fake";
+const COMPILE_RULE = "anti-slop-hobo/no-compile-into-dist-in-test";
 const PROVIDER_FAKE = "provider-fake/test";
 const FINDING = /^[^:]+:(\d+):\d+: .*\[Error\/anti-slop-hobo\(([a-z-]+)\)\]$/u;
 
@@ -36,10 +37,9 @@ function fixtureConfig(): void {
 				},
 			],
 			rules: Object.fromEntries(
-				[...RULES, PROVIDER_TEST_RULE, PROVIDER_FAKE_RULE].map((rule) => [
-					rule,
-					"error",
-				]),
+				[...RULES, PROVIDER_TEST_RULE, PROVIDER_FAKE_RULE, COMPILE_RULE].map(
+					(rule) => [rule, "error"],
+				),
 			),
 		}),
 	);
@@ -99,6 +99,20 @@ describe("anti-slop-hobo rules", () => {
 
 	it("accepts bounded caches, registries, deadlines, isFresh itself and lookups bound to the dispatched id", () => {
 		assert.deepEqual(findings("accepted.ts"), []);
+	});
+
+	it("rejects a test's compile that leaves its output folder to the tsconfig", () => {
+		assert.deepEqual(findings("compile-into-dist.ts"), [
+			"11 no-compile-into-dist-in-test",
+			"12 no-compile-into-dist-in-test",
+			"8 no-compile-into-dist-in-test",
+		]);
+		const tests = oxlintConfig.overrides?.find(
+			(override) => override.rules?.[COMPILE_RULE] === "error",
+		);
+		assert.ok(tests, `no override enables ${COMPILE_RULE}`);
+		assert.ok(tests.files.includes("**/test/**"));
+		assert.ok(tests.files.includes("**/*.test.*"));
 	});
 
 	it("rejects every shape of writing a saved value back into process-global state", () => {

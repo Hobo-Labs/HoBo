@@ -71,7 +71,7 @@ const corrections = new Map<string, [Repair, string]>([
 		"HOBO_CI_DEPLOY_AUTH_REQUIRED",
 		[
 			"vercel",
-			"Check access to HOBO_CD_VERCEL_TOKEN in the connected store. If missing or expired, create a team-scoped Vercel token and save it there. Keep the current sign-in.",
+			"Recheck Vercel access in the paired owner setup. Use device approval if prompted. Keep the connected store.",
 		],
 	],
 ]);
@@ -131,7 +131,7 @@ export function deliveryPause(code: string, data?: JsonValue): DeliveryPause {
 
 export function recoveryPrompt(target: DeliveryTarget, pause: DeliveryPause) {
 	const retry = pause.kind === "repair";
-	const vercel = retry && pause.repair === "vercel";
+
 	return {
 		mode: "form",
 		paused: true,
@@ -144,14 +144,7 @@ export function recoveryPrompt(target: DeliveryTarget, pause: DeliveryPause) {
 		recovery: {
 			heading: retry ? headings[pause.repair] : "Review the delivery journal",
 			submit: retry ? `Retry ${target}` : "End session",
-			links: vercel
-				? [
-						{
-							label: "Manage Vercel tokens",
-							href: "https://vercel.com/account/tokens",
-						},
-					]
-				: [],
+			links: [],
 		},
 		requestedSchema: { type: "object", properties: {} },
 	};

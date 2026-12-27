@@ -1,0 +1,164 @@
+---
+import FirstUseStep from "../../components/FirstUseStep.astro";
+import NodInstall from "../../components/NodInstall.astro";
+import Docs from "../../layouts/Docs.astro";
+import { offlineProof } from "../../lib/examples/live/nod-release";
+import { commandCount, commands, duration, guide, nodChanged, recording } from "../../lib/examples/nod-first-use";
+import { href } from "../../lib/url";
+
+const repository = "https://github.com/Hobo-Labs/HoBo";
+const readme = (section: string) => `${repository}/blob/main/examples/nod/README.md#${section}`;
+const day = (date: string) => new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
+const scripts = Object.values(commands);
+const total = scripts.reduce((sum, script) => sum + commandCount(script), 0);
+const offline = offlineProof(Date.now());
+const walkthrough = recording?.walkthrough;
+---
+
+<Docs frontmatter={{ title: "Your first use of Nod", description: "Follow Nod from a browser example to a real chat, an export and removal. See what HoBo does, what Nod does, what it can cost and which steps need a terminal." }}>
+	<h1>Your first use of Nod</h1>
+	<p>Try Nod in your browser, install it on your own computer, chat with it, take your data out and remove it. <a href="https://nod.n8n.io/">Nod</a> is n8n’s personal assistant. HoBo installs, pauses, backs up and removes it.</p>
+	<p><strong>You need a terminal for this today.</strong> {scripts.length} of the 8 steps use one, with {total} commands in all. You edit no configuration files.</p>
+	<p><strong>You can’t buy or rent Nod from HoBo yet.</strong> This guide uses a Linux computer you already have.</p>
+	<ul>
+		<li><strong>Guide version:</strong> {guide.version}, checked locally on {day(guide.checkedOn)}. Check it again by {day(guide.retestOn)}.</li>
+		<li><strong>Tested with:</strong> HoBo <a href={`${repository}/tree/${guide.hoboRevision}`}><code>{guide.hoboRevision.slice(0, 12)}</code></a> and Nod <a href={`https://github.com/n8n-io/nod/tree/${guide.nodRevision}`}><code>{guide.nodRevision.slice(0, 12)}</code></a>.</li>
+		<li><strong>Test computer:</strong> one Linux container with 4 processor cores and 15 GB of memory. It isn’t a hosted server, and a script did the clicking. Nobody has followed this guide on a new account yet.</li>
+	</ul>
+	<p data-guide-check={guide.checkedOn} hidden={!nodChanged}><strong>This check is out of date.</strong> HoBo or Nod may behave differently now.</p>
+
+	<h2 id="recording">Recording of a hosted install</h2>
+	{!recording && <p>Not recorded yet. The times in the steps come from the local check.</p>}
+	{recording && <>
+		<p data-unrecorded>There is no current recording. The last one was made on {day(recording.endedAt)} with another version, or its retest date has passed.</p>
+		<div data-recorded hidden data-current={String(recording.current)} data-from={recording.endedAt} data-until={recording.retestOn}>
+			<video controls preload="none" src={recording.video}>
+				<track kind="captions" src={recording.captions} srclang="en" label="English" default />
+			</video>
+			<ul>
+				<li><strong>Recorded:</strong> {day(recording.endedAt)} on a hosted server. Test it again by {day(recording.retestOn)}.</li>
+				<li><strong>Real elapsed time:</strong> {duration(recording.elapsedMs)}. The video runs {duration(recording.durationMs)}.</li>
+				<li><strong>Tested with:</strong> HoBo <a href={`${repository}/tree/${recording.hoboRevision}`}><code>{recording.hoboRevision.slice(0, 12)}</code></a> and Nod <a href={`https://github.com/n8n-io/nod/tree/${recording.nodRevision}`}><code>{recording.nodRevision.slice(0, 12)}</code></a>.</li>
+				<li><strong>Cuts:</strong> {recording.cuts.length === 0 ? "none." : <ul>{recording.cuts.map(({ atMs, removedMs, reason }) => <li>At {duration(atMs)}, {duration(removedMs)} removed. {reason}</li>)}</ul>}</li>
+			</ul>
+			<details>
+				<summary>Transcript</summary>
+				<ol>{recording.steps.map(({ transcript }) => <li>{transcript}</li>)}</ol>
+			</details>
+		</div>
+	</>}
+	{!walkthrough && <p><strong>Second person on a new account:</strong> not done yet.</p>}
+	{walkthrough && <p data-recorded hidden><strong>Second person on a new account:</strong> {walkthrough.finished ? "finished" : "did not finish"} on {day(walkthrough.date)} in {duration(walkthrough.elapsedMs)}, with {walkthrough.actions} actions, {walkthrough.errors} errors, {walkthrough.terminalCommands} terminal commands and {walkthrough.configurationEdits} configuration edits. Extra setup: {walkthrough.extraSetup.join("; ") || "none"}.</p>}
+	{offline && <p data-offline><strong>Offline test:</strong> on {day(offline.checkedOn)}, Nod answered on its server with the owner’s computer switched off. <a href={offline.proof}>See the proof</a>.</p>}
+
+	<FirstUseStep id="example" title="1. Try the public example" checked="ran in desktop Chromium on the test computer. Nod opened after about 2 min 20 s and drafted the message. Other browsers and phones weren’t tested.">
+		<ol>
+			<li><a href={href("/examples/?rule=private#nod")}>Open Nod on the examples page</a>. This link keeps the app on your device.</li>
+			<li>Select <strong>Run app</strong>. The first run downloads about 530 MB.</li>
+			<li>Ask “Draft a text saying I’m ten minutes late to the library.”</li>
+		</ol>
+		<Fragment slot="hobo">starts Nod in this tab and picks an AI model. A free hosted model may keep your chat and train on it, so use made-up text.</Fragment>
+		<Fragment slot="nod">drafts the message.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="sign-in" title="2. Get HoBo and set up your sign-in" checked="commands run from a new copy of the repository. Connecting a real password store wasn’t tested. A stand-in file took its place.">
+		<p>Use a Linux computer with a 64-bit Intel or AMD processor that you control. It needs 50 GB of free disk, Docker Engine 28 or newer with Compose and Buildx, Git, Node.js 24 and pnpm 12.30.1.</p>
+		<ol>
+			<li>Get HoBo with the commands below.</li>
+			<li>Connect a password store for the <code>examples/nod</code> folder. <a href={`${repository}/blob/main/docs/development/agent-tooling.md`}>HoBo’s agent tools</a> do this with <code>choose_secret_store</code>, so you also need a coding agent connected to HoBo. This is extra setup.</li>
+		</ol>
+		<Fragment slot="hobo">keeps Nod’s sign-in value, database password and encryption key in your store. This install needs no HoBo account.</Fragment>
+		<Fragment slot="nod">has no account of its own here. One sign-in value opens it.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="price" title="3. Review the price and terms" checked="read, with nothing bought. No provider bill has been compared with these terms.">
+		<p>Read this before you install anything.</p>
+		<ul>
+			<li><strong>On your own computer:</strong> HoBo charges nothing, and the included AI model has no bill. You pay for the computer and its power.</li>
+			<li><strong>On a rented server, not open yet:</strong> <a href={readme("rent-a-new-server-for-nod")}>the planned offer</a> is one DigitalOcean server in your own account for 24 hours, with a limit of USD 5. The limit isn’t the price. DigitalOcean bills the server until you delete it, even after the 24 hours and while it’s switched off.</li>
+			<li><strong>With another AI model:</strong> its provider bills you separately and receives your chats. <a href={readme("choose-a-model-before-buying-hosting")}>Compare the models</a> first. The local install can’t reach one.</li>
+			<li><strong>Terms:</strong> read <a href="https://n8n.io/legal/nod-terms-of-use/">Nod’s terms</a>, <a href="https://nod.n8n.io/docs/trust/privacy/">Nod’s privacy guide</a>, <a href="https://www.digitalocean.com/legal/terms-of-service-agreement">DigitalOcean’s terms</a> and its <a href="https://www.digitalocean.com/pricing/droplets">prices</a>.</li>
+		</ul>
+		<Fragment slot="hobo">shows the current price and asks you to accept it before it rents a server. A local install has no price to accept.</Fragment>
+		<Fragment slot="nod">is n8n’s software, under its own terms.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="progress" title="4. Install Nod and follow its progress" checked="installed locally from images built beforehand. Starting Nod took 56 s. The downloads and image builds take much longer and weren’t timed.">
+		<p>Run these in <code>examples/nod</code>. Preparation downloads the model and builds three images. Then <code>hobo up</code> shows <strong>Preparing</strong>, <strong>Starting</strong>, <strong>Checking</strong> and <strong>Ready</strong>.</p>
+		<Fragment slot="hobo">downloads, builds, starts and checks everything. If a step fails, it says what to do next, and you can run the same command again.</Fragment>
+		<Fragment slot="nod">answers at <code>http://127.0.0.1:4312</code> once HoBo says <strong>Ready</strong>. Only this computer can open that address.</Fragment>
+		<Fragment slot="terminal">An install page can replace the last three, but it needs a HoBo sign-in. HoBo’s public sign-in service wasn’t set up on {day(guide.checkedOn)}.</Fragment>
+	</FirstUseStep>
+	<NodInstall />
+
+	<FirstUseStep id="conversation" title="5. Have a real conversation" checked="ran locally. Nod answered “Friday at 2 pm is earlier” after 1 min 47 s, then added a sentence that made no sense. Copying the value from a real password store wasn’t tested.">
+		<ol>
+			<li>Open <code>http://127.0.0.1:4312</code>.</li>
+			<li>In your password store, copy the entry whose name ends in <code>_NOD_AUTH_TOKEN</code>. Preparation printed its full name. Paste it into Nod’s form and select <strong>Connect</strong>. Then clear your clipboard.</li>
+			<li>Select <strong>Get started</strong>, then <strong>Continue without email</strong>. Select <strong>Not now</strong> for each question, then <strong>Start chatting</strong>.</li>
+			<li>Ask “Which meeting is earlier, Friday at 4 pm or Friday at 2 pm?”</li>
+		</ol>
+		<Fragment slot="hobo">runs the AI model on your processor.</Fragment>
+		<Fragment slot="nod">answers and saves the chat. Its form mentions an <code>.env</code> file and an access link. This install has neither.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="reopen" title="6. Close Nod and open it again" checked="ran locally. The chat was still there after closing the browser, and again after a pause. Pausing took 5 s and starting again 49 s.">
+		<p>Close the browser window and open <code>http://127.0.0.1:4312</code> again. You stay signed in and the chat is there. To check that a pause keeps it too, run these commands.</p>
+		<Fragment slot="hobo">stops and starts Nod and keeps its data.</Fragment>
+		<Fragment slot="nod">shows your earlier chat.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="export" title="7. Take your data out" checked="ran locally. The backup took 16 s, with Nod unavailable for at most 8 s. Making and copying the export took 6 s. The export wasn’t opened on another computer.">
+		<p>Make a backup, preview the export, approve it and copy it to a folder you choose. The preview prints the <code>--approve</code> value, and the approved command prints the ID.</p>
+		<Fragment slot="hobo">encrypts the export and checks the copy. The key stays in your password store. The export can be copied for 24 hours.</Fragment>
+		<Fragment slot="nod">can be restored from the export without HoBo. <code>RESTORE.md</code> in the export lists the steps.</Fragment>
+	</FirstUseStep>
+
+	<FirstUseStep id="removal" title="8. Remove Nod" checked="ran locally. Deleting took 7 s, and no Nod containers or volumes were left.">
+		<p>The first command only shows what would go and what would stay. The second asks you to type a phrase and then deletes your chats and files for good.</p>
+		<Fragment slot="hobo">deletes the containers, networks and data it created. It lists what stays, such as backups, exports, images and password store entries, and how to delete them.</Fragment>
+		<Fragment slot="nod">is gone, with its chats. Deleting it doesn’t cancel an AI plan or a server you rented yourself. Check those bills.</Fragment>
+	</FirstUseStep>
+
+	<h2 id="next">Next</h2>
+	<ul>
+		<li><a href={href("/guide/getting-started/#recover-or-stop-nod")}>Recover or stop Nod</a></li>
+		<li><a href={readme("restore-nod-from-a-backup")}>Restore Nod from a backup</a></li>
+		<li><a href={href("/guide/getting-started/#understand-what-you-could-pay")}>Understand what you could pay</a></li>
+	</ul>
+</Docs>
+
+<script>
+	import { offlineProof } from "../../lib/examples/live/nod-release";
+	import { testWindow } from "../../lib/examples/test-window";
+
+	const check = document.querySelector<HTMLElement>("[data-guide-check]");
+	const run = document.querySelector<HTMLElement>("[data-current]");
+	function refresh() {
+		const now = Date.now();
+		if (check && !testWindow(check.dataset.guideCheck ?? "", now)) check.hidden = false;
+		const current =
+			run?.dataset.current === "true" &&
+			Date.parse(run.dataset.from ?? "") <= now &&
+			now < Date.parse(run.dataset.until ?? "");
+		for (const part of document.querySelectorAll<HTMLElement>("[data-recorded]")) part.hidden = !current;
+		for (const part of document.querySelectorAll<HTMLElement>("[data-unrecorded]")) part.hidden = current;
+		if (!offlineProof(now)) document.querySelector("[data-offline]")?.remove();
+	}
+	window.addEventListener("pageshow", refresh);
+	document.addEventListener("visibilitychange", refresh);
+	refresh();
+</script>
+
+<style>
+	video {
+		display: block;
+		width: 100%;
+		height: auto;
+		margin-bottom: 1rem;
+		border-radius: var(--radius);
+	}
+	[hidden] {
+		display: none;
+	}
+</style>

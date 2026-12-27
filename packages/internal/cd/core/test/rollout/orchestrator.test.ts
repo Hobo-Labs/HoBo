@@ -141,6 +141,31 @@ describe("createRolloutOrchestrator", () => {
 		).toBe("lb.weighted");
 	});
 
+	it("names the live canary at each split and nothing once every request reaches one version", async () => {
+		const r = rig();
+		const campId = camp("prod-a");
+		const { trials } = r.orchestrator;
+		const start = r.verification.start.bind(r.verification);
+		const live: [number | undefined, string | undefined][] = [];
+		r.verification.start = async (input) => {
+			live.push([
+				r.traffic.percents("prod-a").at(-1),
+				(await trials.live(campId))?.buildId,
+			]);
+			return start(input);
+		};
+		const plan = await planned(r, RolloutStrategy.CANARY);
+		expect(await trials.live(campId)).toBeUndefined();
+		await r.orchestrator.run(plan, r.ctx);
+		expect(live).toEqual([
+			[5, "build-1"],
+			[25, "build-1"],
+			[50, "build-1"],
+			[100, undefined],
+		]);
+		expect(await trials.live(campId)).toBeUndefined();
+	});
+
 	it("Accept: FAIL → rollback (zero exposure, then a rollback Delta to the predecessor Set)", async () => {
 		const r = rig();
 		r.verification.script = ({ call }) =>

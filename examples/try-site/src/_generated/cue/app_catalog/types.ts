@@ -43,6 +43,9 @@ SourcePath?: SourcePath
 Link?: Link
 Upstream?: Upstream
 ListingTarget?: ListingTarget
+ObservedEndpoint?: ObservedEndpoint
+Failure?: Failure
+DeveloperExample?: DeveloperExample
 AppListing?: AppListing
 }
 export interface ReadSource {
@@ -163,6 +166,38 @@ offer: Line
  */
 source?: [SourcePath, ...(SourcePath)[]]
 }
+export interface ObservedEndpoint {
+request: Line
+result: Line
+}
+export interface Failure {
+fix: Line
+shows: Line
+when: Line
+}
+export interface DeveloperExample {
+/**
+ * @minItems 1
+ */
+cleanup: [Line, ...(Line)[]]
+cost: Line
+/**
+ * @minItems 1
+ */
+endpoints: [ObservedEndpoint, ...(ObservedEndpoint)[]]
+/**
+ * @minItems 1
+ */
+failures: [Failure, ...(Failure)[]]
+/**
+ * @minItems 1
+ */
+portability: [Line, ...(Line)[]]
+/**
+ * @minItems 1
+ */
+start: [Line, ...(Line)[]]
+}
 export interface AppListing {
 /**
  * @minItems 1
@@ -173,6 +208,7 @@ credentials: CredentialReference[]
  * @minItems 1
  */
 data: [DataFlow, ...(DataFlow)[]]
+developer?: DeveloperExample
 /**
  * @minItems 1
  */

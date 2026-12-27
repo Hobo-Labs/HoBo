@@ -423,7 +423,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 		};
 	}
 
-	it("shows the owner the store picker and each sign-in form, and hands the agent only a status", async () => {
+	it("asks only for the store and server, keeping sign-in fields out of standard forms", async () => {
 		const { forms, messages, toolResult, modelSaw, toolAdvertised } = await run(
 			(request) => {
 				const fields = fieldsOf(request);
@@ -438,7 +438,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 			true,
 		);
 
-		const [picker, server, clientId, clientSecret] = forms;
+		const [picker, server] = forms;
 		expect(
 			forms.length,
 			JSON.stringify({
@@ -454,7 +454,7 @@ describe("the store form through a Claude Agent SDK host", () => {
 							: undefined,
 				})),
 			}),
-		).toBeGreaterThanOrEqual(4);
+		).toBe(2);
 		expect(new Set(forms.map((form) => form.serverName))).toEqual(
 			new Set(["hobo"]),
 		);
@@ -465,10 +465,12 @@ describe("the store form through a Claude Agent SDK host", () => {
 			),
 		).toEqual(["infisical", "1password", "bitwarden"]);
 		expect(fieldsOf(server)).toEqual(["BWS_SERVER", "BITWARDEN_SERVER_URL"]);
-		expect(JSON.stringify(clientId?.requestedSchema)).toContain("client_id");
-		expect(JSON.stringify(clientSecret?.requestedSchema)).toContain(
-			"client_secret",
-		);
+		expect(fieldsOf(picker)).toEqual(["store"]);
+		for (const form of forms) {
+			expect(JSON.stringify(form.requestedSchema)).not.toMatch(
+				/client_id|client_secret/iu,
+			);
+		}
 
 		expect(toolResult).toContain("sign-in-needed");
 		expect(modelSaw).not.toContain(CLIENT_ID);

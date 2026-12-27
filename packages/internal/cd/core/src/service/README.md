@@ -193,6 +193,7 @@ commands (`data-models/delivery_actions.cue`). The composition exposes it as
 | `abort` | `promotions.abort` | promotion id, reason |
 | `retry-verification` | `verificationCommands.rerun` | verification id, reason, idempotency key |
 | `rollback` | `promotions.rollback` | Camp, reason, idempotency key, optional Set |
+| `canary-trial` | records the grant for one [staging canary trial](../rollout/README.md#staging-canary-trial); only an agent can propose it | promotion id, Camp, mode, scope, reason, idempotency key |
 
 An agent, or anyone acting for one, may only propose. `promote-origin` then
 starts a promotion that waits for approval. The other changes are journaled as
@@ -336,6 +337,16 @@ writes the release again and runs its own health checks. If the entry has no
 `currentSetId`, propose the new plan without a rollback: the step never started,
 the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
+A release whose authority could not be checked, or whose check was cancelled,
+stays `running` while nothing was sent. The host records no stop, reports the
+redacted cause on its `promotions` step, and checks again on the next pass. A
+host that was suspended for longer than its Camp lease is treated the same way. If
+the plan expires first, even while a step is being checked, the operation ends as
+`cancelled` with `STALE_PLAN`. A direct action answers `AUTHORITY_UNAVAILABLE` or `CANCELLED` with status 503:
+inspect the release, then submit a new request. The same idempotency key returns
+the recorded answer, and a proposal derives its key from its reason, so give the
+new proposal a different reason. Only `REVOKED` needs renewed authority.
+
 A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
 anything, and the journal proves it: no step has a result, and no Camp was
 claimed. The operation is `cancelled` with the reason `STALE_PLAN`. The host does
@@ -368,20 +379,60 @@ appear in either field.
 
 ## Observe a release
 
-Observation is off by default. To watch one release, pass `releaseObservation`
-to `createCdService`. Supply authorized, read-only `application`,
-`infrastructure` and `control` watches with the same binding and closed
-minute buckets. Set `cwd`, `camp`, the SRE `queueName` and a grant revocation
-signal (`revoked`). The service uses its own tenant and principal. Its store
-must support stream heads and atomic checkpoint and queue writes.
+Observation is off by default. Pass `releaseWatches` to `createCdService` to
+watch the canaries of named Camps. Each watch needs the SQLite journal and acts
+only on the host that holds the Camp's lease.
 
-After a successful store probe the running service starts at most one pass
-without holding up delivery. A failed pass retries on a later tick from the
-committed checkpoint. Readers must honor cancellation. A timed out reader
-keeps its slot until it settles. Revoke the grant to stop reads, then drain
-and restart with new authorized watches to change scope or omit the option
-to disable observation.
+Two jobs run on their own timers, apart from delivery steps and from each
+other. `observe` reads the error rate, availability and reconciliation lag of
+the old and new version for each whole minute, and journals the reading.
+`deliver` sends incident notices. A stalled metric read or an unavailable model
+cannot hold up a notice, because no notice waits for either.
 
-Inspect the `release-observation` check separately from service readiness.
-Reading or completing a pass does not establish release health. The observer
-queues incident work without invoking inference or changing traffic.
+`response: "observe"` never changes traffic and suits every environment.
+`response: "supervised"` also proposes an `abort` of the canary, once for each
+incident, when the new version is above the error limit and the old one is not.
+The proposal acts only after a person approves it. The watch withdraws it if the
+incident ends first. The service refuses to start a supervised watch outside
+`staging`.
+
+If the new version cannot be reached and the old one can, the new one counts as
+down. A minute with fewer than `minRequests` repeats the last measured error
+rate for up to two minutes, and counts as a `telemetry-gap` after that.
+
+After a restart the watch continues from the journal. It reads the error rate
+of up to 15 minutes that it missed. Nobody checked availability in those
+minutes, so they count as a `telemetry-gap` and never as proof of recovery.
+
+A Camp takes either a release watch or a [canary trial](#staging-canary-trials),
+because the reduction to 0% would look like an outage.
+
+Read the `release-watch:<camp>` check for the state, the detection time and the
+recovery time. It does not change service readiness.
+
+| State | Meaning |
+|---|---|
+| `no-lease` | another host holds the Camp |
+| `idle` | no canary is live |
+| `warming` | fewer than five whole minutes were read |
+| `watching` | no incident is open |
+| `incident` | an incident is open and the canary still serves |
+| `recovering` | the canary is gone and the service is not yet proven healthy |
+| `recovered` | the service was healthy for five whole minutes |
+| `superseded` | another version replaced both |
+| `unverified` | the canary has been gone for 30 minutes and nothing measured was wrong, but recovery could not be proven |
+
+While an approval is open, the detail names the proposal. If the proposal is
+refused, it names the reason.
+
+`hobo.cd.release_watch.incident_seconds` records how long each incident lasted.
+
+### Staging canary trials
+
+Pass `canaryTrials` to `createCdService` to run bounded
+[canary trials](../rollout/README.md#staging-canary-trial) on staging Camps. It
+is off by default. Each trial has its own timer, so a slow delivery step cannot
+hold up its deadline. Read the `canary-trial:<camp>` check for its state. It
+does not change service readiness. `watching` means that the release was judged
+and needs no trial. `unassessed` means that it could not be judged, because a
+gate is closed or five complete minutes of errors are not available.

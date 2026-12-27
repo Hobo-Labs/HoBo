@@ -11,8 +11,8 @@ export type Reason = string
 export type RequestKey = string
 export type Timestamp = string
 export type Principal = string
-export type DeliveryAction = (PromoteOriginAction | ApproveAction | RejectAction | AbortAction | RetryVerificationAction | RollbackAction)
-export type ProposableAction = (RejectAction | AbortAction | RetryVerificationAction | RollbackAction)
+export type DeliveryAction = (PromoteOriginAction | ApproveAction | RejectAction | AbortAction | RetryVerificationAction | RollbackAction | CanaryTrialAction)
+export type ProposableAction = (RejectAction | AbortAction | RetryVerificationAction | RollbackAction | CanaryTrialAction)
 
 export interface CueDefinitions {
 PipelineName?: PipelineName
@@ -32,6 +32,7 @@ RejectAction?: RejectAction
 AbortAction?: AbortAction
 RetryVerificationAction?: RetryVerificationAction
 RollbackAction?: RollbackAction
+CanaryTrialAction?: CanaryTrialAction
 DeliveryAction?: DeliveryAction
 ProposableAction?: ProposableAction
 DeliveryActionProposed?: DeliveryActionProposed
@@ -71,6 +72,15 @@ idempotencyKey: RequestKey
 reason: Reason
 toSetId?: SetId
 verb: "rollback"
+}
+export interface CanaryTrialAction {
+campId: CampId
+id: PromotionId
+idempotencyKey: RequestKey
+mode: ("manual" | "preauthorized")
+reason: Reason
+scope: string
+verb: "canary-trial"
 }
 export interface DeliveryActionProposed {
 action: ProposableAction

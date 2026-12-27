@@ -21,3 +21,7 @@ const proof = await signNpmProvenance(
 Give the release job `id-token: write` to obtain its signing identity. Attach `proof.bundle` to the npm publish and record `proof.subjectDigest` with the release. The workspace imports this package as `@hobo/cd-npm-signer`.
 
 The signer writes an in-toto Statement v1 with the SLSA provenance v1 predicate. Before returning a bundle, it checks that its DSSE payload matches the exact statement it constructed. The CD verifier's contract test signs under a per-run trust root, verifies the bundle and checks npm's matching rules for the package URL and SHA-512 digest. [Signing and verification tests](../../../cd/core/test/provenance/signer.test.ts)
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

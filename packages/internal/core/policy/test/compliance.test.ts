@@ -1,5 +1,3 @@
-// ADR-0146: the residency policy pack (eu-data-stays-in-eu made real) and
-// control→evidence packs with coverage evaluation (ADR-0060 §4 realized).
 import assert from "node:assert/strict";
 import type { JsonObject, JsonValue } from "@hobo/core/json";
 import { test } from "vitest";
@@ -72,7 +70,6 @@ test("a clean verdict allows and carries residency evidence obligations", () => 
 		},
 	});
 	assert.equal(decision.effect, "allow");
-	// SAFETY: assertion required at this I/O or test boundary.
 	const obligation = decision.obligations[0] as {
 		kind: string;
 		jurisdictions: string[];

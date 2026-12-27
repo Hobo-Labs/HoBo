@@ -20,9 +20,16 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   A tool call must answer, so `serve` and `dev --serve` are refused with
   `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
   Their `--help` still runs.
-- `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
-  `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule.
-
+- `src/auth.ts` — checks SVID scope through `@hobo/identity-core` and records
+  `mcp.ToolCallDecided` decisions. A monitoring grant can further restrict
+  which tools, actions and targets the caller may use. Tool output is
+  untrusted text and cannot grant access (ADR-0023).
+- `src/rate-limit.ts` — limits calls per tenant and principal when configured.
+  A token bucket controls the rate. A policy can also cap calls in a fixed
+  window. Both checks run before authorization and dispatch.
+  The clock value is an argument, so the same calls at the same
+  times give the same decisions. Throttles and decisions both carry the
+  credential-audit retention and are never compacted.
 - `src/secret-capture/` — the secret-capture MCP App (below).
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
@@ -63,6 +70,10 @@ Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
 returns the inspected plan, target and `preview.idempotencyKey`. Verify the
 evidence before requesting review with that key under the same identity.
 A host without preview support refuses the request without dispatching it.
+`REVOKED` means that the CD host checked and the authority is gone.
+`AUTHORITY_UNAVAILABLE` and `CANCELLED` mean that the check did not finish: read
+the release, then request the review again with a new reason. No refusal permits
+the action.
 
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
@@ -81,7 +92,7 @@ latest decision selected and the Camps that qualified. Each node's `delivery`
 lists soaking builds with the time left, lineage exemptions apart from
 promotions awaiting approval, promotions moving and recently finished with
 their reasons, and verification runs. `proposals` lists the actions that wait
-for a person.
+for a person, including a `canary-trial` that this server cannot request.
 
 The caller needs the `cd` tool grant and
 `cdPipelineGraphCapability(pipeline)`. That grant covers every Camp in the
@@ -234,6 +245,10 @@ A budget error means the scan is incomplete. Schedule the next tick in
 10–30 seconds to replenish the read allowance and resume pending pages.
 After an expired cursor the affected source restarts on the following tick.
 Keep the proposal sink idempotent by proposal ID across ticks and restarts.
+The proposal ID follows the occurrence the host names, so a new grant version,
+a later snapshot or a restart gives the same finding the same ID. Its evidence
+digest still changes with each snapshot, so keep the first proposal recorded
+for an ID and do not compare payloads.
 Alert the assigned owner on persistent incomplete scans or unavailable
 projections. Stop the schedule and revoke the grant to roll back observation.
 Proposals confer no permission to change resources.
@@ -263,11 +278,49 @@ lists above 250 entries and changes during pagination.
   `compliance` for the latest active posture state and findings in
   `hobo cd compliance show`. Amount counts resources or total findings.
   Return undefined for missing observations.
+- Name each `health`, `drift`, `compliance` and `measures` record with an
+  `occurrence` that stays the same while the condition lasts and changes when
+  it returns after clearing. Combine what is affected, such as the release or
+  the differing resources, with the time it started, so two findings never
+  share one and a changed condition is proposed again. An approval uses
+  its request ID, and is proposed after 12 hours, half of HoBo CD's approval
+  window. A record with a missing or blank ID is refused. Rows carry
+  only a digest, as `findingRef`.
 - Use `measures` from an isolated budget for the authorized workload.
   Shared process totals can include other tenants. Unknown cost stays unknown.
 
 The TypeScript host stays in process. The catalog tests exercise the consumer
 through the existing CUE observation page. No Protobuf messages change.
+
+### Clients that read governance state
+
+`hobo-mcp --govern <owner>` shows one Camp of the CD journal to MCP clients.
+This table shows which other clients read the same state, and the code that a
+client answers with when it does not.
+
+| Client | Drift | Health | Violations | Approvals | Budget | Camp IDs with `/` |
+| --- | --- | --- | --- | --- | --- | --- |
+| MCP: `hobo-mcp --govern` | yes | yes | yes | yes | refuses: `MCP_SCOPE_DENIED` | yes |
+| API: `hobo serve cd` | yes | yes | yes | yes | refuses: `route-unknown` | refuses: `query-invalid` |
+| API: hosted CD mount, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `route-unknown` | refuses: `cd-operator-read-denied` |
+| SDK: `releaseOperator().governance()` | yes | yes | yes | yes | refuses: `unsupported` | refuses: `query-invalid` |
+| CLI: `hobo cd` | yes | yes | yes | yes | refuses: `HOBO_CD_USAGE` | yes |
+| Dashboard, operator reads allowed | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` |
+| Dashboard, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` |
+
+- Only the MCP server records proposals. `hobo cd camp show <camp>` lists them.
+- `hobo-mcp --govern` has no reader for policies, denials or the budget. An MCP
+  client gets `MCP_SCOPE_DENIED` for each of them.
+- Topology files declare Camps as `<yard>/<camp>`, and the CD read API refuses
+  an ID with `/`. Read such a Camp over MCP or with the CLI.
+- The SDK row reads `hobo serve cd`. Against the hosted mount's default it
+  returns `INVALID_RESPONSE`.
+- The CLI reads approvals with `hobo cd status --camp <camp>` and violations
+  with `hobo cd compliance show <camp>`.
+- For a promotion to several Camps, MCP reports whether this Camp waits. The
+  other clients report the promotion's least advanced Camp.
+- `hobo cd status` lists the newest 20 promotions and the API the newest 100.
+  Raise `--limit` or `limit` so that an older approval is not left out.
 
 ### Delegation and private approval
 
@@ -417,8 +470,22 @@ store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
 environment that names another store, or none, would otherwise make pnpm
 recreate all of `node_modules` from that store. The server
 answers the MCP handshake before either step, so a cold install or build does
-not reach the host's startup limit. `test/launch.test.ts` holds that order and
+not reach the host's startup limit (30 seconds in Claude Code). `src/handshake.ts`
+imports nothing, so it loads before the CLI does. The early answer and the full
+server both use its `initializeResult`. `test/launch.test.ts` holds that order and
 that a server which cannot start exits 1 and logs why.
+
+The stdio server supports the 2025-06-18 and 2025-11-25 `initialize` revisions.
+It offers 2025-11-25 when the requested revision is unsupported. A client
+that cannot use that revision should disconnect.
+
+Agents can list tools before choosing a provider. Identify the operation and
+target first. The host knows which provider connections it has registered.
+Confirm permission to inspect a connection, verify its account and target,
+then confirm the intended use. A declined connection ends that attempt.
+For owner store operations, call `choose_secret_store` first with the project
+directory as `cwd`. It reuses a valid session or starts private setup. Only
+`established` confirms that the store is ready.
 
 ## Scripts
 
@@ -492,7 +559,9 @@ in this order:
 3. Otherwise HoBo opens that page in the owner's browser itself, through the
    composition's `openOwnerPage(url)`. It resolves to `false` when no browser
    opened; a launcher still running after 3 seconds counts as opened.
-4. When there is no opener or it fails, the host's own elicitation form asks.
+4. A trusted embedding can supply its own private owner input callback.
+   Only use this callback for an out-of-band handoff that the embedding
+   controls. Never connect it to standard MCP form elicitation.
 5. A host with none of these gets `SECRET_CAPTURE_NO_OWNER_FORM`.
 
 `channel: "loopback-page"` skips step 1 and puts step 3 before step 2. With
@@ -500,6 +569,23 @@ in this order:
 Repeating a call while a page is open returns the same ticket and opens no
 second page; `replace: true` closes it and opens a new one. A call that arrives
 while another is still finding a channel for the same name waits for it.
+
+A client offers form elicitation with an empty `elicitation` capability (MCP
+2025-06-18) or with `elicitation.form` (2025-11-25). Use ordinary forms for
+non-sensitive choices and confirmations. The capability alone cannot authorize
+credential capture. The capture result reports available channels in
+`hostSupport`. For browser-based sign-in, use URL elicitation when supported
+and ensure the page is reachable from the owner's browser.
+
+The completion notification and the `onEvent` audit sink cannot fail a capture.
+If the notification does not arrive, `secret_capture_status` still answers. An
+open loopback page does not keep the server running after its input ends.
+
+**Hand-over.** A spec whose target is `handoff` sends the value to the run waiting
+in this process, in memory, and to no store. It serves a sign-in that a run needs
+before any store is open. The run's `held()` (or the composition's `handoffHeld`)
+says whether the value still waits. Once the run has taken it, or when neither is
+supplied, asking again opens a new form instead of returning the earlier result.
 
 ### Security boundaries
 
@@ -591,12 +677,14 @@ while another is still finding a channel for the same name waits for it.
   `test/secret-capture-design-lint.test.ts` → `"clears both fields immediately
   after reading the submitted value"`.
 
-HoBo's own forms (steps 1 to 3) seal the value in transit. The host's
-elicitation form (step 4) does not: the host returns it in plain text in its
-`elicitation/create` answer, so the host and anything logging its MCP traffic
-can read it; it still never enters a tool result. After that the value exists
-only as a `CapturedSecret` (prints `[redacted secret]`) in this process until
-the connector's single `reveal()`.
+HoBo's own forms (steps 1 to 3) seal the value in transit. MCP Apps asks hosts to
+log the calls a form makes, so the host relays and logs only ciphertext. Each
+ticket has its own key pair, and its private key never leaves this process. The
+ticket ID is the HKDF salt, and `<ticketId>:<name>` is the associated data, so a
+sealed value does not open for another ticket or name. The private callback
+in step 4 handles plaintext in the trusted process. Never serialize its return
+value to the MCP client. HoBo wraps the value in a `CapturedSecret` (prints
+`[redacted secret]`) until the connector's single `reveal()`.
 Results are tickets, then `{ticketId, name, stored, status}`; refusals carry a
 code and a reason. Store coordinates and values do not appear in results or
 audit events. Nothing in `src/secret-capture/` writes a log line.

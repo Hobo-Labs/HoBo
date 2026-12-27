@@ -25,13 +25,16 @@ export {
 } from "./events.js";
 export {
 	createReleaseAuthority,
+	decidedAuthority,
 	RELEASE_DECIDED,
 	type ReleaseAction,
 	type ReleaseAuthorityDeps,
 	type ReleaseAuthorization,
 	type ReleaseDecision,
+	type ReleaseDecisionReason,
 	type ReleaseDispatch,
 	type ReleaseRole,
+	uncheckedDecision,
 } from "./release.js";
 export {
 	agentGrantScope,
@@ -48,3 +51,14 @@ export {
 	isCdAction,
 	policyActionName,
 } from "./rules.js";
+export {
+	AuthorityUnchecked,
+	assertActive,
+	checked,
+	refuseUnchecked,
+	safeCause,
+	UNCHECKED_AUTHORITY,
+	type UncheckedReason,
+	unchecked,
+	uncheckedRefusal,
+} from "./unchecked.js";

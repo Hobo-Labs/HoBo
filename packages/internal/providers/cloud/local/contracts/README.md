@@ -26,6 +26,6 @@ package publishes cannot drift from what the pact promises.
 | gaps read | The unclaimed seed products, so claimed + gaps = the seed denominator |
 | evidence read | Shipped constants do not attest themselves: `evidenceSignatureValid: false`, conformance `unknown` |
 
-When a later layer wires a local apply/up/down loop through the camp
+The down loop is called in process and crosses no service boundary. When a later layer wires a local apply loop through the camp
 machinery, that integration boundary gets its own contract artifacts in
 the package that owns the call.

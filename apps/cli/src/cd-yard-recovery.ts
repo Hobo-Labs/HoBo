@@ -2,9 +2,15 @@ import { isDeepStrictEqual } from "node:util";
 import type { BuildId, CdContext, SetId, SetRecord } from "@hobo/cd-core";
 import { parseDigest } from "@hobo/cd-core/artifacts";
 import { asCamp } from "@hobo/cd-core/rollout";
+import { RecoveryRefused } from "@hobo/cd-core/service";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { CdRuntime } from "./cd-runtime.js";
-import { verifyYardRollback } from "./cd-yard-migration.js";
+import {
+	verifyYardContracts,
+	verifyYardRestore,
+	verifyYardRollback,
+	yardMigrationOrigin,
+} from "./cd-yard-migration.js";
 import { readYardTrail } from "./cd-yard-trail.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
@@ -29,6 +35,7 @@ export async function reviewYardRecovery(
 	restore: SetId,
 	buildId: BuildId,
 	fresh: ResolvedDeploymentSet,
+	subject: RecoveryRefused["scope"],
 ) {
 	const { cd, productionYard } = host;
 	const campId = asCamp(base.campId);
@@ -84,6 +91,40 @@ export async function reviewYardRecovery(
 		)
 			throw new Error("Missing verified historical Yard service.");
 	}
+	const review = await cd.rollbackReviews.reviewRollback(
+		{ campId, toSetId: restore },
+		ctx,
+	);
+	const deps = { ...cd.scope.base, desired: cd.desired };
+	const scope = {
+		routes: productionYard.routes,
+		station: host.config.stationId,
+		tenant: ctx.tenant,
+		campId,
+	};
+	const { file } = productionYard.enrollment;
+	if (!review.safe) {
+		try {
+			const nearest =
+				review.safeSetId &&
+				(await cd.rollbackReviews.reviewRollback(
+					{ campId, toSetId: review.safeSetId },
+					ctx,
+				));
+			if (!nearest?.safe) throw new RecoveryRefused(subject);
+			await verifyYardContracts(
+				deps,
+				scope,
+				ctx,
+				file,
+				nearest.followedContracts,
+			);
+		} catch {
+			ctx.signal?.throwIfAborted();
+			throw new RecoveryRefused(subject);
+		}
+		throw new RecoveryRefused(subject, review.safeSetId);
+	}
 	const path = history.slice(start, end + 1);
 	for (const [i, record] of path.entries()) {
 		ctx.signal?.throwIfAborted();
@@ -125,19 +166,22 @@ export async function reviewYardRecovery(
 					throw new Error("Recovery cannot bypass the active traffic route.");
 			}
 		}
-		if (prior.plan.resources[0]?.realizationParameters?.yardMigration)
-			await verifyYardRollback(
-				{ ...cd.scope.base, desired: cd.desired },
-				{
-					routes: productionYard.routes,
-					station: host.config.stationId,
-					tenant: ctx.tenant,
-					campId,
-				},
-				record,
-				ctx,
-				productionYard.enrollment.file,
-			);
+		try {
+			if (record === ancestor && yardMigrationOrigin(prior).sourceSetId)
+				await verifyYardRestore(deps, scope, buildId, prior, ctx, file);
+			else
+				await verifyYardRollback(
+					deps,
+					scope,
+					record,
+					ctx,
+					file,
+					review.followedContracts,
+				);
+		} catch {
+			ctx.signal?.throwIfAborted();
+			throw new RecoveryRefused(subject);
+		}
 	}
 	return {
 		target,

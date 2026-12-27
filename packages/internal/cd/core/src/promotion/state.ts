@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import type { EventEnvelope } from "@hobo/core";
+import { isJsonString } from "@hobo/core/json-value";
 import {
 	createSagaCompensatedEvent,
 	createSagaCompletedEvent,
@@ -19,6 +20,7 @@ import {
 import { CD_EVENTS } from "../events.js";
 import type { DeltaIntent } from "../ports.js";
 import { body, decode, isJsonObject, isText, msOf } from "./journal.js";
+import { PROMOTION_REASON, reason } from "./reasons.js";
 import { foldTaskStep, parseTaskStep } from "./tasks.js";
 
 export const SAGA_FACT = Object.freeze({
@@ -47,8 +49,10 @@ export const STEP = Object.freeze({
 	verification: "verification",
 	qualified: "qualified",
 	afterQualified: "after-qualified",
+	contractStarted: "contract-started",
 	contracted: "contracted",
 	failed: "failed",
+	contractAwaited: "contract-awaited",
 	restored: "restored",
 	compensated: "compensated",
 } as const);
@@ -92,6 +96,7 @@ export type PromotionView = {
 	requestedAtMs: number;
 	readonly camps: Map<string, CampProgress>;
 	rolledBack: PromotionRecord | undefined;
+	readonly copies: Map<string, string>;
 	preview: PreviewEnvironmentRecord | undefined;
 	previewExpired: boolean;
 	sagaCompleted: boolean;
@@ -236,6 +241,17 @@ function failureOf(
 	};
 }
 
+export function copyMeta(setId: string, fromSetId: string) {
+	return { rollbackSetId: setId, rollbackFromSetId: fromSetId };
+}
+
+function foldCopy(view: PromotionView, meta: EventEnvelope["meta"]): void {
+	const setId = meta?.rollbackSetId;
+	const fromSetId = meta?.rollbackFromSetId;
+	if (isJsonString(setId) && isJsonString(fromSetId))
+		view.copies.set(setId, fromSetId);
+}
+
 export function foldPromotion(
 	promotionId: string,
 	events: readonly EventEnvelope[],
@@ -252,6 +268,7 @@ export function foldPromotion(
 				requestedAtMs: atMs,
 				camps: new Map(),
 				rolledBack: undefined,
+				copies: new Map(),
 				preview: undefined,
 				previewExpired: false,
 				sagaCompleted: false,
@@ -271,6 +288,7 @@ export function foldPromotion(
 					requestedAtMs: atMs,
 					camps: new Map(),
 					rolledBack: record,
+					copies: new Map(),
 					preview: undefined,
 					previewExpired: false,
 					sagaCompleted: true,
@@ -278,6 +296,7 @@ export function foldPromotion(
 					intent: "rollback",
 				};
 			} else view.rolledBack = record;
+			foldCopy(view, event.meta);
 			continue;
 		}
 		if (
@@ -303,6 +322,7 @@ export function foldPromotion(
 			const progress = progressOf(view, step.campId);
 			if (!progress.steps.has(step.step))
 				progress.steps.set(step.step, { handle: step.handle, atMs });
+			foldCopy(view, event.meta);
 			if (step.step === STEP.gated) view.gateDecisionId = handleId(step.handle);
 			if (step.step === STEP.failed)
 				progress.failure ??= failureOf(step.handle, event.meta);
@@ -424,10 +444,47 @@ export function overallState(view: PromotionView): PromotionState {
 	return least ?? PromotionState.QUEUED;
 }
 
+function unsettledContract(
+	view: PromotionView,
+	{ campId, steps }: CampProgress,
+): readonly ReasonRecord[] {
+	const awaited = steps.get(STEP.contractAwaited)?.handle;
+	const migrationId = steps.get(STEP.contractStarted)?.handle;
+	const settled = [STEP.restored, STEP.compensated].some((step) =>
+		steps.has(step),
+	);
+	if (awaited && !settled)
+		return [
+			reason(
+				PROMOTION_REASON.contractUncertain,
+				`Camp ${campId} keeps its Set until the result of an earlier Trails contract is known: migration ${awaited}`,
+				"Finish or reverse that migration, or restore access to its Trails journal; a later tick settles the Camp.",
+				campId,
+			),
+		];
+	if (
+		!migrationId ||
+		settled ||
+		steps.has(STEP.contracted) ||
+		![...view.camps.values()].some(({ failure }) => failure)
+	)
+		return [];
+	return [
+		reason(
+			PROMOTION_REASON.contractUncertain,
+			`Camp ${campId} started Trails contract of migration ${migrationId} and its result is not known yet, so the Camp keeps its Set`,
+			`Finish or reverse migration ${migrationId}, or restore access to its Trails journal; a later tick settles the Camp.`,
+			campId,
+		),
+	];
+}
+
 export function recordOf(view: PromotionView): PromotionRecord {
 	if (view.rolledBack && view.camps.size === 0) return view.rolledBack;
 	const reasons = [...view.camps.values()].flatMap((camp) =>
-		isSettled(view, camp) ? camp.reasons : [...(camp.failure?.reasons ?? [])],
+		isSettled(view, camp)
+			? camp.reasons
+			: [...(camp.failure?.reasons ?? []), ...unsettledContract(view, camp)],
 	);
 	return create(PromotionRecordSchema, {
 		...view.request,

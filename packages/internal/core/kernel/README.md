@@ -615,6 +615,11 @@ on what it creates. When it finds an existing resource it calls
 method needs. A `POST` that only reads declares `"observe"`; the guard cannot
 tell from the method whether that declaration is true.
 
+`createResolverRegistry` hands out only a `RegisteredResolver`, whose every
+operation runs behind `guardMutations`. The type has a private field, so nothing
+else can produce one, and a host that takes `RegisteredResolver` cannot call a
+resolver whose changes and deletions were not checked.
+
 `imports` hands over a resource that existed before HoBo managed it, and serves a
 host that keeps no record between runs. The names come from the operator's
 configuration, never from desired state. An import does not override another
@@ -754,6 +759,8 @@ and authorization assumptions; it does not prove an implementation.
 The shared delivery coverage suite exercises both fallback rules and verifies
 that instrumentation preserves resolver results, typed failures and method
 receivers. Provider suites still check each product catalog and traffic profile.
+
+The package `typecheck` covers the checks under `model/`.
 
 ## Capability document bundles
 

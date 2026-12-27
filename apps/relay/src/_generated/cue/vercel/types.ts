@@ -17,10 +17,6 @@ name?: "hobo-ci-repair"
 source: ("static" | "hobo-ci")
 [k: string]: unknown | undefined
 }
-/**
- * A verified delivery on the intake topic (ADR-0179). rawBody is the signed
- * body, base64 (protobuf JSON for bytes); at most 1 MiB before encoding.
- */
 export interface HostedQueueDelivery {
 deliveryId: string
 event: ("workflow_job" | "workflow_run")
@@ -39,9 +35,6 @@ repositoryId: number
 runAttempt: number
 runId: number
 }
-/**
- * One lease step on the lease-steps topic.
- */
 export interface HostedLeaseStep {
 job: HostedLeaseStepJob
 kind: "lease-step"

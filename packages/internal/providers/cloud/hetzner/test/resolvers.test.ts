@@ -713,13 +713,35 @@ describe("cloud servers converge", () => {
 		expect(nameFilter(listed)).toBe("api-1");
 	});
 
+	it("still reads the location from a server listed under a data center", async () => {
+		const fake = undocumented(
+			json(200, {
+				servers: [
+					{
+						id: 42,
+						name: "api-1",
+						status: "running",
+						datacenter: { location: { name: "ash" } },
+						labels: { "hobo-owner": "b".repeat(40) },
+					},
+				],
+			}),
+		);
+		const outcome = await resolverFor(HETZNER_CLOUD_SERVER_PRODUCT_ID).read(
+			request(SERVER_REQUEST),
+			fake.transport,
+		);
+		expect(outcome?.outputs.location).toBe("ash");
+		expect(outcome?.diagnostics.join(" ")).toContain("cannot be moved");
+	});
+
 	it("refuses when the exact filter somehow matches twice", async () => {
 		const twin = {
 			id: 42,
 			name: "api-1",
 			status: "running",
 			server_type: { name: "cx22" },
-			datacenter: { location: { name: "fsn1" } },
+			location: { name: "fsn1" },
 			public_net: { ipv4: { ip: "203.0.113.42" } },
 		};
 		const fake = undocumented(

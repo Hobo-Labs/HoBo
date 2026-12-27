@@ -192,6 +192,11 @@ load-bearing.
 | `hetzner.volume/v1` | `GET/POST/DELETE /v1/volumes`, `POST …/actions/resize` |
 | `hetzner.object-storage/v1` | `HEAD/PUT/DELETE /{bucket}` on `<location>.your-objectstorage.com` (SigV4) |
 
+A server's place comes from its top-level `location`, which replaced
+`datacenter.location`. Hetzner deprecated `datacenter` with removal after 1 July 2026
+([changelog](https://docs.hetzner.cloud/changelog#2025-12-16-phasing-out-datacenters),
+read 2026-12-27); the resolver falls back to it when `location` is absent.
+
 A bucket reconcile checks `HEAD /{bucket}` and creates the bucket only on a
 404. When the create answers 409, the resolver reads the `<Code>` of S3's Error
 XML once and acts on it:

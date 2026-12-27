@@ -1,9 +1,9 @@
+import { describe, expect, it } from "vitest";
 import {
 	mainTrainReleasePhase,
 	storageClassForJob,
 	workflowJobTimeoutMinutes,
-} from "@hobo/ci-gh-actions";
-import { describe, expect, it } from "vitest";
+} from "#hobo/ci-gh-actions";
 
 describe("push-release-ghcr-images wiring", () => {
 	it("publishes only through hobo cd: an exported OCI layout, never docker push", async () => {

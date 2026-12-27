@@ -7,7 +7,7 @@ import {
 import type { ReleaseMonitorOptions } from "./observations.js";
 import { createReleaseWatch } from "./watch.js";
 
-type Route = Readonly<{
+export type AvailabilityRoute = Readonly<{
 	baseline: string;
 	candidate: string;
 	http: HttpTransport;
@@ -17,7 +17,7 @@ type Route = Readonly<{
 export function createAvailabilityProbe(
 	options: Omit<ReleaseMonitorOptions, "layer" | "metric">,
 	policy: Parameters<typeof createReleaseWatch>[1],
-	route: Route,
+	route: AvailabilityRoute,
 ) {
 	const { tenant } = options;
 	const watch = createReleaseWatch(
@@ -47,12 +47,9 @@ export function createAvailabilityProbe(
 	let pending = false;
 	let last = -1;
 	type Context = Parameters<typeof watch.evaluate>[0];
-	async function collect(
-		url: string,
-		observe: typeof watch.baseline,
-		atMs: number,
-		ctx: Context,
-	) {
+	type Look = boolean | "unknown" | "unavailable";
+	type Looks = Readonly<{ baseline: Look; candidate: Look }>;
+	async function look(url: string): Promise<Look> {
 		try {
 			const { status } = await http({
 				url,
@@ -61,16 +58,37 @@ export function createAvailabilityProbe(
 				timeoutMs: egress.maxTimeoutMs,
 				maxResponseBytes: egress.maxResponseBytes,
 			});
-			if (ctx.signal?.aborted) return "denied";
 			const ok = status >= 200 && status < 300;
-			if (!ok && !(status >= 500 && status < 600)) return "unknown";
-			return observe(
-				{ attributes: {}, traffic: 1, unit: "1", atMs, value: ok ? 1 : 0 },
-				ctx,
-			);
+			return ok || (status >= 500 && status < 600) ? ok : "unknown";
 		} catch {
 			return "unavailable";
 		}
+	}
+	async function read(): Promise<Looks> {
+		const [a, b] = await Promise.all([look(baseline), look(candidate)]);
+		return { baseline: a, candidate: b };
+	}
+	async function record(looks: Looks, atMs: number, ctx: Context) {
+		const sample = (look: Look, observe: typeof watch.baseline) =>
+			ctx.signal?.aborted
+				? "denied"
+				: look === true || look === false
+					? observe(
+							{
+								attributes: {},
+								traffic: 1,
+								unit: "1",
+								atMs,
+								value: look ? 1 : 0,
+							},
+							ctx,
+						)
+					: look;
+		const [a, b] = await Promise.all([
+			sample(looks.baseline, watch.baseline),
+			sample(looks.candidate, watch.candidate),
+		]);
+		return { baseline: a, candidate: b };
 	}
 	async function tick(ctx: Context) {
 		if (ctx.tenant !== tenant || ctx.signal?.aborted) return "denied";
@@ -80,18 +98,24 @@ export function createAvailabilityProbe(
 		if (pending || atMs <= last) return "duplicate";
 		pending = true;
 		try {
-			const [a, b] = await Promise.all([
-				collect(baseline, watch.baseline, atMs, ctx),
-				collect(candidate, watch.candidate, atMs, ctx),
-			]);
+			const samples = await record(await read(), atMs, ctx);
 			if (ctx.signal?.aborted) return "denied";
 			last = atMs;
 			const alert = await watch.evaluate({ ...ctx, tenant, now: () => now });
-			return { baseline: a, candidate: b, alert };
+			return { ...samples, alert };
 		} finally {
 			pending = false;
 		}
 	}
-	const { binding, layer, metric, health } = watch;
-	return Object.freeze({ binding, layer, metric, health, tick });
+	const { binding, layer, metric, health, evaluate } = watch;
+	return Object.freeze({
+		binding,
+		layer,
+		metric,
+		health,
+		evaluate,
+		read,
+		record,
+		tick,
+	});
 }

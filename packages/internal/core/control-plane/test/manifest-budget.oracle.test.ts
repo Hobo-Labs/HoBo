@@ -179,7 +179,7 @@ oracleProperty({
 		statement:
 			"Only manifest.policy.budgetPolicy declares a scoped hosting ceiling. A profile can lower it, and a per-action spend cap remains independently binding. Unsupported or misplaced financial declarations refuse planning.",
 		authority:
-			"docs/design/shared-budget-policy.md, Authored language; packages/cloud/README.md, shared hosting financial policy",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Authored language; packages/internal/core/control-plane/README.md, Budget-aware hosting placement: shared hosting financial policy",
 		limits:
 			"Manifest collection through the hosting planner's authored-policy boundary. Provider evidence, settlement and price arithmetic use separate laws.",
 	},
@@ -314,7 +314,7 @@ oracleProperty({
 		statement:
 			"Validating a pinned budget accepts a complete scoped policy and a liability sum from zero through the maximum safe integer. It reports invalid policy or overflowing liability before placement.",
 		authority:
-			"docs/design/shared-budget-policy.md, authored language and hard budget ceiling",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, authored language and hard budget ceiling",
 		limits:
 			"Validates pinned planning inputs. Placement, charging and settlement have independent observations.",
 	},

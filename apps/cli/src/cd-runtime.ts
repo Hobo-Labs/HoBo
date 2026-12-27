@@ -92,6 +92,7 @@ import {
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import type { CanaryTrialOptions } from "@hobo/cd-core/rollout";
 import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
@@ -158,6 +159,7 @@ import {
 	applicationRealizer,
 	type PlayContext,
 } from "./cd-application-target.js";
+import { canaryTrialOptions, canaryTrialRefusal } from "./cd-canary-trial.js";
 import {
 	declaredRailCatalog,
 	loadDeclaredRails,
@@ -176,6 +178,7 @@ import {
 	loadGitopsPublishers,
 	undeclaredPublisher,
 } from "./cd-gitops-camps.js";
+import { createCdGovernance } from "./cd-governance.js";
 import {
 	bindAppleObservation,
 	bindNativeRelease,
@@ -222,7 +225,11 @@ import {
 	yardTopology,
 } from "./cd-topology.js";
 import { type YardCatalogs, yardCatalogs } from "./cd-yard-catalogs.js";
-import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
+import {
+	yardMigrationOrigin,
+	yardMigrationPin,
+	yardTrails,
+} from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import {
@@ -345,6 +352,7 @@ export type CdRuntime = Readonly<{
 	publishedUpdates?: ReturnType<typeof createPublishedUpdateAdapter>;
 	cd: ComposedContinuousDelivery;
 	escalations?: Escalations;
+	canaryTrials?: readonly CanaryTrialOptions[];
 	releaseRetention?: ApplicationSources["retention"];
 	hostedRelease?: (
 		plan: Parameters<typeof bindHostedRelease>[1],
@@ -576,6 +584,19 @@ async function openComposedCdRuntime(
 			"cd-topology-invalid",
 			"The release host cannot run action executors.",
 			"Declare actionExecutors for a host that hobo serve cd runs.",
+		);
+	const canaryTrials = declared.canaryTrials ?? [];
+	const trialRefusal = canaryTrialRefusal(canaryTrials, {
+		camps: declared.value,
+		routes: declared.routes,
+		simulate: config.simulate,
+		enrolled: enrollment !== undefined,
+	});
+	if (trialRefusal)
+		return refusal(
+			"cd-topology-invalid",
+			trialRefusal,
+			"Declare canaryTrials only for managed staging Camps with a Station traffic route, on a host that hobo serve cd runs.",
 		);
 	if (
 		enrollment &&
@@ -1238,6 +1259,22 @@ async function openComposedCdRuntime(
 				return region ? { region } : undefined;
 			},
 			...(escalations ? { escalations } : undefined),
+			...(canaryTrials.length > 0 && {
+				canaryTrials: canaryTrials.flatMap((trial) => {
+					const route = declared.routes?.get(trial.camp);
+					return route
+						? [
+								canaryTrialOptions(trial, {
+									cd,
+									principal: `hobo-serve-cd:${config.stationId}`,
+									route,
+									http,
+									credentials,
+								}),
+							]
+						: [];
+				}),
+			}),
 			...(enrollment &&
 				yardResolver && {
 					productionYard: {
@@ -1297,6 +1334,7 @@ async function openComposedCdRuntime(
 			host: {
 				readYardTrail: (set, resource) => readYardTrail(base, set, resource),
 				cd,
+				governance: createCdGovernance({ cd, store, ctx }),
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,
@@ -1748,13 +1786,15 @@ function withYardResolution(
 							sourceGrant.delivery.products.length !== services.length))
 				)
 					throw new Error("Invalid Yard source grant.");
+				const origin = input.restores
+					? yardMigrationOrigin(await scope.desired.resolved(input.restores))
+					: { sourceCampId: input.sourceCampId, sourceSetId: source?.setId };
 				const migration = yardMigrationPin({
 					routes,
 					station,
 					tenant: ctx.tenant,
 					campId: input.campId,
-					sourceCampId: input.sourceCampId,
-					sourceSetId: source?.setId,
+					...origin,
 					migrationId: app.spec.migrationId,
 					build: input.build,
 				});

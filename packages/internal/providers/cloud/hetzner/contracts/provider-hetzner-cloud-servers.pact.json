@@ -83,13 +83,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -168,13 +164,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -220,13 +212,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -268,13 +256,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -316,13 +300,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -364,13 +344,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -412,13 +388,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {
@@ -460,13 +432,9 @@
               "id": 22,
               "name": "cx22"
             },
-            "datacenter": {
-              "id": 4,
-              "name": "fsn1-dc14",
-              "location": {
-                "id": 1,
-                "name": "fsn1"
-              }
+            "location": {
+              "id": 1,
+              "name": "fsn1"
             },
             "public_net": {
               "ipv4": {

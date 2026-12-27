@@ -50,28 +50,30 @@ function check(name: string, model: string, cfg: string, violation?: string) {
 }
 try {
 	check("WebSocketOutboundEvents", source, config);
-	for (const [index, [before, after, invariant]] of [
+	for (const [index, [before, after, invariant]] of (
 		[
-			"/\\ ~retired /\\ ~busy /\\ Len(pending) > 0",
-			"/\\ ~retired /\\ Len(pending) > 0",
-			"NoOverlap",
-		],
-		[
-			"/\\ retired' = TRUE /\\ overflow' = TRUE",
-			"/\\ retired' = FALSE /\\ overflow' = TRUE",
-			"OverflowRetires",
-		],
-		[
-			"Append(processed, Head(pending))",
-			"Append(processed, events[Len(events)])",
-			"Ordered",
-		],
-		[
-			'IF closing /\\ Head(pending) # "close"',
-			"IF FALSE",
-			"NoMessageAfterClose",
-		],
-	].entries()) {
+			[
+				"/\\ ~retired /\\ ~busy /\\ Len(pending) > 0",
+				"/\\ ~retired /\\ Len(pending) > 0",
+				"NoOverlap",
+			],
+			[
+				"/\\ retired' = TRUE /\\ overflow' = TRUE",
+				"/\\ retired' = FALSE /\\ overflow' = TRUE",
+				"OverflowRetires",
+			],
+			[
+				"Append(processed, Head(pending))",
+				"Append(processed, events[Len(events)])",
+				"Ordered",
+			],
+			[
+				'IF closing /\\ Head(pending) # "close"',
+				"IF FALSE",
+				"NoMessageAfterClose",
+			],
+		] as const
+	).entries()) {
 		if (source.split(before).length !== 2)
 			throw new Error(`mutation target changed: ${before}`);
 		check(

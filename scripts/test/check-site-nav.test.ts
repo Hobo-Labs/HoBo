@@ -3,6 +3,9 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("apps/site/src/nav.ts");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 

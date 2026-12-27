@@ -4,15 +4,11 @@ import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	credentialScope,
+	type ExecResult,
 	type IacProgram,
 	type IacProvider,
 	isAmbientCredentialKey,
 } from "../src/index.js";
-
-// S2-03b: the Executor sandbox contract. Full Firecracker is out of scope; this
-// in-process backend enforces the same invariants deterministically — creds only
-// via the injected scoped token, no ambient cloud creds, egress bounded to an
-// allowlist — and streams exec.* facts through a terminal exec.Succeeded/Failed.
 
 function mockIac(opts: { failApply?: string[] } = {}): IacProvider {
 	const fail = new Set(opts.failApply ?? []);
@@ -32,9 +28,7 @@ function mockIac(opts: { failApply?: string[] } = {}): IacProvider {
 				stack: program.stackName,
 			};
 		},
-		async destroy() {
-			/* no-op local backend */
-		},
+		async destroy() {},
 		async refresh() {
 			return { drift: false, observed: {} };
 		},
@@ -64,6 +58,10 @@ function cred(resourceId = "api") {
 			action: "apply",
 		}),
 	});
+}
+
+function outputLine(result: ExecResult) {
+	return result.events.find(({ type }) => type === "exec.Output")?.data.line;
 }
 
 describe("Executor: sandboxed preview+apply against an injected IacProvider", () => {
@@ -204,7 +202,8 @@ describe("Executor: sandboxed preview+apply against an injected IacProvider", ()
 			"exec.Succeeded",
 		]);
 		expect(result.outputs.endpoint).toBe("api.local");
-		expect(result.sandbox.ambientCredentials).toBe(false);
+		expect(result.sandbox).not.toHaveProperty("ambientCredentials");
+		expect(outputLine(result)).toContain("ambientCredentials=unchecked");
 		expect(result.sandbox.backend).toBe("in-process");
 	});
 
@@ -223,8 +222,6 @@ describe("Executor: sandboxed preview+apply against an injected IacProvider", ()
 describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 	it("refuses fatally when any ambient cloud credential is visible to the run", async () => {
 		const executor = createInProcessExecutor({ iac: mockIac() });
-		// Ambient creds are proven absent by contract: passing them in makes the run
-		// fail fatally; the only permitted credential is the injected scoped token.
 		const result = await executor.run(program(), cred(), {
 			ambientEnv: {
 				AWS_ACCESS_KEY_ID: "AKIAEXAMPLE",
@@ -234,6 +231,7 @@ describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 		expect(result.status).toBe("failed");
 		if (result.status !== "failed") return;
 		expect(result.classification).toBe("fatal");
+		expect(result.sandbox.ambientCredentials).toBe(true);
 		expect(result.reason).toContain("sandbox.ambient_credentials");
 		expect(result.reason).toContain("AWS_ACCESS_KEY_ID");
 		expect(result.reason).toContain("CLOUDFLARE_API_TOKEN");
@@ -244,7 +242,7 @@ describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 		const result = await executor.run(program(), cred(), { ambientEnv: {} });
 		expect(result.status).toBe("succeeded");
 		expect(result.sandbox.ambientCredentials).toBe(false);
-		// The known cloud cred env vars the sandbox actively scans for.
+		expect(outputLine(result)).toContain("ambientCredentials=false");
 		expect(isAmbientCredentialKey("TEAM_HOST_ACCESS_TOKEN")).toBe(true);
 	});
 

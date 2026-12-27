@@ -503,7 +503,7 @@ describe("policy-directed unpriced IaC admission", () => {
 				{ ...valid, [Symbol("unknown")]: true },
 			]) {
 				expect(
-					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: malformed values deliberately exercise the expectation boundary.
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 					await financial.admit("bad-expectation", plan, expected as never),
 				).toMatchObject({
 					status: "denied",
@@ -518,7 +518,7 @@ describe("policy-directed unpriced IaC admission", () => {
 			authority.close();
 		}
 	});
-	/* oxlint-disable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: intentionally malformed values test the external request boundary. */
+	/* oxlint-disable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
 	it("rejects inaccessible and malformed request data before invoking traps or authorities", async () => {
 		let traps = 0;
 		let authorityCalls = 0;
@@ -585,9 +585,9 @@ describe("policy-directed unpriced IaC admission", () => {
 		];
 		for (const input of cases) {
 			const result = await admitUnpricedIacTarget(
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: malformed inputs intentionally exercise the public runtime boundary.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				input as never,
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: malformed dependencies intentionally exercise the public runtime boundary.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				deps as never,
 			);
 			expect(result).toMatchObject({
@@ -934,7 +934,7 @@ describe("policy-directed unpriced IaC admission", () => {
 			const bad = createIacFinancialServices({
 				authority: {
 					...authority,
-					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: model a malformed JavaScript authority at the trust boundary.
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 					revalidateUnbounded: () => value as never,
 				},
 				now: () => now,

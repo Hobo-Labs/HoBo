@@ -8,6 +8,7 @@ export type DeliveryRequest = (PromoteOriginRequest | StopPromotionRequest | Ret
 export type PipelineName = string
 export type AutoPromotion = ("AUTO_PROMOTION_DISABLED" | "AUTO_PROMOTION_NEWEST" | "AUTO_PROMOTION_MATCH_UPSTREAM" | "AUTO_PROMOTION_MATCH_NODE")
 export type Availability = ("AVAILABILITY_ONE_OF" | "AVAILABILITY_ALL" | "AVAILABILITY_QUORUM")
+export type GraphProposalVerb = (DeliveryVerb | "canary-trial")
 
 export interface CueDefinitions {
 DeliveryVerb?: DeliveryVerb
@@ -35,6 +36,7 @@ GraphCandidate?: GraphCandidate
 GraphExemption?: GraphExemption
 GraphVerification?: GraphVerification
 GraphDelivery?: GraphDelivery
+GraphProposalVerb?: GraphProposalVerb
 GraphProposal?: GraphProposal
 PipelineGraph?: PipelineGraph
 }
@@ -167,7 +169,7 @@ proposalId: string
 proposedBy: string
 reason: string
 subject: string
-verb: DeliveryVerb
+verb: GraphProposalVerb
 }
 export interface PipelineGraph {
 /**

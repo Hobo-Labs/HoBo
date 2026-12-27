@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import {
 	IROH_RELAY_VERSION,
 	irohRelayAsset,
@@ -15,6 +16,8 @@ import {
 	serviceImageDockerfile,
 	shipsServiceImages,
 } from "../release/push-release-service-image.mts";
+
+readsLiveTree("packages/internal/fleet/p2p/package.json");
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
@@ -203,6 +206,18 @@ describe("the release workflow's fleet service images", () => {
 			);
 		}
 		assert.equal(SERVICE_IMAGES["hobo-fleet-relay"].stage, undefined);
+	});
+
+	it("loads the pinned relay downloader from a fleet package that declares core", () => {
+		const lane = read("scripts/ci/lanes/fleet-integration.sh");
+		const workspace = "packages/internal/fleet/p2p";
+		const manifest = JSON.parse(read(`${workspace}/package.json`));
+		assert.equal(manifest.dependencies["@hobo/core"], "workspace:*");
+		assert.ok(
+			lane.includes(
+				`pnpm --dir ${workspace} exec node --input-type=module --eval`,
+			),
+		);
 	});
 
 	it("stages the relay binary from the same pinned iroh release as fleet integration", () => {

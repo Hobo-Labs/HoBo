@@ -109,10 +109,22 @@ export {
 	withExecution,
 } from "./cloud/execution.js";
 export {
+	folderNamedDeployment,
+	folderNamedRefusal,
+} from "./cloud/folder-named-deployment.js";
+export {
 	BINDLE_MANIFEST_FILE,
-	deploymentIdFor,
 	loadProjectManifest,
 } from "./cloud/manifest.js";
+export {
+	deploymentIdFor,
+	folderName,
+	type ParsedProjectId,
+	PROJECT_FILE,
+	readProjectId,
+	saveProjectId,
+	type UnsavedProjectId,
+} from "./cloud/project-id.js";
 export {
 	BUILD_MANIFEST_PATH,
 	BuildError,

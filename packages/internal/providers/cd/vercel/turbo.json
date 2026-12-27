@@ -3,6 +3,13 @@
   "extends": ["//"],
   "tasks": {
     "typecheck": { "tags": ["ci"] },
-    "test": { "tags": ["ci"] }
+    "test": {
+      "tags": ["ci"],
+      "inputs": [
+				"$TURBO_EXTENDS$",
+				"$TURBO_ROOT$/apps/mcp/README.md",
+				"$TURBO_ROOT$/scripts/lib/ts-loader.mts"
+			]
+    }
   }
 }

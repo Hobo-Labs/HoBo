@@ -2,6 +2,7 @@ import type { CredentialResolver, Outcome } from "@hobo/cd-core";
 import type { CommandModule, CommandResult } from "@hobo/commands";
 import { HostingTransitionPhase } from "@hobo/control-plane";
 import { checkHash } from "./_generated/cue/controller/parse.js";
+import type { ModuleImporter } from "./cd-delivery-module.js";
 import {
 	type CdDeployFlags,
 	type CdDeployHost,
@@ -27,6 +28,7 @@ export type CdHostOpener = (
 		env: Readonly<Record<string, string | undefined>>;
 		home: string;
 		topologyFiles?: readonly string[];
+		importModule?: ModuleImporter;
 		credentials?: CredentialResolver;
 	}>,
 ) => Promise<Outcome<OpenedCdHost>>;
@@ -59,10 +61,16 @@ export function cdTopologyFiles(
 	return [...new Set(files)];
 }
 
-export const openDefaultCdHost: CdHostOpener = async (input) => {
+export async function loadDefaultCdHost() {
 	const { openCdRuntime } = await import("./cd-runtime.js");
 	const { withOwnerJournalFleet } = await import("./cd-owner-journal.js");
 	const { lazyOwnerCredentials } = await import("./cd-owner-credentials.js");
+	return { openCdRuntime, withOwnerJournalFleet, lazyOwnerCredentials };
+}
+
+export const openDefaultCdHost: CdHostOpener = async (input) => {
+	const { openCdRuntime, withOwnerJournalFleet, lazyOwnerCredentials } =
+		await loadDefaultCdHost();
 	const journal = await withOwnerJournalFleet(input.env, input.cwd);
 	const owner = input.credentials ? undefined : lazyOwnerCredentials(input);
 	const credentials = input.credentials ?? owner?.credentials;
@@ -77,6 +85,7 @@ export const openDefaultCdHost: CdHostOpener = async (input) => {
 		...(input.topologyFiles
 			? { topologyFiles: input.topologyFiles }
 			: undefined),
+		...(input.importModule ? { importModule: input.importModule } : undefined),
 		...(credentials ? { credentials } : undefined),
 	}).catch(async (error) => {
 		await owner?.close();

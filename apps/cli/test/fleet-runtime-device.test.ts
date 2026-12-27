@@ -202,6 +202,7 @@ describe("the device runtime", () => {
 		});
 		const member = await runtime.io.deviceMemberId();
 		const client = await runtime.client({ kind: "device" });
+		expect(member).toMatchObject({ ok: true });
 		expect(client.ok).toBe(true);
 		if (!client.ok || !member.ok) return;
 		const left = await client.value.leave({ memberId: member.value });

@@ -110,7 +110,9 @@ with the create.
 
 A patch carries the `metadata.uid` of the object that was checked and a delete
 sends it as `preconditions.uid`, so the apiserver refuses either one when the
-object was deleted and recreated in between. `desired.labels` may not set
+object was deleted and recreated in between. A delete also sends
+`propagationPolicy: Background`, because the API otherwise leaves the Pods of a
+deleted Job running. `desired.labels` may not set
 `app.kubernetes.io/managed-by` to anything else. Objects the resolvers created
 before the annotation existed carry no proof: add the label and the annotation
 the refusal names, or remove the object.
@@ -143,9 +145,16 @@ the refusal names, or remove the object.
   and deleted a ClusterIP Service over verified TLS against a disposable
   Kubernetes v1.34.1 apiserver with etcd, and was refused when another owner
   asked for the same Service. It confirmed the Service was absent after
-  deletion. The proof covers the Service resolver; workload rollout and the
-  other catalog entries are outside this live test. Their offline tests use
-  an injected transport.
+  deletion.
+- **Live Deployment rollout.** The same test file rolled a two-replica
+  Deployment out on a one-node k3s v1.34.2 cluster. The resolver reported it
+  pending, then ready once both Pods passed their HTTP readiness probe. A changed
+  Pod template replaced both Pods. A template whose probe never passes was
+  reported `failed` after its progress deadline. Another owner's delete was
+  refused, and after the owner's delete no Pod was left. The cluster is
+  disposable and local, so this does not cover a managed cluster, a private
+  registry or a load balancer. The other catalog entries are outside the live
+  test; their offline tests use an injected transport.
 
 - **No `kubectl proxy`.** See the two-lanes table above.
 - **No Resource Definitions are registered** for the `kubernetes.*` product ids,
@@ -154,15 +163,16 @@ the refusal names, or remove the object.
 - **Built-ins only.** Anything an operator installs — a Postgres CRD, a queue
   CRD — is out of scope by construction, not by omission.
 
-### Repeat the live Service check
+### Repeat the live checks
 
-The `pinned-images-docker` CI lane runs this check against a k3s API server when
-this package changes. To repeat it on another cluster:
+The `pinned-images-docker` CI lane runs these checks against a one-node k3s cluster
+when this package changes. To repeat them on another cluster:
 
 Use a disposable namespace and a kubeconfig with inline CA data and a scoped
-bearer token that can get, create, and delete Services there. The test checks
-for a fresh name, deletes the Service in cleanup, and polls for its absence.
-The offline suite skips this case when the kubeconfig path is unset.
+bearer token that can get, create, patch and delete Services and Deployments
+and list Pods there. The nodes must be able to pull the BusyBox image the test
+pins. Each test uses a fresh name, deletes what it created in cleanup, and polls
+until it is gone. The offline suite skips both when the kubeconfig path is unset.
 
 ```bash
 HOBO_KUBERNETES_LIVE_KUBECONFIG=/path/to/disposable-kubeconfig \

@@ -73,6 +73,7 @@ import type {
 	ReconcilerLease,
 	ReconcilerTransport,
 	RegistrySources,
+	RollbackReviews,
 	RolloutEngine,
 	RunbookExecutor,
 	SetResolver,
@@ -262,6 +263,7 @@ export type ComposedContinuousDelivery = ContinuousDelivery &
 	Readonly<DeliveryCommands> &
 	Readonly<{
 		sink: TelemetrySink;
+		rollbackReviews: RollbackReviews;
 		verificationCommands: VerificationCommands;
 		deliveryActions: DeliveryActions;
 		topology: TopologyReader;
@@ -628,7 +630,8 @@ export function wireContinuousDelivery(
 			telemetry: sink,
 		}),
 	};
-	const promotions = put("promotions", f.createPromotionService(promotionDeps));
+	const rollbackReviews = f.createPromotionService(promotionDeps);
+	const promotions = put("promotions", rollbackReviews);
 	latePromotions.bind(promotions);
 	const health = a.releaseHealth?.(scope);
 	const delivery: DeliveryCommands = {};
@@ -807,6 +810,7 @@ export function wireContinuousDelivery(
 		pipelines,
 		windows,
 		promotions,
+		rollbackReviews,
 		rollouts,
 		verification,
 		verificationCommands,

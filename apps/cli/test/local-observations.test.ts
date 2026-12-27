@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { PromotionRecordSchema, PromotionState } from "@hobo/cd-core";
 import { createHoboCli } from "@hobo/commands";
 import { createHoboMcpServer } from "@hobo/mcp";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import {
 	type LocalDeploymentReceipt,
 	LocalDeploymentReceiptSchema,
@@ -35,7 +35,7 @@ const promotions = [
 interface Sources {
 	readonly yard?: DeploymentRecordSources["yard"];
 	readonly deployment?: () => Promise<LocalDeploymentReceipt | undefined>;
-	readonly alive?: (pid: number) => boolean;
+	readonly condition?: DeploymentRecordSources["condition"];
 	readonly promotions?: DeploymentRecordSources["promotions"];
 }
 
@@ -51,7 +51,9 @@ function hostDeps(overrides: Sources = {}): LocalObservationHost {
 		records: createDeploymentRecords({
 			yard: overrides.yard ?? (async () => undefined),
 			local: overrides.deployment ?? (async () => receipt),
-			alive: overrides.alive ?? ((pid) => pid === 4242),
+			condition:
+				overrides.condition ??
+				(async ({ pid }) => ({ state: pid === 4242 ? "running" : "stopped" })),
 			promotions:
 				overrides.promotions ??
 				(async () =>
@@ -94,10 +96,31 @@ it("reports the local lease's liveness, and no row without a deployment", async 
 		],
 		more: false,
 	});
-	const stopped = host({ alive: () => false })["monitoring-health"];
+	const stopped = host({
+		condition: async () => ({ state: "quarantined", reason: "", commands: [] }),
+	})["monitoring-health"];
 	expect((await stopped?.(request()))?.rows[0]?.state).toBe("unhealthy");
 	const none = host({ deployment: async () => undefined })["monitoring-health"];
 	expect(await none?.(request())).toEqual({ rows: [], more: false });
+});
+
+it("reads health without opening the Yard or CD journal and surfaces a local failure", async () => {
+	const journal = vi.fn(async () => {
+		throw new Error("journal locked");
+	});
+	const sources = { yard: journal, promotions: journal };
+	const health = host(sources)["monitoring-health"];
+	expect((await health?.(request()))?.rows[0]?.state).toBe("healthy");
+	const unreadable = host({
+		...sources,
+		deployment: async () => {
+			throw new Error("unreadable lease");
+		},
+	});
+	await expect(unreadable["monitoring-health"]?.(request())).rejects.toThrow(
+		"unreadable lease",
+	);
+	expect(journal).not.toHaveBeenCalled();
 });
 
 it("orders releases by request time, pages them and keeps only failures as incidents", async () => {
@@ -136,7 +159,7 @@ it("lists the running local lease among the deployments by its start time", asyn
 	});
 	const stopped = await host({
 		deployment: async () => started,
-		alive: () => false,
+		condition: async () => ({ state: "stopped" }),
 	})["monitoring-releases"]?.(request());
 	expect(stopped?.rows[2]?.state).toBe("unhealthy");
 	const incidents = await host({ deployment: async () => started })[

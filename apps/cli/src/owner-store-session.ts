@@ -1,5 +1,6 @@
 import {
 	createRelaySetupStore,
+	createVercelSetupStore,
 	type RelaySetupStore,
 	readBitwardenEntry,
 } from "./owner-relay-store.js";
@@ -105,6 +106,9 @@ export interface OwnerStoreSessions {
 	credentials(cwd: string, family?: "ci" | "cd"): CredentialResolver;
 	entries(cwd: string, family?: "ci" | "cd"): OwnerStoreEntries;
 	relaySetup?(cwd: string): RelaySetupStore;
+	vercelSetup?(
+		cwd: string,
+	): { binding: BitwardenBinding; store: RelaySetupStore } | undefined;
 	agentVault(cwd: string, family?: "ci" | "cd"): AgentVaultRouter | undefined;
 	close(): Promise<void>;
 }
@@ -598,6 +602,31 @@ export function createOwnerStoreSessions(options: {
 			return agentVault === undefined
 				? { established: true, store: current.label }
 				: { established: true, store: current.label, agentVault };
+		},
+		vercelSetup(cwd) {
+			const project = projectOf(cwd);
+			if (
+				project !== hostProject ||
+				!options.bitwardenBinding ||
+				!options.pinBitwardenDeployment
+			)
+				return;
+			const current = currentFor(project, "ci");
+			if (!current)
+				throw new OwnerCredentialUnavailable(
+					`owner://${VERCEL_DEPLOY_ENTRIES.token}`,
+					"no-session",
+				);
+			return {
+				binding: options.bitwardenBinding.binding,
+				store: createVercelSetupStore(current.store, () => {
+					if (currentFor(project, "ci") !== current)
+						throw new OwnerCredentialUnavailable(
+							`owner://${VERCEL_DEPLOY_ENTRIES.token}`,
+							"no-session",
+						);
+				}),
+			};
 		},
 		relaySetup(cwd) {
 			const project = projectOf(cwd);

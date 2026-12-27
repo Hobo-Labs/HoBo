@@ -158,6 +158,95 @@ describe("delivery actions", () => {
 		]);
 	});
 
+	it("only proposes an action when asked to propose, whoever asks", async () => {
+		const { h, actions, running } = world();
+		const abort = {
+			verb: "abort",
+			id: await running(),
+			reason: "canary errors",
+		} as const;
+		expect(
+			value(await actions().propose(abort, h.ctx(APPROVER))),
+		).toMatchObject({
+			status: "proposed",
+			proposal: { state: "awaiting-approval" },
+		});
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f1");
+		h.authorizer.deny.add("promotion.abort");
+		expect(code(await actions().propose(abort, h.ctx(AGENT)))).toBe(
+			"authz-denied",
+		);
+	});
+
+	it("lets only the proposer withdraw a request, and then refuses to approve it", async () => {
+		const { h, actions, running } = world();
+		const abort = {
+			verb: "abort",
+			id: await running(),
+			reason: "canary errors",
+		} as const;
+		const { id } = value(await actions().propose(abort, h.ctx(AGENT)));
+		const withdrawal = { id, reason: "the incident ended" };
+		expect(code(await actions().withdraw(withdrawal, h.ctx(APPROVER)))).toBe(
+			DELIVERY_ACTION_REASON.notFound,
+		);
+		value(await actions().withdraw(withdrawal, h.ctx(AGENT)));
+		expect(
+			code(await actions().dispatch({ verb: "approve", id }, h.ctx(APPROVER))),
+		).toBe(DELIVERY_ACTION_REASON.closed);
+		expect(openProposals(await actions().proposals(), "acme/shop")).toEqual([]);
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f1");
+
+		const again = value(
+			await actions().propose({ ...abort, reason: "again" }, h.ctx(AGENT)),
+		);
+		value(
+			await actions().dispatch(
+				{ verb: "approve", id: again.id },
+				h.ctx(APPROVER),
+			),
+		);
+		expect(
+			code(
+				await actions().withdraw(
+					{ id: again.id, reason: "too late" },
+					h.ctx(AGENT),
+				),
+			),
+		).toBe(DELIVERY_ACTION_REASON.closed);
+	});
+
+	it("grants a canary trial only through an agent's proposal that a person approves", async () => {
+		const { h, actions, running } = world();
+		const trial: DeliveryAction = {
+			verb: "canary-trial",
+			id: await running(),
+			campId: "staging-1",
+			mode: "manual",
+			scope: "a".repeat(64),
+			reason: "error rate doubled",
+			idempotencyKey: "incident-1",
+		};
+		expect(code(await actions().dispatch(trial, h.ctx(APPROVER)))).toBe(
+			DELIVERY_ACTION_REASON.unsupported,
+		);
+		const { id } = value(await actions().dispatch(trial, h.ctx(AGENT)));
+		const approve: DeliveryAction = { verb: "approve", id };
+		expect(code(await actions().dispatch(approve, h.ctx(AGENT)))).toBe(
+			DELIVERY_ACTION_REASON.unauthorized,
+		);
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f1");
+		value(await actions().dispatch(approve, h.ctx(APPROVER)));
+		expect(await actions().proposals()).toMatchObject([
+			{
+				proposal: { action: trial, proposedBy: "agent:agent-7" },
+				decided: { decision: "approved", decidedBy: "user:lead@acme" },
+				settled: { outcome: "applied", subject: trial.id },
+			},
+		]);
+		expect((await h.desired.current(camp("staging-1")))?.buildId).toBe("f1");
+	});
+
 	it("keeps a rejected or expired proposal from acting", async () => {
 		const { h, actions, reruns } = world();
 		const retry = (reason: string): DeliveryAction => ({
@@ -225,7 +314,11 @@ describe("delivery actions", () => {
 		expect(value(await send(again))).toMatchObject({ status: "applied", id });
 	});
 
-	it.each(["verification-still-running", "verification-suite-unsupported"])(
+	it.each([
+		"verification-still-running",
+		"verification-suite-unsupported",
+		PROMOTION_REASON.contractUncertain,
+	])(
 		"keeps an approved proposal open when it cannot run yet: %s",
 		async (cause) => {
 			const { h, actions, refusals, reruns } = world();

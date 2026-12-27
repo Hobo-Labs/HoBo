@@ -253,6 +253,8 @@ session and never from the environment. It runs only once HoBo MCP's
 is reported as skipped, with the entry and the variables named in the test
 title.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Architecture evidence
 
 The package follows parse, don't validate. Every untrusted input becomes a

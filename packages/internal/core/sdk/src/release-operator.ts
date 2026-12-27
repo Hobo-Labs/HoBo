@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+	PROMOTIONS_MAX_LIMIT,
 	parseReleaseActionRequest,
 	parseReleaseActionResponse,
 	RELEASE_ACTION_REASONS,
@@ -14,6 +15,7 @@ import {
 	parseBudgetPolicyDocumentJson,
 } from "@hobo/core";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
+import { type CampGovernance, campGovernance } from "./camp-governance.js";
 import {
 	digest,
 	fields,
@@ -25,6 +27,7 @@ import {
 	type ReleaseView,
 	releasePage,
 	releaseView,
+	text,
 	validLabel,
 } from "./release-views.js";
 
@@ -240,7 +243,7 @@ function refusal(data: JsonObject, meta: Metadata): Failure {
 	return fail("INVALID_RESPONSE", meta);
 }
 
-async function read<T extends ReleasePage | ReleaseView>(
+async function read<T extends ReleasePage | ReleaseView | JsonObject>(
 	options: ReleaseOperatorOptions,
 	path: string,
 	check: (value: JsonObject) => value is JsonObject & T,
@@ -260,7 +263,7 @@ async function read<T extends ReleasePage | ReleaseView>(
 		return fail("INVALID_RESPONSE", result);
 	const value = data.value;
 	if (
-		!("items" in value) &&
+		"releaseId" in value &&
 		options.minimumAssurance &&
 		value.assurance !== "identical-bytes" &&
 		value.assurance !== options.minimumAssurance
@@ -334,6 +337,42 @@ async function action(
 	return { ...common, ok: false, decision, reason: response.reason };
 }
 
+async function governance(
+	options: ReleaseOperatorOptions,
+	campId: string,
+): Promise<ReleaseReadResult<CampGovernance>> {
+	const query = new URLSearchParams({ camp: campId });
+	const part = (path: string, names: readonly string[]) =>
+		read<JsonObject>(options, path, (value): value is JsonObject =>
+			fields(value, names),
+		);
+	const [status, compliance, promotions] = await Promise.all([
+		part(`/v1/cd/camps/${encodeURIComponent(campId)}/status`, [
+			"campId",
+			"current",
+			"drift",
+			"observation",
+			"inventory",
+		]),
+		part(`/v1/cd/compliance?${query}`, ["compliance"]),
+		part(`/v1/cd/promotions?${query}&limit=${PROMOTIONS_MAX_LIMIT}`, [
+			"promotions",
+		]),
+	]);
+	if (!status.ok) return status;
+	if (!compliance.ok) return compliance;
+	if (!promotions.ok) return promotions;
+	if (status.value.inventory === undefined)
+		return fail("INSUFFICIENT_EVIDENCE", status);
+	const value = campGovernance(
+		campId,
+		{ ...status.value, inventory: status.value.inventory },
+		compliance.value.compliance,
+		promotions.value.promotions,
+	);
+	return value ? { ...status, value } : fail("INVALID_RESPONSE", status);
+}
+
 export function releaseOperator(config: ReleaseOperatorOptions) {
 	const options = Object.freeze({
 		...config,
@@ -400,6 +439,11 @@ export function releaseOperator(config: ReleaseOperatorOptions) {
 				(value): value is JsonObject & ReleaseOperationView =>
 					operationView(value, app, id),
 			);
+		},
+		async governance(
+			campId: string,
+		): Promise<ReleaseReadResult<CampGovernance>> {
+			return text(campId) ? governance(options, campId) : invalid();
 		},
 		action: (request: ReleaseCommand) => action(options, request),
 	});

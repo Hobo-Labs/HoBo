@@ -369,7 +369,7 @@ Name the package and base before editing. If `lint:pr-scope` flags multiple pack
 - **Live migration executors** (`@hobo/trails`, upgrade-migration-engine): upgrade preflight/compatibility evidence (`upgrade-preflight.ts`, fail-closed scope-boundary guard), expand→backfill→contract over a real SQLite store (`migration-executor.ts`, snapshot-before-mutation, compat-gated destructive contract), pooled→siloed zero-loss tenant move (`tenant-move-port.ts`: fence → drain → export/import → checksum-gated reap), live CDC data-dual ports. Emit the `migration.*` event family only.
 - **Event-body evolution gate** (`@hobo/data-events`): bumping any pinned event body (e.g. `migration.*`) **requires** a total upcaster plus an append-only entry in `packages/internal/data/events/corpus/golden-replay-baseline.json`; corpus coverage/purity/append-only violations fail the test lane and with it can-deploy. Never edit or delete pinned corpus entries.
 - **Jurisdiction & residency**: legal geography is typed in `@hobo/core` (`ports/jurisdiction.ts`) — `evaluateResidency` is pure and **fail-closed** (unmapped region = conflict); tenants carry `residency` constraints; Gatekeeper reports a `residency` gate. Compliance rules ride `@hobo/policy` (residency pack, control→evidence packs). Never bypass with untyped region strings.
-- Residual classical credentials: `@hobo/fleet-connectivity` secretless connector plugins (postgres/tcp/mysql/redis + registry); isolation tiers; workload dials named endpoints only — never receives material.
+- Residual classical credentials: `@hobo/fleet-connectivity` secretless connector plugins (postgres/tcp + registry); isolation tiers; workload dials named endpoints only — never receives material.
 - WIT: `hobo:secrets@0.1.0` under `@hobo/runtime-wit` (experimental); bridge with `asHoboSecretsStore`.
 - Agents / `hobo dev`: schemaOnlyView + contract-asserted fixtures; no plaintext in agent context, events, or IaC.
 Avoid shared/global files unless the task explicitly requires them:
@@ -885,6 +885,15 @@ someone's real state. To run against one home on purpose, set
 `test/hobo-home-isolation.test.ts` holds the rule. A child process given an
 environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
 which this setup cannot see: pass the child the test's `HOBO_HOME`.
+
+The run's root is also its `TMPDIR`, `TMP` and `TEMP`, so a folder that a test,
+the code it calls or a child process makes there and never removes goes when the
+run ends. Still remove what a test makes: a run that is killed leaves its root
+behind. The root adds 10 bytes to a temporary path, and a Unix socket path holds
+at most 107 bytes on Linux, so `scripts/ci/dependent-tests.mts` gives a shard a
+scratch path of at most 27 bytes and tests see at most 37. A Vitest config that
+does not extend the root config gets this only by listing
+`test/setup/hobo-test-homes.ts` in its `globalSetup`.
 
 ### Characterization (approval) tests — for generated artifacts
 

@@ -73,7 +73,7 @@ function nativeProjection(binding: YardBinding): NativeProjection | undefined {
 	)
 		throw new Error("A prebuilt binding needs its native resource name.");
 	if (
-		["script", "image", "artifactDigest", "ownershipRef"].some((key) =>
+		["script", "image", "artifactDigest"].some((key) =>
 			Object.hasOwn(parameters, key),
 		)
 	)
@@ -99,7 +99,7 @@ function nativeProjection(binding: YardBinding): NativeProjection | undefined {
 	return {
 		kinds: ["oci"],
 		logicalId: parameters.name,
-		desired: ({ image, artifactDigest, owner, logicalId }) => {
+		desired: ({ image, artifactDigest, logicalId }) => {
 			if (!image)
 				throw new Error(
 					"Native delivery requires the approved image pinned by digest.",
@@ -109,7 +109,6 @@ function nativeProjection(binding: YardBinding): NativeProjection | undefined {
 				name: logicalId,
 				image,
 				artifactDigest,
-				ownershipRef: owner,
 			};
 		},
 	};
@@ -282,8 +281,7 @@ export function nativeYardDeliveries(
 			if (
 				(desired.image !== undefined && desired.image !== image) ||
 				(desired.artifactDigest !== undefined &&
-					desired.artifactDigest !== artifactDigest) ||
-				(desired.ownershipRef !== undefined && desired.ownershipRef !== owner)
+					desired.artifactDigest !== artifactDigest)
 			)
 				throw new Error(
 					"Native resolver input conflicts with the approved release.",
@@ -299,7 +297,6 @@ export function nativeYardDeliveries(
 					!["portable", "linux"].includes(platform) ||
 					(arch !== "universal" &&
 						(arch === "x64" ? "x86_64" : arch) !== desired.architecture) ||
-					desired.ownershipRef !== owner ||
 					desired.artifactDigest !== artifactDigest
 				)
 					throw new Error(

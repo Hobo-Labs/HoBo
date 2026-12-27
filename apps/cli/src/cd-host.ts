@@ -229,6 +229,9 @@ export async function composeCdHost(
 			? { advanceReviewedRelease: input.operators.advanceReviewedRelease }
 			: undefined),
 		...(runtime.escalations ? { escalations: runtime.escalations } : undefined),
+		...(runtime.canaryTrials
+			? { canaryTrials: runtime.canaryTrials }
+			: undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,

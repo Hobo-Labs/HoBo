@@ -86,6 +86,9 @@
 		"@hobo/yard-vercel": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/data-prisma-postgres": "workspace:*",
+		"@hobo/data-upstash": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
 		"@types/node": "^22.15.29"
 	},
 	"scripts": {

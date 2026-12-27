@@ -39,25 +39,15 @@ import {
 } from "./spec.js";
 import { CapturedSecret } from "./value.js";
 
-// public-contract: the MCP Apps extension id this server negotiates.
 export const MCP_APPS_EXTENSION_ID = "io.modelcontextprotocol/ui";
-// public-contract: the MIME type of an MCP App HTML resource.
 export const MCP_APP_MIME_TYPE = "text/html;profile=mcp-app";
-// public-contract: the MCP Apps spec revision the form speaks.
 export const MCP_APPS_SPEC_VERSION = "2026-01-26";
-// public-contract: the capture form's resource.
 export const SECRET_CAPTURE_RESOURCE_URI = "ui://hobo/secret-capture";
-// public-contract: the model-visible tool that opens a capture.
 export const CAPTURE_SECRET_TOOL = "capture_secret";
-// public-contract: the app-only tool the form submits through.
 export const SUBMIT_SECRET_VALUE_TOOL = "submit_secret_value";
-// public-contract: the model-visible tool that reads a capture's state.
 export const SECRET_CAPTURE_STATUS_TOOL = "secret_capture_status";
-// public-contract: the model-visible tool that ends captures and the writer session.
 export const END_SECRET_CAPTURE_TOOL = "end_secret_capture";
-// public-contract: the JSON-RPC error code of URLElicitationRequiredError (MCP 2025-11-25).
 export const URL_ELICITATION_REQUIRED = -32042;
-// public-contract: the schema version of secret-capture events.
 export const SECRET_CAPTURE_EVENTS_SCHEMA_VERSION = "hobo.secret-capture/v1";
 
 export const SECRET_CAPTURE_TOOL_NAMES: readonly string[] = Object.freeze([
@@ -71,7 +61,6 @@ export type SecretCaptureChannel =
 	| "mcp-app"
 	| "url-elicitation"
 	| "loopback-page"
-	/** The host's own elicitation form (a remote box whose host has no MCP Apps). */
 	| "form-elicitation";
 type TicketState =
 	| "awaiting-owner"
@@ -80,10 +69,8 @@ type TicketState =
 	| "expired"
 	| "closed";
 
-/** What the host can do, read from its `initialize` capabilities. */
 export type SecretCaptureHostSupport = Readonly<{
 	apps: boolean;
-	/** The host renders `elicitation/create` forms (MCP 2025-06-18 `{}`, or `{ form }`). */
 	formElicitation: boolean;
 	urlElicitation: boolean;
 }>;
@@ -101,7 +88,6 @@ function objectAt(
 	return isJsonObject(value) ? value[key] : undefined;
 }
 
-/** Read the client's `initialize` capabilities. Anything malformed means "no". */
 export function negotiateSecretCaptureSupport(
 	capabilities: JsonValue | undefined,
 ): SecretCaptureHostSupport {
@@ -114,7 +100,6 @@ export function negotiateSecretCaptureSupport(
 		Array.isArray(mimeTypes) && mimeTypes.some((m) => m === MCP_APP_MIME_TYPE);
 	const elicitation = objectAt(capabilities, "elicitation");
 	const urlElicitation = isJsonObject(objectAt(elicitation, "url"));
-	// `{}` (2025-06-18) or `{ form: {} }` (2025-11-25) both mean form mode.
 	const formElicitation =
 		isJsonObject(elicitation) &&
 		(Object.keys(elicitation).length === 0 ||
@@ -122,7 +107,6 @@ export function negotiateSecretCaptureSupport(
 	return Object.freeze({ apps, formElicitation, urlElicitation });
 }
 
-/** Whether a store is bound and whether this process may write to it now. */
 export type SecretStoreStatus =
 	| Readonly<{ connected: false; reason: string; nextStep: string }>
 	| Readonly<{
@@ -130,7 +114,6 @@ export type SecretStoreStatus =
 			storeRef: string;
 			bindingId?: symbol;
 			writable: boolean;
-			/** The spec that authorizes writes, when they are not authorized yet. */
 			writerSpec: string;
 	  }>;
 
@@ -141,13 +124,11 @@ export interface SecretStoreConnector {
 		readonly bindingId?: symbol;
 		readonly secret: CapturedSecret;
 	}): Promise<Readonly<{ ref: string; expiresAt: string }>>;
-	/** Write one value; resolve to the entry's reference. */
 	store(
 		target: Exclude<SecretCaptureTarget, "writer">,
 		secret: CapturedSecret,
 		bindingId?: symbol,
 	): Promise<Readonly<{ ref: string }>>;
-	/** End the writer session (revoke what it obtained). Idempotent. */
 	endWriterSession(): Promise<"ended" | "none">;
 }
 
@@ -172,10 +153,8 @@ export type SecretCaptureEvent = Readonly<{
 	code?: string;
 }>;
 
-/** An MCP tool as `tools/list` lists it. */
 export type SecretCaptureToolDefinition = McpToolDefinition;
 
-/** An MCP `CallToolResult`. */
 export type SecretCaptureToolResult = Readonly<{
 	content: readonly Readonly<{ type: "text"; text: string }>[];
 	structuredContent: JsonValue;
@@ -183,7 +162,6 @@ export type SecretCaptureToolResult = Readonly<{
 	_meta?: JsonObject;
 }>;
 
-/** A tool call either answers, or is a JSON-RPC error (URL elicitation). */
 export type SecretCaptureOutcome =
 	| Readonly<{ kind: "result"; result: SecretCaptureToolResult }>
 	| Readonly<{
@@ -192,11 +170,9 @@ export type SecretCaptureOutcome =
 	  }>;
 
 export interface SecretCaptureApp {
-	/** The tools for this host: the app-only submit tool only when it negotiated MCP Apps. */
 	tools(
 		support: SecretCaptureHostSupport,
 	): readonly SecretCaptureToolDefinition[];
-	/** The UI resource, listed only for an MCP Apps host. */
 	resources(support: SecretCaptureHostSupport): readonly JsonValue[];
 	readResource(uri: string): JsonValue | undefined;
 	handles(tool: string): boolean;
@@ -205,9 +181,7 @@ export interface SecretCaptureApp {
 		args: JsonValue | undefined,
 		support: SecretCaptureHostSupport,
 	): Promise<SecretCaptureOutcome>;
-	/** The facts so far (bounded), for audit and tests. */
 	events(): readonly SecretCaptureEvent[];
-	/** Close every open capture, end the writer session, stop the page. */
 	close(): Promise<void>;
 }
 
@@ -215,20 +189,11 @@ export type CreateSecretCaptureAppOptions = Readonly<{
 	specs: readonly ParsedSecretCaptureSpec[];
 	connector: SecretStoreConnector;
 	now?: () => number;
-	/** How long a capture stays open. Default 10 minutes. */
 	ttlMs?: number;
-	/** Open captures at once. Default 8. */
 	maxOpen?: number;
-	/** Failed submissions before a capture closes. Default 5. */
 	maxAttempts?: number;
 	onEvent?: (event: SecretCaptureEvent) => void;
-	/** Server-to-client notifications (`notifications/elicitation/complete`). */
 	notify?: (method: string, params: JsonValue) => void;
-	/**
-	 * Receives a `handoff` capture: the value goes to the ceremony running in
-	 * this process, in memory, and to no store. Without it, a handoff spec is
-	 * refused.
-	 */
 	handoff?: (secret: CapturedSecret) => Promise<void>;
 	handoffFor?: (name: string) =>
 		| Readonly<{
@@ -239,23 +204,12 @@ export type CreateSecretCaptureAppOptions = Readonly<{
 		  }>
 		| undefined;
 	onEnd?: () => void;
-	/**
-	 * Whether a handed-over value is still waiting for its run. A hand-over
-	 * the run has taken is spent: asked for again, the owner gets a new form,
-	 * not the old "stored" answer. Without it, a hand-over is always spent.
-	 */
 	handoffHeld?: (name: string) => boolean;
 	remote?: boolean;
-	/**
-	 * The link the waiting run gave for a value (a sign-in to complete before
-	 * there is anything to paste). The owner gets it before any form: the
-	 * host's own link prompt (URL-mode elicitation) where it has one.
-	 */
 	linkFor?: (
 		name: string,
 	) => Readonly<{ url: string; message: string }> | undefined;
 	openOwnerPage?: OpenOwnerPage;
-	/** Ask the host for a form (`elicitation/create`), answered by the owner. */
 	elicit?: (params: JsonObject) => Promise<JsonValue | undefined>;
 }>;
 
@@ -287,12 +241,14 @@ type FormAnswer =
 	| Readonly<{ action: "accept"; value: string }>
 	| Readonly<{ action: "decline" | "cancel" | "unanswered" }>;
 
-/** The host's answer to `elicitation/create`, parsed where it enters. */
-/**
- * A link as a form field of its own: prefilled with the address and marked
- * as a link (`format: "uri"`), so the owner can open or copy it from the
- * field, and a host can make it clickable. Never only in a form's text.
- */
+function ignoringObserverFailure(observe: () => void): void {
+	try {
+		observe();
+	} catch {
+		return;
+	}
+}
+
 export function linkField(url: string, title: string) {
 	return {
 		type: "string",
@@ -316,7 +272,6 @@ function parseFormAnswer(answer: JsonValue | undefined): FormAnswer {
 const CLIENT_ID = /^[A-Za-z0-9-]{1,64}$/u;
 const MAX_EVENTS = 1000;
 
-/** A refusal as the agent sees it (`#SecretCaptureRefusal`). */
 type RefusalView = {
 	code: string;
 	message: string;
@@ -325,7 +280,6 @@ type RefusalView = {
 	hostSupport?: SecretCaptureHostSupport;
 };
 
-/** A ticket as the agent sees it (`#SecretCaptureTicket`). */
 type TicketView = {
 	ticketId: string;
 	name: string;
@@ -338,7 +292,6 @@ type TicketView = {
 	purpose: string;
 	charset: string;
 	maxBytes: number;
-	/** What this host can show the owner, so the agent never guesses. */
 	hostSupport?: SecretCaptureHostSupport;
 };
 
@@ -363,7 +316,6 @@ function refusalResult(
 	};
 }
 
-/** A capture's result says what the host can show the owner, so the agent never guesses. */
 function withHostSupport(
 	tool: string,
 	outcome: SecretCaptureOutcome,
@@ -436,11 +388,7 @@ export function createSecretCaptureApp(
 		});
 		log.push(event);
 		if (log.length > MAX_EVENTS) log.shift();
-		try {
-			options.onEvent?.(event);
-		} catch {
-			// An audit sink's failure does not change the capture.
-		}
+		ignoringObserverFailure(() => options.onEvent?.(event));
 	}
 
 	function ticketFields(ticket: Ticket) {
@@ -596,27 +544,21 @@ export function createSecretCaptureApp(
 				options.openOwnerPage === undefined
 					? "This server has no way to open a browser on this machine"
 					: "No browser opened on this machine"
-			}, and this host shows no elicitation, so the local page cannot take ${spec.name}.`,
+			}. HoBo cannot collect ${spec.name} on this page.`,
 			support.apps
 				? `Call ${CAPTURE_SECRET_TOOL} again with channel auto: this host shows HoBo's own form.`
-				: "Do not ask for it in the chat. Run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
+				: "Use a host with MCP Apps or the private HoBo owner workflow. Keep credentials out of chat and standard MCP forms.",
 		);
 	}
 
 	function refuseNoForm(spec: ParsedSecretCaptureSpec): never {
 		throw new SecretCaptureError(
 			"SECRET_CAPTURE_NO_OWNER_FORM",
-			`The owner is not at this machine, and this host shows neither HoBo's form (MCP Apps) nor its own elicitation form, so nothing can take ${spec.name} from them safely.`,
-			"Do not send the owner to a page, a preview or the chat for it. Tell them this host cannot collect it, and run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
+			`This host cannot collect ${spec.name} privately.`,
+			"Use a host with MCP Apps or the private HoBo owner workflow. Keep credentials out of chat, previews and standard MCP forms.",
 		);
 	}
 
-	/**
-	 * The host's own form: one field, for this value only. What the owner
-	 * types goes from the host to this process in the elicitation answer,
-	 * never through a tool result, the chat or the model. A value of the
-	 * wrong shape is asked again with the reason (never the value).
-	 */
 	async function askInForm(
 		ticket: Ticket,
 		link?: Readonly<{ url: string; message: string }>,
@@ -624,9 +566,6 @@ export function createSecretCaptureApp(
 		const elicit = options.elicit;
 		let problem: string | undefined;
 		while (ticket.state === "awaiting-owner") {
-			// One line (no line breaks: a host showed forms with one line and
-			// not the ones with several); the link, when the value comes from
-			// one, as its own field, prefilled and marked as a link.
 			const said =
 				problem === undefined ? ticket.spec.purpose : `${problem} Try again.`;
 			const response = await (
@@ -657,7 +596,6 @@ export function createSecretCaptureApp(
 					`${ticket.spec.name}'s capture is closed.`,
 				);
 			const answer = parseFormAnswer(response);
-			// Withdrawn, not answered: the host cancelled the call that asked.
 			if (answer.action === "unanswered") {
 				shut(ticket, "closed");
 				emit("secret.CaptureClosed", ticketFields(ticket));
@@ -795,8 +733,6 @@ export function createSecretCaptureApp(
 				)
 				.at(-1);
 		const previous = latest();
-		// A retry after URL elicitation, or a repeated call while the owner is
-		// still typing, gets the same capture back.
 		if (
 			previous !== undefined &&
 			!replace &&
@@ -808,7 +744,6 @@ export function createSecretCaptureApp(
 				(previous.channel !== "url-elicitation" || support.urlElicitation)) ||
 				((previous.state === "stored" || previous.state === "authorized") &&
 					now() < previous.expiresAtMs &&
-					// A hand-over the run already took is spent: ask afresh.
 					(previous.spec.target !== "handoff" ||
 						(previous.handoff?.held() ??
 							options.handoffHeld?.(previous.spec.name)) === true)))
@@ -888,9 +823,6 @@ export function createSecretCaptureApp(
 			tickets.set(ticket.id, ticket);
 			emit("secret.CaptureOpened", ticketFields(ticket));
 			settle();
-			// A pending link goes in the form itself: a host may show forms and
-			// no link prompt, and the owner needs the link to have anything to
-			// paste. (`linkShown` is accepted and changes nothing.)
 			const link = ticket.handoff
 				? ticket.handoff.link()
 				: options.linkFor?.(spec.name);
@@ -1093,7 +1025,6 @@ export function createSecretCaptureApp(
 		handle: (authority, args) => submit(authority, args.sealed ?? null),
 	});
 
-	/** A captured value to where its spec sends it: the run, the store, or the writer session. */
 	async function deliver(
 		ticket: Ticket,
 		secret: CapturedSecret,
@@ -1165,7 +1096,6 @@ export function createSecretCaptureApp(
 				state = "authorized";
 			} else {
 				if (ticket.spec.target === "handoff") {
-					// To the waiting ceremony, in memory; no store, no file.
 					if (ticket.handoff) await ticket.handoff.receive(secret);
 					else await options.handoff?.(secret);
 				} else if (status?.bindingId !== undefined) {
@@ -1215,13 +1145,11 @@ export function createSecretCaptureApp(
 			ticketFields(ticket),
 		);
 		if (ticket.channel === "url-elicitation")
-			try {
+			ignoringObserverFailure(() =>
 				options.notify?.("notifications/elicitation/complete", {
 					elicitationId: ticket.id,
-				});
-			} catch {
-				// The notification is a courtesy; the status tool still answers.
-			}
+				}),
+			);
 		const receipt = {
 			ticketId: ticket.id,
 			name: ticket.spec.name,
@@ -1439,7 +1367,6 @@ export function createSecretCaptureApp(
 						text: renderSecretCaptureHtml({ mode: "mcp-app" }),
 						_meta: {
 							ui: {
-								// No network: the form talks only to its host.
 								csp: { connectDomains: [], resourceDomains: [] },
 								prefersBorder: true,
 							},
@@ -1491,5 +1418,4 @@ export function createSecretCaptureApp(
 	};
 }
 
-/** For tests and compositions: the codes a refusal can carry. */
 export type { SecretCaptureCode };

@@ -271,6 +271,33 @@ describe("derived CD release tools", () => {
 		expect(f.run).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		["REVOKED", "REVOKED", /authorized read/u],
+		["AUTHORITY_UNAVAILABLE", "AUTHORITY_UNAVAILABLE", /could not check/u],
+		["CANCELLED", "CANCELLED", /ended before/u],
+		["raw-private-message", "UNAVAILABLE", /authorized read/u],
+	])("answers a host's %s as %s", async (reason, code, message) => {
+		const f = fixture();
+		const mcp = f.server({
+			...f.host(),
+			invoke: async () => ({
+				status: 503,
+				body: new TextEncoder().encode(
+					JSON.stringify({ v: 1, decision: "denied", reason }),
+				),
+			}),
+		});
+		expect(await mcp.callTool("cd", propose, auth)).toMatchObject({
+			ok: false,
+			code,
+			error: { code, message: expect.stringMatching(message) },
+		});
+		expect(mcp.getAuditEvents().at(-1)?.data).toMatchObject({
+			effect: "deny",
+			reason: code,
+		});
+	});
+
 	it("rejects legacy aliases, all other actions, nested arrays, attempted authority overrides and repeated flags before dispatch", async () => {
 		const f = fixture();
 		const cd = f.host();

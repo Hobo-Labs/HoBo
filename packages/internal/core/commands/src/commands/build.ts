@@ -27,7 +27,8 @@ import {
 } from "@hobo/deployment-client";
 import { BuildError, remediationFor } from "../build/errors.js";
 import { parseBuildRequestFromInvocation } from "../build/parse.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { loadProjectManifest } from "../cloud/manifest.js";
+import { saveProjectId } from "../cloud/project-id.js";
 import type { CommandModule } from "../shell/registry.js";
 
 export {
@@ -168,7 +169,7 @@ async function emitBuild(
 		};
 	const manifest = create(BuildManifestRecordSchema, {
 		schemaVersion: BUILD_MANIFEST_SCHEMA,
-		bindle: deploymentIdFor(projectRoot),
+		bindle: saveProjectId(projectRoot),
 		declarationHash,
 		artifacts,
 	});

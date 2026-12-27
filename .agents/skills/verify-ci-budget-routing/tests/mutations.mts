@@ -33,7 +33,7 @@ killModelMutants(skill("models"), [
 
 const test = "test/budget-routing.property.test.ts";
 const source = "src/routing.ts";
-killCodeMutants({
+await killCodeMutants({
 	pkg: "packages/internal/ci/core",
 	config: skill("models/vitest.config.mts"),
 	restore: [test],

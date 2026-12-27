@@ -11,7 +11,7 @@
 		"source": "Nod",
 		"heading": "Draft a message with Nod",
 		"intro": "Ask Nod to draft a message, then change one detail. In the browser, a different model may answer your next turn.",
-		"startNote": "First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory."
+		"startNote": "First run downloads about 530 MB. Use a desktop browser with 4 GB of free memory."
 	},
 	"sample": {
 		"input": "Draft a text saying I’m ten minutes late to the library.",
@@ -28,7 +28,7 @@
 		}
 	],
 	"requirements": [
-		"In a browser: a desktop browser with 4 GB of free memory and about 300 MB to download.",
+		"In a browser: a desktop browser with 4 GB of free memory and about 530 MB to download.",
 		"On your own computer: 64-bit Intel or AMD Linux with Docker Engine 28 or newer, Docker Compose, Buildx, Git, Node.js 24 and pnpm.",
 		"On your own computer: 50 GB of free disk. HoBo recommends 16 GB of memory and four CPU cores.",
 		"To publish on Cloudflare, the HoBo examples companion running on your computer.",

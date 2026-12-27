@@ -19,7 +19,8 @@ tags: [hobo, reference, providers, honesty]
 | **IR / realize** | Emits `hobo.iac-program/v1` (or equivalent) — no cloud API call |
 | **Cred-gated apply** | Live HTTP/API path when tokens present; offline otherwise |
 | **In-memory** | Deterministic offline stand-in for the infrastructure engine |
-| **Stub** | Explicit unimplemented refuse |
+| **IR only** | Plans and emits IR. The row says why no live apply is recorded |
+| **Plan-only product** | Declared in a Yard catalog without a resolver ([list and reasons](#plan-only-products)) |
 
 A credential-gated live lane reads its credential as an `owner://<NAME>` entry through the owner's store session (`apps/cli/src/owner-store-session.ts`), never from an environment variable or an `env://` locator, so the lanes live in `@hobo/cli` and run with `pnpm --filter @hobo/cli test:live`. Each lane skips, naming the entry, until HoBo MCP's `choose_secret_store` has established that session; a live run needs the owner. The variables a lane still reads name only the resource it observes.
 
@@ -37,13 +38,13 @@ A credential-gated live lane reads its credential as an `owner://<NAME>` entry t
 | `@hobo/cloud-netlify` | Yes | **Anonymous CLI / Drop** | `netlify deploy --allow-anonymous` (+ injectable transport); the Examples page publishes through Netlify Drop without an account and **never** reads `NETLIFY_AUTH_TOKEN` |
 | `@hobo/cloud-browser-wasm` | Yes | Local temporary | The Examples page runs apps in the reader’s tab |
 | `@hobo/cloud-webernetes` | Yes | Local temporary | Covered by package tests. The Examples page doesn’t offer this target |
-| `@hobo/cloud-kubernetes` | Yes | Cred-gated / local | Placement driver (`provisionWorkload`, not a resolver) targets a real apiserver through an injected transport (`kubectl proxy` opt-in); the placement driver has offline coverage. Also ships convergent apiserver `ResourceResolver`s for its catalog product ids (count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PVC, Secret) — the [opt-in Service lifecycle test](../../packages/internal/providers/cloud/kubernetes/README.md#repeat-the-live-service-check) passed against a Kubernetes v1.34.1 apiserver with etcd; the remaining catalog entries have fake-transport proof. The Secret's contents arrive through the injected `resolveSecretData(logicalId)` and never through `desired`; outputs publish the key names and the `k8s://` locator, never a value, and a rotation converges by comparing encoded values in memory so neither version is rendered anywhere. `realize()` emits `hobo.iac-program/v1` (the old driver document stays as `kubernetesDriverProgram()`). Catalog is built-ins only — `data`/`kv`/`queue`/`topic` need operators. **Not** an Examples OOB station target |
-| `@hobo/cloud-aws` | Yes | No default | IR only unless wired through live IaC engine. Ships SigV4-signed `ResourceResolver`s for part of its catalog (`AWS_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed |
-| `@hobo/cloud-gcp` | Yes | No default | IR only. Ships HTTP `ResourceResolver`s for part of its catalog (`GCP_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed |
-| `@hobo/cloud-azure` | Yes | No default | IR only. Ships ARM `ResourceResolver`s for part of its catalog (`AZURE_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed |
-| `@hobo/cloud-digitalocean` | Yes | No default | IR only. Ships `ResourceResolver`s for its catalog product ids (`DIGITALOCEAN_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) across three guarded surfaces: bearer-token against `api.digitalocean.com/v2`; **Spaces over SigV4** on its own host with its own key pair; and **Functions over OpenWhisk** on the namespace's own `faas-*.doserverless.co` host with the namespace's own Basic credential. App Platform workers and jobs converge by **read-modify-write on the owning app's spec** (`PUT /v2/apps/{id}`); they never create the app, and everything they do not own is carried through the write. A function converges through `PUT /api/v1/namespaces/{ns}/actions/{name}?overwrite=true`, which is create-or-replace and therefore idempotent; the namespace host is read from the control plane, shape-checked, and then guarded as an exact host. **Fake-transport proof only**, no live call, and no Resource Definitions registered, so a deploy still fails closed. `queue`/`topic`/`secretRef` carry no rows: DigitalOcean sells no first-party queue or secret store |
-| `@hobo/cloud-hetzner` | Yes | No default | IR only. Ships `ResourceResolver`s for its catalog product ids (`HETZNER_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) across three guarded hosts: Cloud Server, Load Balancer and Volume on `api.hetzner.cloud/v1`; **Object Storage over SigV4** on `<location>.your-objectstorage.com`; and the **Storage Box on `api.hetzner.com/v1`**, the unified host Hetzner moved it to, with the same bearer-token scheme as the Cloud API. Its create password arrives through the injected `resolveStorageBoxPassword(logicalId)` and never through `desired`. **Fake-transport proof only**. Robot (`HETZNER_EXCLUDED_SURFACES`) stays unreachable — dedicated-server administration behind the web console password, which nothing catalogued here needs. Five slots carry no rows — no managed database, cache, queue, topic or secret store |
-| `@hobo/cloud-hostinger` | Yes | **Adopt-only** | IR only. Ships `ResourceResolver`s for its catalog product ids (`HOSTINGER_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)): VPS and DNS zone on `/api/vps/v1/` and `/api/dns/v1/`, and web hosting, static site and MySQL on `/api/hosting/v1/`. Buying stays impossible: the guard does not allowlist `/api/billing/v1/`, a VPS is adopt-only, and a website create requires `desired.orderId` — a plan the account already owns. `delete()` on a VPS refuses (it would cancel a paid plan). The MySQL user password arrives through the injected `resolveDatabasePassword(logicalId)`, never through `desired`. **Fake-transport proof only** |
+| `@hobo/cloud-kubernetes` | Yes | Cred-gated / local | Placement driver (`provisionWorkload`, not a resolver) targets a real apiserver through an injected transport (`kubectl proxy` opt-in); the placement driver has offline coverage. Also ships convergent apiserver `ResourceResolver`s for its catalog product ids (count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) (Deployment, StatefulSet, DaemonSet, Job, CronJob, Service, Ingress, PVC, Secret) — the [opt-in live tests](../../packages/internal/providers/cloud/kubernetes/README.md#repeat-the-live-checks) ran a Service lifecycle and a Deployment rollout with real Pods on a disposable one-node k3s v1.34.2 cluster, and the `pinned-images-docker` CI lane repeats them; no managed cluster was used, and the remaining catalog entries have fake-transport proof. The Secret's contents arrive through the injected `resolveSecretData(logicalId)` and never through `desired`; outputs publish the key names and the `k8s://` locator, never a value, and a rotation converges by comparing encoded values in memory so neither version is rendered anywhere. `realize()` emits `hobo.iac-program/v1` (the old driver document stays as `kubernetesDriverProgram()`). Catalog is built-ins only — `data`/`kv`/`queue`/`topic` need operators. **Not** an Examples OOB station target |
+| `@hobo/cloud-aws` | Yes | No default | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money. Ships SigV4-signed `ResourceResolver`s for part of its catalog (`AWS_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — proven over a fake transport, and all but SQS and SQS FIFO also against the official AWS Emulator (`aws-emulator` CI lane). A deploy routed through the Yard still fails closed, because no Resource Definitions are registered |
+| `@hobo/cloud-gcp` | Yes | No default | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money. Ships HTTP `ResourceResolver`s for part of its catalog (`GCP_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**. A deploy routed through the Yard still fails closed, because no Resource Definitions are registered |
+| `@hobo/cloud-azure` | Yes | No default | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money. Ships ARM `ResourceResolver`s for part of its catalog (`AZURE_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) — **fake-transport proof only**. A deploy routed through the Yard still fails closed, because no Resource Definitions are registered |
+| `@hobo/cloud-digitalocean` | Yes | No default | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money. Ships `ResourceResolver`s for its catalog product ids (`DIGITALOCEAN_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) across three guarded surfaces: bearer-token against `api.digitalocean.com/v2`; **Spaces over SigV4** on its own host with its own key pair; and **Functions over OpenWhisk** on the namespace's own `faas-*.doserverless.co` host with the namespace's own Basic credential. App Platform workers and jobs converge by **read-modify-write on the owning app's spec** (`PUT /v2/apps/{id}`); they never create the app, and everything they do not own is carried through the write. A function converges through `PUT /api/v1/namespaces/{ns}/actions/{name}?overwrite=true`, which is create-or-replace and therefore idempotent; the namespace host is read from the control plane, shape-checked, and then guarded as an exact host. **Fake-transport proof only**, including the dedicated server HoBo rents from an accepted offer through the Droplet, VPC and firewall resolvers. A deploy routed through the Yard still fails closed: the Droplet's Resource Definition has unproven conformance, and the other products have no definition. `queue`/`topic`/`secretRef` carry no rows: DigitalOcean sells no first-party queue or secret store |
+| `@hobo/cloud-hetzner` | Yes | No default | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money. Ships `ResourceResolver`s for its catalog product ids (`HETZNER_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)) across three guarded hosts: Cloud Server, Load Balancer and Volume on `api.hetzner.cloud/v1`; **Object Storage over SigV4** on `<location>.your-objectstorage.com`; and the **Storage Box on `api.hetzner.com/v1`**, the unified host Hetzner moved it to, with the same bearer-token scheme as the Cloud API. Its create password arrives through the injected `resolveStorageBoxPassword(logicalId)` and never through `desired`. **Fake-transport proof only**. Robot (`HETZNER_EXCLUDED_SURFACES`) stays unreachable — dedicated-server administration behind the web console password, which nothing catalogued here needs. Five slots carry no rows — no managed database, cache, queue, topic or secret store |
+| `@hobo/cloud-hostinger` | Yes | **Adopt-only** | IR only: no run on a real account is recorded, because one needs the account owner's credentials and spends their money, and a VPS or hosting plan has to be bought by hand first. Ships `ResourceResolver`s for its catalog product ids (`HOSTINGER_RESOLVED_PRODUCT_IDS`; count: `providerParity()` in `@hobo/cloud-defaults`, pinned in its [README parity block](../../packages/internal/providers/cloud/defaults/README.md#parity-how-far-each-namespace-is-proven)): VPS and DNS zone on `/api/vps/v1/` and `/api/dns/v1/`, and web hosting, static site and MySQL on `/api/hosting/v1/`. Buying stays impossible: the guard does not allowlist `/api/billing/v1/`, a VPS is adopt-only, and a website create requires `desired.orderId` — a plan the account already owns. `delete()` on a VPS refuses (it would cancel a paid plan). The MySQL user password arrives through the injected `resolveDatabasePassword(logicalId)`, never through `desired`. **Fake-transport proof only** |
 | `@hobo/cloud-kafka` | Capability | N/A messaging | Not a full cloud Yard provider |
 | `@hobo/data-convex` | Yes | Cred-gated | `realize` → `applyDriverProgram`. Anonymous self-hosting fails closed when no supported host is available. The read-only live lane `apps/cli/test/live-convex.test.ts` (`pnpm --filter @hobo/cli test:live`) observes one deployment with `owner://CONVEX_TEAM_ACCESS_TOKEN` from the owner store session and skips without that session or without `CONVEX_LIVE_TEAM_ID`, `CONVEX_LIVE_PROJECT_ID`, `CONVEX_LIVE_DEPLOYMENT_NAME` and `CONVEX_LIVE_DEPLOYMENT_TYPE` |
 | `@hobo/cloud-npm` | Resolver (`npm.package-version/v1`) | **Cred-gated, read-only live lane** | HoBo.CD realizer (ADR-0182: D6, I14): publishes a build tarball to npmjs, GitHub Packages or Verdaccio, moves dist-tags for promotion, deprecates on delete (unpublish refused). Credential modes: `token`, or `oidc-trusted-publishing` (npmjs). Offline against a recorded registry world; the live lane (`apps/cli/test/live-npm.test.ts`, `pnpm --filter @hobo/cli test:live`) observes one published version with `owner://NPM_TOKEN` from the owner's store session, and skips until that session is established and `HOBO_NPM_LIVE_REGISTRY`, `HOBO_NPM_LIVE_PACKAGE`, `HOBO_NPM_LIVE_VERSION`, `HOBO_NPM_LIVE_DIST_TAG` and `HOBO_NPM_LIVE_TARBALL` name the version; `HOBO_NPM_LIVE_PROMOTE_TAG` opts into one real dist-tag move. Registered in the `@hobo/cli` production hosting catalog (scope `npm://registries/<origin>`) |
@@ -142,6 +143,53 @@ works against servers started another way. It calls `pnpm --filter … test` rat
 purpose: turbo passes `HOBO_*` through without keying its cache on them, so a cached offline result
 could be replayed as if it were a live one.
 
+## Plan-only products
+
+These products are declared in a provider's Yard catalog, but its package has no
+resolver that could create, read or delete them. None has a registered Resource
+Definition either, so a plan through a Yard that binds one is refused. The table
+covers the resolver packages only: `@hobo/yard-aws` builds ECS services and
+CloudFront sites through Alchemy instead. The parity test in `@hobo/cloud-defaults` fails when a product gains or
+loses a resolver without a change here. Cloudflare, DigitalOcean, Hetzner,
+Hostinger and Kubernetes have a resolver for every product in their catalogs.
+
+<!-- plan-only:begin -->
+
+| Product | Why it stays plan-only |
+|---|---|
+| `aws.amplify-hosting/v1` | Creation needs a connected repository and returns a new app each time, with no list-by-name to converge on |
+| `aws.api-gateway/v1` | Each create call mints a new API id and names are not unique, so a retry would create a second API |
+| `aws.app-runner/v1` | Creation needs an image or repository connection and returns a new service each time, with no list-by-name to converge on |
+| `aws.aurora-serverless-postgres/v1` | The binding names no DB subnet group or security group. A resolve request cannot carry a password, and managed passwords need KMS and Secrets Manager support |
+| `aws.cloudfront-site/v1` | Each create call returns a new distribution, and its caller reference cannot serve as an identity |
+| `aws.ebs-volume/v1` | A volume needs its instance's Availability Zone, which the binding does not name |
+| `aws.ec2-instance/v1` | An instance needs a security group the binding cannot name, and its subnet and image are optional there; choosing them would be a network decision HoBo may not take |
+| `aws.ecs-service/v1` | Needs a cluster, a task-execution role and a network the binding does not name |
+| `aws.ecs-task/v1` | Needs a cluster, a task-execution role and a network the binding does not name |
+| `aws.eks-deployment/v1` | It is an object of the cluster's Kubernetes API, which the AWS transport cannot reach |
+| `aws.elasticache-redis/v1` | Needs a cache subnet group and a security group the binding does not name |
+| `aws.rds-mysql/v1` | The binding names no DB subnet group or security group. A resolve request cannot carry a password, and managed passwords need KMS and Secrets Manager support |
+| `aws.rds-postgres/v1` | The binding names no DB subnet group or security group. A resolve request cannot carry a password, and managed passwords need KMS and Secrets Manager support |
+| `azure.aks/v1` | The binding describes a Kubernetes Deployment and Service, which live behind the cluster's API and not Azure Resource Manager |
+| `azure.api-management/v1` | Creation routinely takes 30 to 45 minutes and needs a publisher name and email the binding does not name |
+| `azure.app-service/v1` | A site needs an App Service plan the binding does not name |
+| `azure.functions/v1` | A Functions app needs a plan the binding does not name and a storage connection string, which is credential material |
+| `azure.managed-disk/v1` | The disk options describe size and SKU but do not identify the virtual machine to attach the disk to |
+| `azure.postgres-flexible/v1` | Creation needs an administrator login and password, which a resolve request may not carry |
+| `azure.sql-database/v1` | Its parent server needs an administrator login and password, which a resolve request may not carry |
+| `azure.static-web-apps/v1` | Without a repository and its token the created site is empty |
+| `azure.virtual-machine/v1` | Needs a network interface the binding cannot name, and its subnet and image are optional there |
+| `gcp.api-gateway/v1` | An API config is immutable, so every change would need a new, invented name |
+| `gcp.app-engine/v1` | A service exists only once a version is deployed, and versions carry ids the server assigns |
+| `gcp.cloud-functions/v1` | Deploying uploads source to a URL minted per call, and the source is not part of the request |
+| `gcp.cloud-storage-site/v1` | The bucket alone would not serve the site: the CDN also needs a backend bucket, a URL map, a proxy and a forwarding rule |
+| `gcp.compute-engine-instance/v1` | An instance needs a zone, a network and an image, which are optional in the binding; no resolver that refuses a missing one is written yet |
+| `gcp.firestore/v1` | Location and mode are fixed at creation, and deletion needs a protection override the package does not model |
+| `gcp.persistent-disk/v1` | A disk needs its instance's zone, which the binding does not name |
+| `vercel.edge-function/v1` | Functions ship inside a deployment; no endpoint creates one on its own |
+
+<!-- plan-only:end -->
+
 ## IaC engines (`packages/iac/`)
 
 | Adapter | Default | Live |
@@ -157,7 +205,7 @@ could be replayed as if it were a live one.
 | `runtime-local` | Default durable SQLite Camp |
 | `runtime-wasm` | Real Wasmtime path when toolchain present |
 | `runtime-oci` | kubectl transport when cluster available |
-| `runtime-cloud-native` | **Stub** providers (`HOBO_CLOUD_NATIVE_UNIMPLEMENTED`) |
+| `runtime-cloud-native` | Serves through a provider the host installs (`createCloudNativeRuntimeHost({ providers })`) and refuses an unregistered one. The default is an in-process local mock. `@hobo/cloud-cloudflare` supplies a provider that stays unready until its token is verified; its proof uses an injected `fetch` |
 | `runtime-dapr` / `runtime-browser` | Specialized |
 
 ## HoBo's own release targets (release builds through `@hobo/cd-core`)
@@ -249,6 +297,52 @@ money. The lane prints the resource name (`hobo-live-pg-*`) first, so a killed
 run can be cleaned up by hand. Mint the Google token just before the run, because
 one token has to outlast both creation and deletion. `managed-postgres-lane.test.ts` covers
 provisioning, interrupted creation and cleanup offline. **No archived run yet.**
+
+## Cloud apply and destroy lanes
+
+`apps/cli/test/live-clouds.test.ts` creates one real resource per cloud through that
+provider's `ResourceResolver`, reads it back until it is ready, applies it again (which
+must change nothing) and destroys it. For Cloud Run this confirms the provider operation
+and its terminal condition. The sample image does not attest to a specific application
+artifact. No run on a real account is recorded yet. The owner
+runs each one:
+
+| Cloud | Resource | Owner store entries | Command (`pnpm --filter @hobo/cli test:live live-clouds` after these settings) |
+|---|---|---|---|
+| AWS | S3 bucket | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | `HOBO_AWS_LIVE_MAX_USD=0.05 HOBO_AWS_LIVE_REGION=eu-west-1` |
+| Google Cloud | Cloud Run service, at most one instance | `GOOGLE_OAUTH_ACCESS_TOKEN` | `HOBO_GCP_LIVE_MAX_USD=0.50 HOBO_GCP_LIVE_PROJECT_ID=<project> HOBO_GCP_LIVE_REGION=europe-west1` |
+| Azure | Serverless Cosmos DB account in an existing resource group | `AZURE_ACCESS_TOKEN` | `HOBO_AZURE_LIVE_MAX_USD=0.50 HOBO_AZURE_LIVE_SUBSCRIPTION_ID=<subscription> HOBO_AZURE_LIVE_RESOURCE_GROUP=<group> HOBO_AZURE_LIVE_LOCATION=westeurope` |
+| DigitalOcean | Droplet | `DIGITALOCEAN_TOKEN` | `HOBO_DIGITALOCEAN_LIVE_MAX_USD=0.05 HOBO_DIGITALOCEAN_LIVE_REGION=fra1 HOBO_DIGITALOCEAN_LIVE_SIZE=s-1vcpu-512mb-10gb` |
+| Hetzner | Cloud server with a public IPv4 address | `HCLOUD_TOKEN` | `HOBO_HETZNER_LIVE_MAX_EUR=0.05 HOBO_HETZNER_LIVE_LOCATION=fsn1 HOBO_HETZNER_LIVE_SERVER_TYPE=<type>` |
+| Hostinger | Website in a hosting plan the account already owns | `HOSTINGER_API_TOKEN` | `HOBO_HOSTINGER_LIVE_MAX_USD=0 HOBO_HOSTINGER_LIVE_ORDER_ID=<order> HOBO_HOSTINGER_LIVE_DOMAIN=<domain without a site>` (not a subdomain of a site you have: Hostinger cannot delete those) |
+
+A cloud runs only when all its settings are present and an owner's store session is
+established. Otherwise its lane is skipped and calls nothing. Set one cloud's settings per command to run that cloud alone.
+
+**Spending limit.** The `MAX` setting is the opt-in and the limit. Before it creates
+anything the lane works out a cost ceiling for two hours, and it stops if that is over
+the limit. DigitalOcean, Hetzner, AWS and Azure prices are read from the provider at that
+moment; the Cloud Run price is written in `apps/cli/test/support/cloud-apply-providers.ts` with its
+source and date, and counted twice because some regions cost more. The Hostinger website
+adds no charge to the plan. The limit covers what the lane creates. It is not a cap the
+provider enforces.
+
+**Cleanup.** The lane destroys the resource after success, failure or a lost answer, and
+retries for up to 30 minutes until it reads the resource as absent. It stops before
+creating if the name or domain is already taken, and touches nothing when the provider
+refused the create. After a lost answer it looks for the resource for five minutes, except
+on Hostinger, where a site found then could be someone else's and is left alone.
+After a confirmed create the Hostinger lane checks the order and hosting account on
+each site read. If either changes, it leaves the site alone for manual review. The
+resource name is printed at the start. Check the account yourself if `cleanup` in the
+receipt says `remaining: 1` or the process was killed, because a resource left behind keeps
+costing money.
+
+Each run writes `.hobo/clouds/<cloud>.json`: the product, the run id, the limit, the
+quoted ceiling, what was applied, read back and applied again, and the cleanup result. It
+holds no credential, account id or resource address. The Google and Azure access tokens
+expire, usually after about an hour, so store a fresh one just before the run.
+`cloud-apply-lane.test.ts` covers the six lanes against stand-in APIs.
 
 ## Cloudflare restart gate
 

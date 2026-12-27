@@ -1,8 +1,9 @@
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { run } from 'node:test';
+import { gitRepo, requiredClosure } from '../../../../scripts/lib/required-closure.mts';
 
-type Edit = { file: 'route-runner.mts' | 'runner-routing.mts' | 'pool-routing.mts' | 'pick-job.mts' | 'reroute-stranded.mts' | 'capture-recovery.mts' | 'pool-authorization.ts'; find: string; replace: string };
+type Edit = { file: string; find: string; replace: string };
 type Regression = { name: string; fix: string; was?: string; bug: string; edits: Edit[] };
 
 const repo = path.resolve('.');
@@ -10,14 +11,7 @@ const rowsDir = path.join(import.meta.dirname, 'regressions');
 const testsDir = path.join(repo, 'scripts', 'test');
 const PREFIX = 'routing-regression.';
 const SUFFIX = '.property.test.ts';
-const SUPPORT = ['routing-regressions.ts', 'captured-runs.ts'].map((file) => path.join('support', file));
-const PREFLIGHT = path.join('.github', 'actions', 'ci-runner-preflight');
-const PREFLIGHT_FILES = ['runner-binding.mts', 'merge-group-live.mts'] as const;
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
-const CI_FILES = ['route-runner.mts', 'runner-routing.mts', 'pool-routing.mts', 'pick-job.mts', 'reroute-stranded.mts', 'capture-recovery.mts', 'ledger-refresh.mts'] as const;
-
-const CI_CORE = path.join('packages', 'internal', 'ci', 'core', 'src');
-const CI_CORE_FILES = ['pool-authorization.ts', 'stranded-sweep.ts'] as const;
 
 export const REGRESSIONS: Regression[] = readdirSync(rowsDir)
   .filter((file) => file.endsWith('.json'))
@@ -29,22 +23,28 @@ const properties = readdirSync(testsDir)
   .map((file) => file.slice(PREFIX.length, -SUFFIX.length))
   .sort();
 
+const tracked = gitRepo(repo);
+const neededBy = requiredClosure(tracked, properties.map((name) => path.join('scripts', 'test', propertyFile(name))));
+for (const [file, by] of neededBy)
+  if (!tracked.files.has(file)) throw new Error(`${file}, needed by ${by}, is not tracked by Git`);
+const copied = [...neededBy.keys()];
+
+function editedFile(name: string) {
+  const [file, ...others] = copied.filter((candidate) => path.basename(candidate) === name);
+  if (file === undefined || others.length > 0) throw new Error(`${name} must name one file the regression properties import`);
+  return file;
+}
+
 const scratch = path.join(repo, '.cache', 'hobo-pool-routing-regressions');
 
 function copyTree(dir: string, edits: readonly Edit[]) {
   rmSync(dir, { recursive: true, force: true });
-  mkdirSync(path.join(dir, 'scripts', 'ci'), { recursive: true });
-  mkdirSync(path.join(dir, 'scripts', 'test', 'support'), { recursive: true });
-  for (const file of CI_FILES) cpSync(path.join(repo, 'scripts', 'ci', file), path.join(dir, 'scripts', 'ci', file));
-  cpSync(path.join(repo, 'package.json'), path.join(dir, 'package.json'));
-  mkdirSync(path.join(dir, PREFLIGHT), { recursive: true });
-  for (const file of PREFLIGHT_FILES) cpSync(path.join(repo, PREFLIGHT, file), path.join(dir, PREFLIGHT, file));
-  mkdirSync(path.join(dir, 'packages', 'internal', 'ci', 'core', 'src'), { recursive: true });
-  for (const file of CI_CORE_FILES) cpSync(path.join(repo, CI_CORE, file), path.join(dir, CI_CORE, file));
-  for (const file of [...SUPPORT, ...properties.map(propertyFile)])
-    cpSync(path.join(testsDir, file), path.join(dir, 'scripts', 'test', file));
+  for (const file of copied) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    cpSync(path.join(repo, file), path.join(dir, file));
+  }
   for (const edit of edits) {
-    const target = edit.file === 'pool-authorization.ts' ? path.join(dir, 'packages', 'internal', 'ci', 'core', 'src', edit.file) : path.join(dir, 'scripts', 'ci', edit.file);
+    const target = path.join(dir, editedFile(edit.file));
     const text = readFileSync(target, 'utf8');
     const at = text.indexOf(edit.find);
     if (at === -1 || text.indexOf(edit.find, at + 1) !== -1)

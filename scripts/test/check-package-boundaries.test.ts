@@ -12,7 +12,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { ROOT_FILES_ON_PRIVATE_SOURCE } from "../lib/package-boundaries-scan.mts";
+
+readsLiveTree("**/package.json", "**/*.{ts,tsx,mts,mjs,js}");
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 

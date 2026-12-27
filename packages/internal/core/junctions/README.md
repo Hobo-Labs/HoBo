@@ -78,3 +78,7 @@ Deriving a plan is a command whose accepted result carries the
 ## Ordering
 
 Federation trust examples compare witnessed sequences with the core `Sequence` order.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

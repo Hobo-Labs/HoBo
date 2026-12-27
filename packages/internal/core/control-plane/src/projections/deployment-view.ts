@@ -251,7 +251,7 @@ export const deploymentViewProjection: Projection<DeploymentViewRow> =
 				return next;
 			},
 			[CLOUD_EVENTS.ResourceReconciled]: (row, event) => {
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: resource.Reconciled is the verified recovery fact from this package.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				const data = event.data as {
 					deploymentId: string;
 					resourceId: string;

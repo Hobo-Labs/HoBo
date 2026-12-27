@@ -101,6 +101,8 @@ comma-separated list, the environment's first):
   through.
 - a module or JSON file that exports `actionExecutors`: the services that run a
   pipeline's [ACTION tasks](#promotion-tasks).
+- a Yard module that exports `canaryTrials`: the staging Camps that may run
+  [one bounded canary reduction](#rehearse-a-canary-reduction).
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -433,6 +435,75 @@ usable answer. `--simulate` runs no action: each one is reported as succeeded.
 The authenticated release host does not run actions and refuses a Yard module
 that exports `actionExecutors`.
 
+### Rehearse a canary reduction
+
+`hobo serve cd` can take a failing staging canary from 5% to 0% once, hold it
+there for 20 seconds to 2 minutes, and return it to 5%. This is off unless a
+Yard module declares it. The host refuses to start if the Camp is not a managed
+staging Camp with a Station traffic route. `--simulate` is refused for every
+`hobo cd` command that loads the module. The release host never runs one.
+
+```js
+export const canaryTrials = [
+  {
+    camp: "edge/staging",
+    mode: "manual",
+    durationMs: 60_000,
+    operator: "ops-lead",
+    errors: {
+      endpoint: "https://metrics.example.com",
+      credential: "owner://METRICS_TOKEN",
+      rate: 'sum(rate(http_errors_total{build="$build"}[1m])) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
+      limit: 0.05,
+      minRequests: 100,
+    },
+    observer: {
+      name: "edge-router",
+      endpoint: "https://edge-metrics.example.com",
+      requests: 'sum(increase(router_requests_total{build="$build"}[$window]))',
+    },
+  },
+];
+```
+
+Both endpoints answer Prometheus instant queries. HoBo puts the build ID in
+`$build` and the measured period in `$window`. `errors` decides whether the
+release regressed. `observer` counts the requests the router really sent to each
+build, so it must not be the application itself. Export these queries with a
+zero for a build that gets no traffic: a missing series is not read as zero.
+`$window` is 10 to 30 seconds, so scrape the router at least every 5 seconds.
+The router must see at least 100 requests in the last part of the hold: 10
+seconds for a 20-second hold, up to 30 for 40 seconds or more. With less traffic
+the check says `unmeasured` and nothing is reduced.
+
+`shadow` only reports. `manual` asks after a regression appears. `preauthorized`
+asks when the canary reaches 5%. An approval lasts one hour. Answer as the
+declared operator, with the same Yard module. If anyone else approves, or the
+hour ends, HoBo asks again. A rejection stands for that rollout. Take the
+proposal id from `status`:
+
+```sh
+hobo cd status --yard ./hobo.yards.ts
+hobo cd approve proposal_1 --yard ./hobo.yards.ts
+```
+
+A regression needs five complete minutes after this canary starts. The error
+rate must stay above `limit` on the new version and below it on the old one.
+Errors on both versions start nothing. Read the trial state in the
+`canary-trial` check of `GET /readyz`.
+
+At the deadline the host restores the split without waiting for metrics,
+approval or the advisor. If the Station's health gate refuses the new version,
+the rollout rolls back. If the route changes without a recorded health
+confirmation, the rollout stays pending and rolls back at its progress deadline.
+
+If the host stops during the reduction, the next host restores the split from
+the journal and does not reduce again. Until then all traffic stays on the old
+version.
+[Staging canary trial](../../packages/internal/cd/core/src/rollout/README.md#staging-canary-trial)
+describes the states.
+
 ### Running a verification again
 
 `verify rerun` runs a finished verification again on the revision its Camp still
@@ -606,7 +677,9 @@ container runs the image instead, which this rule does not check.
 
 ### Reading drift
 
-`camp show <camp>` reports `drift` from the latest journaled observation.
+`camp show <camp>` reports `drift` from the latest journaled observation. Its
+`proposals` are the findings a [governance
+observer](README.md#governance-observation) recorded, oldest first.
 `drift.resources` lists each out-of-sync resource with its drift class and
 changed fields. `drift.proposedDiff` lists the same resources when the drift
 policy proposes a change, and is empty otherwise. The journal keeps field
@@ -1576,7 +1649,11 @@ the same build to both Camps. Promote to the source first, then use
 `--source-camp` for the destination. Trails verifies the copy before
 handover. Hold during soak until the operator can authorize finalization
 or reversal. After cutover an application rollback requires evidence of
-lossless data rollback and restored authority.
+lossless data rollback and restored authority. Once the handover is
+finalized, `hobo cd rollback --to` and a reviewed `recover` can move the
+destination between the Set that ran the migration and the Sets promoted after
+it, while both grants and the route are unchanged. Neither can return to a Set
+from before the migration.
 
 For a registered traffic route, CD rechecks that the destination is
 serving all traffic before shifting reads, flipping authority or retiring
@@ -2007,9 +2084,14 @@ For example, to recover A after A → B → C, keep `predecessorId` and both
 gate revisions at C, select release A and use A’s Set ID as `restoreSetId`.
 Review a new plan with the incident operator. CD verifies A’s service
 Trails, current grants, bindings and the intervening Sets. Keep the same
-traffic route and retain migration permissions. If write authority moved,
-restore the source losslessly and verify its authority before recovering
-the application. Recovery appends a new Set after C and preserves A, B
+traffic route and retain migration permissions. If write authority moved
+and the handover is not finalized, restore the source losslessly and verify
+its authority before recovering the application. If B finalized a migration,
+recover B or a later Set. A recovery to A answers `RECOVERY_UNAVAILABLE`, and
+`safeSetId` names the nearest safe Set. Without `safeSetId`, no earlier Set is
+known to be safe: promote a fixed build instead. A started contract that has not
+finished, or whose result cannot be read, gives the same answer; finish it or
+restore access to its Trails journal first. Recovery appends a new Set after C and preserves A, B
 and C with their original approvals. If another operation holds the Camp,
 the recovery stays pending and C keeps running. Run `recover` again until
 it finishes; each run checks the approval again. If the Camp’s current Set is
@@ -2217,8 +2299,11 @@ hobo cd rollback --camp south/production --to set-1 --reason settle --idempotenc
 
 For a policy mismatch or expired approval, read the current plan again. After
 `STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.
-After `REVOKED`, renew the scoped session or stop. The repeat read below uses
-the same fixture identifiers.
+After `REVOKED`, renew the scoped session or stop. `AUTHORITY_UNAVAILABLE` means
+that a dependency failed before the check finished, and `CANCELLED` that the
+request ended first. Neither says that approval was withdrawn, and neither
+permits the action. Inspect the release, restore the dependency, and submit the
+action again. The repeat read below uses the same fixture identifiers.
 
 ```sh
 hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --wait 60 --json

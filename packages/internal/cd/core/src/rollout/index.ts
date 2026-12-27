@@ -10,14 +10,29 @@ export {
 	createCutoverTrafficShifter,
 	cutoverPlanId,
 } from "../adapters/traffic.js";
-export { createDeliveryAdvisor, createSupervisedReversal } from "./advisor.js";
+export { createDeliveryAdvisor } from "./advisor.js";
 export {
 	ANALYSIS_ENDPOINTS,
 	type AnalysisWebhookDeps,
 	pointer,
 	withAnalysisWebhooks,
 } from "./analysis.js";
-export { createCanaryRehearsal } from "./canary.js";
+export {
+	CANARY_TRIAL_COOLDOWN_MS,
+	CANARY_TRIAL_EVENT,
+	type CanaryMeasurement,
+	type CanaryTrialGrant,
+	type CanaryTrialGrantRequest,
+	CanaryTrialJournalError,
+	type CanaryTrialMode,
+	type CanaryTrialOptions,
+	type CanaryTrialRecord,
+	type CanaryTrialRoute,
+	type CanaryTrialSubject,
+	canaryTrialStream,
+	createCanaryTrial,
+	readCanaryTrials,
+} from "./canary-trial.js";
 export {
 	type CanaryCapacity,
 	type CanaryQuote,
@@ -41,6 +56,7 @@ export {
 	TRAFFIC_LADDER,
 } from "./lowering.js";
 export {
+	CANARY_TRIAL_PERCENT,
 	createRolloutOrchestrator,
 	type ExperimentConclusions,
 	type ExperimentVerdict,
@@ -52,7 +68,6 @@ export { ROLLOUT_REASONS, type RolloutReasonCode } from "./reasons.js";
 export * from "./release-controller.js";
 export * from "./release-recovery.js";
 export { createReleaseReview } from "./release-review.js";
-export { createSupervisedRemediation } from "./remediation.js";
 export {
 	STAGE_BACKENDS,
 	stagePlanId,

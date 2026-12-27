@@ -17,7 +17,7 @@ import {
 	organizationPages,
 } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const ADMIN = "/console/admin";
@@ -208,6 +208,12 @@ it("never presents missing or old records as healthy", async () => {
 		expect((await read(path))[1]).toMatch(
 			/role="alert">These records could not be refreshed/u,
 		);
+	const [, stale] = await read(`${ADMIN}?find=nobody`);
+	expect(stale).toContain("No matching tenant in the available records.");
+	expect(figuresOf(stale)[0]).toBe("–");
+	const [missing, message] = await read(tenantPage("nobody"));
+	expect(missing).toBe(503);
+	expect(message).toContain("could not be refreshed");
 
 	faults.journal = false;
 	faults.aheadMs = 2 * HOUR;
@@ -229,7 +235,7 @@ it("never shows withheld records as empty ones", async () => {
 	const all = await (await olu.get(ADMIN)).text();
 	expect(all).toContain("<strong>deployments unknown</strong>");
 	expect(all).not.toContain("0 deployments");
-	expect(figuresOf(all)).toEqual(["3", "–", "–", "–"]);
+	expect(figuresOf(all)).toEqual(["–", "–", "–", "–"]);
 	const one = await (await olu.get(tenantPage("acme"))).text();
 	expect(one).toContain("Open or closed: unknown");
 	expect(one).toContain("usage is unknown");
@@ -241,6 +247,42 @@ it("never shows withheld records as empty ones", async () => {
 	expect(await (await olu.get(tenantPage("acme"))).text()).toContain(
 		"Recorded as planned",
 	);
+});
+
+it("says that the list may be incomplete while closures cannot be read", async () => {
+	const partial = "this list may be incomplete";
+	const olu = await world.signIn("olu");
+	const read = async (path: string) => {
+		const answer = await olu.get(path);
+		return [answer.status, await answer.text()] as const;
+	};
+	const initech = [`${ADMIN}?find=initech`, tenantPage("initech")] as const;
+	faults.keys = true;
+	const [, all] = await read(ADMIN);
+	expect(all).toContain("globex");
+	expect(all).not.toContain("initech");
+	expect(all).toContain(partial);
+	expect(all).toContain("3 tenants in the available records");
+	const [, search] = await read(initech[0]);
+	expect(search).toContain(partial);
+	expect(search).toContain("No matching tenant in the available records.");
+	expect(search).not.toContain("No tenant matches.");
+	const [status, detail] = await read(initech[1]);
+	expect(status).toBe(503);
+	expect(detail).not.toContain("There is no tenant with that name");
+
+	faults.keys = false;
+	for (const path of [ADMIN, initech[0]]) {
+		const [, whole] = await read(path);
+		expect(whole).toContain("initech");
+		expect(whole).not.toContain(partial);
+	}
+	expect(figuresOf((await read(ADMIN))[1])[0]).toBe("4");
+	expect((await read(initech[1]))[0]).toBe(200);
+	expect((await read(`${ADMIN}?find=nobody`))[1]).toContain(
+		"No tenant matches.",
+	);
+	expect((await read(tenantPage("nobody")))[0]).toBe(404);
 });
 
 const units = (usedUnits: number) => ({
@@ -348,46 +390,41 @@ it.each([
 	async (_device, width, height, colorScheme) => {
 		usage.read = async () => units(10);
 		world.state.person = "olu";
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		await page.goto(`${world.origin}${ADMIN}`);
-		await tabTo(page, "Continue with example");
-		await page.keyboard.press("Enter");
-		await heading("Organizations");
-		await tabTo(page, "Admin");
-		await page.keyboard.press("Enter");
-		await heading("Admin");
-		await inspect(page, width);
-		await tabTo(page, "Find a tenant");
-		await page.keyboard.type("glob");
-		await page.keyboard.press("Enter");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${ADMIN}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Organizations");
+		await visitor.follow("Admin");
+		await visitor.heading("Admin");
+		await visitor.inspect();
+		await visitor.tabTo("Find a tenant");
+		await visitor.type("glob");
+		await visitor.enter();
 		await page.waitForURL(/find=glob/u);
-		await tabTo(page, "globex");
-		await page.keyboard.press("Enter");
-		await heading("globex");
+		await visitor.follow("globex");
+		await visitor.heading("globex");
 		await page.getByText("Needs attention", { exact: true }).waitFor();
-		await inspect(page, width);
-		await tabTo(page, "All tenants");
-		await page.keyboard.press("Enter");
-		await heading("Admin");
-		await page.goto(`${world.origin}${tenantPage(LONG)}`);
-		await heading(LONG);
-		await inspect(page, width);
+		await visitor.inspect();
+		await visitor.follow("All tenants");
+		await visitor.heading("Admin");
+		await visitor.open(`${world.origin}${tenantPage(LONG)}`);
+		await visitor.heading(LONG);
+		await visitor.inspect();
 		faults.journal = true;
-		await page.reload();
+		await visitor.reload();
 		await page.getByRole("alert").waitFor();
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.inspect();
+		Object.assign(faults, { journal: false, keys: true });
+		await visitor.open(`${world.origin}${ADMIN}`);
+		await page.getByText("this list may be incomplete").waitFor();
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );

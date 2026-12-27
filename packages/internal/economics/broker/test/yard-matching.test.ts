@@ -1,25 +1,3 @@
-/**
- * Deterministic Yard matching.
- *
- * `yard-placement.test.ts` covers the outcomes; this goes after the hard-filter
- * predicates individually, because they are what decides where a workload can
- * legally run and each one fails silently if it inverts.
- *
- * Two design properties are asserted directly rather than inferred:
- *
- * **Registration order never decides anything.** The whole point of
- * lexicographic specificity plus a stable-id tiebreak is that two brokers with
- * the same inventory reach the same answer. A matcher that quietly depended on
- * insertion order would still pass any test that fed the yards in one order, so
- * the ordering tests feed them both ways.
- *
- * **A capability may be declared on the yard *or* in its layout.** Every
- * requirement check consults both, and the fallbacks differ per predicate —
- * regions use a `region:` prefix, component hosts a `host:` prefix, plain
- * requirements neither. Those prefixes are easy to get wrong and impossible to
- * notice, so each is pinned on its own.
- */
-
 import { assertTotalOrder, fc } from "@hobo/core/order-laws";
 import { describe, expect, it } from "vitest";
 import {
@@ -52,7 +30,6 @@ function layout(overrides: Partial<YardLayout> = {}): YardLayout {
 function yard(
 	overrides: Partial<YardInstanceRegistration> = {},
 ): YardInstanceRegistration {
-	// SAFETY: assertion required at this I/O or test boundary.
 	return {
 		schemaVersion: "hobo.yard-instance/v1",
 		yardId: "y1",
@@ -64,11 +41,8 @@ function yard(
 		status: "ready",
 		health: { observedAt: "2026-01-01T00:00:00Z", generation: 1, signals: [] },
 		capacity: { classes: { small: 4 }, reservations: {} },
-		// SAFETY: assertion required at this I/O or test boundary.
 		registryCatalogHash: "sha256:cat" as never,
-		// SAFETY: assertion required at this I/O or test boundary.
 		resolverCatalogHash: "sha256:res" as never,
-		// SAFETY: assertion required at this I/O or test boundary.
 		conformanceHash: "sha256:conf" as never,
 		labels: {},
 		registrationSeq: 1,
@@ -79,14 +53,11 @@ function yard(
 function request(
 	overrides: Partial<YardPlacementRequest> = {},
 ): YardPlacementRequest {
-	// SAFETY: assertion required at this I/O or test boundary.
 	return {
 		requestId: "req-1",
 		selectionMode: "compatible",
 		requestedLayout: layout(),
-		// SAFETY: assertion required at this I/O or test boundary.
 		bindleManifestHash: "sha256:m" as never,
-		// SAFETY: assertion required at this I/O or test boundary.
 		bindleRequirementsHash: "sha256:r" as never,
 		allowGenerationRequested: false,
 		...overrides,
@@ -100,9 +71,7 @@ const match = (
 ) =>
 	matchYard(
 		req,
-		// SAFETY: assertion required at this I/O or test boundary.
 		{ yards, snapshotSeq: 1 } as never,
-		// SAFETY: assertion required at this I/O or test boundary.
 		{ ownerTenantId: "t1", ...options } as never,
 	);
 
@@ -126,7 +95,6 @@ describe("the happy path", () => {
 
 describe("tenancy and readiness", () => {
 	it("rejects a yard owned by another tenant", () => {
-		// Cross-tenant placement is the failure that must never be soft.
 		expect(failuresFor(request(), yard({ ownerTenantId: "t2" }))).toContain(
 			"owner-tenant-mismatch",
 		);
@@ -135,7 +103,6 @@ describe("tenancy and readiness", () => {
 	it.each(["registering", "attesting", "degraded", "draining", "offline"])(
 		"rejects a yard whose status is %s",
 		(status) => {
-			// SAFETY: assertion required at this I/O or test boundary.
 			expect(
 				failuresFor(request(), yard({ status: status as never })),
 			).toContain(`status-${status}`);
@@ -183,7 +150,6 @@ describe("region matching", () => {
 	});
 
 	it("accepts a region declared as a region: capability", () => {
-		// The prefixed form is easy to get wrong and impossible to notice.
 		expect(
 			failuresFor(
 				request({ requestedLayout: layout({ regions: ["eu-west-1"] }) }),
@@ -205,7 +171,6 @@ describe("region matching", () => {
 	});
 
 	it("treats a yard declaring no regions as accepting any", () => {
-		// An empty region list means unconstrained, not "serves nowhere".
 		expect(
 			failuresFor(
 				request({ requestedLayout: layout({ regions: ["eu-west-1"] }) }),
@@ -329,15 +294,12 @@ describe("component hosts", () => {
 
 describe("bindle runtimes are soft for an undeclared yard", () => {
 	it("does not reject a yard that declares no component hosts", () => {
-		// An empty local yard accepts anything; failing here would make `hobo
-		// dev` unusable against a freshly-seeded Yard.
 		expect(
 			failuresFor(request(), yard(), { bindleRuntimes: ["wasmtime"] }),
 		).toEqual([]);
 	});
 
 	it("rejects a yard that declares hosts but not this one", () => {
-		// Once a yard has said what it runs, silence about a runtime is a no.
 		expect(
 			failuresFor(
 				request(),
@@ -386,7 +348,6 @@ describe("property matching", () => {
 	});
 
 	it("ignores a property the yard does not declare", () => {
-		// Absent means unconstrained, which is what lets a yard stay generic.
 		expect(
 			failuresFor(
 				request({ requestedLayout: layout({ properties: { tier: "gold" } }) }),
@@ -412,7 +373,6 @@ describe("exact mode", () => {
 	});
 
 	it("does not fall back to a different yard", () => {
-		// The whole meaning of "exact": a near miss is still a miss.
 		const decision = match(
 			request({ selectionMode: "exact", requestedYardId: "missing" }),
 			[yard()],
@@ -456,8 +416,6 @@ describe("generation", () => {
 	});
 
 	it("is not requested when the request did not ask for it", () => {
-		// The request only ever *asks*; the flag is not authorization, and a
-		// missing flag must not be read as one.
 		const decision = match(
 			request({
 				selectionMode: "compatible-or-generate",
@@ -574,8 +532,6 @@ describe("determinism", () => {
 		).toBe("b");
 	});
 	it("does not depend on the order yards appear in the inventory", () => {
-		// The property the whole ranking design exists for: two brokers with the
-		// same inventory must reach the same answer.
 		const a = yard({ yardId: "a", registrationSeq: 9 });
 		const b = yard({ yardId: "b", registrationSeq: 1 });
 		expect(match(request(), [a, b]).winnerYardId).toBe(
@@ -600,7 +556,6 @@ describe("determinism", () => {
 	});
 
 	it("reports every candidate, not only the winner", () => {
-		// A decision nobody can audit is a decision nobody can appeal.
 		const decision = match(request(), [yard(), yard({ yardId: "y2" })]);
 		expect(decision.candidates).toHaveLength(2);
 	});

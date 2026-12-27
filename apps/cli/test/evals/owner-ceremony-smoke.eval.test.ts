@@ -23,15 +23,13 @@ import { z } from "zod";
 
 import { startFakeInfisical } from "./support/fake-infisical-api.js";
 import { stagedCdFixture } from "./support/fake-providers.js";
+import {
+	APPS_CLIENT,
+	captureResult,
+	sealedAnswer,
+} from "./support/sealed-capture.js";
 import { ceremonyProcessEnv } from "./support/smoke-env.js";
 import { startTlsWorld } from "./support/tls-world.js";
-
-// SMOKE: the real `hobo-mcp` binary, as the owner's host runs it on a remote
-// box, driven exactly as that host does: its declared capabilities (taken
-// from the live host's initialize), one `cd up --hand-off`, and the owner's
-// answers to the forms it asks for. Nothing in this
-// test reaches past the process's stdio but a fake Infisical on 127.0.0.1.
-// Every step the owner sees is checked in the order they would see it.
 
 /** What the live host declared at initialize (Claude Code 2.1.325). */
 const LIVE_HOST = {
@@ -215,40 +213,39 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			await server.answer(
 				server.call("initialize", {
 					protocolVersion: "2025-11-25",
-					capabilities: LIVE_HOST,
+					capabilities: { ...LIVE_HOST, ...APPS_CLIENT },
 				}),
 			);
-			// One cd up, start to end: every step the owner takes is a form in
-			// their host, its link inside it, asked in this call. Nothing is
-			// relayed through the agent.
-			const run = server.tool("cd", {
-				args,
-				cwd: REPO,
-			});
+			const begin = () => server.tool("cd", { args, cwd: REPO });
+			const initial = begin();
 			const formParams = z.object({
 				message: z.string(),
 				requestedSchema: z.object({
 					properties: z.record(z.string(), z.json()),
 				}),
 			});
-			// 1. The sign-in form: Infisical's link, then the paste field.
-			const signInForm = await server.expectEvent(
-				run,
+			const open = await server.expectEvent(
+				initial,
 				(m) => m.method === "elicitation/create",
 			);
-			const signIn = formParams.parse(signInForm.params);
-			trail.push(`form 1: ${JSON.stringify(signIn.message)}`);
-			// The link is the form's own field: never only in its text.
-			const signInUrl = z
-				.object({ format: z.literal("uri"), default: z.string() })
-				.parse(signIn.requestedSchema.properties.link).default;
-			expect(signIn.message).not.toMatch(/https?:\/\//u);
-			expect(signInUrl).toBeDefined();
-			expect(Object.keys(signIn.requestedSchema.properties)).toEqual([
-				"link",
-				"value",
-			]);
-			// The owner signs in; Infisical gives them the session to copy.
+			const link = z
+				.object({
+					mode: z.literal("url"),
+					url: z.string(),
+					elicitationId: z.string(),
+				})
+				.parse(open.params);
+			expect(new URL(link.url).origin).toBe("https://app.infisical.com");
+			server.send({
+				jsonrpc: "2.0",
+				id: open.id ?? null,
+				result: { action: "accept" },
+			});
+			const waiting = await server.answer(initial);
+			expect(JSON.stringify(waiting)).toContain("HOBO_CD_INFISICAL_SIGN_IN");
+			const capture = await server.answer(
+				server.tool("capture_secret", { name: "INFISICAL_CLI_SESSION" }),
+			);
 			const jwt = api.signIn();
 			const copied = Buffer.from(
 				JSON.stringify({
@@ -257,13 +254,17 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 					privateKey: "",
 				}),
 			).toString("base64");
-			server.send({
-				jsonrpc: "2.0",
-				id: signInForm.id ?? null,
-				result: { action: "accept", content: { value: copied } },
+			const accepted = await server.answer(
+				server.tool(
+					"submit_secret_value",
+					await sealedAnswer(captureResult.parse(capture.result), copied),
+				),
+			);
+			expect(accepted).toMatchObject({
+				result: { structuredContent: { status: "stored" } },
 			});
-			// 2. The run provisions through Infisical's API, opens the store and
-			// starts Vercel's device grant: its link and code in the next form.
+			expect(JSON.stringify(server.wire)).not.toContain(copied);
+			const run = begin();
 			const vercelForm = await server.expectEvent(
 				run,
 				(m) => m.method === "elicitation/create",
@@ -345,14 +346,16 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 					`spec ${verdict.holds ? "holds" : "FAILS"}: ${verdict.property}`,
 				);
 			expect(verdicts.filter((verdict) => !verdict.holds)).toEqual([]);
-			// Not vacuous: the run's own sign-in form is the capture the link
-			// property holds to.
+			const opened = events.findIndex(
+				(event) => event.kind === "link" && event.url === link.url,
+			);
+			expect(opened).toBeGreaterThanOrEqual(0);
 			expect(
-				events.some(
+				events.findIndex(
 					(event) =>
-						event.kind === "form" && event.capture === "INFISICAL_CLI_SESSION",
+						event.kind === "call" && event.capture === "INFISICAL_CLI_SESSION",
 				),
-			).toBe(true);
+			).toBeGreaterThan(opened);
 		} finally {
 			process.stdout.write(
 				`SMOKE steps=${trail.length} requests=${world.requests.length} blocked=${world.blocked.length}\n`,
@@ -364,7 +367,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 		}
 	}, 120_000);
 
-	it("withdraws an unanswered form without returning its private link", async () => {
+	it("withdraws an unanswered URL prompt without returning its private link", async () => {
 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
 		const api = await startFakeInfisical("org-1");
 		const world = await startTlsWorld({ "app.infisical.com": api.handle });
@@ -394,7 +397,7 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 			await server.answer(
 				server.call("initialize", {
 					protocolVersion: "2025-11-25",
-					capabilities: LIVE_HOST,
+					capabilities: { ...LIVE_HOST, ...APPS_CLIENT },
 				}),
 			);
 			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
@@ -478,15 +481,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 					content: { INFISICAL_PROJECT_ID: "synthetic-private-project" },
 				},
 			});
-			const choiceSignIn = await server.expectEvent(
-				choice,
-				(m) => m.method === "elicitation/create",
-			);
-			server.send({
-				jsonrpc: "2.0",
-				id: choiceSignIn.id ?? null,
-				result: { action: "decline" },
-			});
 			const selected = JSON.stringify(await server.answer(choice));
 			expect(selected).toContain("sign-in-needed");
 			expect(selected).not.toContain("synthetic-private-project");
@@ -494,17 +488,14 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
 				args: ["up", "--hand-off"],
 				cwd: project,
 			});
-			const signIn = await server.expectEvent(
-				retry,
-				(m) => m.method === "elicitation/create",
-			);
-			server.send({
-				jsonrpc: "2.0",
-				id: signIn.id ?? null,
-				result: { action: "decline" },
-			});
 			const result = JSON.stringify(await server.answer(retry));
-			expect(result).toContain("HOBO_CD_INFISICAL_SIGN_IN");
+			expect(result).toContain("HOBO_MCP_OWNER_FORM_UNAVAILABLE");
+			expect(
+				server.wire.filter(
+					(line) =>
+						line.to === "host" && line.message.includes("elicitation/create"),
+				),
+			).toHaveLength(2);
 			expect(result).not.toContain("synthetic-private-project");
 			expect(result).not.toMatch(/https?:/u);
 		} finally {

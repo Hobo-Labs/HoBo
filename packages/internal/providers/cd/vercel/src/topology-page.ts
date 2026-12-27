@@ -198,6 +198,14 @@ function page(
 	};
 }
 
+const governanceTerm =
+	/^(?:camp|governance(?:-.*)?|drift|health|compliance|violations|budget|approvals)$/iu;
+
+const asksForGovernance = (search: URLSearchParams) =>
+	[...search.keys(), ...search.getAll("view")].some((term) =>
+		governanceTerm.test(term),
+	);
+
 export async function cdTopologyPage(
 	host: Pick<CdHost, "handle">,
 	request: FeedRequest,
@@ -212,6 +220,12 @@ export async function cdTopologyPage(
 			'<p class="error">Open this dashboard with a GET request.</p>',
 		);
 	const search = new URL(request.path, "http://cd.local").searchParams;
+	if (asksForGovernance(search))
+		return page(
+			"",
+			400,
+			'<p class="error">This dashboard does not show Camp governance state. Run <code>hobo cd camp show &lt;camp&gt;</code> to read it, or <code>hobo cd compliance show &lt;camp&gt;</code> for compliance.</p>',
+		);
 	if (search.has("view") || search.has("release") || search.has("cursor")) {
 		const result = await releaseDashboard(host, request, signal, search);
 		return page("", result.status, result.content, true, review);

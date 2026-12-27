@@ -1,10 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { ReleaseActionRequest } from "../../_generated/cue/release_actions/types.js";
-import type {
-	ReleaseAuthorization,
-	ReleaseDispatch,
+import {
+	decidedAuthority,
+	type ReleaseAuthorization,
+	type ReleaseDispatch,
+	uncheckedDecision,
 } from "../../authz/release.js";
+import { refuseUnchecked } from "../../authz/unchecked.js";
 import type {
 	CampId,
 	CdContext,
@@ -27,9 +30,10 @@ import {
 	type ReleaseControllerPorts,
 	readReleaseRollout,
 } from "../../rollout/release-controller.js";
-import type {
-	ReleaseActionIntent,
-	ReleaseActionSubject,
+import {
+	RecoveryRefused,
+	type ReleaseActionIntent,
+	type ReleaseActionSubject,
 } from "../../service/release-actions.js";
 import type { ReleaseProposalReads } from "../../service/release-proposal.js";
 import type { ReleaseReadSubject } from "../../service/release-views.js";
@@ -236,7 +240,7 @@ export function createReviewedDelivery<
 			return !!same(await live(ctx), plan);
 		},
 		async dispatch(request, ctx) {
-			return (await authorized(request, ctx)).allowed;
+			return decidedAuthority(await authorized(request, ctx));
 		},
 		async inspect(step, ctx) {
 			const r = select(await live(ctx), step.stepId);
@@ -447,6 +451,8 @@ export function createReviewedDelivery<
 			const decisions: Digest[] = [];
 			for (const node of r.nodes) {
 				const auth = await policy.authorize({ ...node.reference, action }, ctx);
+				const undecided = uncheckedDecision(auth);
+				if (undecided) return refuseUnchecked(undecided, ctx);
 				if (!auth.allowed) return deny(auth.reason);
 				decisions.push(auth.decisionId);
 			}
@@ -486,7 +492,9 @@ export function createReviewedDelivery<
 			ctx,
 		) => {
 			if (advancing) return deny("CONFLICT");
-			const admitted = await admission(command, ctx);
+			const admitted = await admission(command, ctx).catch((error) =>
+				refuseUnchecked(error, ctx),
+			);
 			if (!admitted.ok) return admitted;
 			const { r, hasHosted, hasNative, evidence } = admitted;
 			const { plan } = r;
@@ -521,7 +529,7 @@ export function createReviewedDelivery<
 											ref,
 											c,
 										);
-										if (!approved.allowed) return unavailable();
+										if (!decidedAuthority(approved)) return unavailable();
 										const { input } = select(
 											same(await current(c), plan),
 											step.stepId,
@@ -677,7 +685,15 @@ export function createReviewedDelivery<
 			authorizeContent,
 			...(proposals ? { proposals } : undefined),
 			async current(request, ctx) {
-				const result = await subject(ctx).catch(() => undefined);
+				const result = await subject(ctx).catch((error) => {
+					if (
+						error instanceof RecoveryRefused &&
+						error.scope.app === request.app &&
+						error.scope.subjectId === request.subjectId
+					)
+						throw error;
+					return undefined;
+				});
 				if (
 					result?.app === request.app &&
 					result.subjectId === request.subjectId
@@ -738,6 +754,8 @@ export function createReviewedDelivery<
 								}),
 							};
 							const auth = await policy.authorize(input, ctx);
+							const undecided = uncheckedDecision(auth);
+							if (undecided) return refuseUnchecked(undecided, ctx);
 							if (!auth.allowed) return deny(auth.reason);
 							evidence.push(auth.decisionId);
 						}

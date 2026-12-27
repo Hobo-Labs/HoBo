@@ -24,3 +24,7 @@ const v = store?.get("LOG_LEVEL");
 `contracts/provider-config-boundary.pact.json` records what a component reads through
 the linked store: a public entry, a sensitive entry as its reference only, and a key the
 store does not hold. `test/config-store-pact.test.ts` replays each one.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

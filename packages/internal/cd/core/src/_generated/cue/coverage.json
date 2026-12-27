@@ -1,6 +1,6 @@
 {
-  "supported": 309,
-  "total": 373,
+  "supported": 328,
+  "total": 392,
   "definitions": [
     {
       "name": "Digest",
@@ -1851,6 +1851,48 @@
       "supported": true
     },
     {
+      "name": "Digest",
+      "file": "canary_trial.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "canary_trial.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "canary_trial.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CanaryTrialMode",
+      "file": "canary_trial.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "CanaryTrialDurationMs",
+      "file": "canary_trial.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "CanaryTrialState",
+      "file": "canary_trial.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "CanaryTrialRecord",
+      "file": "canary_trial.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
       "name": "ReconcilerMode",
       "file": "reconcile.cue",
       "line": 10,
@@ -2108,33 +2150,39 @@
       "supported": true
     },
     {
-      "name": "DeliveryAction",
+      "name": "CanaryTrialAction",
       "file": "delivery_actions.cue",
       "line": 51,
       "supported": true
     },
     {
+      "name": "DeliveryAction",
+      "file": "delivery_actions.cue",
+      "line": 60,
+      "supported": true
+    },
+    {
       "name": "ProposableAction",
       "file": "delivery_actions.cue",
-      "line": 52,
+      "line": 61,
       "supported": true
     },
     {
       "name": "DeliveryActionProposed",
       "file": "delivery_actions.cue",
-      "line": 54,
+      "line": 63,
       "supported": true
     },
     {
       "name": "DeliveryActionDecided",
       "file": "delivery_actions.cue",
-      "line": 63,
+      "line": 72,
       "supported": true
     },
     {
       "name": "DeliveryActionSettled",
       "file": "delivery_actions.cue",
-      "line": 71,
+      "line": 80,
       "supported": true
     },
     {
@@ -2483,6 +2531,72 @@
       "name": "ReleaseActionResponse",
       "file": "release_action_request.cue",
       "line": 68,
+      "supported": true
+    },
+    {
+      "name": "Digest",
+      "file": "release_watch.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "Instant",
+      "file": "release_watch.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "Minute",
+      "file": "release_watch.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "release_watch.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchSignal",
+      "file": "release_watch.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchRelease",
+      "file": "release_watch.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchSubject",
+      "file": "release_watch.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchErrors",
+      "file": "release_watch.cue",
+      "line": 34,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchIncident",
+      "file": "release_watch.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchMinute",
+      "file": "release_watch.cue",
+      "line": 46,
+      "supported": true
+    },
+    {
+      "name": "ReleaseWatchOutcome",
+      "file": "release_watch.cue",
+      "line": 65,
       "supported": true
     },
     {

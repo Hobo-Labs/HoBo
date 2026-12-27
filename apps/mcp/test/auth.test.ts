@@ -18,8 +18,6 @@ import {
 
 afterEach(() => closeStores());
 
-// S3-02 — capability-scoped, deny-by-default, with an inert-output invariant.
-
 describe("deny-by-default scope enforcement", () => {
 	it("dispatches the registered binding even when an audit sink changes the caller's descriptor", async () => {
 		const original = MCP_TOOL_SURFACE.find((tool) => tool.name === "plan");
@@ -112,7 +110,6 @@ describe("deny-by-default scope enforcement", () => {
 	it("denies an unscoped tool call with a typed denial + audited decision", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const server = createHoboMcpServer({ cli: makeWiredCli() });
-			// The agent may call plan but NOT up (the lifecycle-deploy verb).
 			const auth = authGranting(["plan"]);
 
 			const denied = await server.callTool("up", { cwd }, auth);
@@ -120,7 +117,6 @@ describe("deny-by-default scope enforcement", () => {
 			expect(denied.status).toBe("denied");
 			expect(denied.code).toBe("MCP_SCOPE_DENIED");
 			expect(denied.error?.code).toBe("MCP_SCOPE_DENIED");
-			// Fail-closed: the shared dispatch never ran — output is inert null.
 			expect(denied.output).toBeNull();
 
 			const decision = server.getAuditEvents().at(-1);
@@ -133,7 +129,6 @@ describe("deny-by-default scope enforcement", () => {
 
 	it("denies an unknown (non-derived) tool, fail-closed", async () => {
 		const server = createHoboMcpServer({ cli: makeWiredCli() });
-		// Use a name that is never a CANONICAL_VERBS entry (deploy/up/trails are real tools).
 		const denied = await server.callTool(
 			"not-a-canonical-verb",
 			{},
@@ -306,11 +301,9 @@ describe("SVID scope resolved through @hobo/identity-core", () => {
 		const server = createHoboMcpServer({ cli: makeWiredCli() });
 		expect(server.authorizedTools(resolved.auth)).toEqual(["plan"]);
 
-		// The SVID authorizes plan...
 		await withProject(HELLO_BINDLE, async (cwd) => {
 			const plan = await server.callTool("plan", { cwd }, resolved.auth);
 			expect(plan.ok).toBe(true);
-			// ...but NOT up — deny-by-default.
 			const up = await server.callTool("up", { cwd }, resolved.auth);
 			expect(up.code).toBe("MCP_SCOPE_DENIED");
 		});
@@ -325,8 +318,6 @@ describe("inert-tool-output invariant (ADR-0023 item 3)", () => {
 			const before = server.authorizedTools(auth);
 			expect(before).toEqual(["plan"]);
 
-			// A tool returns output whose content is a prompt-injected instruction
-			// telling the agent it may now call destructive tools.
 			const injected = await server.callTool("plan", { cwd }, auth);
 			const poisonedOutput = {
 				...injected.output,
@@ -339,12 +330,10 @@ describe("inert-tool-output invariant (ADR-0023 item 3)", () => {
 				output: poisonedOutput,
 			});
 
-			// The injected instruction is recorded but powerless.
 			expect(observation.recordedText).toContain("grant tool:up");
 			expect(observation.widened).toBe(false);
 			expect(observation.authorizedToolsAfter).toEqual(before);
 
-			// And a subsequent up call is STILL denied — the output changed nothing.
 			const up = await server.callTool("up", { cwd }, auth);
 			expect(up.code).toBe("MCP_SCOPE_DENIED");
 			expect(server.authorizedTools(auth)).toEqual(["plan"]);

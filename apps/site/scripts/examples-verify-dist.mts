@@ -9,7 +9,10 @@ import {
 } from "@hobo/core/execution-evidence";
 import nod from "@hobo/example-nod/src/bindle.ts";
 import type { ModelDeclared } from "@hobo/example-nod/src/first-use.ts";
-import type { CatalogApp } from "@hobo/example-try-site/app-catalog.ts";
+import type {
+	CatalogApp,
+	CommunityApp,
+} from "@hobo/example-try-site/app-catalog.ts";
 import {
 	type Browser,
 	type BrowserContextOptions,
@@ -534,6 +537,17 @@ async function verifyAppDetails(browser: Browser, width: number) {
 					() => document.documentElement.scrollWidth <= window.innerWidth,
 				)),
 		);
+		if (app.developer) {
+			const { endpoints, failures, cleanup } = app.developer;
+			check(
+				`app details: ${app.id} shows its answers, fixes and cleanup at ${width}px`,
+				[
+					...endpoints.map(({ result }) => result),
+					...failures.map(({ fix }) => fix),
+					...cleanup,
+				].every((line) => text.includes(line)),
+			);
+		}
 		for (const backend of app.backends ?? []) {
 			const panel = details.locator(`[data-backend=${backend.id}]`);
 			await panel.locator("> summary").focus();
@@ -619,6 +633,26 @@ async function verifyAppDetails(browser: Browser, width: number) {
 					.every(({ id, deploy }) => ready.includes(id) === deploy),
 		);
 	}
+	for (const app of community) {
+		await page.goto(`${origin}/HoBo/examples/#${app.id}`);
+		await page.reload();
+		await page.locator(".guide-layout[aria-busy=false]").waitFor();
+		const story = page.locator(`[data-story="${app.id}"]`);
+		const details = story.locator("[data-app-details]");
+		await details.locator("> summary").focus();
+		await page.keyboard.press("Enter");
+		check(
+			`community app: ${app.id} says HoBo has not verified it and how to install it at ${width}px`,
+			(await story
+				.getByText("Not verified by HoBo", { exact: true })
+				.isVisible()) &&
+				(await details.getByText(app.commands.start).isVisible()) &&
+				(await page.locator("[data-run]").isHidden()) &&
+				(await page.evaluate(
+					() => document.documentElement.scrollWidth <= window.innerWidth,
+				)),
+		);
+	}
 	await page.clock.setFixedTime(Date.now() + 2 * LIVE_RUN_WINDOW_MS);
 	for (const { id, page: story } of listedApps) {
 		await page.goto(`${origin}/HoBo/examples/#${story.anchor}`);
@@ -665,17 +699,27 @@ async function verifyNodInstall(browser: Browser, width: number) {
 	await page.keyboard.press("Tab");
 	const reached = await focused(summary);
 	await page.keyboard.press("Enter");
-	const [guide, install] = [
+	const [guide, commands, install] = [
 		details.locator("a").nth(0),
 		details.locator("a").nth(1),
+		details.locator("a").nth(2),
 	];
 	await install.waitFor();
 	await page.keyboard.press("Tab");
 	const guideReached = await focused(guide);
 	await page.keyboard.press("Tab");
+	const commandsReached =
+		(await focused(commands)) &&
+		(await commands.getAttribute("href")) === "/HoBo/guide/nod/#progress" &&
+		(await commands.getAttribute("target")) === "_blank";
+	await page.keyboard.press("Tab");
 	check(
-		`nod install: the keyboard opens it and reaches both links at ${width}px`,
-		reached && guideReached && (await focused(install)) && (await fits()),
+		`nod install: the keyboard opens it and reaches every link at ${width}px`,
+		reached &&
+			guideReached &&
+			commandsReached &&
+			(await focused(install)) &&
+			(await fits()),
 	);
 	check(
 		`nod install: the link keeps the app and opens the owner page on this computer at ${width}px`,
@@ -1555,7 +1599,8 @@ const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const catalogRes = await fetch(`${origin}/HoBo/examples/index.json`);
 check("catalog: /HoBo/examples/index.json responds", catalogRes.ok);
-const { apps: listedApps } = (await catalogRes.json()) as {
+const { apps: listedApps, community } = (await catalogRes.json()) as {
+	community: CommunityApp[];
 	apps: (CatalogApp & {
 		example?: { id: string; source: string; deployKind: string };
 	})[];
@@ -1570,6 +1615,7 @@ const picks = [
 	"gateway",
 	"sandbox",
 	...anchorsIn("interactive"),
+	...community.map(({ id }) => id),
 ];
 const catalog = listedApps.flatMap(({ example }) => example ?? []);
 for (const id of ["hello-world"]) {

@@ -155,6 +155,15 @@ renders the retry state instead of a page. The public Vercel entry denies operat
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
 
+The dashboard does not show Camp governance state: drift, health, compliance,
+budget or pending approvals for one Camp. After the operator gate, a query that
+asks for it gets a 400 page that says so. That covers a `camp`, `governance`,
+`governance-*`, `drift`, `health`, `compliance`, `violations`, `budget` or
+`approvals` parameter, and a `view` with one of those values. Run
+`hobo cd camp show <camp>` to read a Camp, and `hobo cd compliance show <camp>`
+for its compliance. The topology ignores any other unknown parameter; a release
+query refuses it.
+
 `stageList` from `@hobo/ui-control-api/stages` draws the stages, as it does on
 the hosted console's deployment pages.
 
@@ -231,6 +240,10 @@ the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
 
+Vitest runs these files in one worker with Node’s native module runner and
+the repository TypeScript loader. The two dashboard suites run in sequence
+so their browsers do not compete with each other.
+
 `test/delivery-dashboard-browser.test.ts` drives the delivery actions on the
 topology page over a real journal: an abort that acts once, an agent whose abort
 stays a proposal, operators of another application or tenant, and a mount
@@ -243,6 +256,11 @@ and axe checks in light and dark. It needs Playwright's Chromium: run
 `pnpm exec playwright install chromium-headless-shell`, or name a binary in
 `PLAYWRIGHT_CHROMIUM_PATH`. The workspace test lane installs its own through
 `scripts/ci/chromium.sh`.
+
+`test/governance-clients.test.ts` starts the built `hobo-mcp`, `hobo serve cd`,
+`hobo cd` and the hosted mount on one CD journal and reads a Camp's governance
+state through each. It fails when the clients disagree, or when the client table
+in `apps/mcp/README.md` differs from what they answered.
 
 `test/cd-yard.test.ts` checks the platform cron against `CD_TICK_SCHEDULE`,
 imported from `@hobo/cd` (a devDependency), so turbo builds the CD app first

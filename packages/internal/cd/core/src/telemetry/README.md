@@ -39,6 +39,11 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
 
 ## Incident recovery and follow-up
 
+`createReleaseIncidents` runs the parts in this file as one loop for a Camp:
+probe, watches, observer, dispatcher and recovery record. The CD service starts
+it for each watch passed to `createCdService` through `releaseWatches`. See
+[Observe a release](../service/README.md#observe-a-release).
+
 Bind `createIncidentRecovery` to the original release monitor, alert binding
 and incident digest. Use opaque owner, repository and policy digests. The
 host must authenticate the caller, authorize every operation and resolve
@@ -51,7 +56,8 @@ Feed one aligned positive-traffic sample per minute before and after
 detection. Use a monotone clock. Accept observations less than 30 seconds old.
 Record an alert for each distinct breach reference. A sustained recovery
 requires five consecutive intervals within the service threshold and
-the allowed drift from the mean of five healthy pre-incident intervals.
+the allowed drift from the mean of the last five consecutive healthy
+intervals before detection.
 Missing baseline data blocks recovery. A stale source, new action,
 recurrence or direct human reopen invalidates a closure recommendation.
 Improvement is the signed difference between the worst alert and recovered
@@ -62,7 +68,8 @@ Only explicit record, reopen and proposal commands append incident facts.
 `postmortem` reads the journal without repeating release or issue actions.
 Protect the audit envelope containing the caller identity. The report
 uses hashes for run and release labels. Use the authorized release index
-to resolve them. The regression proposal requires a private repository
+to resolve them. Omit `followUp` when no pull request is involved. The
+regression proposal needs it, and requires a private repository
 in the same tenant and current issue permission. Recheck these controls
 and obtain separate publication approval in the issue adapter. Reconcile
 by the stable incident marker before sending. Related alerts and human
@@ -113,6 +120,8 @@ DORA gauges `hobo.cd.dora.{deployment_frequency, lead_time, change_failure_rate,
 (window attribute `hobo.cd.dora.window`), `hobo.cd.reconcile.lag{hobo.camp.id}` (s),
 fleet and policy gauges above, `hobo.cd.telemetry.export_failures`,
 `cicd.pipeline.run.duration` and `cicd.pipeline.run.errors`.
+`hobo.cd.release_watch.incident_seconds` is a histogram of incident length by
+Camp, signal and result.
 Authorization metrics (`hobo.cd.authz.*`) are named here and emitted by
 `@hobo/cd-core/authz`.
 
@@ -326,6 +335,8 @@ Route missing coverage separately and suppress notifications for the
 first four buckets only during an explicit warm-up window. A successful
 test of the route alone cannot establish application health. Track tick
 age and export and delivery outcomes externally, even during maintenance.
+To keep a reading across a restart, call `read()` for the two probes, store
+the result and pass it to `record(...)`.
 To roll back, stop scheduling ticks and withdraw the route and credentials.
 
 The loopback receiver test in `test/telemetry/observations.test.ts` runs
@@ -360,8 +371,8 @@ environment's retention policy to its journal before removing the binding.
 
 Run `createIncidentDispatcher` on the target beside its SQLite journal.
 Use one private observer queue per deployment binding. Register the
-authenticated tenant, expected binding, queue name, on-call outbox
-destination and scoped `reviewOnce` adapter from trusted configuration.
+authenticated tenant, expected binding, queue name, on-call queue
+and scoped `reviewOnce` adapter from trusted configuration.
 Only the matching observer may publish to that queue. Digests correlate
 evidence and do not authenticate the writer. Keep the enrolled deployment
 agent and its credentials separate.
@@ -393,11 +404,10 @@ stop when its signal aborts.
 The five-minute cooldown groups a repeated transition by tenant,
 deployment, incident and suspected layer. A new incident bypasses
 cooldown. An ambiguous signal, missing provider, rejection or ten-second
-deadline routes redacted evidence to the on-call outbox in the same
+deadline routes redacted evidence to the on-call queue in the same
 commit. Invalid queue input goes to quarantine with a digest only.
-Operate and monitor an outbox sender independently of inference. Retry
-delivery with its idempotency key. An outbox receipt proves local
-persistence only.
+Send from the on-call queue independently of inference. Retry delivery with
+its idempotency key. A queue receipt proves local persistence only.
 
 Stop the producer before retiring a deployment. Call `retire(binding)`
 to persist withdrawal and cancel the local review. Close other workers

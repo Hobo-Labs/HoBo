@@ -1,32 +1,3 @@
-/**
- * Each way the upcaster gate can refuse, and the codec underneath it.
- *
- * `upcaster-gate.test.ts` walks the promoted three-version proof end to end and
- * asserts the gate passes. That is the happy path, and it is the half that
- * cannot tell you anything: a gate that returned `ok: true` unconditionally
- * would pass it. This file drives the refusals instead — one test per reason
- * the gate can say no, so removing a check is a failure rather than a silently
- * wider door.
- *
- * The gate runs five independent checks, and each guards a different way a
- * shipped event body stops being readable:
- *
- * 1. **Coverage** — every shipped version has a pinned body. Without it, a
- *    version bump ships with nothing proving its bodies can still be read.
- * 2. **Append-only** — a baseline entry may never vanish or change digest.
- *    Editing a pinned body is how a real historical shape gets quietly replaced
- *    with one that happens to still parse.
- * 3. **Totality** — every version below current has exactly the next-step
- *    upcaster. A gap means events at that version are unreadable forever, and
- *    they are already on disk.
- * 4. **Purity** — the same input twice gives the same output. An upcaster that
- *    reads a clock or a counter makes replay non-deterministic, and replay is
- *    the only way old events ever become new ones.
- * 5. **Golden replay** — every pinned body actually lifts to current.
- *
- * The codec gets its own attention because it is hand-rolled protobuf. A
- * varint bug does not throw, it silently decodes a different number.
- */
 import { describe, expect, it } from "vitest";
 
 import {
@@ -159,7 +130,6 @@ describe("check 1: corpus coverage", () => {
 	});
 
 	it("does not count another event type's entry as coverage", () => {
-		// let one event's pinned body satisfy another's coverage.
 		const otherSchema = eventSchema("other.Thing", 1, [stringField("id", 1)]);
 		const errors = errorsOf(
 			contract({
@@ -363,7 +333,6 @@ describe("check 4: upcasters are pure", () => {
 						to: 2,
 						reason: "mutates",
 						upcast: (body) => {
-							// SAFETY: the test intentionally mutates the frozen EventBody contract.
 							(body as EventBody).summary = "clobbered";
 							return { ticketId: body.ticketId, title: body.summary };
 						},
@@ -446,7 +415,6 @@ describe("check 5: golden replay", () => {
 		const errors = errorsOf(
 			contract({
 				goldenCorpus: [
-					// SAFETY: the test injects an unsupported encoding to exercise rejection.
 					{ ...good, encoding: "cbor" as never },
 					createCorpusEntry(V2, "second", { ticketId: "T-2", title: "bang" }),
 				],
@@ -583,7 +551,6 @@ describe("the wire codec", () => {
 	it("round-trips a u32 across the varint boundary", () => {
 		const schema = eventSchema("t", 1, [u32Field("count", 1)]);
 		for (const count of [0, 1, 127, 128, 129, 16_383, 16_384, 2 ** 31]) {
-			// SAFETY: roundTrip is intentionally given a schema-shaped test double.
 			expect(roundTrip(schema as never, { count })).toEqual({ count });
 		}
 	});
@@ -606,7 +573,6 @@ describe("the wire codec", () => {
 	});
 
 	it("refuses to encode a body that does not validate", () => {
-		// SAFETY: the test intentionally passes an invalid body to exercise validation.
 		expect(() => encodeEventBody(V1, { ticketId: 1 } as never)).toThrow(
 			/must be a string/u,
 		);
@@ -678,7 +644,6 @@ describe("pinning a corpus entry", () => {
 
 	it("refuses to pin a body that does not validate", () => {
 		expect(() =>
-			// SAFETY: the test intentionally passes an invalid body to exercise validation.
 			createCorpusEntry(V1, "bad", { ticketId: "T" } as never),
 		).toThrow(/must be a string/u);
 	});

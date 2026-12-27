@@ -243,14 +243,16 @@ export async function startGuide() {
 		run.disabled = value;
 		run.setAttribute("aria-busy", String(value));
 	}
-	function status(state: string, title: string, detail: string) {
-		root.dataset.state = state;
+	function status(progress: string, title: string, detail: string) {
+		const failed =
+			progress === "done" && isApp(kind) && state("browser") === "Stopped";
+		root.dataset.state = failed ? "error" : progress;
 		step.textContent = title;
 		message.textContent = detail;
 		if (isApp(kind)) liveOn.textContent = `${title}. ${detail}`;
 		const waitingForResult =
 			!isApp(kind) &&
-			(state === "checking" || state === "routing") &&
+			(progress === "checking" || progress === "routing") &&
 			!output.hasChildNodes() &&
 			kind !== "ci";
 		output.setAttribute("aria-busy", String(waitingForResult));
@@ -471,9 +473,9 @@ export async function startGuide() {
 		status("ready", "", actions());
 	}
 	function showStory(id: string) {
-		story = get(`[data-story=${id}]`);
+		story = get(`[data-story="${id}"]`);
 		get("[data-app-name]").textContent = get(
-			`[data-pick=${id}] strong`,
+			`[data-pick="${id}"] strong`,
 		).textContent;
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.hidden = tool.dataset.tools !== id;

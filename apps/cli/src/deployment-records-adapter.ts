@@ -10,7 +10,10 @@ import {
 	type DeploymentRecords,
 } from "./deployment-records.js";
 import { defaultHoboHome } from "./hobo-home.js";
-import { readLocalDeployment } from "./local-deployment.js";
+import {
+	localDeploymentCondition,
+	readLocalDeployment,
+} from "./local-deployment.js";
 import {
 	localDeploymentHidden,
 	visibleDeployment,
@@ -21,16 +24,11 @@ export interface DeploymentRecordStores {
 	readonly env?: NodeJS.ProcessEnv;
 	readonly home?: string;
 	readonly openCd?: CdHostOpener;
-	readonly alive?: (pid: number) => boolean;
 }
 
-export function processAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return error instanceof Error && "code" in error && error.code === "EPERM";
-	}
+export async function loadDeploymentRecordReaders(): Promise<void> {
+	const { loadDefaultCdHost } = await import("./cd-delivery-command.js");
+	await loadDefaultCdHost();
 }
 
 export function deploymentRecordSources(
@@ -63,7 +61,7 @@ export function deploymentRecordSources(
 				? undefined
 				: readLocalDeployment(projectDir);
 		},
-		alive: stores.alive ?? processAlive,
+		condition: localDeploymentCondition,
 		async promotions(projectDir: string) {
 			const env = stores.env ?? process.env;
 			const open =

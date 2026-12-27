@@ -6,6 +6,7 @@ import type {
 	ReconcilerLease,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
+import { assertActive } from "@hobo/cd-core/authz";
 import { canonicalJson } from "@hobo/cd-core/boundary";
 import { releaseId } from "@hobo/cd-core/builds";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
@@ -112,22 +113,25 @@ function nested(
 	lease: ReconcilerLease,
 	ctx: CdContext,
 ) {
-	const valid = async () =>
-		!ctx.signal?.aborted &&
-		compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
-		(await authority.holds(lease, step, ctx)) &&
-		(await authority.current(plan, ctx)) &&
-		(await authority.dispatch(
-			{
-				plan,
-				stepId: step.stepId,
-				targetId: step.targetId,
-				operation: step.operation,
-				costMinor: step.costMinor,
-				action: "execute",
-			},
-			ctx,
-		));
+	const valid = async () => {
+		assertActive(ctx);
+		return (
+			compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
+			(await authority.holds(lease, step, ctx)) &&
+			(await authority.current(plan, ctx)) &&
+			(await authority.dispatch(
+				{
+					plan,
+					stepId: step.stepId,
+					targetId: step.targetId,
+					operation: step.operation,
+					costMinor: step.costMinor,
+					action: "execute",
+				},
+				ctx,
+			))
+		);
+	};
 	const journal = createReleaseOperations(authority.store, {
 		tenant: ctx.tenant,
 		holds: (l) => authority.holds(l, step, ctx),
@@ -297,10 +301,13 @@ export function createNativeBinder(
 				))
 		)
 			refuse("INSUFFICIENT_EVIDENCE");
-		const live = async () =>
-			!ctx.signal?.aborted &&
-			(await cd.releases.isEligible(plan.releaseId, ctx)) &&
-			(await authority.current(plan, ctx));
+		const live = async () => {
+			assertActive(ctx);
+			return (
+				(await cd.releases.isEligible(plan.releaseId, ctx)) &&
+				(await authority.current(plan, ctx))
+			);
+		};
 		const send = async (ref: OperationRef, lease: ReconcilerLease) => {
 			const { perform, valid } = nested(authority, step, plan, lease, ctx);
 			async function guard() {

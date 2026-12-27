@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { create, equals, type JsonValue, toJson } from "@bufbuild/protobuf";
-import { parseTrafficRoutingOfferingId } from "@hobo/core";
+import { parseTrafficRoutingOfferingId, type RoutingPlanId } from "@hobo/core";
 import { isFresh } from "@hobo/core/freshness";
 import {
 	DeltaRecordSchema,
@@ -42,6 +42,8 @@ import type {
 	RolloutOrchestrator,
 	RolloutSnapshot,
 	RolloutStatus,
+	RolloutTrials,
+	RolloutTrialTarget,
 	SetId,
 	TelemetrySink,
 	TopologyReader,
@@ -62,6 +64,7 @@ import {
 	requireRolloutCommand,
 	rolloutEngineStream,
 	stageKey,
+	type TrialPhase,
 	UnsupportedRolloutEvent,
 } from "./journal.js";
 import { canonicalJson, isJsonObject, jsonOf } from "./json.js";
@@ -99,6 +102,8 @@ export type RolloutOrchestratorDeps = CdBase &
 
 type StepResult = "progressed" | "waiting";
 
+export const CANARY_TRIAL_PERCENT = 5;
+export const CANARY_TRIAL_SETTLE_MS = 60_000;
 const MAX_STEPS_PER_DRIVE = 64;
 const EXPERIMENT_CONCLUDED = "experiment.Concluded";
 
@@ -171,6 +176,20 @@ export function rolloutIdFor(
 		offerings: input.offerings.map((list) => [...list].sort()),
 	});
 	return `rollout-${hash.slice(0, 32)}` as RolloutId;
+}
+
+async function until<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+	let stop = (): void => undefined;
+	const stopped = new Promise<never>((_, reject) => {
+		stop = () => reject(signal.reason);
+		if (signal.aborted) stop();
+		signal.addEventListener("abort", stop, { once: true });
+	});
+	try {
+		return await Promise.race([work, stopped]);
+	} finally {
+		signal.removeEventListener("abort", stop);
+	}
 }
 
 export function createRolloutOrchestrator(
@@ -326,7 +345,15 @@ export function createRolloutOrchestrator(
 			status,
 			stageIndex,
 			percent: exposure,
-			reasons: engine?.reasons ?? [],
+			reasons: state.trial
+				? [
+						reason(
+							"rollout-trial-open",
+							`canary trial on Camp ${state.trial.campId} restores by ${new Date(state.trial.deadlineAtMs).toISOString()}`,
+							state.trial.campId,
+						),
+					]
+				: (engine?.reasons ?? []),
 		};
 	}
 
@@ -423,21 +450,48 @@ export function createRolloutOrchestrator(
 		for (const campId of exposed) {
 			const zero = rollback.zero.get(campId);
 			const planId = stagePlanId(state.rolloutId, asCamp(campId), 0);
-			if (!zero) {
-				const requested = await append(
-					state,
-					ROLLOUT_LEDGER.shiftRequested,
-					bodies.shiftRequested({
-						campId,
-						stageIndex: -1,
-						phase: "rollback",
-						percent: 0,
-						planId,
-						atMs: now,
-					}),
-					ctx,
-				);
-				const ack = await shiftTraffic(requested, asCamp(campId), 0, ctx);
+			const reduced =
+				!zero?.observed &&
+				state.superseded?.campId === campId &&
+				(await trafficObserved(
+					asCamp(campId),
+					state.superseded.reducePlanId as RoutingPlanId,
+				));
+			if (
+				!zero &&
+				reduced &&
+				state.superseded?.restoring &&
+				now < rollback.startedAtMs + CANARY_TRIAL_SETTLE_MS
+			)
+				return [state, "waiting"];
+			if (
+				!zero ||
+				(!zero.observed &&
+					!zero.acknowledged &&
+					!reduced &&
+					state.superseded?.campId === campId)
+			) {
+				const requested = zero
+					? state
+					: await append(
+							state,
+							ROLLOUT_LEDGER.shiftRequested,
+							bodies.shiftRequested({
+								campId,
+								stageIndex: -1,
+								phase: "rollback",
+								percent: 0,
+								planId,
+								atMs: now,
+							}),
+							ctx,
+						);
+				if (reduced) return [requested, "progressed"];
+				const limit = AbortSignal.timeout(deadline);
+				const ack = await shiftTraffic(requested, asCamp(campId), 0, {
+					...ctx,
+					signal: ctx.signal ? AbortSignal.any([ctx.signal, limit]) : limit,
+				});
 				return [
 					await append(
 						requested,
@@ -457,7 +511,7 @@ export function createRolloutOrchestrator(
 				];
 			}
 			if (zero.observed) continue;
-			if (await trafficObserved(asCamp(campId), planId))
+			if (reduced || (await trafficObserved(asCamp(campId), planId)))
 				return [
 					await append(
 						state,
@@ -615,6 +669,7 @@ export function createRolloutOrchestrator(
 		campId: CampId,
 		percent: number,
 		ctx: CdContext,
+		trial?: string,
 	): Promise<Readonly<{ realized: string; notes: readonly string[] }>> {
 		const plan = stageRoutingPlan({
 			rolloutId: state.rolloutId,
@@ -622,12 +677,14 @@ export function createRolloutOrchestrator(
 			tenant: d.tenant,
 			percent,
 			atMs: ctx.now(),
+			trial,
 		});
 		try {
-			const result = await d.traffic.shift(
-				{ campId, plan, signal: ctx.signal ?? new AbortController().signal },
-				ctx,
-			);
+			const signal = ctx.signal ?? new AbortController().signal;
+			const shifting = d.traffic.shift({ campId, plan, signal }, ctx);
+			const result = await (trial || state.rollback
+				? until(shifting, signal)
+				: shifting);
 			const reported = result.realized;
 			const realized =
 				result.planId === plan.planId &&
@@ -671,7 +728,10 @@ export function createRolloutOrchestrator(
 		planId: Parameters<TrafficShifter["status"]>[1],
 	): Promise<boolean> {
 		try {
-			const status = await d.traffic.status(campId, planId);
+			const status = await until(
+				d.traffic.status(campId, planId),
+				AbortSignal.timeout(CANARY_TRIAL_SETTLE_MS),
+			);
 			return (
 				status?.planId === planId &&
 				status.active === true &&
@@ -887,6 +947,22 @@ export function createRolloutOrchestrator(
 				),
 				"progressed",
 			];
+		if (state.trial) {
+			const wait = progressDeadlineMs(state.plan.verification);
+			if (now <= state.trial.deadlineAtMs + wait) return [state, "waiting"];
+			return [
+				await beginRollback(
+					state,
+					reason(
+						"rollout-trial-unrestored",
+						`canary trial on Camp ${state.trial.campId} was not restored within ${wait} ms of its deadline`,
+						state.trial.campId,
+					),
+					ctx,
+				),
+				"progressed",
+			];
+		}
 		const strategy = state.plan.strategy;
 		const traffic = needsTraffic(strategy);
 		const stageIndex = engine.stageIndex;
@@ -1196,7 +1272,7 @@ export function createRolloutOrchestrator(
 					buildId: state.buildId,
 					campId,
 					cohortAware: cohortAware(strategy, percent),
-					startedSinceMs: state.startedAtMs,
+					startedSinceMs: stage.verifySinceMs ?? state.startedAtMs,
 					...(deployment && { deployment }),
 				},
 				ctx,
@@ -1318,7 +1394,253 @@ export function createRolloutOrchestrator(
 		});
 	}
 
+	async function rolloutIds(): Promise<readonly RolloutId[]> {
+		const ids = new Set<RolloutId>();
+		const prefix = ROLLOUT_LEDGER.stream("");
+		for await (const { event } of readJournal(d.store, {
+			tenant: d.tenant,
+			filter: { type: CD_EVENTS.RolloutLowered },
+		}))
+			if (event.streamId.startsWith(prefix))
+				ids.add(event.streamId.slice(prefix.length) as RolloutId);
+		return [...ids].sort().filter((id) => !terminal.has(id));
+	}
+
+	async function trialReady(
+		state: RolloutLedgerState,
+		campId: CampId,
+		durationMs: number,
+	): Promise<boolean> {
+		const stage = state.stages.get(stageKey(campId, 0));
+		const { plan } = state;
+		if (
+			state.startedAtMs === undefined ||
+			state.finished ||
+			state.refused ||
+			state.rollback ||
+			state.hold ||
+			state.trial ||
+			plan.strategy !== RolloutStrategy.CANARY ||
+			plan.targetCampIds.length !== 1 ||
+			plan.targetCampIds[0] !== campId ||
+			plan.stagePercents[0] !== CANARY_TRIAL_PERCENT ||
+			!state.serving.has(campId) ||
+			!stage?.shift?.observed ||
+			stage.advanced ||
+			stage.verdict !== undefined
+		)
+			return false;
+		const engine = await d.engine.get(state.rolloutId);
+		if (engine?.status !== "running" || engine.stageIndex !== 0) return false;
+		const topology = await d.topology?.camp(campId);
+		const now = d.now();
+		for (const atMs of [now, now + durationMs]) {
+			const window = await d.windows.evaluate({
+				campId,
+				labels: topology?.labels ?? {},
+				envType: topology?.envType ?? "",
+				windowNames: state.windows,
+				atMs,
+				intent: "promote",
+			});
+			if (!window.open) return false;
+		}
+		return true;
+	}
+
+	function journalShift(
+		latest: RolloutLedgerState,
+		receipt: string,
+		phase: TrialPhase,
+		realized: string,
+		ctx: CdContext,
+	) {
+		return append(
+			latest,
+			ROLLOUT_LEDGER.trialShifted,
+			bodies.trialShifted(receipt, phase, realized, ctx.now()),
+			ctx,
+		);
+	}
+
+	function splits(state: RolloutLedgerState, campId: CampId): boolean {
+		const percent = state.observedExposure.get(campId) ?? 0;
+		return (
+			state.startedAtMs !== undefined &&
+			!state.finished &&
+			!state.refused &&
+			!state.rollback &&
+			!state.trial &&
+			state.plan.strategy === RolloutStrategy.CANARY &&
+			percent > 0 &&
+			percent < 100
+		);
+	}
+
+	async function exposed(
+		campId: CampId,
+		admits: (state: RolloutLedgerState) => boolean | Promise<boolean>,
+	): Promise<RolloutTrialTarget | undefined> {
+		for (const rolloutId of await rolloutIds()) {
+			const state = await load(rolloutId).catch((error) => {
+				if (error instanceof UnsupportedRolloutEvent) return undefined;
+				throw error;
+			});
+			const shift = state?.stages.get(stageKey(campId, 0))?.shift;
+			if (shift && state && (await admits(state)))
+				return {
+					plan: state.plan,
+					buildId: state.buildId,
+					exposedAtMs: shift.requestedAtMs,
+				};
+		}
+		return undefined;
+	}
+
+	const trials: RolloutTrials = {
+		live: (campId) => exposed(campId, (state) => splits(state, campId)),
+		target: (campId, durationMs) =>
+			exposed(campId, (state) => trialReady(state, campId, durationMs)),
+		async outcome(rolloutId, receipt) {
+			const state = await load(rolloutId);
+			const outcome = state?.trials.get(receipt);
+			const moved =
+				state?.rollback ||
+				state?.finished ||
+				[...(state?.stages.values() ?? [])].some(({ advanced }) => advanced);
+			return outcome === "restored" && moved ? "superseded" : outcome;
+		},
+		async reduce(input, ctx) {
+			const { rolloutId, campId, receipt, deadlineAtMs } = input;
+			const allowed = () =>
+				!ctx.signal?.aborted && ctx.now() < deadlineAtMs && input.owned();
+			const opened = await exclusive(rolloutId, async () => {
+				const state = await load(rolloutId);
+				const servingPlanId = state?.serving.get(campId);
+				if (
+					!state ||
+					!servingPlanId ||
+					state.trials.has(receipt) ||
+					!(await trialReady(state, campId, input.durationMs)) ||
+					!allowed()
+				)
+					return undefined;
+				return append(
+					state,
+					ROLLOUT_LEDGER.trialStarted,
+					bodies.trialStarted(
+						{
+							campId,
+							receipt,
+							servingPlanId,
+							reducePlanId: stagePlanId(rolloutId, campId, 0, receipt),
+							restorePlanId: stagePlanId(
+								rolloutId,
+								campId,
+								CANARY_TRIAL_PERCENT,
+								receipt,
+							),
+							percent: CANARY_TRIAL_PERCENT,
+							deadlineAtMs,
+						},
+						ctx.now(),
+					),
+					ctx,
+				);
+			});
+			if (
+				opened?.trial?.receipt !== receipt ||
+				opened.trial.restoring ||
+				!allowed()
+			)
+				return false;
+			const limit = AbortSignal.timeout(Math.max(1, deadlineAtMs - ctx.now()));
+			const ack = await shiftTraffic(
+				opened,
+				campId,
+				0,
+				{
+					...ctx,
+					signal: ctx.signal ? AbortSignal.any([ctx.signal, limit]) : limit,
+				},
+				receipt,
+			);
+			await exclusive(rolloutId, async () => {
+				const latest = await load(rolloutId);
+				if (latest?.trial?.receipt === receipt)
+					await journalShift(latest, receipt, "reduce", ack.realized, ctx);
+			});
+			return true;
+		},
+		async void({ rolloutId, receipt }, ctx) {
+			return exclusive(rolloutId, async () => {
+				const state = await load(rolloutId);
+				const outcome = state?.trials.get(receipt);
+				if (!state || outcome || state.rollback || state.finished)
+					return outcome ?? "voided";
+				await append(
+					state,
+					ROLLOUT_LEDGER.trialVoided,
+					bodies.trialVoided(receipt, ctx.now()),
+					ctx,
+				);
+				return "voided";
+			});
+		},
+		async restore({ rolloutId, receipt, owned }, ctx) {
+			return exclusive(rolloutId, async () => {
+				const closed = (ledger: RolloutLedgerState | undefined) =>
+					ledger?.trials.get(receipt) === "restored"
+						? "restored"
+						: "superseded";
+				const initial = await load(rolloutId);
+				const trial = initial?.trial;
+				if (!initial || trial?.receipt !== receipt) return closed(initial);
+				if (!owned()) return "pending";
+				if (!trial.restoring)
+					await append(
+						initial,
+						ROLLOUT_LEDGER.trialRestoring,
+						bodies.trialRestoring(receipt, ctx.now()),
+						ctx,
+					);
+				const campId = asCamp(trial.campId);
+				const planId = trial.restorePlanId as RoutingPlanId;
+				const active = await trafficObserved(campId, planId);
+				let state = await load(rolloutId);
+				if (state?.trial?.receipt !== receipt) return closed(state);
+				if (!owned()) return "pending";
+				if (!active) {
+					if (state.trial.acknowledged.has("restore")) return "pending";
+					const ack = await shiftTraffic(
+						state,
+						campId,
+						trial.percent,
+						{ ...ctx, signal: AbortSignal.timeout(CANARY_TRIAL_SETTLE_MS) },
+						receipt,
+					);
+					state = await journalShift(
+						state,
+						receipt,
+						"restore",
+						ack.realized,
+						ctx,
+					);
+					if (!(await trafficObserved(campId, planId))) return "pending";
+				}
+				await append(
+					state,
+					ROLLOUT_LEDGER.trialEnded,
+					bodies.trialEnded(receipt, planId, ctx.now()),
+					ctx,
+				);
+				return "restored";
+			});
+		},
+	};
+
 	return {
+		trials,
 		async plan(input, ctx): Promise<Outcome<RolloutPlanRecord>> {
 			const promotion = input.promotion;
 			if (promotion.promotionId === "")
@@ -1554,18 +1876,8 @@ export function createRolloutOrchestrator(
 		},
 
 		async tick(ctx) {
-			const ids = new Set<RolloutId>();
-			const prefix = ROLLOUT_LEDGER.stream("");
-
-			for await (const { event } of readJournal(d.store, {
-				tenant: d.tenant,
-				filter: { type: CD_EVENTS.RolloutLowered },
-			}))
-				if (event.streamId.startsWith(prefix))
-					ids.add(event.streamId.slice(prefix.length) as RolloutId);
 			let unsupported: UnsupportedRolloutEvent | undefined;
-			for (const rolloutId of [...ids].sort()) {
-				if (terminal.has(rolloutId)) continue;
+			for (const rolloutId of await rolloutIds()) {
 				try {
 					await drive(rolloutId, ctx);
 				} catch (error) {

@@ -13,6 +13,8 @@ import type {
 	OtelMetricPoint,
 	TelemetrySink,
 } from "../ports.js";
+import type { CanaryTrialOptions } from "../rollout/canary-trial.js";
+import { canaryTrialLoop } from "./canary-trials.js";
 import {
 	isStoreFailure,
 	messageOf,
@@ -21,9 +23,9 @@ import {
 	serviceReason,
 } from "./errors.js";
 import {
-	type ReleaseObservation,
-	releaseObservationLoop,
-} from "./release-observation.js";
+	type ReleaseWatchOptions,
+	releaseWatchLoop,
+} from "./release-watches.js";
 
 export const CD_SERVICE_STEPS = Object.freeze([
 	"sources",
@@ -72,7 +74,8 @@ export type CdServiceDeps = CdBase & {
 	readonly retention: readonly RetentionPolicyRecord[];
 	readonly tickIntervalMs: number;
 	readonly advanceReviewedRelease?: (ctx: CdContext) => Promise<void>;
-	readonly releaseObservation?: ReleaseObservation;
+	readonly releaseWatches?: readonly ReleaseWatchOptions[];
+	readonly canaryTrials?: readonly CanaryTrialOptions[];
 	readonly escalations?: Pick<Escalations, "tick">;
 	readonly principal: PrincipalRef;
 	readonly telemetry?: TelemetrySink;
@@ -141,15 +144,28 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 	let lastDrain: DrainReport | undefined;
 	const steps = new Map<CdServiceStep, StepState>();
 	const runAbort = new AbortController();
-	const observation = d.releaseObservation
-		? releaseObservationLoop(
-				d,
-				d.principal,
-				d.releaseObservation,
-				runAbort.signal,
-				stepTimeout,
-			)
-		: undefined;
+	if (
+		d.releaseWatches?.some((watch) =>
+			d.canaryTrials?.some(({ campId }) => campId === watch.campId),
+		)
+	)
+		throw new RangeError(
+			"A Camp takes either a release watch or a canary trial",
+		);
+	const loopPorts = {
+		cd: d.cd,
+		reconcilers: d.reconcilers,
+		telemetry: d.telemetry,
+	};
+	const { signal } = runAbort;
+	const loops = [
+		...(d.canaryTrials ?? []).map((options) =>
+			canaryTrialLoop(d, d.principal, options, loopPorts, signal, stepTimeout),
+		),
+		...(d.releaseWatches ?? []).map((options) =>
+			releaseWatchLoop(d, d.principal, options, loopPorts, signal, stepTimeout),
+		),
+	];
 	const reconcilers: ReconcilerState[] = d.reconcilers.map((reconciler) => ({
 		reconciler,
 		running: false,
@@ -334,7 +350,6 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 		const reports: StepReport[] = [];
 		const store = await probeStore();
 		if (store) {
-			if (started && !draining) observation?.tick();
 			for (const step of CD_SERVICE_STEPS) {
 				if (draining && started) break;
 				reports.push(await runStep(step));
@@ -466,7 +481,7 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 				detail: s?.detail ?? "not run yet",
 			});
 		}
-		if (observation) checks.push(observation.health());
+		for (const loop of loops) checks.push(loop.health());
 		if (lastDrain) {
 			checks.push({
 				name: "drain",
@@ -487,6 +502,7 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 			);
 		started = true;
 		for (const r of reconcilers) superviseReconciler(r);
+		for (const loop of loops) loop.begin();
 		await tick();
 		schedule();
 	}
@@ -498,10 +514,13 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 		loopTimer = undefined;
 		for (const r of reconcilers)
 			if (r.timer !== undefined) clearTimeout(r.timer);
+		for (const loop of loops) loop.stop();
 		runAbort.abort(new CdServiceError("not-ready", "CD service draining"));
 		const pending = new Map<string, Promise<unknown>>();
-		const reading = observation?.pending();
-		if (reading) pending.set("release-observation", reading);
+		for (const loop of loops) {
+			const running = loop.pending();
+			if (running) pending.set(loop.health().name, running);
+		}
 		if (inflight)
 			pending.set(
 				"tick",

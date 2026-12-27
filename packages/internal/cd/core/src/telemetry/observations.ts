@@ -80,6 +80,11 @@ function valid(value: string) {
 	return isText(value) && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 }
 
+function validCamp(value: string) {
+	const segments = value.split("/");
+	return segments.length <= 2 && segments.every(valid);
+}
+
 export function releaseResource(
 	options: ReleaseMonitorOptions,
 	cohort: Cohort,
@@ -103,7 +108,6 @@ export function releaseResource(
 		![
 			stationId,
 			yardId,
-			campId,
 			provider,
 			region,
 			version,
@@ -111,6 +115,7 @@ export function releaseResource(
 			ciRun,
 			promotionId,
 		].every(valid) ||
+		!validCamp(campId) ||
 		!/^sha256:[a-f0-9]{64}$/.test(digest) ||
 		!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)
 	)

@@ -148,7 +148,11 @@ describe("tsx runner guard", () => {
 				"apps/demo/package.json",
 				JSON.stringify({
 					dependencies: { otherCompiler: "npm:typescript@5.9.3" },
-					scripts: { build: "pnpm exec tsc -p tsconfig.json" },
+					scripts: {
+						build: "pnpm exec tsc -p tsconfig.json",
+						test: "vitest run",
+						"test:rules": "pnpm exec tsc -p tsconfig.json && node check.mts",
+					},
 				}),
 			);
 			git("add", ".");
@@ -163,6 +167,9 @@ describe("tsx runner guard", () => {
 			assert.equal(legacy.status, 1);
 			assert.match(legacy.stderr, /use tsrs/u);
 			assert.match(legacy.stderr, /expected TypeScript 7\.1\.2/u);
+			assert.deepEqual(legacy.stderr.match(/:: test.*$/gmu), [
+				":: test:rules :: pnpm exec tsc -p tsconfig.json",
+			]);
 			write("docs/run.md", "Run `npx tsx scripts/a.ts`.\n");
 			git("add", ".");
 			const dirty = spawnSync(process.execPath, [STANDARDS, "--staged"], {

@@ -12,15 +12,6 @@ import {
 import { cdJournalContinuity } from "./continuity.js";
 import { CD_JOURNAL_MEMBER_PLANS } from "./fleet-plans.js";
 
-// `hobo cd up` provisions the CD journal's fleet: the members its continuity
-// policy asks for (a writer and `standbys` standbys) and one witness, which
-// holds the register's majority vote and the scheduled backups.
-//
-// Idempotent and resumable: an entry the store already holds is kept, so a
-// re-run creates only what an interrupted run did not, and a complete fleet
-// creates nothing. With several provisioners, members go round-robin across
-// them for vendor spread.
-
 export const JOURNAL_FLEET_SETTING = "HOBO_CD_POSTGRES_FLEET";
 export const JOURNAL_WITNESS_SETTING = "HOBO_CD_POSTGRES_WITNESSES";
 
@@ -62,7 +53,6 @@ export function journalMemberClaimEntry(id: string): string {
 	return `HOBO_CD_POSTGRES_CLAIM_${id.toUpperCase().replaceAll("-", "_")}`;
 }
 
-/** The members and witness the journal's policy asks for, spread across the provisioners. */
 export function journalFleetLayout(
 	provisioners: readonly JournalMemberProvisioner[],
 ): JournalFleetLayout {
@@ -367,11 +357,6 @@ export async function prepareJournalClaim(
 	return result;
 }
 
-/**
- * The journal fleet's settings and secret reader for the CD runtime: the
- * fleet's roster as the non-secret settings it parses, and its connection
- * strings read from the store when the journal opens.
- */
 export async function journalFleetRuntime(store: OpenedSecretStore): Promise<{
 	readonly env: Readonly<Record<string, string>>;
 	readonly readSecret: (entry: string) => Promise<string | undefined>;

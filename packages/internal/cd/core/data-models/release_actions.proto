@@ -32,4 +32,5 @@ message ReleaseActionResponse {
   optional string operation_id = 7;
   repeated string evidence_refs = 8;
   uint64 observed_at = 9;
+  optional string safe_set_id = 10;
 }

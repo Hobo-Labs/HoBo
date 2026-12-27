@@ -1,10 +1,3 @@
-/**
- * Continuous identity as first-class Trail recipe / step.
- * Preserves hands-off guarantees: Matching/policy-triggered, zero Bindle config.
- *
- * Public surface is Trails-owned DTOs only — @hobo/identity control plane,
- * dual fixtures, and can-migrate types stay private (never appear in .d.ts).
- */
 import {
 	createContractAssertedDualFixtures,
 	type DualIdentityFixtures,
@@ -15,22 +8,18 @@ import {
 import type { TrailDefinition } from "./definition.js";
 import { identityContinuousTrail } from "./recipes.js";
 
-// public-contract: identity trail composition schema.
 export const IDENTITY_TRAIL_SCHEMA = "hobo.identity-trail/v1" as const;
 
-/** Trails-owned dual fixture view (no identity package types). */
 export type TrailIdentityFixturesView = Readonly<{
 	tenant: string;
 	sourceAdapter: string;
 	targetAdapter: string;
 	principalRef: string;
-	/** Honest offline fidelity — dual path is simulated without live IdPs. */
 	fidelity: "simulated";
 	dualOracleOk: boolean;
 	label: "contract-asserted-dual-fixtures";
 }>;
 
-/** Trails-owned can-migrate evidence (Gatekeeper-compatible shape, sealed). */
 export type TrailCanMigrateEvidence = Readonly<{
 	ok: boolean;
 	summary: string;
@@ -46,20 +35,14 @@ export type TrailCanMigrateEvidence = Readonly<{
 	}>;
 }>;
 
-/**
- * Public handle for hands-off continuous identity Trail.
- * Internal control plane is retained via WeakMap — never on the public type.
- */
 export type IdentityTrailHandle = Readonly<{
 	schemaVersion: typeof IDENTITY_TRAIL_SCHEMA;
 	trail: TrailDefinition;
-	/** Hands-off: never requires Bindle config. */
 	bindleConfigRequired: false;
 	fixtures: TrailIdentityFixturesView;
 	canMigrate: TrailCanMigrateEvidence;
 }>;
 
-/** Trails-owned progressive identity dual progress (no ControlPlaneProgress). */
 export type TrailIdentityProgress = Readonly<{
 	migrationPresent: boolean;
 	migrationId: string | null;
@@ -69,7 +52,6 @@ export type TrailIdentityProgress = Readonly<{
 	handsOff: true;
 	bindleConfigRequired: false;
 	continuousDefault: true;
-	/** Matching/policy continuous default audit (sealed booleans only). */
 	matchAudit: Readonly<{
 		bindleConfigRequired: false;
 		continuousDefault: true;
@@ -153,10 +135,6 @@ function toIdentityProgress(input: {
 	});
 }
 
-/**
- * Materialize the platform identity.continuous Trail with dual fixtures.
- * Pure continuous identity — zero app authoring.
- */
 export function createHandsOffIdentityTrail(input: {
 	readonly tenant: string;
 	readonly sourceAdapter?: string;
@@ -205,10 +183,6 @@ export function createHandsOffIdentityTrail(input: {
 	return handle;
 }
 
-/**
- * Activate continuous identity from Matching (hands-off).
- * No Trail authoring required — uses the handle's private control plane.
- */
 export function activateIdentityContinuousFromMatching(input: {
 	readonly handle: IdentityTrailHandle;
 	readonly tenant?: string;
@@ -230,10 +204,6 @@ export function activateIdentityContinuousFromMatching(input: {
 	});
 }
 
-/**
- * Advance progressive identity ramp (Harness-backed internally).
- * Used by TrailRunner; sealed progress DTO only.
- */
 export function advanceIdentityTrailRamp(
 	handle: IdentityTrailHandle,
 	targetPercent: number,
@@ -249,9 +219,6 @@ export function advanceIdentityTrailRamp(
 	});
 }
 
-/**
- * Assert architecture guarantee: pure identity continuous never requires Bindle.
- */
 export function assertIdentityContinuousHandsOff(
 	handle: IdentityTrailHandle,
 ): void {

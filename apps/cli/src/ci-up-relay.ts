@@ -206,26 +206,35 @@ export function createCiRelayUpCommand(
 				credentials.drop("VERCEL_TOKEN");
 				credentials.drop("VERCEL_TEAM_ID");
 			}
-			await loadOwnerDeployCredentials({
-				cwd: input.context.cwd,
-				env: deps.env ?? process.env,
-				credentials,
-				...(deps.ownerSession
-					? { ownerSession: deps.ownerSession }
-					: undefined),
-				...(deps.ownerSettings
-					? { ownerSettings: deps.ownerSettings }
-					: undefined),
-				...(deps.openOwnerStore ? { open: deps.openOwnerStore } : undefined),
-			});
-			if (!credentials.has("VERCEL_TOKEN"))
-				return refused(
-					"HOBO_CI_UP_VERCEL_NOT_CONNECTED",
-					"The relay deploys to the Vercel project hobo-ci, and no Vercel connection is in your secret store.",
-					[
-						"Run hobo cd up once: it connects HoBo's Vercel account and keeps the token in your secret store, where hobo ci up reads it.",
-					],
-				);
+			const { providerHostFor } = await import("./mcp-provider-host.js");
+			const registered = providerHostFor(relayDir);
+			const nativeConnection = async () => {
+				await loadOwnerDeployCredentials({
+					cwd: input.context.cwd,
+					env: deps.env ?? process.env,
+					credentials,
+					...(deps.ownerSession
+						? { ownerSession: deps.ownerSession }
+						: undefined),
+					...(deps.ownerSettings
+						? { ownerSettings: deps.ownerSettings }
+						: undefined),
+					...(deps.openOwnerStore ? { open: deps.openOwnerStore } : undefined),
+				});
+				return credentials.has("VERCEL_TOKEN")
+					? { team: credentials.reveal("VERCEL_TEAM_ID") }
+					: undefined;
+			};
+			if (!registered) {
+				if (!(await nativeConnection()))
+					return refused(
+						"HOBO_CI_UP_VERCEL_NOT_CONNECTED",
+						"The relay deploys to the Vercel project hobo-ci, and no Vercel connection is in your secret store.",
+						[
+							"Run hobo cd up once: it connects HoBo's Vercel account and keeps the token in your secret store, where hobo ci up reads it.",
+						],
+					);
+			}
 			const head = await (deps.head ?? gitHead)(relayDir);
 			if (head === undefined)
 				return refused(
@@ -284,7 +293,9 @@ export function createCiRelayUpCommand(
 				input.emitProgress(
 					`delivering ${head.ref}@${head.sha.slice(0, 12)} to the relay's preview on Vercel`,
 				);
-				const team = credentials.reveal("VERCEL_TEAM_ID");
+				const team = registered
+					? undefined
+					: credentials.reveal("VERCEL_TEAM_ID");
 				const values = {
 					ref: head.ref,
 					sha: head.sha,
@@ -296,6 +307,7 @@ export function createCiRelayUpCommand(
 				const sessionKey = projectOf(input);
 				return await (deps.deploy ?? runCiRelayDeploy)({
 					cwd: relayDir,
+					...(registered ? { nativeConnection } : undefined),
 					values,
 					env: deps.env ?? process.env,
 					...(deps.owner !== undefined

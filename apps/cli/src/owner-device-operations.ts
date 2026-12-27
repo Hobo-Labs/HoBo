@@ -36,6 +36,7 @@ import {
 	ownerRelayTarget,
 	recoverRelaySettings,
 } from "./owner-relay-settings.js";
+import { recoverOwnerVercel } from "./owner-vercel-recovery.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
@@ -97,7 +98,7 @@ export async function runPairedOperations(
 		urlElicitation: false,
 		apps: false,
 	};
-	server.session.request = request;
+	server.session.privateRequest = request;
 	checkOwnerSignal(signal);
 	const automatic = storePolicy === undefined;
 	if (automatic) {
@@ -197,7 +198,7 @@ export async function runPairedOperations(
 			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
 		}
 		const result = await recoverStore(request, signal, async (prompt) => {
-			server.session.request = prompt;
+			server.session.privateRequest = prompt;
 			try {
 				return await server.session.storeChoice?.callTool(
 					CHOOSE_SECRET_STORE_TOOL,
@@ -206,7 +207,7 @@ export async function runPairedOperations(
 					prompt,
 				);
 			} finally {
-				server.session.request = request;
+				server.session.privateRequest = request;
 			}
 		});
 		checkOwnerSignal(signal);
@@ -259,10 +260,22 @@ export async function runPairedOperations(
 		const setup = server.sessions.relaySetup?.(scope.cwd);
 		if (!setup) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 		for (;;) {
+			let verifyingVercel = false;
 			checkOwnerSignal(signal);
 			try {
 				await check();
 				const target = await checks.target(scope.cwd);
+				verifyingVercel = true;
+				const vercel = server.sessions.vercelSetup?.(scope.cwd);
+				if (vercel)
+					await recoverOwnerVercel(
+						vercel,
+						target.project,
+						request,
+						signal,
+						check,
+					);
+				verifyingVercel = false;
 				const verified = await recoverOwnerApp(
 					setup,
 					request,
@@ -295,8 +308,9 @@ export async function runPairedOperations(
 				report("paused", "HOBO_OWNER_PREFLIGHT_FAILED");
 				const retry = await request("elicitation/create", {
 					mode: "form",
-					message:
-						"Check the approved checkout, saved GitHub App credentials and relay settings in Bitwarden. Continue to read the store again. No deployment has started.",
+					message: verifyingVercel
+						? "HoBo could not verify the connected store and Vercel project. Check project access and connectivity. Continue to recheck without starting a deployment."
+						: "Check the approved checkout, saved GitHub App credentials and relay settings in Bitwarden. Continue to read the store again. No deployment has started.",
 					requestedSchema: { type: "object", properties: {} },
 				});
 				if (!isJsonObject(retry) || retry.action !== "accept")

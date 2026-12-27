@@ -464,6 +464,7 @@ export function createStoreChoiceApp(
 			cwd: string,
 			family: "ci" | "cd",
 		) => OwnerSettingsStore;
+		readonly ownerInput?: () => ClientRequest | undefined;
 		readonly sessions?: OwnerStoreSessions;
 		readonly reuse?: (
 			cwd: string,
@@ -747,13 +748,14 @@ export function createStoreChoiceApp(
 					? UNAVAILABLE
 					: options.relayLogin.call(args, support, request);
 			if (tool === STORE_OWNER_ENTRIES_TOOL) {
+				const ownerInput = options.ownerInput?.();
 				const outcome = await storeOwnerEntries({
 					cwd,
 					args,
 					sessions: options.sessions,
 					ask:
-						support.formElicitation && request !== undefined
-							? (params) => request("elicitation/create", params)
+						support.formElicitation && ownerInput !== undefined
+							? (params) => ownerInput("elicitation/create", params)
 							: undefined,
 				});
 				return result(outcome.text, outcome.structured, outcome.isError);

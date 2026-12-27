@@ -98,6 +98,27 @@ function investigatedTrace(
 	)?.traceId;
 }
 
+type SignalTarget = Readonly<{
+	endpoint: string;
+	credential?: string | undefined;
+}>;
+
+export async function signalBackend(
+	{ endpoint, credential }: SignalTarget,
+	{
+		http,
+		credentials,
+	}: Readonly<{ http: HttpTransport; credentials: CredentialResolver }>,
+): Promise<SignalBackend> {
+	if (credential === undefined) return { http, endpoint };
+	const { token } = await credentials
+		.resolve(credential, "read")
+		.catch(() => ({ token: undefined }));
+	return token
+		? { http, endpoint, headers: { authorization: `Bearer ${token}` } }
+		: { http: unauthorized, endpoint };
+}
+
 export function createSignalMonitor(
 	registration: ParsedCdSignalRegistration,
 	host: Readonly<{
@@ -147,18 +168,8 @@ export function createSignalMonitor(
 		);
 	}
 
-	async function connect(
-		target: Readonly<{ endpoint: string; credential?: string }>,
-	): Promise<SignalBackend> {
-		const { endpoint, credential } = target;
-		if (credential === undefined) return { http, endpoint };
-		const { token } = await credentials
-			.resolve(credential, "read")
-			.catch(() => ({ token: undefined }));
-		return token
-			? { http, endpoint, headers: { authorization: `Bearer ${token}` } }
-			: { http: unauthorized, endpoint };
-	}
+	const connect = (target: SignalTarget) =>
+		signalBackend(target, { http, credentials });
 
 	const metricFeed =
 		metrics &&

@@ -322,8 +322,8 @@ Budgeted execution supplies `artifactDigest`, a complete sha256 reference, and n
 its owner in the request's `owner`. The resolver persists them as the `hobo.artifact`
 and `hobo.owner` ARM tags and publishes the observed artifact tag as
 `outputs.artifactMarker`. `outputs.artifactDigest` is the independently read container
-image's immutable OCI digest. Tags do not verify content. An `ownershipRef` among the
-desired properties is accepted and proves nothing. A different artifact
+image's immutable OCI digest. Tags do not verify content. Container Apps reject
+`desired.ownershipRef` even when the request omits `artifactDigest`. A different artifact
 requires a fresh immutable target name. Names must be unique per resource lifetime:
 ARM deletion cannot fence a later recreation under a reused name.
 

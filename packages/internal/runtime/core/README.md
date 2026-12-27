@@ -1693,7 +1693,10 @@ parameter descriptions are built from entries, so a parameter named
 
 The component and packaging tests reach the WIT package, the kernel build and
 the repository TypeScript loader through `repoPath` from `@hobo/repo-root`, so
-they find the same files wherever this package sits in the workspace.
+they find the same files wherever this package sits in the workspace. The
+packaging test packs the `dist/` the build already made and never compiles
+into it: other packages' tests import those files at the same time, and the
+compiler empties each one before writing it.
 
 Actor single-writer behaviour on a real actor host, and workflow behaviour over
 a closed and reopened durable store, are suites in
@@ -1704,6 +1707,8 @@ depends on this package through `@hobo/testing-conformance`.
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+The package `typecheck` covers the checks under `model/`.
 
 ## Reproducing a replay failure
 

@@ -778,6 +778,7 @@ describe("createCutoverTrafficShifter", () => {
 describe("rollout over Station cutover (end to end)", () => {
 	async function rollout(
 		configure: (port: MemoryRoutingPort) => void = () => undefined,
+		verification = new FakeVerification(),
 	) {
 		const station = await setup();
 		configure(station.port);
@@ -789,7 +790,7 @@ describe("rollout over Station cutover (end to end)", () => {
 			...base,
 			engine: createHarnessRolloutEngine(base),
 			traffic: station.shifter,
-			verification: new FakeVerification(),
+			verification,
 			windows: new FakeWindows(),
 			desired,
 			approvals: new FakeApprovals(),
@@ -837,6 +838,47 @@ describe("rollout over Station cutover (end to end)", () => {
 		expect(snapshot.status).toBe("rolled-back");
 		expect(snapshot.reasons[0]?.code).toBe("rollout-traffic-unconverged");
 		expect(r.port.weights().at(-1)).toBe("blue:100");
+	});
+
+	async function reduced() {
+		const r = await rollout(undefined, new FakeVerification(() => "pending"));
+		const { rolloutId } = await r.orchestrator.run(r.plan, r.cdctx);
+		const receipt = `sha256:${"d".repeat(64)}`;
+		await r.orchestrator.trials.reduce(
+			{
+				rolloutId,
+				campId: camp("prod-a"),
+				receipt,
+				durationMs: MINUTE,
+				deadlineAtMs: r.time.now() + MINUTE,
+				owned: () => true,
+			},
+			r.cdctx,
+		);
+		expect(r.port.weights()).toEqual(["blue:95,green:5", "blue:100"]);
+		return { ...r, rolloutId, receipt };
+	}
+
+	it("a rollback during a canary trial keeps the trial's zero share and completes", async () => {
+		const r = await reduced();
+		await r.orchestrator.rollback(
+			{ rolloutId: r.rolloutId, reason: "operator abort" },
+			r.cdctx,
+		);
+		await r.orchestrator.tick(r.cdctx);
+		expect(await r.orchestrator.get(r.rolloutId)).toMatchObject({
+			status: "rolled-back",
+			percent: 0,
+		});
+		expect(r.port.weights()).toEqual(["blue:95,green:5", "blue:100"]);
+	});
+
+	it("a canary trial returns to 5% through Station cutover", async () => {
+		const r = await reduced();
+		expect(
+			await r.orchestrator.trials.restore({ ...r, owned: () => true }, r.cdctx),
+		).toBe("restored");
+		expect(r.port.weights().at(-1)).toBe("blue:95,green:5");
 	});
 });
 

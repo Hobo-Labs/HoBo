@@ -24,7 +24,7 @@ pnpm exec turbo run build --filter=@hobo/fleet-nats --filter=@hobo/fleet-authori
 
 archive="${LANE_TMP:?LANE_TMP is required}/iroh-relay.tar.gz"
 for attempt in 1 2 3 4 5; do
-  node --input-type=module --eval '
+  pnpm --dir packages/internal/fleet/p2p exec node --input-type=module --eval '
     import { writeFileSync } from "node:fs";
     import { fetchPinned } from "@hobo/core/fetch-pinned";
     const [url, digest, file] = process.argv.slice(1);

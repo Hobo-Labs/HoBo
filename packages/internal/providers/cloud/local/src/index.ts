@@ -30,3 +30,16 @@ export {
 	type RemediationHint,
 	semanticsToSelectionCandidate,
 } from "./resource-definition.js";
+
+export {
+	createLocalDownLoop,
+	type LocalDownLoop,
+	type LocalDownReport,
+	type LocalRealization,
+	localHttpServerRealization,
+	localSqliteFilePath,
+	localSqliteFileRealization,
+	type RevocableRealization,
+	revocableQueueRealization,
+	revocableWorkerRealization,
+} from "./revocation.js";

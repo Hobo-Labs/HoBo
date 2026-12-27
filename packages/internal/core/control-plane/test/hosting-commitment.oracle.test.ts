@@ -333,7 +333,7 @@ oracleProperty({
 		statement:
 			"Three placements can spend each confirmed provider allocation, shared promotion and parent allowance only once. The digest pins the selected charges and all supplied financial evidence; each billed payer funds the complete liability.",
 		authority:
-			"docs/design/hosting-budget-transitions.md, Money and periods; docs/design/shared-budget-policy.md, Measurements; packages/cloud/README.md, Budget-aware hosting placement",
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods; https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Extensible constraints: measurements; packages/internal/core/control-plane/README.md, Budget-aware hosting placement",
 		limits:
 			"Three services, two independently capped payers, a one-microdollar promo and a three-control shared policy. No provider effects or real ledger writes.",
 	},
@@ -484,7 +484,7 @@ oracleProperty({
 		statement:
 			"Consumers may retain financial receipts and quotes across placements. A change to the caller's input or returned documents cannot revise the existing pass, its next resource charge, or a previously issued digest.",
 		authority:
-			"packages/cloud/README.md, pinned evidence and commitment digest; docs/design/hosting-budget-transitions.md, Financial planning",
+			"packages/internal/core/control-plane/README.md, Budget-aware hosting placement: pinned evidence and commitment digest; https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Decision and authority: financial planning",
 		limits:
 			"Two selected resources, a confirmed provider quote, one changed nested object, and replay against an independently created planning pass.",
 	},
@@ -573,7 +573,8 @@ oracleProperty({
 	law: {
 		statement:
 			"A valid financial snapshot may cover the first instant or exact horizon boundary. The planning pass refuses missing financial identity, invalid ledger units and an unusable payer exposure even if the account has no selected quote.",
-		authority: "docs/design/hosting-budget-transitions.md, Money and periods",
+		authority:
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods",
 		limits:
 			"A parent and two separately funded provider accounts, with one authoritative fact varied before planning.",
 	},
@@ -680,7 +681,8 @@ oracleProperty({
 	law: {
 		statement:
 			"Each monetary bucket and the cap are nonnegative whole micro-units. The exported headroom calculation clamps an actual overrun to zero, rejects an overlarge total, and refuses negative buckets even when an independent charge can mask the error.",
-		authority: "docs/design/hosting-budget-transitions.md, Money and periods",
+		authority:
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods",
 		limits:
 			"One public parent or payer snapshot; no pricing, provider network, or budget mutation.",
 	},

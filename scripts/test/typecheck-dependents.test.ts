@@ -21,6 +21,9 @@ import {
 	typecheckClosure,
 } from "../ci/typecheck-dependents.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const module = pathToFileURL(resolve("scripts/ci/typecheck-dependents.mts"));
 const installModule = pathToFileURL(
@@ -131,7 +134,7 @@ describe("a merge group that changes an exported signature", () => {
 		git("commit", "-qm", "change");
 	};
 	const typechecks = (name: string) =>
-		spawnSync(tsrs, ["-p", "tsconfig.json"], {
+		spawnSync(tsrs, ["--noEmit", "-p", "tsconfig.json"], {
 			cwd: join(root, "packages/internal/core", name),
 			encoding: "utf8",
 		});

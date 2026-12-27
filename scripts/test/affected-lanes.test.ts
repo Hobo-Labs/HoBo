@@ -9,7 +9,10 @@ import {
 	type ReadRootFile,
 	remainingChecks,
 } from "../ci/affected-lanes.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { parseWorkspaceGlobs } from "../lib/workspace-packages.mts";
+
+readsLiveTree("**/package.json");
 
 const present = (): boolean => true;
 type RootVersions = {

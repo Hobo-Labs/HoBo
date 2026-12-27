@@ -27,8 +27,6 @@ export type CompatibilityInputsRecord = Message<"hobo.trails.CompatibilityInputs
   targetVersion: string;
 
   /**
-   * hosted-control-plane | self-host-yard | local-dev-runtime | sdk-package | data-shape
-   *
    * @generated from field: string deployment_mode = 3;
    */
   deploymentMode: string;
@@ -44,15 +42,11 @@ export type CompatibilityInputsRecord = Message<"hobo.trails.CompatibilityInputs
   manifestVersion: string;
 
   /**
-   * supported | unsupported | needs-review
-   *
    * @generated from field: string contract_compatibility = 6;
    */
   contractCompatibility: string;
 
   /**
-   * none | expand-only | expand-backfill | expand-backfill-contract
-   *
    * @generated from field: string data_schema_posture = 7;
    */
   dataSchemaPosture: string;
@@ -90,8 +84,6 @@ export const CompatibilityInputsRecordSchema: GenMessage<CompatibilityInputsReco
  */
 export type RollbackEvidenceRecord = Message<"hobo.trails.RollbackEvidenceRecord"> & {
   /**
-   * available | unavailable | required-before-execution | recoverable
-   *
    * @generated from field: string state = 1;
    */
   state: string;
@@ -164,10 +156,6 @@ export type MigrationPlanRecord = Message<"hobo.trails.MigrationPlanRecord"> & {
   verifyAfterContract: string;
 
   /**
-   * Per phase, a violations query that returns no rows exactly when the
-   * phase's statements are in effect. Asked when a run cannot know whether a
-   * phase committed; without one such a run holds.
-   *
    * @generated from field: string probe_expand = 7;
    */
   probeExpand: string;
@@ -281,8 +269,6 @@ export type MigrationPhaseAppliedEventData = Message<"hobo.trails.MigrationPhase
   migrationId: string;
 
   /**
-   * expand | backfill | contract
-   *
    * @generated from field: string phase = 2;
    */
   phase: string;
@@ -303,9 +289,6 @@ export type MigrationPhaseAppliedEventData = Message<"hobo.trails.MigrationPhase
   appliedAt: string;
 
   /**
-   * The plan's probe found the phase already in effect after an unanswered
-   * intent; this run did not run its statements.
-   *
    * @generated from field: bool recovered = 6;
    */
   recovered: boolean;
@@ -319,10 +302,6 @@ export const MigrationPhaseAppliedEventDataSchema: GenMessage<MigrationPhaseAppl
   messageDesc(file_migration, 6);
 
 /**
- * Written before a phase runs its statements, as a compare-and-set on the
- * journal head. An intent with no PhaseApplied after it means the statements
- * may have committed.
- *
  * @generated from message hobo.trails.MigrationPhaseIntendedEventData
  */
 export type MigrationPhaseIntendedEventData = Message<"hobo.trails.MigrationPhaseIntendedEventData"> & {
@@ -332,8 +311,6 @@ export type MigrationPhaseIntendedEventData = Message<"hobo.trails.MigrationPhas
   migrationId: string;
 
   /**
-   * expand | backfill | contract
-   *
    * @generated from field: string phase = 2;
    */
   phase: string;
@@ -371,8 +348,6 @@ export type MigrationVerifiedEventData = Message<"hobo.trails.MigrationVerifiedE
   migrationId: string;
 
   /**
-   * after-backfill | after-contract
-   *
    * @generated from field: string point = 2;
    */
   point: string;
@@ -555,8 +530,6 @@ export type MigrationHeldEventData = Message<"hobo.trails.MigrationHeldEventData
   migrationId: string;
 
   /**
-   * the safe-hold phase the migration is sitting in
-   *
    * @generated from field: string phase = 2;
    */
   phase: string;
@@ -572,11 +545,6 @@ export type MigrationHeldEventData = Message<"hobo.trails.MigrationHeldEventData
   heldAt: string;
 
   /**
-   * The phase whose statements the port reported as failed, when that is why
-   * the migration holds.
-   *
-   * expand | backfill | contract
-   *
    * @generated from field: string failed_phase = 5;
    */
   failedPhase: string;
@@ -644,9 +612,6 @@ export const MigrationCompletedEventDataSchema: GenMessage<MigrationCompletedEve
   messageDesc(file_migration, 16);
 
 /**
- * Digest evidence over a source/target dual: counts and digests computed where
- * the data lives. The dual oracle prefers it to a row view.
- *
  * @generated from message hobo.trails.DataDualEvidenceRecord
  */
 export type DataDualEvidenceRecord = Message<"hobo.trails.DataDualEvidenceRecord"> & {
@@ -671,8 +636,6 @@ export type DataDualEvidenceRecord = Message<"hobo.trails.DataDualEvidenceRecord
   targetDigest: string;
 
   /**
-   * always "live"
-   *
    * @generated from field: string fidelity = 5;
    */
   fidelity: string;
@@ -713,9 +676,6 @@ export const CanTrailPolicyFindingRecordSchema: GenMessage<CanTrailPolicyFinding
   messageDesc(file_migration, 18);
 
 /**
- * A policy verdict computed over a migration's custody path, as can-trail
- * consumes it. Structural mirror of the @hobo/data-core PolicyVerdict.
- *
  * @generated from message hobo.trails.CanTrailPolicyVerdictRecord
  */
 export type CanTrailPolicyVerdictRecord = Message<"hobo.trails.CanTrailPolicyVerdictRecord"> & {
@@ -735,8 +695,6 @@ export type CanTrailPolicyVerdictRecord = Message<"hobo.trails.CanTrailPolicyVer
   custodyDigest: string;
 
   /**
-   * The custody roles the path behind the verdict named; none when absent.
-   *
    * @generated from field: repeated string roles = 4;
    */
   roles: string[];

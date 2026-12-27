@@ -125,6 +125,9 @@ How model code is contained, and where that stops:
   anything else. It goes to `API_BASE_URL`, or else to the server URL the API
   description declares, so **set `API_BASE_URL` yourself when you did not write
   that description**. `generate` prints where the token will go.
+- The server lowercases header names and writes its auth header after the
+  model's arguments, so a spec-declared `Authorization` parameter cannot replace
+  the credential. `fetch` joins names that differ only in case into one value.
 - Text from the spec (title, operation summaries) reaches the model through tool
   descriptions and `search`, so it is treated as untrusted: one line, no control
   characters, capped at 80 and 160 characters.
@@ -149,6 +152,12 @@ Flows are published most-preferred first (`AUTH_FLOW_PREFERENCE`): keyless
 before delegated before static secrets. `staticSecrets` in `auth.json` is
 `true` only when no brokerable keyless flow exists — `@hobo/core`'s
 `parsePublishedManifest` refuses such a bundle, as it does for coded providers.
+`api-key` and `oauth2-client-credentials` count as static secrets because each
+leaves a long-lived secret in someone's custody. Extension flows sort after every
+known type, and declaration order breaks ties.
+
+An `oauth2` flow needs a `tokenEndpoint` or a `metadataUrl`. PKCE `plain` is
+refused, because PKCE is mandatory for a public agent client.
 
 ## Billing models
 
@@ -203,21 +212,36 @@ Fail-closed rules worth knowing:
   `unrated`; pricing it without that charge would under-quote.
 - **A pro-rata package must divide exactly.** `1.00 per 3` has no exact per-unit
   price and is refused rather than rounded.
+- **The last tier is open-ended.** A closed last tier would leave usage above it
+  without a price.
+- **`effectiveUntil` is compared with `effectiveFrom` as an instant.** As text,
+  `00:00:00.5Z` sorts before `00:00:00Z`.
 - **`included` usage is reported, not granted.** An `AllowanceGrant` belongs to a
   tenant and needs dated evidence a public manifest cannot supply.
 - **`cost.json` carries a single price only when one is honest**: a plan that is
   exactly one unconditional flat-rate metered charge. Everything else is
   `pricingStatus: "unknown"`, which the legacy matcher ranks last, not free.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Contracts and gates
 
 - **Protobuf** — `data-models/provider_manifest.proto` is the record source;
   `src/_generated/` is generated (`pnpm --filter @hobo/manifest-provider run codegen`).
   The protobuf JSON form *is* the authoring format, and unknown fields are refused.
+  Closed vocabularies are plain strings pinned in CUE. A proto3 enum would add an
+  `UNSPECIFIED` zero that an unset field decodes to.
 - **CUE** — `data-models/provider_manifest.cue` pins vocabularies, formats, and
   one-of rules; `fixtures/{valid,invalid}` exercise it
   (`pnpm --filter @hobo/manifest-provider run test:schema`). `test/parse.test.ts`
   runs the same corpus through the runtime parser so the two cannot disagree.
+  Community manifests never pass through `cue vet`, so `src/parse.ts` must repeat
+  the CUE rules. It does not yet refuse empty strings inside
+  `auth.resourceIndicators`, `capabilities.regions`, or a mapping's `regions` and
+  `features`. The parser alone checks cross-references and that at least one of `auth`,
+  `capabilities`, `billing` or `api` is present. `cue vet -d` reports a hidden
+  at-least-one constraint on the root definition as false for every document,
+  including valid ones.
 - **Generated code is executed in tests** — `test/generate.test.ts` runs the
   generated client against a local HTTP server and drives the generated MCP
   server over stdio, including the sandbox refusals.
@@ -246,7 +270,7 @@ and its `registry-catalog` projection builds the materialized view.
 
 - `hobo registry add` stores the derived pricing catalog as a
   `pricing.CatalogRegistered` fact beside the registration, and refreshes it
-  when the manifest's prices change (see the design doc). Dropping the billing
+  when the manifest's prices change. Dropping the billing
   section does not clear a stored catalog, and nothing feeds it into
   quote-engine financial state yet.
 - Client and MCP generation reads OpenAPI 3.0/3.1 only, resolves only local
@@ -298,3 +322,7 @@ from recorded features alone.
 
 The model checks under `model/` import their runner from `@hobo/model-check`
 by package name, not from the repository's `scripts/` through `../`.
+
+## Testing
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.

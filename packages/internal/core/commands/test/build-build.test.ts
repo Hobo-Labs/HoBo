@@ -34,6 +34,7 @@ import {
 	createFixtureSession,
 	createHoboCli,
 	createUpCommand,
+	readProjectId,
 	writeBuildFixtureProject,
 	type YardRuntime,
 } from "../src/index.js";
@@ -187,12 +188,7 @@ describe("hobo build emits builds", () => {
 				),
 			);
 			expect(parsed.value.declarationHash).toBe(declaration);
-			expect(parsed.value.bindle).toBe(
-				path
-					.basename(projectRoot)
-					.toLowerCase()
-					.replace(/[^a-z0-9-]/g, "-"),
-			);
+			expect(parsed.value.bindle).toBe(readProjectId(projectRoot));
 			expect(parsed.value.artifacts).toHaveLength(
 				envelope.data.artifacts.length,
 			);

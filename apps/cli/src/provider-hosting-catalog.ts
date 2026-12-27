@@ -80,6 +80,7 @@ import {
 	createResolverRegistry,
 	type HttpTransport,
 	parseResolveRequest,
+	type RegisteredResolver,
 	type ResolveRequest,
 	ResolverError,
 	type ResourceResolver,
@@ -102,6 +103,7 @@ import {
 } from "@hobo-labs/platform-sdk/runtimes/kubernetes";
 import type { createVerifiedHostingCredentialLease } from "./hosting-credential-scope.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
+import { MANIFEST_IDS } from "./provider-ids.js";
 import type {
 	HostingDesiredInput,
 	HostingOperatingLiabilityReader,
@@ -231,8 +233,8 @@ export type HostingProviderCatalogEntry =
 
 /** Registry shape every provider package exports as `<name>ResolverRegistry`. */
 export interface HostingResolverRegistry {
-	get(productId: string): ResourceResolver | undefined;
-	list(): readonly ResourceResolver[];
+	get(productId: string): RegisteredResolver | undefined;
+	list(): readonly RegisteredResolver[];
 }
 
 /**
@@ -276,32 +278,6 @@ export interface ProductionHostingCatalogOptions {
 	 */
 	readonly extraResolvers?: readonly ResourceResolver[];
 }
-
-// Exact manifest/native mappings; no package-name trimming at the trust boundary.
-const MANIFEST_IDS = Object.freeze({
-	aws: "@hobo/cloud-aws",
-	azure: "@hobo/cloud-azure",
-	gcp: "@hobo/cloud-gcp",
-	cloudflare: "@hobo/cloud-cloudflare",
-	digitalocean: "@hobo/cloud-digitalocean",
-	hetzner: "@hobo/cloud-hetzner",
-	hostinger: "@hobo/cloud-hostinger",
-	kubernetes: "@hobo/cloud-kubernetes",
-	netlify: "@hobo/cloud-netlify",
-	vercel: "@hobo/cloud-vercel",
-	railway: "@hobo/cloud-railway",
-	npm: "@hobo/cloud-npm",
-	"oci-registry": "@hobo/cloud-oci-registry",
-	github: "@hobo/cloud-github",
-	neon: "@hobo/data-neon",
-	prisma: "@hobo/data-prisma-postgres",
-	upstash: "@hobo/data-upstash",
-	lakebed: "@hobo/cloud-lakebed",
-	convex: "@hobo/data-convex",
-	flux: "@hobo/cloud-flux",
-	webernetes: "@hobo/cloud-webernetes",
-	"browser-wasm": "@hobo/cloud-browser-wasm",
-});
 
 const COMPONENT_PROVIDER_ID = /^[a-z0-9][a-z0-9.-]{0,62}$/u;
 
@@ -503,7 +479,7 @@ export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 		refused(
 			LOCAL_PROVIDER_ID,
 			"@hobo/cloud-local",
-			"The local provider supplies definitions for selection, but has no delivery resolver or local apply/down executor yet.",
+			"The local provider supplies definitions for selection, but has no delivery resolver or local apply executor yet. Its down loop only removes resources a host registered.",
 			"use a delivery-capable hosting provider until local realization is wired into the runtime and composition root",
 		),
 		refused(
@@ -756,7 +732,7 @@ function verifyNativeScope(entry: HostingProviderCatalogEntry) {
 		);
 }
 
-const OWNED_HOSTING_PRODUCTS = new Set([
+const ARTIFACT_MARKED_PRODUCTS = new Set([
 	AWS_LAMBDA_PRODUCT_ID,
 	AZURE_CONTAINER_APPS_PRODUCT_ID,
 	GCP_CLOUD_RUN_PRODUCT_ID,
@@ -769,15 +745,12 @@ const OWNED_HOSTING_PRODUCTS = new Set([
 	HETZNER_CLOUD_SERVER_PRODUCT_ID,
 ]);
 
-/** Compile only metadata implemented by the selected native product. The graph
- * marker records ownership and cannot substitute for observed content identity. */
 export function prepareHostingProviderDesired(
 	providerId: HostingProviderCatalogEntry["providerId"],
 	input: HostingDesiredInput,
 ): JsonObject {
 	if (
 		!input.logicalId ||
-		!input.ownershipRef ||
 		!input.operationId ||
 		!/^sha256:[a-f0-9]{64}$/u.test(input.artifactId)
 	)
@@ -857,7 +830,7 @@ export function prepareHostingProviderDesired(
 			for (const alias of ["vaultName", "cacheName", "tableName"])
 				if (result[alias] !== undefined) result[alias] = input.logicalId;
 	}
-	if (OWNED_HOSTING_PRODUCTS.has(input.productId)) {
+	if (ARTIFACT_MARKED_PRODUCTS.has(input.productId)) {
 		if (input.contentDigest !== undefined) {
 			if (!/^sha256:[a-f0-9]{64}$/u.test(input.contentDigest))
 				throw new Error("hosting content identity is malformed");
@@ -871,19 +844,6 @@ export function prepareHostingProviderDesired(
 					"native image differs from the approved resource content digest",
 				);
 		}
-		metadata(
-			"ownershipRef",
-			`sha256:${createHash("sha256")
-				.update(
-					JSON.stringify([
-						"hobo.hosting-ownership/v1",
-						providerId,
-						input.productId,
-						input.ownershipRef,
-					]),
-				)
-				.digest("hex")}`,
-		);
 		metadata("artifactDigest", input.artifactId);
 	}
 	if (providerId === "netlify" || providerId === "vercel")

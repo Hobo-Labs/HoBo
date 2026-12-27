@@ -3,6 +3,15 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
+import {
+	AuthorityUnchecked,
+	assertActive,
+	checked,
+	lapsedLease,
+	refuseUnchecked,
+	unchecked,
+	uncheckedRefusal,
+} from "../authz/unchecked.js";
 import { canonicalJson } from "../builds/canonical.js";
 import {
 	isJsonNumber,
@@ -243,8 +252,21 @@ export async function readReleaseRollout(
 	}
 	return { progress, version, paused };
 }
-export function createReleaseController(d: ReleaseControllerPorts) {
+export function createReleaseController(ports: ReleaseControllerPorts) {
+	const d: ReleaseControllerPorts = {
+		...ports,
+		current: (plan, ctx) => checked(ctx, () => ports.current(plan, ctx)),
+		dispatch: (request, ctx) =>
+			checked(ctx, () => ports.dispatch(request, ctx)),
+		inspect: (step, ctx) => checked(ctx, () => ports.inspect(step, ctx)),
+		holds: (lease, step, ctx) =>
+			checked(ctx, () => ports.holds(lease, step, ctx)),
+	};
 	const read = (plan: ReviewedPlan) => readReleaseRollout(d.store, plan);
+	const failed = <T>(error: T, ctx: CdContext) =>
+		error instanceof AuthorityUnchecked
+			? refuseUnchecked(error, ctx)
+			: changed();
 	const authorized = (
 		plan: ReviewedPlan,
 		s: Step,
@@ -296,8 +318,8 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				{ expectedSeq: version, tenant: d.tenant, actor: ctx.principal },
 			);
 			return { ok: true, value: version + 1 };
-		} catch {
-			return changed();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	async function advance(
@@ -309,13 +331,11 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 		const reviewed = plan.planDigest;
 		const intact = () =>
 			plan.planDigest === reviewed && hasReviewedIdentity(plan);
+		const expired = () =>
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0;
 		if (!intact()) return invalid();
 		const order = schedule(plan, policies);
-		if (
-			!order ||
-			plan.projectedMinor > plan.ceilingMinor ||
-			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
-		)
+		if (!order || plan.projectedMinor > plan.ceilingMinor || expired())
 			return invalid();
 		try {
 			const current = await read(plan);
@@ -323,17 +343,25 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 			const done = new Set<string>();
 			let stopped = false;
 			const active = async () => {
-				if (
-					ctx.signal?.aborted ||
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
-					!(await d.current(plan, ctx))
-				)
-					return false;
+				assertActive(ctx);
+				const live = !expired() && (await d.current(plan, ctx));
+				assertActive(ctx);
+				if (!live) return false;
 				const latest = await read(plan);
 				return !latest.paused && latest.version === current.version && intact();
 			};
 			for (const { step, policy } of order) {
 				const id = step.stepId;
+				const reviewedStep = () => {
+					const latest = policies.get(id);
+					return (
+						intact() &&
+						latest !== undefined &&
+						step.policyVersion === releaseStepPolicyDigest(policy) &&
+						(latest === policy ||
+							step.policyVersion === releaseStepPolicyDigest(latest))
+					);
+				};
 				const prior = current.progress.get(id);
 				let startedAt = prior?.startedAt ?? 0;
 				let originDrift = prior?.originDrift ?? false;
@@ -373,9 +401,18 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							step.target.provider === "yard"
 						)
 							return "PENDING";
-						throw error;
+						throw unchecked(error, ctx);
 					}
 					if (lease.campId !== step.target.campId) return "REVOKED";
+					const canAdvance = async () => {
+						if (!(await active())) return false;
+						const held = await d.holds(lease, step, ctx);
+						assertActive(ctx);
+						const now = instant(ctx.now());
+						if (!held || compareInstants(now, instant(lease.expiresAtMs)) >= 0)
+							throw lapsedLease();
+						return !expired() && reviewedStep();
+					};
 					const request = {
 						plan,
 						stepId: id,
@@ -385,11 +422,9 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 					};
 					const operations = createReleaseOperations(d.store, {
 						tenant: d.tenant,
-						holds: async (l) =>
-							(await d.holds(l, step, ctx)) &&
-							intact() &&
-							step.policyVersion === releaseStepPolicyDigest(policy),
+						holds: async (l) => (await d.holds(l, step, ctx)) && reviewedStep(),
 						authorize: async () =>
+							reviewedStep() &&
 							(await safe()) &&
 							(await authorized(plan, step, "execute", ctx)) &&
 							(await active()),
@@ -402,10 +437,13 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 						provider,
 						ctx,
 					);
-					if (!effect.ok)
+					if (!effect.ok) {
+						const undecided = uncheckedRefusal(effect);
+						if (undecided) throw undecided;
 						return effect.reasons[0]?.code === "REVOKED"
 							? "REVOKED"
 							: "UNKNOWN_OUTCOME";
+					}
 					if (effect.value.status !== "accepted") return "UNKNOWN_OUTCOME";
 					if (!startedAt) startedAt = ctx.now();
 					if (provider.reconcile) {
@@ -420,12 +458,13 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							lease,
 							ctx,
 						);
-						if (!(await active()) || !(await d.holds(lease, step, ctx)))
-							return "REVOKED";
+						if (!(await canAdvance())) return "REVOKED";
 						if (convergence === "verified") return "READY";
 						if (convergence === "breach") return "HEALTH_BREACH";
 						if (convergence !== "probe") return "PENDING";
 					}
+					const observations = await d.observe(step, ctx);
+					if (!(await canAdvance())) return "REVOKED";
 					const verdict = evaluateReleaseHealth(
 						{
 							tenant: d.tenant,
@@ -436,7 +475,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							startedAt,
 							policy: policy.health,
 						},
-						await d.observe(step, ctx),
+						observations,
 						ctx,
 					);
 					return verdict.action === "advance"
@@ -446,7 +485,8 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							: "PENDING";
 				}
 				const status = await execute();
-				if (!intact()) return invalid();
+				if (!reviewedStep() || (status === "REVOKED" && expired()))
+					return invalid();
 				if (status === "READY") done.add(id);
 				else if (policy.required) stopped = true;
 				if (
@@ -499,8 +539,8 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				ok: true,
 				value: { state, version: current.version, steps: results },
 			};
-		} catch {
-			return changed();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	return { advance, control };

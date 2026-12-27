@@ -1,8 +1,3 @@
-/**
- * Manifest -> `@hobo/core` `CapabilityManifest`: the same four well-known
- * documents hand-written provider packages publish, so a data-only provider
- * registers through the path a coded one does.
- */
 import {
 	AUTH_SCHEMA,
 	CAPABILITIES_SCHEMA,
@@ -29,14 +24,12 @@ import {
 	readTerms,
 } from "./parse.js";
 
-/** A document under construction: known fields first, optional ones added. */
 type Draft = Map<string, JsonValue>;
 
 function draftOf(known: JsonObject): Draft {
 	return new Map(Object.entries(known));
 }
 
-/** Omit rather than publish an empty string for an undeclared field. */
 function setIfDeclared(draft: Draft, key: string, value: string): void {
 	if (value !== "") draft.set(key, value);
 }
@@ -100,7 +93,6 @@ function flowDocument(resolved: ResolvedAuthFlow): JsonObject {
 	return Object.fromEntries(draft);
 }
 
-/** `auth.json`. Flows are listed most-preferred first. */
 export function toAuthDocument(manifest: ParsedProviderManifest): JsonObject {
 	const flows = resolveAuthFlows(manifest);
 	const auth = manifest.auth;
@@ -111,8 +103,6 @@ export function toAuthDocument(manifest: ParsedProviderManifest): JsonObject {
 		flows: flows.map(flowDocument),
 		scopeModel: "least-privilege-per-resource",
 		resourceIndicators: [...(auth?.resourceIndicators ?? [])],
-		// True only when no brokerable keyless flow exists, i.e. using this
-		// provider means storing a long-lived secret.
 		staticSecrets: !flows.some((flow) => flow.supported && !flow.staticSecret),
 	});
 	if (auth !== undefined && auth.tokenLifetimeSec !== 0) {
@@ -130,7 +120,6 @@ function mappingRegions(
 		: [...(manifest.capabilities?.regions ?? [])];
 }
 
-/** `capabilities.json`, in the shape the registry catalog folds. */
 export function toCapabilitiesDocument(
 	manifest: ParsedProviderManifest,
 ): JsonObject {
@@ -203,7 +192,6 @@ function marginalPrice(
 	return undefined;
 }
 
-/** The `apis` block of `capabilities.json`: where specs and MCP servers live. */
 function apiDocument(manifest: ParsedProviderManifest): JsonObject {
 	const api = manifest.api;
 	return {
@@ -267,7 +255,6 @@ export function toCostDocument(manifest: ParsedProviderManifest): JsonObject {
 	return Object.fromEntries(draft);
 }
 
-/** The published bundle plus its parsed documents, as `CloudProvider` returns. */
 export function toCapabilityManifest(
 	manifest: ParsedProviderManifest,
 ): CapabilityManifest {

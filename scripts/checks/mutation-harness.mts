@@ -1,8 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
 	closeSync,
 	copyFileSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
@@ -15,6 +16,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { runModelCheck } from "@hobo/model-check";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -55,7 +57,10 @@ function checkModel(
 		options,
 	);
 	if (result.error) throw result.error;
-	return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	return {
+		status: result.status,
+		output: stripVTControlCharacters(`${result.stdout}${result.stderr}`),
+	};
 }
 
 function mutantConfig(
@@ -91,6 +96,7 @@ export function killModelMutants(
 	cases: readonly ModelMutant[],
 	options: { baseline?: boolean; timeoutMs?: number } = {},
 ): void {
+	if (process.env.FORMAL_SKIP_MODELS === "1") return;
 	const verifiedBaselines = new Set<string>();
 	const scratch = mkdtempSync(path.join(os.tmpdir(), "hobo-model-mutants-"));
 	try {
@@ -166,14 +172,14 @@ export interface CodeMutant {
 	killed?: (output: string) => boolean;
 }
 
-export function killCodeMutants(options: {
+export async function killCodeMutants(options: {
 	pkg: string;
 	config: string;
 	cases: readonly CodeMutant[];
 	restore: readonly string[];
 	env?: (scratch: string) => Record<string, string>;
 	timeoutMs?: number;
-}): void {
+}): Promise<void> {
 	const directory = realpathSync(
 		mkdtempSync(path.join(os.tmpdir(), "hobo-code-mutants-")),
 	);
@@ -207,12 +213,9 @@ export function killCodeMutants(options: {
 			for (const [source, text] of original)
 				writeFileSync(path.join(scratch, source), text);
 		};
-		const vitest = (test: string, pattern: string) => {
-			const result = spawnSync(
-				process.execPath,
+		const vitest = (test: string, pattern: string) =>
+			runVitest(
 				[
-					path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"),
-					"run",
 					path.join(scratch, test),
 					`--root=${scratch}`,
 					`--config=${options.config}`,
@@ -220,20 +223,8 @@ export function killCodeMutants(options: {
 					"--no-file-parallelism",
 					`--testNamePattern=${pattern}`,
 				],
-				{
-					cwd: REPO_ROOT,
-					env,
-					encoding: "utf8",
-					timeout: options.timeoutMs,
-					maxBuffer: 256 * 1024 * 1024,
-				},
+				{ env, timeoutMs: options.timeoutMs },
 			);
-			if (result.error) throw result.error;
-			return {
-				status: result.status,
-				output: `${result.stdout}${result.stderr}`,
-			};
-		};
 		for (const mutant of options.cases) {
 			reset();
 			const text = original.get(mutant.source) ?? "";
@@ -241,7 +232,7 @@ export function killCodeMutants(options: {
 				path.join(scratch, mutant.source),
 				mutate(text, mutant.label, mutant.before, mutant.after),
 			);
-			const result = vitest(mutant.test, mutant.pattern);
+			const result = await vitest(mutant.test, mutant.pattern);
 			const killed =
 				mutant.killed?.(result.output) ??
 				result.output.includes(mutant.pattern);
@@ -255,7 +246,7 @@ export function killCodeMutants(options: {
 		}
 		reset();
 		for (const test of options.restore) {
-			const result = vitest(test, ".*");
+			const result = await vitest(test, ".*");
 			if (result.status !== 0)
 				throw new Error(`restored ${test} failed\n${result.output}`);
 			process.stdout.write(`Restored implementation passed: ${test}\n`);
@@ -306,12 +297,22 @@ export function copyTree(
 	});
 }
 
+const WORKSPACE_ROOT_ENTRIES = ["pnpm-workspace.yaml", "scripts"];
+
+function linkWorkspaceRoot(directory: string): void {
+	for (const entry of WORKSPACE_ROOT_ENTRIES) {
+		const link = path.join(directory, entry);
+		if (!existsSync(link)) symlinkSync(repoPath(entry), link);
+	}
+}
+
 export function copyPackage(
 	source: string,
 	scratch: string,
 	options: { unlinkTsconfig?: boolean } = {},
 ): string {
 	copyTree(source, scratch, SCRATCH_IGNORES);
+	linkWorkspaceRoot(path.dirname(scratch));
 	symlinkSync(
 		path.join(source, "node_modules"),
 		path.join(scratch, "node_modules"),
@@ -384,7 +385,7 @@ export function runCommand(
 	options: {
 		cwd?: string;
 		env?: NodeJS.ProcessEnv;
-		timeoutMs?: number;
+		timeoutMs?: number | undefined;
 		inherit?: boolean;
 		log?: string;
 	} = {},
@@ -392,7 +393,7 @@ export function runCommand(
 	const logDirectory = options.log ? undefined : tempDirectory("hobo-run-");
 	const log = options.log ?? path.join(logDirectory ?? "", "output.log");
 	const descriptor = options.inherit ? undefined : openSync(log, "w");
-	return new Promise<CommandResult>((resolve, reject) => {
+	return new Promise<number | null>((resolve, reject) => {
 		const child = spawn(command, args, {
 			cwd: options.cwd ?? REPO_ROOT,
 			env: options.env ?? process.env,
@@ -401,29 +402,36 @@ export function runCommand(
 					? "inherit"
 					: ["ignore", descriptor, descriptor],
 		});
+		let failure: Error | undefined;
 		const timer =
 			options.timeoutMs === undefined
 				? undefined
 				: setTimeout(() => {
-						child.kill("SIGKILL");
-						reject(
-							new Error(
-								`${command} ${args.join(" ")} timed out after ${options.timeoutMs} ms`,
-							),
+						failure = new Error(
+							`${command} ${args.join(" ")} timed out after ${options.timeoutMs} ms`,
 						);
+						child.kill("SIGKILL");
 					}, options.timeoutMs);
-		child.on("error", reject);
+		child.on("error", (error) => {
+			failure ??= error;
+		});
 		child.on("close", (status) => {
 			if (timer) clearTimeout(timer);
-			resolve({
-				status,
-				output: descriptor === undefined ? "" : readFileSync(log, "utf8"),
-			});
+			if (failure) reject(failure);
+			else resolve(status);
 		});
-	}).finally(() => {
-		if (descriptor !== undefined) closeSync(descriptor);
-		if (logDirectory) removeDirectory(logDirectory);
-	});
+	})
+		.then((status) => ({
+			status,
+			output:
+				descriptor === undefined
+					? ""
+					: stripVTControlCharacters(readFileSync(log, "utf8")),
+		}))
+		.finally(() => {
+			if (descriptor !== undefined) closeSync(descriptor);
+			if (logDirectory) removeDirectory(logDirectory);
+		});
 }
 
 export function runStateMachine(
@@ -443,10 +451,14 @@ export function runStateMachine(
 
 export function runVitest(
 	args: readonly string[],
-	options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {},
+	options: {
+		env?: NodeJS.ProcessEnv;
+		timeoutMs?: number | undefined;
+		log?: string;
+	} = {},
 ): Promise<CommandResult> {
 	return runCommand(
-		"node",
+		process.execPath,
 		[path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"), "run", ...args],
 		{ ...options, cwd: REPO_ROOT },
 	);
@@ -553,11 +565,17 @@ export async function fullSkillMutants<C>(options: {
 	drain?: boolean;
 	killedMessage?: string;
 	restore?: boolean;
+	restoredEnv?: Record<string, string>;
+	modelsPerMutant?: boolean;
 }): Promise<void> {
 	const check = (mutant: C) =>
 		withTempDirectory(options.prefix, async (temp) => {
 			const name = options.name(mutant);
-			const env = { ...process.env, ...options.prepare(temp, mutant) };
+			const env = {
+				...process.env,
+				FORMAL_SKIP_MODELS: options.modelsPerMutant ? "0" : "1",
+				...options.prepare(temp, mutant),
+			};
 			const { status, output } = await runStateMachine(options.skill, {
 				env,
 				timeoutMs: options.timeoutMs,
@@ -579,6 +597,7 @@ export async function fullSkillMutants<C>(options: {
 		});
 	if (options.restore === false) return;
 	const restored = await runStateMachine(options.skill, {
+		env: { ...process.env, ...options.restoredEnv, FORMAL_SKIP_MODELS: "0" },
 		timeoutMs: options.timeoutMs,
 		inherit: true,
 	});
@@ -659,7 +678,11 @@ export async function loggedSkillMutants(options: {
 				["scripts/checks/state-machine.sh", options.skill],
 				{
 					cwd: options.repo,
-					env: { ...process.env, [options.rootVariable]: scratch },
+					env: {
+						...process.env,
+						[options.rootVariable]: scratch,
+						FORMAL_SKIP_MODELS: restored ? "0" : "1",
+					},
 					timeoutMs: 600_000,
 					log,
 				},

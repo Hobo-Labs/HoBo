@@ -48,7 +48,7 @@ const destinations = [
 
 async function fixture(withWeb = false) {
 	let at = Date.parse("2026-11-12T00:00:00Z");
-	const ctx: CdContext = {
+	const ctx: CdContext & { signal?: AbortSignal } = {
 		tenant: "tenant",
 		principal: { kind: "service", id: "controller" },
 		now: () => at,
@@ -172,11 +172,16 @@ async function fixture(withWeb = false) {
 	let foreign = false;
 	let lose = false;
 	const current = () => Promise.resolve(allowed);
+	const cancel = new AbortController();
+	let broken = false;
 	const connect = (): NativeController => ({
 		store,
 		tenant: ctx.tenant,
 		dispatch: current,
-		current,
+		current: async () => {
+			if (broken) throw new Error("authority store closed");
+			return current();
+		},
 		holds: current,
 		lease: async () => ({
 			campId,
@@ -263,6 +268,13 @@ async function fixture(withWeb = false) {
 		},
 		revoke() {
 			allowed = false;
+		},
+		breakAuthority() {
+			broken = true;
+		},
+		cancel() {
+			ctx.signal = cancel.signal;
+			cancel.abort();
 		},
 	};
 }
@@ -571,6 +583,16 @@ describe("native destination journal", () => {
 			ok: false,
 			reasons: [{ code: "STALE_PLAN" }],
 		});
+	});
+	it.each([
+		["breakAuthority", "AUTHORITY_UNAVAILABLE"],
+		["cancel", "CANCELLED"],
+		["revoke", "REVOKED"],
+	] as const)("%s answers %s before any write", async (alter, code) => {
+		const f = await fixture();
+		f[alter]();
+		expect(await f.run()).toMatchObject({ ok: false, reasons: [{ code }] });
+		expect(f.sent).toHaveLength(0);
 	});
 	it("does not reconcile an interrupted receipt to another tenant's evidence", async () => {
 		const f = await fixture();

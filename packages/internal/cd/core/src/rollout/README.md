@@ -13,6 +13,7 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
 | `journal.ts` | the `cd-rollout-<id>` ledger: bodies and the pure fold |
 | `capacity.ts` | canary capacity through the shared hosting budget authority |
 | `analysis.ts` | optional analysis-webhook `HealthSource` (status-gate and json-metric dialects) |
+| `canary-trial.ts` | one bounded staging canary reduction, journaled under the Camp lease |
 | `reasons.ts` | every typed failure with its remediation |
 | `../adapters/harness.ts` | `RolloutEngine` over `OpenDeliveryEngine` (durable command ledger) |
 | `../adapters/traffic.ts` | `TrafficShifter` over Station `executeRoutingCutover` |
@@ -110,6 +111,7 @@ Progressive exposure for one promotion, Camp by Camp and stage by stage
 | `hobo.cd.rollout.completed` | counter | status |
 | `hobo.cd.rollout.duration` | histogram (ms) | status |
 | `hobo.cd.rollout.tick_errors` | counter | rollout |
+| `hobo.cd.canary_trial.transitions` | counter | Camp, rollout, trial state |
 
 ## Runbook
 
@@ -190,104 +192,82 @@ Re-evaluate against authoritative state on every call. Never pass checks
 from agent output. The advisor returns a recommendation and digest, with
 a lifetime capped at one minute from observation. It cannot deploy or build.
 
-Keep reversal disabled unless an independent approval service and the
-existing exclusive rollout lease are available. Wire
-`createSupervisedReversal` to the governed promotion service and a trusted
-`authorizeAndLease` implementation. That implementation must authenticate
-the owner, check the current policy digest and exact single-use approval,
-and hold the environment lease until the supplied callback finishes.
-Return without invoking the callback on denial or loss of ownership.
-The callback checks expiry, separation from the requesting principal,
-current reconciliation fence, traffic and artifact evidence again, then
-requests rollback to the verified predecessor with an expected-current
-precondition. A returned promotion is a request. Confirm recovery from the
-actual application and target before resolving any incident. Production
-composition and staging qualification are separate from this library.
+To act on a recommendation, propose an `abort` or `rollback` through
+[delivery actions](../service/README.md). A person approves it with
+`hobo cd approve`, and the journal records who decided.
 
-### Supervised predecessor recovery
+### Staging canary trial
 
-Use `createSupervisedRemediation` only for one incident and one Camp.
-Bind the same stable incident digest for all alerts and actor retries.
-Keep the feature disabled by default. The host supplies the trusted
-delivery advisor, desired state reader, promotion service, durable event
-store, independent running-application probe and on-call outbox destination.
+`createCanaryTrial` lets a host reduce one staging canary from 5% to 0% once,
+hold it for 20 seconds to 2 minutes and return it to 5%. It is off unless the
+host passes `canaryTrials` to `createCdService`. It never changes the desired
+Set. Any environment other than `staging` is refused when the host starts.
 
-1. Authenticate the enrolled agent and map `authorizeAndLease` to the
-   operator's single-use reversal approval. Use the same exclusive Camp
-   lease as ordinary CD. Verify the exact incident, evidence, predecessor,
-   current Set and policy. Never source actor identities from agent output.
-2. Have `current` return the live lease, authenticated human reviewer and
-   preauthorized service executor only while that approval remains valid.
-   They must be distinct from one another, the agent and the owner. Keep
-   the fence valid through dispatch and enforce it at the destination.
-   The existing promotion service authorizes the service principal and
-   enforces expected-current, retention, freeze and rollback gates.
-3. Call `attempt(evidence, ctx)` once. A reservation is durable before
-   dispatch. If another operation holds the Camp, nothing was changed, so
-   `attempt` repeats the same request each second. It stops when the lease,
-   approval or proposal expires, and then escalates. Any other refusal or error is
-   uncertain and is never repeated. Pass `wait` to replace the timer.
-   An accepted rollback only means a request was recorded.
-   Run `verify(ctx)` independently after restart and until the deadline.
-   Require fresh Crew convergence and a separate healthy application probe
-   on the exact restored Set and builds. Bound the probe with a host timeout.
-   Read observations only from the trusted Camp reconciler. Each v2
-   remediation record carries the reservation's positive decimal fence.
-   A matching or later lease in that Camp can confirm convergence. Stale
-   or malformed observations cannot confirm recovery. Keep polling until
-   the deadline, then escalate once.
+A trial can start only while a single-Camp canary is at its observed 5% stage,
+its verification has no verdict, its change windows are open now and at the
+deadline, and this host holds the Camp lease. The delivery advisor must
+recommend a reversal, and an observer other than the agent and the operator
+must have measured the 5% share over at least 100 requests.
 
-   Before switching journal versions, pause admission and drain outstanding
-   v1 attempts with the original watchdog. Reconcile their destination
-   receipts and running applications independently. The v2 reader refuses
-   histories without a consistent fence floor. Preserve incompatible
-   streams for manual review and never invent a floor or replay a dispatch.
-4. On uncertainty, stop writes and reconcile the promotion and actual
-   destination. A failed or expired attempt records one escalation with
-   an atomic outbox message. Deduplicate paging by that message key.
-   Inspect `timeline(ctx)` and retain the ordered journal. Never erase
-   a reservation or mint another incident to retry the same rollback.
+| Mode | What it does |
+| --- | --- |
+| `shadow` | Reports that it would act. Journals nothing and moves no traffic. |
+| `manual` | Asks for approval of one incident after the regression appears. |
+| `preauthorized` | Asks for approval when the canary reaches 5%, then acts without a further question if a regression appears. |
 
-Disable new attempts on policy or budget loss. Continue the verification
-watchdog for outstanding work. Manual and deterministic rollback retain
-their existing authorization and execution paths.
+The operator grants a trial by approving the agent's `canary-trial` proposal.
+A grant lasts at most an hour, must cover the whole trial and fits one rollout.
+A changed Set, rollout, policy, operator, observer or duration voids it.
 
-### Offline canary reduction rehearsal
+Every attempt is journaled in `cd.canary-trial/<hash of tenant and Camp>`
+under the Camp lease's fence before any traffic moves:
 
-`createCanaryRehearsal` evaluates simulated decisions only. It holds no
-traffic credentials, starts no timer and cannot call a provider. Its only
-eligible action is the first 5% canary stage of one staging Camp, reduced
-to 0% for up to two minutes. Other environments stay supervised. The fixture
-uses the rollout orchestrator for the opening shift and the same routing
-plan builder and test traffic adapter for reduction and restoration. Full
-rollout rollback would also change the desired Set and is outside this grant.
+| State | Meaning |
+| --- | --- |
+| `reserved` | The rollout's only attempt is spent. Nothing has been dispatched. |
+| `reduced` | The rollout ledger holds the trial and the 0% shift was requested. |
+| `confirmed` | The observer measured 0% independently. |
+| `restoring` | The deadline passed and the 5% shift is due. |
+| `restored` | The provider reports the 5% plan as active. The rollout continues. |
+| `completed` | The observer measured 5% again. |
+| `escalated` | The reduction or the return was not confirmed. A person must look. |
+| `superseded` | The rollout rolled back or, after a confirmed reduction, moved on before the observer measured 5% again. |
+| `abandoned` | The host stopped between the reservation and the rollout ledger. The ledger then refuses the attempt. |
 
-Use one instance per trusted binding across all proposals. Obtain the
-current plan, snapshot and delivery advice from the service. The candidate
-must have exceeded the error objective for five complete minutes while the
-baseline remained within it. Require a separate traffic observer, at least
-100 requests measured within 30 seconds and a tested return path. The
-operator must differ from both agent and observer. With no verified grant
-the result is shadow only. Manual approval covers one incident and evidence
-digest. A verified preauthorization may cover only the exact action ceiling
-unless manual review is required. The rehearsal assumes the caller already
-verified the grant and actor identities. A digest is never an approval.
+A restart resumes from this journal. It never repeats the reduction: a lost
+acknowledgement is resolved by reading the provider. Attempts for a Camp are at
+least 15 minutes apart.
 
-The approval and window must cover the entire interval. Rehearsal grants
-expire within an hour of issue. A changed policy, stale advice, competing
-attempt, unsupported target or missing measurement blocks reduction. One
-attempt is allowed per incident, capped at 32 unique trials per instance.
-An independent operator may halt the rehearsal early. At the deadline or
-on stop, verify the reduced share independently before requesting the
-approved return to 5%. Escalate uncertain outcomes and stop further
-reductions. Require a newer recovery measurement before the 15-minute
-cooldown begins. A stopped instance cannot resume.
+The host checks its lease, the deadline and cancellation again after recording
+the start and before requesting 0%. After reading the provider's status it
+checks the rollout ledger and lease again before requesting 5%. This keeps a
+delayed response from undoing another host's rollback.
 
-The fixture clock drives every deadline. Production use would require an
-independent watchdog, a shared rollout lease, durable receipts and attempt
-accounting, verified identity and grant adapters, and owner-approved live
-measurements. Discard the simulation after restoring its initial state.
-This package does not enable autonomous traffic control.
+The deadline runs on its own one-second timer and reads only the journal and
+the provider's routing status. It also counts the hold by elapsed time, so a
+clock that steps back does not extend it. A stalled advisor, metrics source, approval or
+delivery step does not delay it. If the host stops, the next host to win the
+Camp lease restores the split. While no host runs, all traffic stays on the
+stable version.
+
+The rollout waits during a trial. If the split is still not restored one
+progress deadline after the trial's own deadline, the rollout rolls back.
+
+**To stop a trial early**, run `hobo cd abort <promotion-id>`. The rollout
+rolls back and the trial ends as `superseded`. If the return to 5% was already
+requested, the rollback first waits up to a minute for it to land, then removes
+the candidate again. Until then the candidate has 0%.
+
+**When `canary-trial:<camp>` is unhealthy**, read its detail. `escalated` and
+`halted` need a person to compare the Station's active plan with the rollout
+ledger. The rollout continues only if the ledger recorded the restored split.
+Otherwise it rolls back at the progress deadline. A refused return to 5% is
+tried again. A return that the provider took but never reports as active is
+not. `unavailable` and `timed out` name the job that failed and clear on the
+next successful pass. Keep the journal; a new trial needs a new rollout.
+
+A trial restarts the 5% stage's verification once the split is back, so a
+verdict reached while the candidate had no traffic does not count.
 
 ## Optional release review
 

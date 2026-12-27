@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
 import { finished } from "node:stream";
@@ -21,12 +21,17 @@ import {
 	scopeRunVault,
 	whichOnPath,
 } from "@hobo/ci";
-import { deploymentIdFor, type YardRuntime } from "@hobo/commands";
+import {
+	createHoboCli,
+	deploymentIdFor,
+	type YardRuntime,
+} from "@hobo/commands";
 import { createBoundedFetchTransport } from "@hobo/core";
 import { prepareHoboHome } from "@hobo/core/hobo-home";
 import {
 	capabilityForTool,
 	createHoboMcpServer,
+	NO_HOST_SUPPORT,
 	type ObservationProjections,
 	scopeAuthorizesCapability,
 } from "@hobo/mcp";
@@ -53,7 +58,15 @@ import {
 	wantsOpenSesameRelaunch,
 } from "./credentials-opensesame.js";
 import type { DeploymentRecords } from "./deployment-records.js";
+import { loadDeploymentRecordReaders } from "./deployment-records-adapter.js";
+import {
+	createGovernanceMonitor,
+	governanceAuditFile,
+	governanceOpener,
+} from "./governance-monitor.js";
+import { defaultHoboHome } from "./hobo-home.js";
 import { openHomeRuntime } from "./home-runtime.js";
+import { isJsonObject } from "./json.js";
 import {
 	createLocalObservationProjections,
 	LOCAL_OBSERVATION_SOURCES,
@@ -189,13 +202,8 @@ function waitForReadOnlyPreparation<T>(
  * answered the host's `initialize` (see mcp-handshake.ts).
  */
 
-/**
- * The HoBo MCP server's parts, wired once for the binary and its evals: the
- * owner channel, whose every step is a form in the owner's host asked in the
- * call that needs it; the composed CLI on that channel; the secret capture
- * and store choice apps; and the session they share.
- */
 export function composeHoboMcp(options: {
+	readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 	readonly operations?: OperationResolver;
 	/** Where the server writes (its notifications go here too). */
 	readonly output: NodeJS.WritableStream;
@@ -219,7 +227,7 @@ export function composeHoboMcp(options: {
 	readonly relayLogin?: Partial<RelayLoginDeps> & { readonly waitMs?: number };
 	readonly monitor?: MonitorTarget;
 	readonly yardRuntime?: YardRuntime;
-	readonly signals?: ObservationProjections;
+	readonly evidence?: ObservationProjections;
 }) {
 	if (options.bitwardenRelay && (options.ephemeralOwner || options.delegatedCd))
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
@@ -235,6 +243,8 @@ export function composeHoboMcp(options: {
 		session?.support.formElicitation === true && options.remote
 			? session
 			: undefined;
+	const ownerInput = () => forms()?.privateRequest;
+	const choicePrompt = () => forms()?.request ?? ownerInput();
 	const canonical = (cwd: string) => {
 		const absolute = path.resolve(cwd);
 		try {
@@ -823,14 +833,34 @@ export function composeHoboMcp(options: {
 				storeSettings: settings,
 			};
 		},
-		// Every step that needs the owner is a form in their host, asked in
-		// the call that needs it: nothing is relayed through the agent.
-		form: (params) =>
-			forms()?.request?.("elicitation/create", params) ?? undefined,
-		canConfirm: () => forms()?.request !== undefined,
-		ask: async (name) => {
+		form: (params) => choicePrompt()?.("elicitation/create", params),
+		privateForm: async (params) => ownerInput()?.("elicitation/create", params),
+		canConfirm: () => choicePrompt() !== undefined,
+		ask: async (name): Promise<boolean> => {
 			const host = forms();
-			if (host === undefined || capture === undefined) return false;
+			if (!host?.privateRequest) {
+				const handoff = owner.handoffFor(name);
+				const link = handoff?.link();
+				if (
+					link &&
+					session?.support.apps &&
+					session.support.urlElicitation &&
+					session.request
+				) {
+					const reply = await session
+						.request("elicitation/create", {
+							mode: "url",
+							message: link.message,
+							url: link.url,
+							elicitationId: randomUUID(),
+						})
+						.catch(() => undefined);
+					if (!isJsonObject(reply) || reply.action !== "accept")
+						handoff?.cancel();
+				}
+				return false;
+			}
+			if (capture === undefined) return false;
 			const outcome = await capture.callTool(
 				"capture_secret",
 				{ name },
@@ -1130,7 +1160,7 @@ export function composeHoboMcp(options: {
 			? {
 					projections: {
 						...localProjections(options.monitor, cli.deploymentRecords),
-						...options.signals,
+						...options.evidence,
 					},
 				}
 			: undefined),
@@ -1158,12 +1188,8 @@ export function composeHoboMcp(options: {
 	capture = createOwnerCaptureApp({
 		owner,
 		remote: options.remote,
-		elicit: (params) => {
-			const request = session?.request;
-			if (request === undefined)
-				return Promise.reject(new Error("the transport is not connected"));
-			return request("elicitation/create", params);
-		},
+		canElicit: () => ownerInput() !== undefined,
+		elicit: async (params) => ownerInput()?.("elicitation/create", params),
 		connector: createInfisicalCaptureConnector({
 			bindingStore: ownerSecretStoreBindingStore(
 				sessions.entries(options.projectDir, "ci"),
@@ -1178,6 +1204,7 @@ export function composeHoboMcp(options: {
 	session = createMcpStdioSession(
 		capture,
 		createStoreChoiceApp({
+			ownerInput,
 			sessions,
 			reuse,
 			locatorFor: (cwd, family) => storeSettingsFor(family, cwd),
@@ -1191,6 +1218,7 @@ export function composeHoboMcp(options: {
 		}),
 	);
 	if (cli.delegatedCd) session.delegatedCd = true;
+	else if (options.providerHost) session.providerHost = options.providerHost;
 	const ready = capture;
 	return {
 		...(projection
@@ -1287,9 +1315,9 @@ export function composeHoboMcp(options: {
 			sessionSettings.set(key, saved);
 			selectionRequiredScopes.delete(key);
 			sessionChoices.add(key);
-			const previous = session?.request;
+			const previous = session?.support;
 			let restored = false;
-			if (session) session.request = async () => undefined;
+			if (session) session.support = NO_HOST_SUPPORT;
 			try {
 				const result = await sessions.establish(cwd, "ci");
 				settings.assertCurrent();
@@ -1318,8 +1346,7 @@ export function composeHoboMcp(options: {
 					}
 					vault.clear();
 				}
-				if (session && previous) session.request = previous;
-				else if (session) delete session.request;
+				if (session && previous) session.support = previous;
 			}
 		},
 		owner,
@@ -1384,6 +1411,7 @@ function withDirectLoopback(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export async function serveHoboMcp(
 	io: {
+		readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 		readonly input: NodeJS.ReadableStream;
 		readonly output: NodeJS.WritableStream;
 	} = { input: process.stdin, output: process.stdout },
@@ -1440,9 +1468,35 @@ export async function serveHoboMcp(
 				sleep,
 			})
 		: undefined;
-	const sources = [...LOCAL_OBSERVATION_SOURCES, ...(signals?.sources ?? [])];
+	const governance =
+		monitor?.govern === undefined
+			? undefined
+			: createGovernanceMonitor({
+					target: monitor,
+					owner: monitor.govern,
+					operator,
+					subjects: [
+						monitor.listen === undefined
+							? operator.subject
+							: monitoringWorkloadSubject(operator.tenant),
+					],
+					open: governanceOpener(monitor.cwd, process.env),
+					cli: createHoboCli(),
+					audit: governanceAuditFile(defaultHoboHome(process.env)),
+					now: Date.now,
+					sleep,
+					warn: (line) => console.error(line),
+				});
+	const evidence = signals ?? governance;
+	const sources = governance?.sources ?? [
+		...LOCAL_OBSERVATION_SOURCES,
+		...(signals?.sources ?? []),
+	];
 	const composed = composeHoboMcp({
 		output: io.output,
+		...(io.providerHost && !monitor
+			? { providerHost: io.providerHost }
+			: undefined),
 		workingDir,
 		yardRuntime: await openHomeRuntime(prepareHoboHome(process.env), {}),
 		ownerAccess: process.argv.includes("--separate-owner-stores")
@@ -1451,12 +1505,13 @@ export async function serveHoboMcp(
 		projectDir: secretCaptureProjectDir(workingDir, process.env),
 		remote: true,
 		...(monitor ? { monitor } : undefined),
-		...(signals ? { signals: signals.projections } : undefined),
+		...(evidence ? { evidence: evidence.projections } : undefined),
 	});
-	const watching = signals?.watch(stopping.signal).catch((error: Error) => {
-		console.error(`hobo: signal evidence has stopped: ${error.message}`);
+	const watching = evidence?.watch(stopping.signal).catch((error: Error) => {
+		console.error(`hobo: monitoring evidence has stopped: ${error.message}`);
 	});
 	try {
+		if (monitor) await loadDeploymentRecordReaders();
 		if (monitor?.listen !== undefined) {
 			finished(io.input.resume(), () => stopping.abort());
 			await serveMonitoringHttp({
@@ -1466,8 +1521,8 @@ export async function serveHoboMcp(
 				tenant: operator.tenant,
 				operator: operator.principal.id,
 				sources,
-				version: signals?.version ?? (async () => "local"),
-				isCurrent: signals?.isCurrent ?? (() => true),
+				version: evidence?.version ?? (async () => "local"),
+				isCurrent: evidence?.isCurrent ?? (() => true),
 				handOff: (line) => io.output.write(line),
 				now: Date.now,
 				sleep,
@@ -1476,18 +1531,18 @@ export async function serveHoboMcp(
 			return 0;
 		}
 		const grant = (version: string) =>
-			monitor && signals
+			monitor && evidence
 				? localMonitoringAuth(operator, monitor, {
 						sources,
 						version,
-						isCurrent: () => signals.isCurrent(version),
+						isCurrent: () => evidence.isCurrent(version),
 					})
 				: operator;
 		await serveMcpStdio({
 			server: composed.server,
 			auth: monitor ? localMonitoringAuth(operator, monitor) : operator,
-			...(signals
-				? { refreshAuth: async () => grant(await signals.version()) }
+			...(evidence
+				? { refreshAuth: async () => grant(await evidence.version()) }
 				: undefined),
 			input: io.input,
 			output: io.output,
@@ -1512,6 +1567,7 @@ export async function runHoboMcp(): Promise<number> {
 
 /** The full server on the given streams, reporting a credential refusal as `hobo:` and 1. */
 export function serveHoboMcpOn(io: {
+	readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 	readonly input: NodeJS.ReadableStream;
 	readonly output: NodeJS.WritableStream;
 }): Promise<number> {
