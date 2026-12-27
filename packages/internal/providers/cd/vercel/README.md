@@ -261,8 +261,10 @@ and axe checks in light and dark. It needs Playwright's Chromium: run
 `hobo cd` and the hosted mount on one CD journal and reads a Camp's governance
 state through each. It fails when the clients disagree, or when the client table
 in `apps/mcp/README.md` differs from what they answered.
-Its processes share one Node compile cache and it runs each distinct `hobo cd`
-command once, because loading the CLI is most of the test's time.
+The test runs each distinct `hobo cd` command once, with up to two commands
+at a time. The processes share a temporary Node compile cache unless coverage
+is enabled. One host serves separate listeners for allowed and denied reads.
+The HTTP restart check stops the first MCP server before starting the next.
 
 `test/cd-yard.test.ts` checks the platform cron against `CD_TICK_SCHEDULE`,
 imported from `@hobo/cd` (a devDependency), so turbo builds the CD app first
