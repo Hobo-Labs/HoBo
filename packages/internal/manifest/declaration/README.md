@@ -157,3 +157,7 @@ One correction to the question as it was posed: the decomposition plan compares
 `SelectionCandidate` is the *offer* side, what a product advertises
 (`providerId`, `implementsProfiles`, `evidenceSignatureValid`,
 `sponsorExposureMinorUnits`). The answer above holds against both.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
