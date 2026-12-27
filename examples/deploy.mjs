@@ -111,7 +111,7 @@ ${l}
  return new Response(new Uint8Array(memory.buffer,render(Number(path.at(-1))),320*150*4),{headers:{"Content-Type":"application/octet-stream"}})
  }}`:l}var Hs="https://hobo-labs.github.io/HoBo/examples/",rt="nod-app/sw.js",Ot=`importScripts(${JSON.stringify(Hs+rt)});`;function Qs(e,t,n){let l=new URLSearchParams;Ls(l,Et(new URLSearchParams(n)));let o=It(n).some(({tag:a})=>a!=="browser"),m=St(e,"Draft a message with Nod",`<style>.nod-frame{display:block;width:100%;height:max(30rem,calc(100dvh - 6rem));margin-top:1rem;border:2px solid;border-radius:.6rem}</style>
 <p>Nod runs on your device and saves your chats there. ${o?"HoBo AI shares your chats across every model that\u2019s ready. Free models\u2019 providers may train on them.":"A small model on your device answers."}</p>
-<p>First run downloads about 300 MB. Use a desktop browser with 4 GB of free memory.</p>
+<p>First run downloads about 530 MB. Use a desktop browser with 4 GB of free memory.</p>
 <button data-run disabled>Run Nod</button><div data-nod data-inference="${l.toString().replaceAll("&","&amp;")}"></div>`,`import(${JSON.stringify(`${Hs}browser/nod-page.js`)}).catch(()=>{note.textContent="Couldn\u2019t open Nod. Please reload."})`);return t?`export default {fetch(request){
  const path=new URL(request.url).pathname
  if(path==="/")return new Response(${JSON.stringify(m)},{headers:{"Content-Type":"text/html;charset=utf-8","Cache-Control":"no-store"}})

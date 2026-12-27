@@ -19,6 +19,7 @@ to see a working example without an account. HoBo is in pre-release.
 
 Already chose an app?
 
+- [Use Nod for the first time](/HoBo/guide/nod/) · From browser example to removal
 - [Set up Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control) · Your own assistant
 - [Understand the cost](/HoBo/guide/getting-started/#understand-what-you-could-pay) · Before you pay
 - [Reconnect a model](/HoBo/guide/getting-started/#reconnect-a-model) · When Nod stops answering
@@ -33,13 +34,13 @@ Already chose an app?
 1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
-3. Select **Run app** and enter a name.
+3. Select **Run app**. When Nod opens, ask it to draft a short message.
 
-- **Expect:** a greeting with that name. There’s no account, cloud bill or
+- **Expect:** a draft in the same tab. There’s no account, cloud bill or
   public URL. The app stops when you close the tab. Browser settings may stay.
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, use the local tutorial below.
-- **Next:** [try Nod](/HoBo/guide/getting-started/#set-up-nod-on-a-computer-you-control)
+- **Next:** [follow your first use of Nod](/HoBo/guide/nod/)
   or [check what you could pay](/HoBo/guide/getting-started/#understand-what-you-could-pay).
 
 ## Develop on my computer
@@ -117,14 +118,15 @@ or [build a local example](#build-a-local-example).
 1. [Open Nod on the examples page](/HoBo/examples/#nod).
 2. Select **Edit rules**, choose **Keep it on this device** and select
    **Apply rules**. The default rule also publishes a public Netlify copy.
-3. Select **Run app** and enter your name.
+3. Select **Run app**. When Nod opens, ask it to draft a short message.
 
-- **Expect:** a greeting with your name in the same tab. Nothing is published.
+- **Expect:** a draft in the same tab. Nothing is published. The first start
+  downloads about 530 MB and can take a few minutes.
 - **If it fails:** read the message beside the button and reload to try again.
   If **This browser** says **Unsupported**, this device can’t run the app.
   Try another app.
-- **Next:** [try Nod](/HoBo/examples/?rule=private#nod) in the same tab or
-  [compare places to run an app](/HoBo/guide/).
+- **Next:** [follow your first use of Nod](/HoBo/guide/nod/) from this example
+  to removal, or [compare places to run an app](/HoBo/guide/).
 
 ## Set up Nod on a computer you control
 
@@ -137,8 +139,8 @@ edition keeps running on your own machine.
   [local Nod setup](https://github.com/Hobo-Labs/HoBo/tree/main/examples/nod#start-the-assistant)
   lists the memory, disk and tools.
 
-Follow that setup until you can open Nod and sign in. HoBo hasn’t yet checked
-setup, restore and deletion of the local edition on a fresh machine.
+[Your first use of Nod](/HoBo/guide/nod/) has every step from setup to removal,
+with the terminal commands. It says which steps were checked, when and how.
 
 - **Expect:** a reply through the local model. The first one can take several
   minutes. Reload the page and check that the conversation is still there.
@@ -205,15 +207,15 @@ owner store and recover them from its history.
 - **If it fails:** from the HoBo checkout, run `node examples/nod/src/status.mts`
   and follow the action it prints. Keep the volumes and owner entries until
   Nod opens again.
-- **Next:** make a backup. Run `hobo down` first so the database isn’t being
-  written, then save the volumes and original owner entries together.
+- **Next:** while Nod runs, [make a backup](/HoBo/guide/nod/#export). Nod pauses
+  for a moment and starts again by itself. Keep the original owner entries.
 
 ## Delete Nod
 
 Deleting removes conversations and files for good.
 
-- **You need:** a tested backup of anything you want to keep, made while Nod
-  was [paused](#recover-or-stop-nod).
+- **You need:** a tested [backup](/HoBo/guide/nod/#export) of anything you want
+  to keep.
 
 **In your browser,**
 
@@ -568,7 +570,7 @@ Ship targets stay **pre-release**: OSS public docs (this site), local-first deve
 
 ## What runs today
 
-- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process; a committed `hobo.bindle.json` manifest artifact wins when present.
+- **The TypeScript bindle flow.** After a workspace build of `@hobo/cli` and `@hobo/bindles-hono`, a project whose `src/bindle.ts` default-exports a `bindle()` runs `hobo collect`, `hobo plan`, `hobo up`, `hobo down`, and `hobo dev` on the default **local lane** — no cloud account. `@hobo/*` is not on npm (`npx hobo` is the wrong package). `hobo up` starts a worker that keeps serving the app at a local address until `hobo down`. Each command’s output ends with a [label](#how-hobo-labels-a-run) that says where it ran. Creating cloud resources needs your own account and an explicit cloud target. A half-built tree used to look like “no Bindle”; import errors now surface. `hobo dev` serves the project's own api/web entrypoint handler in-process. `hobo plan` and `hobo up` use the source Bindle on this lane; a cloud Yard deploys a committed `hobo.bindle.json` manifest when present.
 - **Durable local EventStore.** The Camp EventStore defaults to a **single-owner SQLite partition** (`@hobo/data-eventstore-sqlite` + `@hobo/runtime-local`): stream-head CAS, actor fencing, positioned catch-up, durable subscription checkpoints, and atomic domain events with staged queue/timer/outbox effects. Browser hosts use `@hobo/runtime-browser` with OPFS when available (fail-closed when durable is required but OPFS is not).
 - **Contract effects + visible resiliency.** `@hobo/contracts` BoundaryContracts may declare **EffectSpec** and **ResilienceProfile**; can-deploy treats effect widening as breaking when declared; Gatekeeper surfaces effect summaries; `@hobo/testing-contract-harness` isolates pure contracts and runs never-retry fault injection. No Effect-TS/Polly/XState public dependency.
 - **Station + pure Conductor.** `@hobo/stations` + `@hobo/economics-broker` — control-plane isolation, Rails, receipts pin `stationId` + `railHash`.
@@ -608,6 +610,12 @@ The settings for each target and model provider on the [Examples](/HoBo/examples
 | **Not known** | HoBo can’t tell. Don’t read it as working. |
 
 No target has a recorded live test today, so none is labelled “Live, verified”. The [provider matrix](https://github.com/Hobo-Labs/HoBo/blob/main/docs/reference/live-provider-matrix.md) lists what each provider adapter can do.
+
+### What a recorded test covers
+
+On the Examples page, **How it works and what it needs** lists the last test of each target. A test starts the app, checks that it answers, uses it once and cleans up. Backup and restore are listed too. Each step passed, failed, was never run or doesn’t apply.
+
+A test counts only for the target and app version it ran on. If the app changes, it says “Not run since the app changed”. After 30 days it says “Last check expired”. A test that skipped the first use says “Not fully tested”, even if the server answered.
 
 ### A plan is not a deployment
 
@@ -1103,7 +1111,7 @@ Connectivity hosts overlay adapters (Tailscale/Netbird-class), pluggable DNS pro
 
 ## Secretless connectors
 
-Workloads use connector plugins (postgres/tcp/mysql/redis, …) that dial **names**. Classical URL+password is residual and audited.
+Workloads use connector plugins that dial **names**. The built-in plugins are `postgres`, which signs in to the database for the workload, and `tcp`, which carries no credential. Classical URL+password is residual and audited.
 
 ## Isolation & PAM
 
@@ -2286,7 +2294,7 @@ Use `hobo up` to deploy the Bindle. A [Station](/HoBo/primitives/stations/) regi
 
 ## Declaring a Bindle
 
-Export your Bindle as the default export of `src/bindle.ts`. HoBo uses a committed `hobo.bindle.json` manifest when present. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
+Export your Bindle as the default export of `src/bindle.ts`. A cloud Yard deploys a committed `hobo.bindle.json` manifest when present. On your own computer, `hobo plan` and `hobo up` use the source Bindle, and refuse when only the manifest exists. The `bindle(name, build)` function supplies a resource builder. The object you return names the resources in the manifest.
 
 ```ts
 import { bindle } from "@hobo/bindles";
@@ -4562,7 +4570,7 @@ Deploys are **plans before actions**. You can fail a gate without provisioning a
 
 ### `hobo plan`
 
-Pure rehearsal: resolution, cost, policy verdicts. A blocked gate is a **no-op** on infrastructure — the plan output *is* the test result.
+On your own computer, it previews what `hobo up` would start from the source Bindle. For a cloud Yard, it is a pure rehearsal: resolution, cost, policy verdicts. A blocked gate is a **no-op** on infrastructure — the plan output *is* the test result.
 
 ### Local lane
 
@@ -6166,7 +6174,7 @@ Workloads dial **named endpoints only** for secretless connectors — never rece
 | **Naming** | Builds on pure naming helpers; registers local/overlay endpoints |
 | **Overlay** | Mesh membership for `.hobo.test` style reachability |
 | **DNS** | Memory, public managers (Route53/Cloudflare adapters), Junction dynamic DNS |
-| **Secretless connectors** | postgres/tcp/mysql/redis (+ registry) — workloads dial **names**, not material |
+| **Secretless connectors** | postgres/tcp (+ registry) — workloads dial **names**, not material |
 | **Isolation tiers** | Env isolation classes; fail closed across tiers without grant |
 | **PAM** | Privileged Access Gateway sessions (also Station-aware) |
 | **Metering** | Sinks for connectivity-adjacent usage facts |
@@ -6178,7 +6186,7 @@ Workloads dial **named endpoints only** for secretless connectors — never rece
 |---|---|
 | Workload dials | Named endpoint only |
 | Material | Brokered by identity/connectivity — never ambient long-lived keys in app |
-| Protocols | Plugin registry (postgres, tcp, mysql, redis, …) |
+| Protocols | `postgres` signs in to the database for the workload. `tcp` relays bytes and carries no credential. The connector refuses a lease for any other protocol unless a plugin is registered for it. |
 | Residual | Classical URL+password only via explicit residual path + audit |
 
 ## Isolation
