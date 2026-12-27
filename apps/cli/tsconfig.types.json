@@ -7,6 +7,7 @@
 	"include": [
 		"verification",
 		"test/relay-desktop.test.ts",
+		"test/relay-phone.test.ts",
 		"test/cd-canary-detection.test.ts",
 		"test/cd-canary-trial.test.ts",
 		"test/cd-release-watch.test.ts",
