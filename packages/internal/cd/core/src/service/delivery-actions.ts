@@ -78,6 +78,7 @@ const CD_ACTION = {
 	abort: "promotion.abort",
 	"retry-verification": "verification.rerun",
 	rollback: "rollback",
+	"canary-trial": "promotion.abort",
 } as const satisfies Record<DeliveryVerb, CdAction>;
 
 const RETRY_LATER: ReadonlySet<string> = new Set([
@@ -98,6 +99,7 @@ const RELEASE_VERB = {
 	abort: "pause",
 	"retry-verification": "retry",
 	rollback: "recover",
+	"canary-trial": "pause",
 } as const satisfies Record<DeliveryVerb, ReleaseActionVerb>;
 
 export function releaseVerbFor(
@@ -520,6 +522,8 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 						ctx,
 					),
 				);
+			case "canary-trial":
+				return { ok: true, value: { status: "applied", verb, id: action.id } };
 			case "retry-verification": {
 				const result = await cd.verificationCommands.rerun(
 					{
@@ -718,6 +722,8 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 				return decide(action, ctx, scope);
 			const proposable = checkProposableAction(toJsonValue(action));
 			const proposing = proposable.ok && proposesByDefault(ctx.principal);
+			if (action.verb === "canary-trial" && !proposing)
+				return unsupported(action.verb);
 			if (!scope && !proposing) return run(action, ctx);
 			const subject = await subjectOf(action);
 			if (
@@ -732,7 +738,7 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 				ctx,
 			);
 			if (!decision.ok) return decision;
-			return decision.value.proposalOnly
+			return decision.value.proposalOnly || action.verb === "canary-trial"
 				? propose(proposable.value, subject, ctx)
 				: run(action, ctx);
 		},

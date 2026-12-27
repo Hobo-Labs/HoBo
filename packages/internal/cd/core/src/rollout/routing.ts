@@ -15,8 +15,10 @@ export function stagePlanId(
 	rolloutId: RolloutId,
 	campId: CampId,
 	percent: number,
+	trial?: string,
 ): RoutingPlanId {
-	return `${rolloutId}:${campId}:p${percent}` as RoutingPlanId;
+	const part = trial === undefined ? "" : `trial-${trial.slice(0, 32)}:`;
+	return `${rolloutId}:${campId}:${part}p${percent}` as RoutingPlanId;
 }
 
 export function stageRoutingPlan(
@@ -26,6 +28,7 @@ export function stageRoutingPlan(
 		tenant: string;
 		percent: number;
 		atMs: number;
+		trial?: string | undefined;
 	}>,
 ): RoutingPlan {
 	const percent = Math.max(0, Math.min(100, Math.round(input.percent)));
@@ -34,7 +37,7 @@ export function stageRoutingPlan(
 		{ id: STAGE_BACKENDS.candidate, service: input.campId, weight: percent },
 	].filter((backend) => backend.weight > 0);
 	return parseRoutingPlan({
-		planId: stagePlanId(input.rolloutId, input.campId, percent),
+		planId: stagePlanId(input.rolloutId, input.campId, percent, input.trial),
 		intent: {
 			service: input.campId,
 			tenantId: parseTenantId(input.tenant),

@@ -31,6 +31,10 @@ export const ROLLOUT_REASONS = Object.freeze({
 		"Observation did not confirm progress before the progress deadline; the rollout fails closed and rolls back. Inspect the Camp's reconcile status and the Station routing state.",
 	"rollout-verification-failed":
 		"Verification returned FAIL or INCONCLUSIVE for this stage; the rollout rolls back (D12). Read the verification checks for the cause.",
+	"rollout-trial-open":
+		"A canary trial holds this rollout while candidate traffic is at 0%. It restores the verified split at its deadline; abort the promotion to roll back sooner.",
+	"rollout-trial-unrestored":
+		"A canary trial did not restore the verified split before the progress deadline; the rollout rolls back so the candidate is not left half-rolled-out.",
 	"rollout-shift-failed":
 		"The Station cutover did not realize the stage; the rollout resolves the outcome by observation and rolls back at the deadline.",
 	[WINDOW_CLOSED]:
