@@ -114,7 +114,16 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 		save({ integration: { ...buildRunnerIntegration(key), enabled }, routing });
 	expect((await route(h.relay, "", "invalid")).status).toBe(401);
 	expect((await route(h.relay)).status).toBe(409);
-	expect((await configure("jog", policy)).status).toBe(400);
+	expect((await configure("heaven", policy)).status).toBe(400);
+	expect(
+		(
+			await configure("jog", {
+				...policy,
+				repositoryIds: [102],
+				publicRepositories: false,
+			})
+		).status,
+	).toBe(403);
 	expect(
 		(await configure("namespace", { ...policy, repositoryIds: [102] })).status,
 	).toBe(403);
@@ -126,7 +135,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 			})
 		).status,
 	).toBe(400);
-	const privateOnly = ["berrybox", "jog", "heaven"];
+	const publicDisabled = new Set(["berrybox", "jog", "heaven"]);
 	const orgOnly = [
 		"blacksmith",
 		"depot",
@@ -144,7 +153,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 			(
 				await configure(key, {
 					...policy,
-					publicRepositories: !privateOnly.includes(key),
+					publicRepositories: !publicDisabled.has(key),
 					priority: key === "jog" ? 1 : key === "depot" ? 2 : 100,
 				})
 			).status,
@@ -174,7 +183,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 					: buildRunnerIntegration(key).runsOn[0],
 		});
 		expect((await route(pub.relay, query)).status, key).toBe(
-			privateOnly.includes(key) ? 409 : 200,
+			publicDisabled.has(key) ? 409 : 200,
 		);
 		expect((await route(personal.relay, query)).status, key).toBe(
 			orgOnly.includes(key) ? 409 : 200,
@@ -251,6 +260,7 @@ it("uses account settings on cold hosted instances with no bridge offers, enforc
 		repository: repository(),
 		head_repository: { id: 202 },
 	});
+	expect((await route(fork.relay, "provider=jog")).status).toBe(403);
 	expect((await route(fork.relay)).status).toBe(403);
 	await Promise.all([fork, pub, h, personal].map((x) => x.relay.close()));
 }, 30000);
