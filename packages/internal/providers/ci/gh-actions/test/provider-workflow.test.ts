@@ -107,6 +107,38 @@ it("accepts the provider page's size choices and routes additional platform labe
 	}
 });
 
+it.each(["User", "Organization"] as const)(
+	"limits public Jog routing to the selected %s repository and honors revocation",
+	(type) => {
+		const integration = { ...buildRunnerIntegration("jog"), enabled: true };
+		const change = (publicRepositories: boolean) =>
+			JSON.stringify({
+				integration,
+				routing: { repositoryIds: [11], priority: 1, publicRepositories },
+			});
+		const settings = updateProviderSettings(
+			parseProviderSettings(),
+			change(true),
+		);
+		const revoked = updateProviderSettings(settings, change(false));
+		const route = (policy: typeof settings, id: number, isPrivate = false) =>
+			selectProvider(
+				policy,
+				{ id: 10, repository: { id, private: isPrivate, owner: { type } } },
+				"owner/repo",
+				new URLSearchParams({ provider: "jog" }),
+			);
+		expect(route(settings, 11)).toEqual({
+			provider: "jog",
+			runner: "jog",
+			platform: "linux-x64",
+		});
+		expect(route(settings, 12)).toBeUndefined();
+		expect(route(revoked, 11)).toBeUndefined();
+		expect(route(revoked, 11, true)?.provider).toBe("jog");
+	},
+);
+
 it("binds custom Tuist profiles to the saved platform and provider", () => {
 	const configure = (key: "tuist" | "depot", label: string) =>
 		updateProviderSettings(
