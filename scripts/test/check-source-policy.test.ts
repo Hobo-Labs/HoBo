@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
 	mkdirSync,
 	mkdtempSync,
+	renameSync,
 	rmSync,
 	unlinkSync,
 	writeFileSync,
@@ -73,6 +74,28 @@ function guard(repo: string, ...args: string[]) {
 		env,
 		encoding: "utf8",
 	});
+}
+
+function commit(repo: string): void {
+	git(
+		repo,
+		"-c",
+		"user.name=fixture",
+		"-c",
+		"user.email=fixture@example.invalid",
+		"commit",
+		"--quiet",
+		"-m",
+		"fixture",
+	);
+}
+
+function refusedLocations(result: ReturnType<typeof guard>): string[] {
+	assert.equal(result.status, 1, result.stderr);
+	return result.stderr
+		.trim()
+		.split("\n")
+		.map((line) => line.split(": ")[0] ?? "");
 }
 
 describe("source policy", () => {
@@ -856,6 +879,118 @@ f: /* TODO: remove block */`;
 		const result = guard(repo, "--staged");
 		assert.equal(result.status, 1, result.stderr);
 		assert.match(result.stderr, /docs\/design\/new\.md/u);
+	});
+
+	it("refuses an existing comment in a changed file of a comment-free package", () => {
+		const repo = fixture();
+		const comment = "// existing comment\nexport const value = 1;\n";
+		write(repo, "packages/clean/package.json", "{}\n");
+		write(repo, "packages/clean/src/changed.ts", comment);
+		write(repo, "packages/clean/src/untouched.ts", comment);
+		write(repo, "packages/clean-other/src/changed.ts", comment);
+		write(
+			repo,
+			"scripts/checks/comment-free-packages.json",
+			'["packages/clean"]\n',
+		);
+		git(repo, "add", "--all");
+		commit(repo);
+		for (const directory of ["clean", "clean-other"])
+			write(
+				repo,
+				`packages/${directory}/src/changed.ts`,
+				comment.replace("1", "2"),
+			);
+		git(repo, "add", "--all");
+		const refused = ["packages/clean/src/changed.ts:1"];
+		assert.deepEqual(refusedLocations(guard(repo, "--staged")), refused);
+		assert.deepEqual(refusedLocations(guard(repo, "--worktree")), refused);
+		commit(repo);
+		assert.deepEqual(refusedLocations(guard(repo, "--base=HEAD~1")), refused);
+	});
+
+	it("checks every file of the listed packages when the list changes", () => {
+		const repo = fixture();
+		write(repo, "packages/clean/package.json", "{}\n");
+		write(
+			repo,
+			"packages/clean/src/index.ts",
+			"// @ts-expect-error\nexport const value: string = 1;\n",
+		);
+		write(repo, "packages/clean/schema.cue", "// explanation\nvalue: 1\n");
+		write(repo, "packages/clean/_generated/index.ts", "// generated\n");
+		git(repo, "add", "--all");
+		commit(repo);
+		write(
+			repo,
+			"scripts/checks/comment-free-packages.json",
+			'["packages/clean"]\n',
+		);
+		git(repo, "add", "--all");
+		const refused = ["packages/clean/schema.cue:1"];
+		assert.deepEqual(refusedLocations(guard(repo, "--staged")), refused);
+		assert.deepEqual(refusedLocations(guard(repo, "--worktree")), refused);
+		commit(repo);
+		assert.deepEqual(refusedLocations(guard(repo, "--base=HEAD~1")), refused);
+	});
+
+	it("refuses a comment that a deletion leaves in a comment-free package", () => {
+		const repo = fixture();
+		write(repo, "packages/clean/package.json", "{}\n");
+		write(repo, "packages/clean/index.ts", "// one\n\n// two\nexport {};\n");
+		git(repo, "add", "--all");
+		commit(repo);
+		write(repo, "packages/clean/index.ts", "// one\nexport {};\n");
+		write(
+			repo,
+			"scripts/checks/comment-free-packages.json",
+			'["packages/clean"]\n',
+		);
+		git(repo, "add", "--all");
+		const refused = ["packages/clean/index.ts:1"];
+		assert.deepEqual(refusedLocations(guard(repo, "--staged")), refused);
+		commit(repo);
+		assert.deepEqual(refusedLocations(guard(repo, "--base=HEAD~1")), refused);
+	});
+
+	it("reads the comment-free list and its packages from disk in the worktree check", () => {
+		const repo = fixture();
+		const list = "scripts/checks/comment-free-packages.json";
+		write(repo, "packages/clean/package.json", "{}\n");
+		write(repo, list, '["packages/clean"]\n');
+		git(repo, "add", "--all");
+		commit(repo);
+		renameSync(join(repo, "packages/clean"), join(repo, "packages/moved"));
+		assert.match(guard(repo, "--worktree").stderr, /is not a package/u);
+		write(repo, "packages/moved/staged.ts", "export {};\n");
+		git(repo, "add", "packages/moved/staged.ts");
+		unlinkSync(join(repo, "packages/moved/staged.ts"));
+		git(repo, "init", "--quiet", "packages/moved/nested");
+		write(repo, "packages/moved/nested/file.ts", "// nested checkout\n");
+		write(repo, list, '["packages/moved"]\n');
+		const moved = guard(repo, "--worktree");
+		assert.equal(moved.status, 0, moved.stderr);
+		unlinkSync(join(repo, list));
+		const removed = guard(repo, "--worktree");
+		assert.equal(removed.status, 0, removed.stderr);
+	});
+
+	it("refuses a comment-free entry whose package moved, and a malformed list", () => {
+		const repo = fixture();
+		const list = "scripts/checks/comment-free-packages.json";
+		write(repo, "packages/clean/package.json", "{}\n");
+		write(repo, list, '["packages/clean"]\n');
+		git(repo, "add", "--all");
+		commit(repo);
+		git(repo, "mv", "packages/clean", "packages/moved");
+		const moved = guard(repo, "--staged");
+		assert.equal(moved.status, 1, moved.stderr);
+		assert.match(moved.stderr, /packages\/clean is not a package/u);
+		write(repo, list, '{"packages/moved": true}\n');
+		git(repo, "add", "--all");
+		const malformed = guard(repo, "--staged");
+		assert.equal(malformed.status, 2, malformed.stderr);
+		assert.match(malformed.stderr, /must be an array of package directories/u);
 	});
 
 	it("checks staged schema comments while preserving vendored WASI definitions", () => {

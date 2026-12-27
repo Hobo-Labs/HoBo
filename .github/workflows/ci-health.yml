@@ -43,40 +43,6 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            .github/workflows/
-            .github/rulesets/main.json
-            scripts/ci/lanes/*.json
-            scripts/ci/merge-deadline-health.mts
-            scripts/ci/lane-forecast.mts
-            scripts/ci/ci-health.mts
-            scripts/ci/github-allowance.mts
-            scripts/ci/runner-routing.mts
-            scripts/ci/manual-lanes.mts
-            scripts/ci/signal-issues.mts
-            scripts/ci/ci-lanes.mts
-            scripts/ci/outside-network.mts
-            scripts/ci/affected-lanes.mts
-            scripts/ci/locked-dependencies.mts
-            scripts/ci/job-scope.mts
-            scripts/lib/manual-verification-tests.mts
-            scripts/lib/read-stdin.mts
-            scripts/lib/vitest-slow-test-reporter.ts
-            scripts/lib/root-imports.mts
-            scripts/lib/workspace-packages.mts
-            .hobo/ci.json
-            .hobo/hobo.json
-            scripts/ci/relay-inputs.mts
-            scripts/lib/pnpm-lockfile.mts
-            scripts/lib/input-schemas.mts
-            /package.json
-            packages/internal/ci/core/src/stranded-sweep.ts
-            packages/internal/core/kernel/src/_generated/cue/data_models/validate.ts
-            packages/internal/core/kernel/src/collect-unique.ts
-            packages/internal/core/kernel/src/cue.ts
-            packages/internal/core/kernel/src/input.ts
-            pnpm-lock.yaml
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "24"
@@ -87,7 +53,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_HEALTH_DRY_RUN: ${{ inputs.dry-run }}
         run: node scripts/ci/ci-health.mts
-      - name: Report manual-only lanes and scheduled workflows that are red, stale or never run
+      - name: Report manual-only lanes, scheduled workflows and formal proofs that need a run
         if: ${{ !cancelled() }}
         env:
           GITHUB_TOKEN: ${{ github.token }}

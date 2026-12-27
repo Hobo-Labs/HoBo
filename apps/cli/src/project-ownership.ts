@@ -163,7 +163,7 @@ export interface VisibleDeployment {
 export async function visibleDeployment(
 	store: Store,
 	projectDir: string,
-	deploymentId = deploymentIdFor(projectDir),
+	deploymentId: string = deploymentIdFor(projectDir),
 	scopeOf: ScopeOf = projectScope,
 ): Promise<VisibleDeployment> {
 	const recorded = await collectStream(store, `deployment:${deploymentId}`);
@@ -223,7 +223,7 @@ export async function yardDeployStanding(
 export async function mayClaimRecorded(
 	store: Store,
 	projectDir: string,
-	deploymentId = deploymentIdFor(projectDir),
+	deploymentId: string = deploymentIdFor(projectDir),
 	scopeOf: ScopeOf = projectScope,
 ): Promise<boolean> {
 	const events = await collectStream(store, `deployment:${deploymentId}`);

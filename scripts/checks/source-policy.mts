@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import { parse as parseAstro } from "@astrojs/compiler/sync";
 import type { Node as AstroNode } from "@astrojs/compiler/types";
 import ts from "typescript";
+import { z } from "zod";
 import {
 	type CommentDialect,
 	lexComments,
@@ -31,6 +32,10 @@ type Mode =
 	| { kind: "worktree" }
 	| { kind: "base"; ref: string };
 
+const COMMENT_FREE_PACKAGES = "scripts/checks/comment-free-packages.json";
+const PackageDirectories = z.array(
+	z.string().regex(/^[^/\s]+(?:\/[^/\s]+)+$/u),
+);
 const CODE_EXTENSIONS = new Set([
 	".ts",
 	".tsx",
@@ -243,7 +248,7 @@ function renameSources(args: string[]): Map<string, string> {
 	return sources;
 }
 
-function untrackedFiles(mode: Mode): string[] {
+function unsnapshotFiles(mode: Mode): string[] {
 	if (mode.kind !== "worktree") return [];
 	const untracked = git(["ls-files", "--others", "--exclude-standard", "-z"]);
 	const ignoredAgentArtifacts = execFileSync(
@@ -275,6 +280,63 @@ function contents(mode: Mode, file: string): string {
 	if (mode.kind === "base") return git(["show", `HEAD:${file}`]);
 	if (lstatSync(file).isSymbolicLink()) return readlinkSync(file);
 	return readFileSync(file, "utf8");
+}
+
+function snapshotFiles(mode: Mode, paths: readonly string[]): string[] {
+	const listing = {
+		base: ["ls-tree", "-r", "--name-only", "-z", "HEAD"],
+		staged: ["ls-files", "-z"],
+		worktree: [
+			"ls-files",
+			"--cached",
+			"--others",
+			"--exclude-standard",
+			"--deduplicate",
+			"-z",
+		],
+	}[mode.kind];
+	const files = git([...listing, "--", ...paths])
+		.split("\0")
+		.filter(Boolean);
+	return mode.kind === "worktree"
+		? files.filter(
+				(file) =>
+					lstatSync(file, { throwIfNoEntry: false })?.isDirectory() === false,
+			)
+		: files;
+}
+
+function commentFreePackages(mode: Mode): string[] {
+	if (snapshotFiles(mode, [COMMENT_FREE_PACKAGES]).length === 0) return [];
+	const packages = PackageDirectories.safeParse(
+		JSON.parse(contents(mode, COMMENT_FREE_PACKAGES)),
+	);
+	if (!packages.success)
+		throw new Error(
+			`${COMMENT_FREE_PACKAGES} must be an array of package directories`,
+		);
+	return packages.data;
+}
+
+function missingPackages(mode: Mode, packages: readonly string[]): Violation[] {
+	if (packages.length === 0) return [];
+	const manifests = new Set(
+		snapshotFiles(
+			mode,
+			packages.map((directory) => `${directory}/package.json`),
+		),
+	);
+	return packages
+		.filter((directory) => !manifests.has(`${directory}/package.json`))
+		.map((directory) => ({
+			file: COMMENT_FREE_PACKAGES,
+			line: 1,
+			message: `${directory} is not a package; update the entry if the package moved`,
+		}));
+}
+
+function everyLine(text: string): Set<number> {
+	return new Set(text.split(/\r?\n/u).map((_, index) => index + 1));
 }
 
 export function addedLineNumbers(patch: string): Set<number> {
@@ -714,7 +776,7 @@ function replayViolations(
 
 export function checkSourcePolicy(mode: Mode): Violation[] {
 	const args = diffArgs(mode);
-	const untracked = untrackedFiles(mode);
+	const untracked = unsnapshotFiles(mode);
 	const untrackedSet = new Set(untracked);
 	const modified = new Set(names(args, "M"));
 	const addedCounts = addedLineCounts(args);
@@ -724,14 +786,26 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 		files: new Set(names(parentArgs, "ACMRT")),
 		renamed: renameSources(parentArgs),
 	}));
-	const files = [...new Set([...names(args, "ACMRT"), ...untracked])];
-	const violations: Violation[] = [];
+	const changed = [...new Set([...names(args, "ACMRT"), ...untracked])];
+	const commentFree = commentFreePackages(mode);
+	const isCommentFree = (file: string) =>
+		commentFree.some((directory) => file.startsWith(`${directory}/`));
+	const unchangedCommentFree = new Set(
+		commentFree.length > 0 && changed.includes(COMMENT_FREE_PACKAGES)
+			? snapshotFiles(mode, commentFree)
+			: [],
+	);
+	for (const file of changed) unchangedCommentFree.delete(file);
+	const files = [...changed, ...unchangedCommentFree];
+	const violations: Violation[] = missingPackages(mode, commentFree);
 	for (const file of files) {
 		if (GENERATED_OR_VENDOR.test(file)) continue;
 		const sourceFile = sourcePath(file);
+		const unchanged = unchangedCommentFree.has(file);
 		const deletionOnly = !untrackedSet.has(file) && addedCounts.get(file) === 0;
 		if (
-			((isExperiencePlanningArtifact(sourceFile) ||
+			!unchanged &&
+			(((isExperiencePlanningArtifact(sourceFile) ||
 				/\.mdx?$/iu.test(sourceFile)) &&
 				!(
 					modified.has(file) &&
@@ -739,7 +813,7 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 				) &&
 				!movedWithoutNewContent(args, renamed, file) &&
 				parents.every((parent) => parent.files.has(file))) ||
-			/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(sourceFile)
+				/(?:^|\/)\.impeccable\/(?:design\.json$|surfaces\/)/iu.test(sourceFile))
 		) {
 			const reason = documentViolation(file, contents(mode, file));
 			if (reason) violations.push({ file, line: 1, message: reason });
@@ -754,13 +828,16 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 			!OTHER_LANGUAGES.has(extension)
 		)
 			continue;
-		if (deletionOnly) continue;
+		if (deletionOnly && !isCommentFree(file)) continue;
 		const text = contents(mode, file);
 		if (!extension && !file.startsWith(".githooks/") && !text.startsWith("#!"))
 			continue;
+		if (isCommentFree(file))
+			violations.push(...commentViolations(file, text, everyLine(text)));
+		if (unchanged) continue;
 		const source = renamed.get(file);
 		const added = untrackedSet.has(file)
-			? new Set(text.split(/\r?\n/u).map((_, index) => index + 1))
+			? everyLine(text)
 			: addedLineNumbers(
 					git([
 						...args,
@@ -789,7 +866,8 @@ export function checkSourcePolicy(mode: Mode): Violation[] {
 				]),
 			);
 		});
-		violations.push(...commentViolations(file, text, added, parentAdditions));
+		if (!isCommentFree(file))
+			violations.push(...commentViolations(file, text, added, parentAdditions));
 		violations.push(...replayViolations(file, text, added, parentAdditions));
 	}
 	return violations;

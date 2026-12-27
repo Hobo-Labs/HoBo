@@ -4,11 +4,6 @@ import {
 	parseControlEvidencePack,
 } from "./control-evidence-pack.js";
 
-/**
- * SOC 2 Trust Services Criteria seed. Evidence reuses the NIST seed's refs
- * plus connection revocation (`connection.Revoked`, @hobo/identity) and
- * migration snapshots (`migration.SnapshotTaken`, @hobo/trails).
- */
 export const SOC2_SEED_PACK: ControlEvidencePack = parseControlEvidencePack({
 	schema: CONTROL_EVIDENCE_PACK_SCHEMA,
 	framework: "SOC 2 Trust Services Criteria",

@@ -20,13 +20,14 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   A tool call must answer, so `serve` and `dev --serve` are refused with
   `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
   Their `--help` still runs.
-- `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
-  `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule:
-  a tool's output is recorded as untrusted text, and the tools the caller may
-  use come from its SVID scope alone.
-- `src/rate-limit.ts` — the optional limit for each tenant and principal, a token
-  bucket and a call quota over a fixed window. It applies before authorization
-  and dispatch. The clock value is an argument, so the same calls at the same
+- `src/auth.ts` — checks SVID scope through `@hobo/identity-core` and records
+  `mcp.ToolCallDecided` decisions. A monitoring grant can further restrict
+  which tools, actions and targets the caller may use. Tool output is
+  untrusted text and cannot grant access (ADR-0023).
+- `src/rate-limit.ts` — limits calls per tenant and principal when configured.
+  A token bucket controls the rate. A policy can also cap calls in a fixed
+  window. Both checks run before authorization and dispatch.
+  The clock value is an argument, so the same calls at the same
   times give the same decisions. Throttles and decisions both carry the
   credential-audit retention and are never compacted.
 - `src/secret-capture/` — the secret-capture MCP App (below).

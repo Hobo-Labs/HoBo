@@ -13,7 +13,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { auditPages } from "../src/console-pages/index.js";
 import { type ConsoleSession, createControlApiServer } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const AUDIT = "/console/audit";
@@ -288,27 +288,23 @@ it.each([
 			provisioned("orders"),
 			...Array.from({ length: 60 }, () => provisioned("a".repeat(120))),
 		]);
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		await page.goto(`${world.origin}${AUDIT}`);
-		await tabTo(page, "Continue with example");
-		await page.keyboard.press("Enter");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${AUDIT}`);
+		await visitor.follow("Continue with example");
 		await page.getByRole("heading", { name: "Audit", level: 1 }).waitFor();
-		await inspect(page, width);
+		await visitor.inspect();
 		await page.getByRole("link", { name: "Older events" }).focus();
-		await page.keyboard.press("Enter");
+		await visitor.enter();
 		await page.getByRole("link", { name: "Newest events" }).waitFor();
-		await inspect(page, width);
-		await tabTo(page, "Resource or project");
-		await page.keyboard.type("orders");
-		await page.keyboard.press("Enter");
+		await visitor.inspect();
+		await visitor.tabTo("Resource or project");
+		await visitor.type("orders");
+		await visitor.enter();
 		await page.waitForURL(/[?&]resource=orders(?:&|$)/u);
 		await page.getByText("orders", { exact: true }).waitFor();
 		expect(
@@ -320,16 +316,15 @@ it.each([
 		await expect(
 			page.getByLabel("Resource or project").inputValue(),
 		).resolves.toBe("orders");
-		await inspect(page, width);
+		await visitor.inspect();
 		await page
 			.getByLabel("Organization")
 			.selectOption({ label: "Globex <Labs>" });
-		await tabTo(page, "Search");
-		await page.keyboard.press("Enter");
+		await visitor.follow("Search");
 		await page.getByText("No events match this search.").waitFor();
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );

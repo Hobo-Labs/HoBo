@@ -89,7 +89,6 @@ export class PostureOscalError extends Error {
 	}
 }
 
-// public-contract: version string of HoBo posture OSCAL documents.
 export const POSTURE_OSCAL_DOCUMENT_VERSION = "hobo-posture-1";
 
 function uuidOf(seed: string): string {
