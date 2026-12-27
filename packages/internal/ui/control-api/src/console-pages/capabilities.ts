@@ -41,7 +41,7 @@ const REFUSALS = {
 	],
 	"version-changed": [
 		409,
-		"A newer version was requested while you were reading. Review that one.",
+		"The version changed while you were reading. Look at the current one.",
 	],
 	"already-decided": [409, "Somebody already decided on this version."],
 	"nothing-to-review": [
@@ -113,7 +113,7 @@ const capabilityPath = (
 	organization: string,
 	providerId: string,
 ): ConsolePath =>
-	`${queuePath(organization)}/${encodeURIComponent(providerId)}`;
+	`${queuePath(organization)}/capability?${new URLSearchParams({ id: providerId })}`;
 
 const listed = (values: readonly string[], none: string) =>
 	values.length > 0 ? [...values].sort().join(", ") : none;
@@ -184,10 +184,15 @@ function evidenceOf(shown: ReviewedVersion, used?: ReviewedVersion): Markup {
 	return markup`<ul><li>Version: ${version}</li><li>Manifest: ${manifestIndexDigest}${changedFrom(manifestIndexDigest, used?.manifestIndexDigest)}</li><li>Vendor terms: ${agreement}${changedFrom(termsOf(shown), used && termsOf(used))}</li></ul><p>The manifest states what the provider offers. HoBo has not tested it, and no signature or security report comes with this request.</p>`;
 }
 
+type Decided = Readonly<{
+	organization: string;
+	providerId: string;
+	version: string;
+}>;
+
 function decisionForm(
 	request: ConsoleRequest,
-	path: ConsolePath,
-	version: string,
+	{ organization, providerId, version }: Decided,
 	{
 		action,
 		label,
@@ -201,8 +206,8 @@ function decisionForm(
 	}>,
 ): Markup {
 	return request.form(
-		`${path}/${action}`,
-		markup`<input type="hidden" name="version" value="${version}"><label>${label}<input name="reason" required maxlength="500" autocomplete="off"></label><button class="${className}">${button}</button>`,
+		`${queuePath(organization)}/capability/${action}`,
+		markup`<input type="hidden" name="id" value="${providerId}"><input type="hidden" name="version" value="${version}"><label>${label}<input name="reason" required maxlength="500" autocomplete="off"></label><button class="${className}">${button}</button>`,
 		"row",
 	);
 }
@@ -215,14 +220,18 @@ function decisions(
 	const { principal } = request.session;
 	if (!organizationPermits(organization, principal, "administer"))
 		return markup`<p>Only an owner of ${organization.name} can decide.</p>`;
-	const path = capabilityPath(organization.id, providerId);
+	const current = {
+		organization: organization.id,
+		providerId,
+		version: latest.version,
+	};
 	const used = [latest, ...earlier].find(({ state }) => state === "approved");
 	const own = latest.history.some(
 		({ action, actor }) => action === "requested" && actor.id === principal,
 	);
 	const approve = own
 		? markup`<p>You requested this version, so another owner must approve it.</p>`
-		: decisionForm(request, path, latest.version, {
+		: decisionForm(request, current, {
 				action: "approve",
 				label: "Reason to approve",
 				button: "Approve this version",
@@ -230,12 +239,12 @@ function decisions(
 			});
 	const pending =
 		latest.state === "requested"
-			? markup`<li>${approve}</li><li>${decisionForm(request, path, latest.version, { action: "reject", label: "Reason to refuse", button: "Refuse this version", className: "danger" })}</li>`
+			? markup`<li>${approve}</li><li>${decisionForm(request, current, { action: "reject", label: "Reason to refuse", button: "Refuse this version", className: "danger" })}</li>`
 			: undefined;
 	const withdraw =
 		used === undefined
 			? undefined
-			: markup`<li><p>Withdrawing the approval records that ${organization.name} no longer accepts the approved version. It does not stop plans, deployments or what already runs.</p>${decisionForm(request, path, used.version, { action: "reject", label: "Reason to withdraw", button: "Withdraw the approval", className: "danger" })}</li>`;
+			: markup`<li><p>Withdrawing the approval makes HoBo refuse the approved version in the next plan or deployment. What already runs keeps running and can still be removed.</p>${decisionForm(request, { ...current, version: used.version }, { action: "reject", label: "Reason to withdraw", button: "Withdraw the approval", className: "danger" })}</li>`;
 	return latest.state === "rejected" && used === undefined
 		? markup`<p>This version was refused. Request it again to reopen the review.</p>`
 		: markup`<ul class="list">${pending}${withdraw}</ul>`;
@@ -256,7 +265,7 @@ function capabilityBody(
 		older.length > 0
 			? markup`<section aria-labelledby="earlier"><h2 id="earlier">Earlier versions</h2><ul class="list">${older}</ul></section>`
 			: undefined;
-	return markup`<p><a href="${queuePath(organization.id)}">Capabilities of ${organization.name}</a></p><p><strong>${STATES[latest.state]}</strong>${used === undefined ? undefined : ". The earlier approved version stays approved until this one is."}</p><section aria-labelledby="allows"><h2 id="allows">What approval allows</h2><p>Approval records that ${organization.name} accepts ${review.providerId} for these.</p><p><strong>A decision here does not change what gets deployed yet.</strong> <code>hobo plan</code> and <code>hobo deploy</code> use the built-in providers and those added with <code>hobo add</code> or <code>hobo registry add</code>, even one refused here.</p>${offersOf(latest, used)}</section><section aria-labelledby="evidence"><h2 id="evidence">Evidence</h2>${evidenceOf(latest, used)}</section><section aria-labelledby="decision"><h2 id="decision">Decision</h2>${decisions(organization, review, request)}</section><section aria-labelledby="history"><h2 id="history">History</h2>${historyOf(latest)}</section>${history}`;
+	return markup`<p><a href="${queuePath(organization.id)}">Capabilities of ${organization.name}</a></p><p><strong>${STATES[latest.state]}</strong>${used === undefined ? undefined : ". The earlier approved version stays approved until this one is."}</p><section aria-labelledby="allows"><h2 id="allows">What approval allows</h2><p>Projects of ${organization.name} may use ${review.providerId} for these in plans and deployments, if the organization's catalog allows it too. Approval covers this exact version. HoBo refuses any other version until it is approved.</p>${offersOf(latest, used)}</section><section aria-labelledby="evidence"><h2 id="evidence">Evidence</h2>${evidenceOf(latest, used)}</section><section aria-labelledby="decision"><h2 id="decision">Decision</h2>${decisions(organization, review, request)}</section><section aria-labelledby="history"><h2 id="history">History</h2>${historyOf(latest)}</section>${history}`;
 }
 
 function requestedProvider(text: string, back: ConsolePath) {
@@ -299,16 +308,36 @@ async function waitingIn(
 	}
 }
 
+function installedSection(
+	request: ConsoleRequest,
+	organization: string,
+	installed: Awaited<ReturnType<CapabilityReviews["installed"]>>,
+): Markup | undefined {
+	if (installed.length === 0) return undefined;
+	const rows = installed.map(({ version, definitions }) => {
+		const providerId = definitions[0]?.providerId ?? "";
+		return markup`<li><h3>${providerId}</h3><small>${listed(
+			definitions.map(({ port }) => port),
+			"",
+		)} · ${version.slice(0, 19)}</small>${request.form(
+			queuePath(organization),
+			markup`<input type="hidden" name="provider" value="${providerId}"><input type="hidden" name="version" value="${version}"><button aria-label="Request a review of ${providerId}">Request a review</button>`,
+			"row",
+		)}</li>`;
+	});
+	return markup`<section aria-labelledby="installed"><h2 id="installed">Added to HoBo without an approval</h2><p>Projects of this organization cannot use these versions until an owner approves them.</p><ul class="list">${rows}</ul></section>`;
+}
+
 export function capabilityPages(
 	open: (session: ConsoleSession) => CapabilityDesk,
 ): readonly ConsolePage[] {
 	const queue: ConsolePath = `${LIST}/:organization`;
-	const one: ConsolePath = `${queue}/:capability`;
+	const one: ConsolePath = `${queue}/capability`;
 	const deciding = (action: "approve" | "reject"): ConsolePage => ({
 		path: `${one}/${action}`,
 		async post({ session, param }, form) {
 			const organization = param("organization");
-			const providerId = param("capability");
+			const providerId = form.get("id") ?? "";
 			const path = capabilityPath(organization, providerId);
 			await answered(
 				open(session).reviews[action](organization, {
@@ -319,6 +348,30 @@ export function capabilityPages(
 				path,
 			);
 			return { redirect: path };
+		},
+	});
+
+	const shown = (
+		path: ConsolePath,
+		capabilityOf: (request: ConsoleRequest) => string,
+	): ConsolePage => ({
+		path,
+		async get(request) {
+			const id = request.param("organization");
+			const { organizations, reviews } = open(request.session);
+			const back = queuePath(id);
+			const review = await answered(
+				reviews.get(id, capabilityOf(request)),
+				back,
+			);
+			return {
+				title: review.providerId,
+				body: capabilityBody(
+					await answered(organizations.get(id), back),
+					review,
+					request,
+				),
+			};
 		},
 	});
 
@@ -355,10 +408,12 @@ export function capabilityPages(
 		{
 			path: queue,
 			maxFormBytes: MAX_MANIFEST_FORM_BYTES,
-			async get({ session, param, form }) {
+			async get(request) {
+				const { session, param, form } = request;
 				const id = param("organization");
 				const { organizations, reviews } = open(session);
 				const held = await answered(reviews.list(id), LIST);
+				const installed = await answered(reviews.installed(id), LIST);
 				const { name } = await answered(organizations.get(id), LIST);
 				const rows = held.map(
 					({ providerId, latest }) =>
@@ -373,7 +428,7 @@ export function capabilityPages(
 						: markup`<p>Nobody has requested a capability yet.</p>`;
 				return {
 					title: `Capabilities of ${name}`,
-					body: markup`<p><a href="${LIST}">All organizations</a></p><section aria-labelledby="requests"><h2 id="requests">Requests</h2>${list}</section><section aria-labelledby="request"><h2 id="request">Request a capability</h2><p>Paste the provider manifest. Requesting an existing provider again asks for a review of the new version.</p>${form(queuePath(id), markup`<label>Provider manifest (YAML or JSON)<textarea name="manifest" rows="10" required spellcheck="false"></textarea></label><p><button>Request a review</button></p>`)}</section>`,
+					body: markup`<p><a href="${LIST}">All organizations</a></p><section aria-labelledby="requests"><h2 id="requests">Requests</h2>${list}</section>${installedSection(request, id, installed)}<section aria-labelledby="request"><h2 id="request">Request a capability</h2><p>Paste the provider manifest. Requesting an existing provider again asks for a review of the new version.</p>${form(queuePath(id), markup`<label>Provider manifest (YAML or JSON)<textarea name="manifest" rows="10" required spellcheck="false"></textarea></label><p><button>Request a review</button></p>`)}</section>`,
 				};
 			},
 			async post({ session, param }, form) {
@@ -381,37 +436,24 @@ export function capabilityPages(
 				const back = queuePath(id);
 				const { reviews } = open(session);
 				await answered(reviews.list(id), back);
+				const installed = form.get("provider");
 				const { providerId } = await answered(
-					reviews.request(
-						id,
-						requestedProvider(form.get("manifest") ?? "", back),
-					),
+					installed === null
+						? reviews.request(
+								id,
+								requestedProvider(form.get("manifest") ?? "", back),
+							)
+						: reviews.requestInstalled(id, {
+								providerId: installed,
+								version: form.get("version") ?? "",
+							}),
 					back,
 				);
 				return { redirect: capabilityPath(id, providerId) };
 			},
 		},
-		{
-			path: one,
-			async get(request) {
-				const { session, param } = request;
-				const id = param("organization");
-				const { organizations, reviews } = open(session);
-				const back = queuePath(id);
-				const review = await answered(
-					reviews.get(id, param("capability")),
-					back,
-				);
-				return {
-					title: review.providerId,
-					body: capabilityBody(
-						await answered(organizations.get(id), back),
-						review,
-						request,
-					),
-				};
-			},
-		},
+		shown(one, ({ query }) => query.get("id") ?? ""),
+		shown(`${queue}/:capability`, ({ param }) => param("capability")),
 		deciding("approve"),
 		deciding("reject"),
 	];

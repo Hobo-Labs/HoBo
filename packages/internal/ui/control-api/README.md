@@ -605,20 +605,20 @@ const pages = capabilityPages((member) => {
 	const organizations = organizationsOf(member);
 	return {
 		organizations,
-		reviews: openCapabilityReviews({ store, member, organizations, builtIn }),
+		reviews: openCapabilityReviews({ store, member, organizations, builtIn, installed }),
 	};
 });
 ```
 
-`organizationsOf` is the host's `openOrganizations` call from "Organization pages". `builtIn` lists the provider IDs that come with HoBo, which a manifest cannot replace.
+`organizationsOf` is the host's `openOrganizations` call from "Organization pages". `builtIn` lists the provider IDs that come with HoBo, which a manifest cannot replace. `installed` reads the providers that were added to HoBo.
 
 - An owner or operator pastes a provider manifest to request a review. The page shows what approval allows, what changed since the approved version, the manifest digest and the vendor terms. A manifest in which two mappings use the same port is refused, because HoBo would ignore one of them.
+- A provider that was added to HoBo and has no approval for its installed version is listed with a button that requests a review, so nobody needs its manifest.
 - Only an owner decides, and never on their own request. Every decision needs a reason. If a newer version arrives while the owner reads, the approval is refused and nothing changes.
 - An approved version stays approved while a newer one waits, until an owner withdraws it.
-- The pages say that a decision does not change what `hobo plan` and `hobo deploy` use yet.
 - A viewer is refused. A person of another tenant gets the same "not found" answer as for an organization that does not exist.
 
-A planner uses these decisions only when it reads the organization's registry stream, `capabilityRegistryStream(tenant, organization)`. No HoBo command does so yet. Change the text of the pages when one does.
+The pages say that plans and deployments follow these decisions. That is true where planning uses `openCatalogAuthority` from `@hobo/control-plane/catalogs` with the same store.
 
 ### Marketplace pages
 
