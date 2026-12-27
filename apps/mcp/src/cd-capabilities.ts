@@ -82,6 +82,30 @@ export function cdAgentCapability(
 	};
 }
 
+const READ_AGAIN = "Read the release, then request the review again";
+const REFUSED = {
+	DENIED: undefined,
+	NOT_FOUND: undefined,
+	CONFLICT: undefined,
+	REVOKED: undefined,
+	STALE_PLAN: undefined,
+	INCOMPATIBLE: undefined,
+	UNKNOWN_OUTCOME: undefined,
+	THROTTLED: undefined,
+	SOURCE_PENDING: undefined,
+	UNAVAILABLE: undefined,
+	AUTHORITY_UNAVAILABLE: `The CD host could not check the release authority. Nobody refused the action. ${READ_AGAIN} with a new reason once the host recovers.`,
+	CANCELLED: `The request ended before the CD host checked the release authority. ${READ_AGAIN} with a new reason.`,
+} as const satisfies Record<string, string | undefined>;
+type RefusedReason = keyof typeof REFUSED;
+
+function refusedReason(value: JsonValue | undefined): RefusedReason {
+	return isJsonString(value) && isRefused(value) ? value : "UNAVAILABLE";
+}
+function isRefused(value: string): value is RefusedReason {
+	return Object.hasOwn(REFUSED, value);
+}
+
 export function refusal(
 	code: string,
 	message = "Use an authorized read or request review of a current, compatible release.",
@@ -289,23 +313,8 @@ export async function callCdTool(
 			response.decision !== (proposing ? "accepted" : "inspected") ||
 			result.status !== (proposing ? 202 : 200)
 		) {
-			const reason = response.reason;
-			return refusal(
-				isJsonString(reason) &&
-					[
-						"DENIED",
-						"NOT_FOUND",
-						"CONFLICT",
-						"REVOKED",
-						"STALE_PLAN",
-						"INCOMPATIBLE",
-						"UNKNOWN_OUTCOME",
-						"THROTTLED",
-						"SOURCE_PENDING",
-					].includes(reason)
-					? reason
-					: "UNAVAILABLE",
-			);
+			const reason = refusedReason(response.reason);
+			return refusal(reason, REFUSED[reason]);
 		}
 		if (
 			response.app !== app ||
