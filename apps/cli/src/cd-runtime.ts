@@ -176,6 +176,7 @@ import {
 	loadGitopsPublishers,
 	undeclaredPublisher,
 } from "./cd-gitops-camps.js";
+import { createCdGovernance } from "./cd-governance.js";
 import {
 	bindAppleObservation,
 	bindNativeRelease,
@@ -1301,6 +1302,7 @@ async function openComposedCdRuntime(
 			host: {
 				readYardTrail: (set, resource) => readYardTrail(base, set, resource),
 				cd,
+				governance: createCdGovernance({ cd, store, ctx }),
 				ctx,
 				cwd: options.cwd,
 				simulated: config.simulate,

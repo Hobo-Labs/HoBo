@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport } from "@hobo/core";
 import { createHoboMcpServer } from "@hobo/mcp";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { parseCdSignalRegistration } from "../src/_generated/cue/hobo/parse.js";
 import type { CdSignalRegistration } from "../src/_generated/cue/hobo/types.js";
 import type { JsonObject } from "../src/json.js";
@@ -734,12 +734,15 @@ describe("the HTTP workload grant", () => {
 			subject: monitoringWorkloadSubject(localOperatorAuth({}).tenant),
 		});
 		await world.runMinutes(2);
+		const version = vi.spyOn(world.monitor, "version");
 		const { lines, post, renew, stop } = await httpHost(world);
 		const status = async (bearer?: string) =>
 			(await post("monitoring-logs", bearer)).status;
 		const original = lines[0]?.bearer;
 		expect(await status()).toBe(200);
+		version.mockClear();
 		expect(await status("a.b.c")).toBe(401);
+		expect(version).not.toHaveBeenCalled();
 		world.advance(12 * MINUTE);
 		await renew();
 		expect(lines).toHaveLength(2);

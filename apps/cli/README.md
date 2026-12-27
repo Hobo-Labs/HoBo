@@ -3245,6 +3245,55 @@ Prometheus gets two requests a minute plus two for each metric.
 and incidents stay, and HoBo CD's own checks, alerts and rollbacks never
 depend on this host.
 
+### Governance observation
+
+`hobo-mcp --monitor <absolute project dir> --camp <yard/camp> --govern
+"<accountable owner>"` serves one Camp of the CD journal under the
+`governance-observer` profile and records what needs a person's attention.
+It is off unless you pass `--govern`. Declare the Camp in the owner's
+topology or `HOBO_CD_TOPOLOGY`. `--listen` works as above. `--signals` needs
+its own server, because the two profiles grant different sources.
+
+| Source | Read from the CD journal | Proposed when |
+|---|---|---|
+| `governance-drift` | The Camp's latest reconcile observation. `unknown` when that pass has not inspected the Camp | A resource differs from its Set |
+| `governance-health` | The Camp's readiness, reachability, lease, credential and claim conditions | Any of them is false |
+| `governance-violations` | The Camp's latest enforced compliance result. `unknown` when it could not be evaluated | It is noncompliant |
+| `governance-approvals` | The promotions waiting for approval in this Camp | One has waited 12 hours, half of the approval window |
+
+`governance-budget` is not served: HoBo keeps no local budget state, so a
+call to it is refused.
+
+The host scans when it starts and every five minutes after that. A new
+finding appends one proposal to the CD journal and writes one line to
+standard error. `hobo cd camp show <yard/camp>` lists the proposals. HoBo
+sends them to nobody and acts on none of them.
+
+A finding that lasts keeps its ID, so another scan, a restart or a second
+server records nothing, also when that server has another project directory
+or `HOBO_MCP_TENANT`. It is proposed again after it clears and returns, or
+when the Set, the drifted resources, the violated rules or the failing
+conditions change. Changing the owner does not propose it again.
+
+The sources report what the CD journal holds, as `hobo cd camp show` and the
+CD read API do:
+
+- The CD service evaluates health and compliance. While it is stopped, the last
+  result stays, and so does the last violation after a Rail loses its posture.
+- An approval for a later stage of a running rollout is not included.
+
+The server reads a topology module once. Restart it after you change that
+file. A JSON topology is read again on every scan.
+
+A Camp the journal does not have, or a journal that cannot be opened or does
+not answer in a minute, is reported once on standard error until it works
+again. Meanwhile the tools stay listed and their reads are refused. Each authorization decision of a scan is one line in
+`governance-audit.jsonl` in the HoBo home, readable only by its owner. HoBo
+does not rotate that file.
+
+**Roll back.** Restart without `--govern`. Recorded proposals stay in the
+journal.
+
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside
 an exclusive run and environment lease. The review service authenticates
