@@ -182,7 +182,7 @@ holds that list to the catalogs.
 | `azure` | ARM drivers | Same: fake-transport proof only. The rest fail closed. See `AZURE_RESOLVED_PRODUCT_IDS` / `AZURE_UNRESOLVED_PRODUCT_IDS`. |
 | `aws` | SigV4-signed drivers | Same, and all but SQS and SQS FIFO also run against the official AWS Emulator. The rest fail closed. See `AWS_RESOLVED_PRODUCT_IDS` / `AWS_UNRESOLVED_PRODUCT_IDS`. |
 | `digitalocean` | v2 bearer-token drivers, Spaces over SigV4, Functions over OpenWhisk | Same: fake-transport proof only. `queue`, `topic` and `secretRef` carry no rows at all, because DigitalOcean sells none of them. |
-| `kubernetes` | apiserver drivers | The Service driver has run against a disposable local cluster; the others have fake-transport proof only. The Secret's contents arrive through an injected `resolveSecretData` and never through `desired`. This namespace also has a placement driver (`provisionWorkload`), not a resolver, written to place onto a real cluster through an injected transport (opt-in `kubectl proxy`). Catalog is built-ins only: databases, caches and queues arrive through operators. |
+| `kubernetes` | apiserver drivers | The Service and Deployment drivers ran on disposable local Kubernetes clusters. The other drivers have fake-transport proof only. The Secret's contents arrive through an injected `resolveSecretData` and never through `desired`. This namespace also has a placement driver (`provisionWorkload`), not a resolver, written to place onto a real cluster through an injected transport (opt-in `kubectl proxy`). Catalog is built-ins only: databases, caches and queues arrive through operators. |
 | `hetzner` | Cloud API drivers, Object Storage over SigV4, Storage Box on `api.hetzner.com` | Same: fake-transport proof only. Robot stays unreachable. Five slots carry no rows: Hetzner sells no managed database, cache, queue, topic or secret store. |
 | `hostinger` | adopt-and-converge drivers | The odd one out. On Hostinger allocation is a **billing order**, so these resolvers converge an instance you already bought and refuse to purchase one — a refusal the transport guard enforces by not allowlisting `/api/billing/v1/`. Fake-transport proof only. |
 
@@ -194,18 +194,16 @@ Two limits apply to every row above, including namespaces whose whole catalog re
    today. That is a deliberate fail-closed gap, not a silent one: a deploy
    refuses rather than half-applying.
 2. **"Has a resolver" is not "deploys."** Every resolver in this repo is proven
-   against an injected fake transport modelling the provider's API. Beyond that,
-   only the Kubernetes Service driver ran against a real API server and the AWS
-   drivers named above against an emulator. No call has been made to a vendor's
-   live account. Pinned API versions and request
-   body field names are documentation-derived and have not been verified
-   against a running service.
+   against an injected fake transport modelling the provider's API. The Kubernetes
+   Service and Deployment drivers also ran against a local API server, and
+   the AWS drivers named above ran against an emulator. These checks made no
+   calls to live vendor accounts. API versions and request body fields for
+   those accounts come from vendor documentation.
 
 An unresolved product is not always a coverage gap. Some are design limits the
-provider's own API imposes — neither `azure.postgres-flexible/v1` nor
-`aws.rds-postgres/v1` can ship a resolver, because each one's create call
-requires an administrator password in the request body, and a `desired` record
-may not carry credential-shaped keys. Others are identity limits:
+provider's own API imposes. For example, the Azure PostgreSQL binding
+requires an administrator password for creation, and a `desired` record may
+not carry credential-shaped keys. Others are identity limits:
 `aws.api-gateway/v1` mints a fresh random id per call with no name uniqueness,
 so a retry after a lost response would create a second API rather than
 converge. And some are refusals this repo chose on purpose:
