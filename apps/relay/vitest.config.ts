@@ -16,6 +16,7 @@ const isolated = [
 
 export default defineConfig({
 	test: {
+		globalSetup: [repoPath(import.meta.url, "test/setup/hobo-test-homes.ts")],
 		setupFiles: [
 			repoPath(import.meta.url, "test/setup/install-sqlite-provider.ts"),
 		],
