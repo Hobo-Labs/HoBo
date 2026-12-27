@@ -1,15 +1,15 @@
-import { bindle, CATALOG, continuity, sessionReplay } from "@hobo/bindles";
-import { mapBindleToAlchemy } from "@hobo/iac-alchemy/bindle";
+import { describe, expect, it } from "vitest";
+import { bindle, CATALOG, continuity, sessionReplay } from "#hobo/bindles";
+import { mapBindleToAlchemy } from "#hobo/iac-alchemy/bindle";
 import {
 	cloudflareBindleMappers,
 	cloudflareViteApp,
 	describeCloudflarePrimitiveSupport,
-} from "@hobo/yard-cloudflare/mappers";
+} from "#hobo/yard-cloudflare/mappers";
 import {
 	bindleCloudflareWorker,
 	cloudflareBindings,
-} from "@hobo/yard-cloudflare/runtime";
-import { describe, expect, it } from "vitest";
+} from "#hobo/yard-cloudflare/runtime";
 
 const sourceFence = {
 	sourceDigest: `sha256:${"a".repeat(64)}`,

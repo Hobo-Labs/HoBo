@@ -13,14 +13,14 @@ import process from "node:process";
 import { setTimeout as pauseFor } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import type { OwnerChannel } from "#hobo/ci";
 import {
 	parseRoutingPlan,
 	parseRoutingPlanId,
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "@hobo/core";
-import type { OwnerChannel } from "#hobo/ci";
+} from "#hobo/core";
 import { guardLoopbackRequests } from "#hobo/core/loopback";
 import { checkoutRevision } from "#hobo/example-try-site/checkout/application";
 import {

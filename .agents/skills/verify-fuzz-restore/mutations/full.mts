@@ -91,12 +91,12 @@ function special(name: string, mutated: string): string {
 			throw new Error(`${name}: missing getter`);
 		changed = replaceEvery(
 			replaceOnce(changed, getter, ""),
-			"this.#lastRollbackTarget",
-			"this.lastRollbackTarget",
+			".#lastRollbackTarget",
+			".lastRollbackTarget",
 		);
 	}
 	if (name === "public-replay-baseline")
-		changed = replaceEvery(changed, "this.#replayBaseline", "this.replayBaseline");
+		changed = replaceEvery(changed, ".#replayBaseline", ".replayBaseline");
 	return changed;
 }
 

@@ -15,7 +15,7 @@ const cases: readonly (readonly [string, string, string, string, number, string]
 	[
 	["structural-match", "src/yard-placement/matching.ts", "!jsonValuesEqual(actual, value)", "actual !== value", 1, "matches equivalent nested JSON values"],
 	["structural-rank", "src/yard-placement/matching.ts", "jsonValuesEqual(actual[k], v)", "actual[k] === v", 1, "matches equivalent nested JSON values"],
-	["special-key", "src/yard-placement/types.ts", "return Object.freeze(Object.fromEntries(entries));", "return Object.freeze(Object.assign({}, Object.fromEntries(entries)));", 2, "retains special own keys"],
+	["special-key", "src/yard-placement/types.ts", "return Object.freeze(Object.fromEntries(entries));", "return Object.freeze(Object.assign({}, Object.fromEntries(entries)));", 1, "retains special own keys"],
 	["freeze", "src/yard-placement/types.ts", "Object.freeze(items);", "/* mutation: leave nested arrays writable */", 1, "keeps nested array constraints immutable"],
 	["inherited", "src/yard-placement/matching.ts", "Object.hasOwn(yard.layout.properties, key)", "true", 1, "treats inherited property names as absent"]
 ];
@@ -35,9 +35,7 @@ await controlledVitestMutants({
 		mutate: (original) => {
 			if (occurrences(original, before) !== count)
 				throw new Error(`${name}: expected ${count} source matches`);
-			if (count === 1) return replaceEvery(original, before, after);
-			const at = original.lastIndexOf(before);
-			return original.slice(0, at) + after + original.slice(at + before.length);
+			return replaceEvery(original, before, after);
 		},
 	})),
 });

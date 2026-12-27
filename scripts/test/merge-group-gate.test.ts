@@ -1388,7 +1388,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		}
 	});
 
-	it("builds @hobo/core and @hobo/data-cqrs before the bindles schema lane", () => {
+	it("builds @hobo/core and @hobo/data-cqrs before CUE and bindles schema checks", () => {
 		const pkg = readFileSync("package.json", "utf8");
 		const marker = pkg.indexOf('"test:schema":');
 		assert.ok(marker >= 0, "missing root test:schema script");
@@ -1396,13 +1396,14 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 		const build = script.indexOf(
 			"turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs",
 		);
+		const cue = script.indexOf("scripts/checks/cue-schemas.ts");
 		const bindles = script.indexOf(
 			"turbo run test:schema --filter=@hobo/bindles --filter=@hobo/stage-gate",
 		);
 		assert.ok(build >= 0, "test:schema does not build core/data first");
 		assert.ok(
-			bindles > build,
-			"bindles test:schema must run after the core/data build",
+			cue > build && bindles > build,
+			"CUE and bindles schema checks need the core/data build",
 		);
 	});
 

@@ -16,7 +16,7 @@ const cases: readonly (readonly [
 	readonly (readonly [string, string])[],
 	string,
 ])[] = [
-	["durable-authority", [["if (!quota || quota.persistence !== \"durable-sqlite\")", "if (!quota)"], ["quota.persistence === \"durable-sqlite\" &&", "true &&"]], "generation-quota-not-durable"],
+	["durable-authority", [["if (quota?.persistence !== \"durable-sqlite\")", "if (!quota)"], ["quota.persistence === \"durable-sqlite\" &&", "true &&"]], "generation-quota-not-durable"],
 	["bound-claim", [["!quotaClaimMatches(reservation.claim) ||", "false ||"]], "generation-quota-claim-mismatch"],
 	["stored-ready", [["storedReady?.status !== \"ready\" ||", "false ||"], ["storedReady.readyEvidenceRef !== ready.readyEvidenceRef ||", "false ||"]], "generation-quota-ready-not-stored"],
 	["authority-replaced", [["deps.generationQuota === quota &&", "true &&"]], "generation-quota-replaced"],

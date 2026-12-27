@@ -60,7 +60,7 @@ oracleProperty({
 		statement:
 			"Each active threshold has one reset and one ordered transition per crossing. Replayed accounting emits no duplicate facts. A signal with foreign scope, altered cap or inconsistent threshold evidence cannot change eligibility.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Signals, observations and replay",
 		limits:
 			"Checks Broker accounting and the CI wire projection. HTTP authentication and transactional persistence are tested at the hosted control boundary.",
 	},
@@ -278,7 +278,7 @@ oracleProperty({
 		statement:
 			"A local account carries empty financial coordinates and cannot publish an authoritative threshold signal. Shared work pins all budget coordinates and policy content within the half-open period.",
 		authority:
-			"docs/design/shared-budget-policy.md, policy identity, financial periods, signals and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, policy identity, financial periods, signals and replay",
 		limits:
 			"The generated accounting histories exercise transitions. These cases check the funding boundary and inclusive start and exclusive end against a known calendar.",
 	},
@@ -414,7 +414,7 @@ oracleProperty({
 		statement:
 			"Only valid scoped, numerically consistent Broker signals can update a threshold. Cycle zero initializes, and every accepted cycle has a representable positive uint32 watermark.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/internal/ci/data-models/ci.proto, routing_signal_cycles",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Signals, observations and replay; packages/internal/ci/core/data-models/ci.proto, routing_signal_cycles",
 		limits:
 			"The Station control loop has the expected scope, and the hosted relay also knows the active policy limit. Direct and policy-bound admission are tested at their respective boundaries.",
 	},

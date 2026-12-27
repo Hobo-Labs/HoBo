@@ -100,7 +100,7 @@ oracleProperty({
 		statement:
 			"All declared provider forms preserve their binding, selected objective, account limit and capacity under the public parser. Parsed policy and all nested author-owned controls are immutable.",
 		authority:
-			"packages/internal/ci/data-models/ci.cue, #DesiredCiPolicy and #CiPolicyProvider; packages/internal/ci/README.md, authored CI policy",
+			"packages/internal/ci/core/data-models/ci.cue, #DesiredCiPolicy and #CiPolicyProvider; packages/internal/ci/core/README.md, authored CI policy",
 		limits:
 			"This checks declared operator intent. Credentials and runtime provider execution remain subject to hosted admission.",
 	},
@@ -480,7 +480,7 @@ oracleProperty({
 		statement:
 			"One invalid or foreign control invalidates the entire authored policy, including duplicate declarations, coerced numbers and unsupported provider capabilities.",
 		authority:
-			"packages/internal/ci/data-models/ci.cue, #DesiredCiPolicy; docs/design/shared-budget-policy.md, policy identity and constraints",
+			"packages/internal/ci/core/data-models/ci.cue, #DesiredCiPolicy; https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, policy identity and constraints",
 		limits:
 			"Each case changes one defined coordinate of an otherwise valid fixture. Provider pricing and live binding belong to other authorities.",
 	},
@@ -518,7 +518,7 @@ oracleProperty({
 		statement:
 			"The SDK compiles a caller-owned policy into frozen financial intent, retaining zero-dollar budgets and rejecting an invalid currency. Later edits to the authored object cannot change the compiled budget.",
 		authority:
-			"packages/internal/ci/README.md, Authored CI policy; packages/internal/ci/data-models/ci.cue, #DesiredCiPolicy",
+			"packages/internal/ci/core/README.md, Authored CI policy; packages/internal/ci/core/data-models/ci.cue, #DesiredCiPolicy",
 		limits:
 			"One connected provider and a budget cap at zero or 123 microdollars. Execution and secret resolution are outside the authoring contract.",
 	},

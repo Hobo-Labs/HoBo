@@ -27,6 +27,71 @@ only one of the two.
   and the one evaluator every surface asks. It has no Node dependency, so a
   browser can run it.
 
+## Decision requests and evidence
+
+`inputHash` binds a decision to the request it answers. It is `sha256:` plus the
+lowercase hex SHA-256 of the canonical JSON of `schemaVersion`, `subject`,
+`action`, `resource`, `phase` and `context`, with an absent `context` hashed as
+`{}`. Canonical JSON sorts object keys at every depth and keeps array order,
+because order can carry meaning. It refuses values that `JSON.stringify` would
+change or drop, such as `NaN`, `undefined` and class instances.
+
+- **Untrusted decisions:** pass the request to `parseDecision` or
+  `fromWitDecisionRecord` when the decision comes from a guest component. Without
+  it, only the format of `inputHash` is checked, not which request it answers.
+- **Vocabularies:** `SUBJECT_KINDS`, `PHASES` and `EFFECTS` are part of the wire
+  contract. Removing a member makes stored decisions that use it unparseable.
+- **`context.dataClassifications`:** the one context key with fixed semantics.
+  When present it must be an array of `DATA_CLASSIFICATIONS`, so packs read it
+  without parsing it again. `data-models/compliance.cue` repeats that list, and
+  both must change together.
+- **Other contexts:** `context` may be an array or a scalar. Neither can hold the
+  `dataClassifications` key, so neither is checked for it.
+- **Event ids:** the default `policy.Decided` id ends in the first 11 hex
+  characters of `inputHash`. Using more would change every derived id.
+- **`evidence.engine`:** required, because two engines can decide one request
+  differently and a replay must know which one decided.
+- **Malformed text:** `parsePolicyIrDocument` throws the `SyntaxError` from
+  `JSON.parse`, not a `PolicyIrValidationError`.
+
+## Agent guardrail rules
+
+- **Classification** checks the most dangerous class first, so an action that
+  names both `destroy` and `deployment:apply` is a destroy. An unrecognised
+  action is `write`, never `read`, which policies often allow automatically.
+- **Destroy protection** is separate from the class policy, and a destroy must
+  pass both. The grant can come from `policy.destroyGrant`,
+  `context.destroyGrant` or `context.destroyGranted`. Any one is enough, and only
+  the boolean `true` counts, because the context is caller-supplied.
+- **`spendCapUsd`:** absent or `null` means no cap, and `0` means every action
+  with a cost needs approval. Spend exactly at the cap is allowed. An action with
+  no cost passes even when the agent is already over its cap.
+- **`allowedApprovers`:** an empty list means any approver. The class gate and the
+  spend gate each check it, and a change to one check must be made to both.
+- **Spend inputs:** a metering view entry is a number or an object with `cost`.
+  Callers name the estimate `costEstimateUsd` or `estimatedCostUsd`.
+- **Rounding:** `roundUsd` rounds to cents in binary floating point, so half-cents
+  go either way: `1.005` becomes `1.00` and `10.005` becomes `10.01`. Changing it
+  moves every spend gate boundary and the amounts in new audit records.
+- **Release:** an approval must match the obligation's `id`, `effectRef` and
+  `agentId`, and its `action` when it has one. Spend cap obligations have none. An
+  allowed decision also needs its `agent.GuardrailCleared` event, which executors
+  wait for.
+- **Event order:** streams do not guarantee order, so
+  `rebuildAgentGuardrailState` sorts by `seq` before it reads the events.
+
+## Residency and community Flux packs
+
+`evaluateResidencyPolicy` does not work out geography. The caller passes the
+verdict of `evaluateResidency` from `@hobo/core`, whose fields
+`ResidencyVerdictInput` repeats. The default pack denies a conflict for `pii`,
+`phi`, `pci` and `secret` data and warns for the rest. It denies an unmapped
+region for all data. Every allow carries an obligation that names the
+jurisdictions it relied on.
+
+`evaluateCommunityFluxPolicy` denies the listed workload classes on the community
+tier. An Orbit or Git preview does not waive that denial.
+
 ## Deployment releases
 
 `data-models/deployment_release.cue` holds the release record. It names the
@@ -78,6 +143,11 @@ attest. These seed controls are `partial`:
 | Art.44 | Residency verdicts in gatekeeper decisions | Decisions that `hobo verify` prints without storing, and the jurisdictions an allowed transfer relied on |
 
 ## OSCAL export
+
+The exports follow the vocabulary of OSCAL 1.1.2 without depending on its
+schemas. The same input always gives the same document: UUIDs come from a digest,
+never from randomness or a clock. The full document is not a wire record. Only
+`OscalExportSummaryRecord` is.
 
 `emitOscalAssessmentEvidence` accepts a coverage report that lists one control
 twice with the same missing evidence and throws a `TypeError` when the two

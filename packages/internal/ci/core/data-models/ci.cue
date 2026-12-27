@@ -305,7 +305,6 @@ import "list"
 	}
 }
 
-// Desired policy does not contain runtime-owned balances, observations or leases.
 #CiProviderScaleSet: {
 	name:        string
 	namespace:   string
@@ -373,8 +372,6 @@ import "list"
 	}
 }
 
-// Struct's JSON shape; the canonical @hobo/core parser owns complete shared
-// constraint semantics and rejects unknown controls before any admission.
 #CommonBudgetPolicyJson: {
 	schemaVersion:     "hobo.budget-policy/v1"
 	tenantId:          string & !=""
