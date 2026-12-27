@@ -25,6 +25,9 @@ import {
 	scenarioResults,
 	unrunProblems,
 } from "../ci/parity-scorecard.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("apps/cli/features/ci-parity/**");
 
 const ROOT = join(import.meta.dirname, "..", "..");
 

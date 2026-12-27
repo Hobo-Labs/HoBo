@@ -7,6 +7,9 @@ import {
 	hostLayerEscapeSpecifier,
 	neutralCiCrossPackageImportViolation,
 } from "../lib/ci-neutral-import-boundary.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const repoRoot = join(import.meta.dirname, "../..");
 const ciCore = join(repoRoot, "packages/internal/ci/core");

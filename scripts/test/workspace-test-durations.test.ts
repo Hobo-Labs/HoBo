@@ -16,10 +16,14 @@ import {
 	testWorkspaceUnits,
 } from "../ci/dependent-tests.mts";
 import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.{ts,tsx,mts,mjs}", "**/*.json");
 
 describe("workspace test duration balancing", () => {
+	const repo = readRepo();
+
 	it("weights subset packages by selected test files", () => {
-		const repo = readRepo();
 		const plan = planDependentTests(
 			["tools/redaction-test-harness/src/index.ts"],
 			repo,
@@ -62,7 +66,6 @@ describe("workspace test duration balancing", () => {
 			...measured,
 			seconds: new Map([...measured.seconds, ["apps/cli", 310]]),
 		};
-		const repo = readRepo();
 		const count = planShardCountBalanced(
 			plan,
 			[],
@@ -109,7 +112,6 @@ describe("workspace test duration balancing", () => {
 
 	it("spreads expanded repo-wide workspace units within the main shard budget", () => {
 		const durations = loadWorkspaceDurations();
-		const repo = readRepo();
 		const plan = planDependentTests([], repo);
 		const units = expandShardUnits(
 			plan,
@@ -147,7 +149,6 @@ describe("workspace test duration balancing", () => {
 
 	it("adds shards until scoped loads spread within the main cap", () => {
 		const durations = loadWorkspaceDurations();
-		const repo = readRepo();
 		const plan = planDependentTests(["docs/ci/performance.md"], repo);
 		if (plan.mode !== "scoped") return;
 		const units = testWorkspaceUnits(plan, repo.workspaces);

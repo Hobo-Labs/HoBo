@@ -40,6 +40,9 @@ import {
 	stopLiveServers,
 	sweep,
 } from "../ci/data-live-servers.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/{ci,economics,fleet}/**/test/**/*.ts");
 
 const DIGEST = "a".repeat(64);
 const POSTGRES = `postgres:16@sha256:${DIGEST}`;

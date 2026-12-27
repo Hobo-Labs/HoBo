@@ -11,6 +11,9 @@ import {
 	providerSuite,
 	readProviderSuite,
 } from "../ci/provider-scope.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const pricing = "packages/pricing";
 const helper = "packages/helper";

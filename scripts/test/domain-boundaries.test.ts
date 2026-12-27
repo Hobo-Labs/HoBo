@@ -7,6 +7,9 @@ import {
 	checkDomainBoundaries,
 	isDomainPureImport,
 } from "../lib/domain-boundaries-scan.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/providers/{ci,iac}/**/*.ts");
 
 const repoRoot = join(import.meta.dirname, "../..");
 

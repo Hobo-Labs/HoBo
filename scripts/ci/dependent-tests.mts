@@ -963,6 +963,14 @@ function boundaryIdentifier(
 	);
 }
 
+const sharedEdges = new WeakMap<Repo, Map<string, Edges>>();
+
+function edgesOf(repo: Repo): Map<string, Edges> {
+	const known = sharedEdges.get(repo) ?? new Map<string, Edges>();
+	sharedEdges.set(repo, known);
+	return known;
+}
+
 export function createWalker(
 	repo: Repo,
 	changes: readonly string[] = [],
@@ -978,7 +986,7 @@ export function createWalker(
 		for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir))
 			dirs.add(dir);
 	const manifests = new Map<string, JsonObject | undefined>();
-	const edgeCache = new Map<string, Edges>();
+	const edgeCache = edgesOf(repo);
 
 	const byDir = uniqueEntries(
 		repo.workspaces,
@@ -1193,15 +1201,31 @@ export function createWalker(
 
 	const rootImports = readRootImports(repo.read("package.json"));
 
+	const onlyHelpersOf = (owner: Workspace) =>
+		changes.length > 0 &&
+		changes.every(
+			(path) =>
+				ownerOf(path) === owner &&
+				CONFORMANCE_HELPER.test(path) &&
+				isolatedTest(path),
+		);
+
+	const helperEdges = new Map<string, Edges>();
 	function edges(file: string): Edges {
-		const cached = edgeCache.get(file);
+		const owner = ownerOf(file);
+		const helperMetadata =
+			owner !== undefined &&
+			file === `${owner.dir}/src/boundaries.ts` &&
+			onlyHelpersOf(owner);
+		const known = helperMetadata ? helperEdges : edgeCache;
+		const cached = known.get(file);
 		if (cached) return cached;
-		const result = computeEdges(file);
-		edgeCache.set(file, result);
+		const result = computeEdges(file, helperMetadata);
+		known.set(file, result);
 		return result;
 	}
 
-	function computeEdges(file: string): Edges {
+	function computeEdges(file: string, helperMetadata: boolean): Edges {
 		if (!CODE.test(file)) return { files: [], dirs: [] };
 		const source = repo.read(file);
 		if (source === undefined)
@@ -1256,20 +1280,10 @@ export function createWalker(
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
-		const helperMetadata =
-			owner &&
-			file === `${owner.dir}/src/boundaries.ts` &&
-			changes.length > 0 &&
-			changes.every(
-				(path) =>
-					ownerOf(path) === owner &&
-					CONFORMANCE_HELPER.test(path) &&
-					isolatedTest(path),
-			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		const literals: { literal: string; bases: string[]; bare: boolean }[] = [];
 		for (const match of text.matchAll(PATH_LITERAL)) {
-			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
+			if (helperMetadata && owner && boundaryIdentifier(text, match, owner.dir))
 				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
@@ -2267,7 +2281,7 @@ function hasGitAncestor(dir: string): boolean {
 	}
 }
 
-const MAX_SHARD_SCRATCH_PATH_BYTES = 37;
+const MAX_SHARD_SCRATCH_PATH_BYTES = 27;
 const SHARD_SCRATCH_PREFIX = "hs-";
 
 function workspaceScratchParent(preferred: string): string {

@@ -26,7 +26,10 @@ import {
 	relayRunsOn,
 } from "../checks/lint-actions.ts";
 import { evaluateExpression } from "../ci/attested-jobs.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("packages/internal/providers/ci/gh-actions/templates/*.yml");
 
 const { describe, it } = await testRunner();
 

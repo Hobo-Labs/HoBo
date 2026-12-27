@@ -16,12 +16,15 @@ import { describe, it } from "node:test";
 import { gitEnvironment } from "../ci/local-attest.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { planTestSelection } from "../dev/test-selection.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { nodeTestArguments } from "../lib/node-test-arguments.ts";
 import { TEST_CATEGORIES } from "../lib/test-request.mts";
 import {
 	isNodeTestFile,
 	isNodeTestSource,
 } from "../lib/unit-test-selection.ts";
+
+readsLiveTree("**/package.json");
 
 const root = join(import.meta.dirname, "..", "..");
 const scriptTests = globSync("scripts/test/*.test.ts", { cwd: root }).sort();
@@ -102,6 +105,20 @@ describe("script test runners", () => {
 			const success = run();
 			assert.equal(success.status, 0, `${success.stdout}\n${success.stderr}`);
 			assert.match(success.stdout, /node-only/u);
+			const manifest = join(dir, "packages/broken/package.json");
+			mkdirSync(join(dir, "packages/broken"), { recursive: true });
+			writeFileSync(
+				join(dir, "pnpm-workspace.yaml"),
+				"packages:\n  - packages/*\n",
+			);
+			writeFileSync(manifest, "{");
+			git("add", "pnpm-workspace.yaml", "packages/broken/package.json");
+			const invalidInventory = run();
+			assert.notEqual(invalidInventory.status, 0);
+			assert.match(invalidInventory.stderr, /SyntaxError/u);
+			writeFileSync(manifest, '{"name":"@fixture/fixed"}');
+			const repaired = run();
+			assert.equal(repaired.status, 0, repaired.stderr);
 			writeFileSync(
 				file,
 				'import { test } from "node:test";\ntest("node-only failure", () => { throw new Error("expected failure"); });\n',

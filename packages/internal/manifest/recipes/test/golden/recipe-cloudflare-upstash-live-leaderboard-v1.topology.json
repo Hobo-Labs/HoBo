@@ -1,7 +1,7 @@
 {
 	"recipeId": "recipe.cloudflare-upstash.live-leaderboard/v1",
 	"topologyDigest": "sha256:31efdb46b045e2d1db930d204c3b69f1e00c8c7c9150cd35be81b152f9148a71",
-	"resolutionDigest": "sha256:f27f97fc01dbbc7efaec0c5187b9e990c3a9d8da0b92725b07884cdbd206fd3e",
+	"resolutionDigest": "sha256:b09da582498132336d0d0006765f928f9dea8692b089dd4f332c27c84d015edb",
 	"topology": {
 		"schemaVersion": "hobo.resolved-topology/v1",
 		"recipeId": "recipe.cloudflare-upstash.live-leaderboard/v1",
@@ -78,7 +78,7 @@
 		"actionCount": 2,
 		"providerCount": 2,
 		"atomicity": "best-effort-saga",
-		"earliestDeadlineMs": 1700086400000,
+		"earliestDeadlineMs": 1700003600000,
 		"items": [
 			{
 				"claimId": "claim/api",
@@ -87,7 +87,7 @@
 				"providerId": "cloudflare",
 				"mode": "account-claim",
 				"actionCount": 1,
-				"deadlineMs": 1700086400000,
+				"deadlineMs": 1700003600000,
 				"creatorAuthorityAfterClaim": "rotatable",
 				"postClaimActions": [
 					"revoke-bootstrap-authority",
@@ -126,7 +126,7 @@
 			"bootstrapClass": "anonymous-claimable",
 			"cleanupPolicy": "delete",
 			"renewable": false,
-			"claimByMs": 1700086400000
+			"claimByMs": 1700003600000
 		}
 	],
 	"portability": {

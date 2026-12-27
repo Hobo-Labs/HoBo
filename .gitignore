@@ -31,6 +31,7 @@ deploy/release/images/.staging/
 # Local hello-bindle deployment test state
 examples/hello-bindle/.hobo/local-deployment-events/
 examples/hello-bindle/.hobo/local-deployment-lock.sqlite
+examples/try-site/community/**/.hobo/
 
 # Package build output
 dist/

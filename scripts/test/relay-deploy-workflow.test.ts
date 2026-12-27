@@ -9,6 +9,9 @@ import {
 } from "../checks/lint-actions.ts";
 import { verifyEnvironmentProtection } from "../ci/relay-deploy-environment.mts";
 import { relayInputDirs, touchesRelay } from "../ci/relay-inputs.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/**/*.{ts,sh,yml}");
 
 const root = join(import.meta.dirname, "..", "..");
 const workflowPath = join(root, ".github", "workflows", "relay-deploy.yml");

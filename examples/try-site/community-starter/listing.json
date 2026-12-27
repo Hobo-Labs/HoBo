@@ -1,0 +1,62 @@
+{
+	"schemaVersion": "hobo.contributed-app/v1",
+	"id": "my-app",
+	"title": "My app",
+	"version": "1.0.0",
+	"outcome": "Open a page that says hello.",
+	"contributor": {
+		"name": "Your name",
+		"url": "https://example.com/you"
+	},
+	"support": "https://example.com/you/my-app/issues",
+	"folder": "app",
+	"requirements": ["A checkout of the HoBo repository."],
+	"settings": [],
+	"credentials": [],
+	"generatedSecrets": [],
+	"data": [
+		{
+			"what": "The page",
+			"goes": "Served from your computer. It stores nothing."
+		}
+	],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "This computer",
+			"offer": "A page only you can open",
+			"evidence": {
+				"mode": "emulator",
+				"availability": "available"
+			}
+		}
+	],
+	"health": [
+		{
+			"target": "computer",
+			"path": "/",
+			"status": 200
+		}
+	],
+	"firstUse": [
+		"Open the address that HoBo prints.",
+		"Check that the page says hello."
+	],
+	"outputs": [
+		{
+			"name": "Page address",
+			"use": "Open it in a browser on this computer."
+		}
+	],
+	"teardown": {
+		"removes": ["The running page and its address."],
+		"keeps": ["The files in the app folder."]
+	},
+	"notices": [
+		{
+			"subject": "My app",
+			"license": "MIT",
+			"url": "https://example.com/you/my-app/license"
+		}
+	]
+}

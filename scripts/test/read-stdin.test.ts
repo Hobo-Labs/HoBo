@@ -4,12 +4,15 @@ import { spawn } from "node:child_process";
 import process from "node:process";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import {
 	readStdin,
 	STDIN_IDLE_LIMIT_MS,
 	STDIN_RETRY_MS,
 	type StdinSource,
 } from "../lib/read-stdin.mts";
+
+readsLiveTree("**/package.json");
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const helper = new URL("../lib/read-stdin.mts", import.meta.url).href;

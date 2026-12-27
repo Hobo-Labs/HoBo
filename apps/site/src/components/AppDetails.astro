@@ -1,8 +1,7 @@
 ---
-import { runLabels } from "@hobo/core/execution-evidence";
-import { isJsonString } from "@hobo/core/json";
-import { type CatalogApp, developerFacts, evidenceNote, type RunNote, resourceNote, runNotes } from "../lib/examples/app-listings";
+import { type CatalogApp, choiceFact, developerFacts, type Fact, resourceNote, targetFact } from "../lib/examples/app-listings";
 import "../styles/nod-data-path.css";
+import AppFacts from "./AppFacts.astro";
 import BackendDetails from "./BackendDetails.astro";
 
 interface Props {
@@ -11,16 +10,13 @@ interface Props {
 const { app } = Astro.props;
 const help = `https://github.com/Hobo-Labs/HoBo/blob/main/${app.support.path}${app.support.section ? `#${app.support.section}` : ""}`;
 const targetName = (target: string) => app.targets.find(({ id }) => id === target)?.name;
-const facts: readonly (readonly [string, readonly (string | RunNote)[]])[] = [
+const facts: readonly Fact[] = [
 	["Try first", app.firstUse],
 	["What you need", app.requirements],
 	["Smallest computer tested", [resourceNote(app)]],
 	["What happens to your data", app.data.map(({ what, goes }) => `${what}: ${goes}`)],
-	...app.setup.map(
-		({ question, options, standard }) =>
-			[question, options.map((option) => (option === standard ? `${option} (default)` : option))] as const,
-	),
-	["Where it runs", app.targets.flatMap((target) => [`${target.name}: ${evidenceNote(target.evidence)}`, ...runNotes(target)])],
+	...app.setup.map(choiceFact),
+	targetFact(app.targets),
 	[
 		"Health check",
 		app.health.status === "probed"
@@ -35,31 +31,7 @@ const facts: readonly (readonly [string, readonly (string | RunNote)[]])[] = [
 <details data-app-details={app.id} class="data-path">
 	<summary>How it works and what it needs</summary>
 	<p>{app.how}</p>
-	<ul>
-		{
-			facts
-				.filter(([, lines]) => lines.length > 0)
-				.map(([title, lines]) => (
-					<li>
-						<strong>{title}</strong>
-						{lines.map((line) =>
-							isJsonString(line) ? (
-								<span>{line}</span>
-							) : (
-								<span data-run-note>
-									{line.text}
-									{line.passedOn && (
-										<em data-passed-on={line.passedOn} hidden>
-											{` · ${runLabels.stale}`}
-										</em>
-									)}
-								</span>
-							),
-						)}
-					</li>
-				))
-		}
-	</ul>
+	<AppFacts facts={facts} />
 	{app.backends?.map((backend) => <BackendDetails backend={backend} />)}
 	<p>
 		{
@@ -74,10 +46,3 @@ const facts: readonly (readonly [string, readonly (string | RunNote)[]])[] = [
 		}<a href={help} target="_blank" rel="noreferrer">Get help with {app.title}</a>
 	</p>
 </details>
-
-<script>
-	import { isLiveRunCurrent } from "@hobo/core/execution-evidence";
-
-	for (const note of document.querySelectorAll<HTMLElement>("[data-passed-on]"))
-		note.hidden = isLiveRunCurrent({ date: note.dataset.passedOn ?? "" }, Date.now());
-</script>

@@ -886,6 +886,15 @@ someone's real state. To run against one home on purpose, set
 environment with no `HOME` and no `HOBO_HOME` falls back to the account's home,
 which this setup cannot see: pass the child the test's `HOBO_HOME`.
 
+The run's root is also its `TMPDIR`, `TMP` and `TEMP`, so a folder that a test,
+the code it calls or a child process makes there and never removes goes when the
+run ends. Still remove what a test makes: a run that is killed leaves its root
+behind. The root adds 10 bytes to a temporary path, and a Unix socket path holds
+at most 107 bytes on Linux, so `scripts/ci/dependent-tests.mts` gives a shard a
+scratch path of at most 27 bytes and tests see at most 37. A Vitest config that
+does not extend the root config gets this only by listing
+`test/setup/hobo-test-homes.ts` in its `globalSetup`.
+
 ### Characterization (approval) tests — for generated artifacts
 
 Rule-based tests assert *behaviour* ("an unknown category is rejected").

@@ -11,7 +11,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadLanes, plan } from "../ci/ci-lanes.mts";
 import { packagesScriptsTestsImport } from "../ci/scripts-test-imports.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("**/package.json");
 
 const { describe, it } = await testRunner();
 

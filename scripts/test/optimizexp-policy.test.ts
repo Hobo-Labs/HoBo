@@ -12,6 +12,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import * as z from "zod";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("{apps,examples}/*/package.json");
 
 for (const harness of [".agents", ".claude"]) {
 	const scripts = resolve(`${harness}/skills/optimizexp/harness`);

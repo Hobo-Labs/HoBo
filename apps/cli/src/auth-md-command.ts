@@ -57,6 +57,7 @@ import {
 	acquireLocalStateLockQueued,
 	withLocalStateLockQueued,
 } from "./local-state-lock.js";
+import { systemClock } from "./system-clock.js";
 
 // domain-view: parsed owner-only persistence view derived from auth_md.proto; public views exclude custody material.
 type StoredAuthMdState = Readonly<
@@ -501,6 +502,7 @@ export function createAuthMdIdentityCommand(
 				deps.store ??
 				createRuntimeLocalEventStore({
 					dataDir: join(home, "auth-md", "events"),
+					clock: systemClock,
 				});
 			let releaseLock: (() => void) | undefined;
 			try {

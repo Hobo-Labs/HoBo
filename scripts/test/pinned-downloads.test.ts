@@ -7,7 +7,10 @@ import {
 	pinnedDownloadFindings,
 	trackedPinnedDownloadFindings,
 } from "../checks/pinned-downloads.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { REPO_ROOT } from "./support/pins-support.ts";
+
+readsLiveTree("**/*.{ts,tsx,mts,mjs,sh,yml}", "**/*Dockerfile*");
 
 const FIXTURES = join(REPO_ROOT, "scripts/test/fixtures/pinned-downloads");
 
