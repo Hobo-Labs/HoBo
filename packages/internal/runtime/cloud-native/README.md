@@ -25,3 +25,7 @@ they also compose with every other overlay of `process.env` in the process.
 `contracts/runtime-cloud-native-host.pact.json` records the readiness report
 the composition root reads. `test/runtime-cloud-native-host.pact.test.ts`
 replays it against `createCloudNativeRuntimeHost`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
