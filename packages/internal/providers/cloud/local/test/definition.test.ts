@@ -97,12 +97,6 @@ describe("the declared local products", () => {
 		}
 	});
 
-	it("claims no revocation until a down loop exists", () => {
-		for (const definition of LOCAL_DEFINITIONS) {
-			expect(definition.semantics.supportsRevocation).toBe(false);
-		}
-	});
-
 	it("is frozen and sorted by id", () => {
 		expect(Object.isFrozen(LOCAL_DEFINITIONS)).toBe(true);
 		const ids = LOCAL_DEFINITIONS.map((definition) => definition.id);

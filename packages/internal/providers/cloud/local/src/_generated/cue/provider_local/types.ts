@@ -4,6 +4,7 @@ export type LocalSeedProductId = string
 export type LocalDefinitionId = string
 export type LocalLogicalId = string
 export type LocalConformance = ("pass" | "fail" | "unknown")
+export type LocalPhysicalName = string
 
 export interface CueDefinitions {
 LocalSeedProductId?: LocalSeedProductId
@@ -12,6 +13,9 @@ LocalLogicalId?: LocalLogicalId
 LocalConformance?: LocalConformance
 LocalDefinitionClaimRecord?: LocalDefinitionClaimRecord
 LocalPhysicalNameRecord?: LocalPhysicalNameRecord
+LocalPhysicalName?: LocalPhysicalName
+LocalRemainingResourceRecord?: LocalRemainingResourceRecord
+LocalDownReportRecord?: LocalDownReportRecord
 }
 export interface LocalDefinitionClaimRecord {
 conformance: LocalConformance
@@ -29,6 +33,14 @@ trust_evidence_ref: string
 }
 export interface LocalPhysicalNameRecord {
 logical_id: LocalLogicalId
-physical_name: string
+physical_name: LocalPhysicalName
 seed_product_id: LocalSeedProductId
+}
+export interface LocalRemainingResourceRecord {
+physical_name: LocalPhysicalName
+reason: string
+}
+export interface LocalDownReportRecord {
+remaining?: LocalRemainingResourceRecord[]
+revoked?: LocalPhysicalName[]
 }
