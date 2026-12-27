@@ -4,11 +4,12 @@ import {
 	VercelDeviceError,
 	vercelDeviceTeam,
 } from "@hobo/cd";
-import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import { storeOwnershipRefusal, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
 import {
 	createVercelClient,
 	VercelApiError,
 } from "@hobo/cloud-vercel/deployment-client";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	type BitwardenBinding,
 	parseBitwardenBinding,
@@ -71,6 +72,28 @@ export async function recoverOwnerVercel(
 			checkOwnerSignal(signal);
 			return;
 		}
+		try {
+			await store.checkWritable?.(key, signal);
+		} catch (error) {
+			checkOwnerSignal(signal);
+			const unowned =
+				error instanceof Error && storeOwnershipRefusal(error) !== undefined;
+			await form(
+				unowned
+					? "Bitwarden contains a Vercel credential that HoBo does not manage. Check the existing entry before granting HoBo ownership or renaming it in Bitwarden. No device code was requested."
+					: "HoBo could not check access to the deployment entry in Bitwarden. Recheck the connected store before approving Vercel. No device code was requested.",
+				{},
+				{
+					heading: unowned
+						? "Check Bitwarden ownership"
+						: "Check Bitwarden access",
+					submit: "Recheck access",
+					links: [],
+				},
+			);
+			await check();
+			continue;
+		}
 		const target = `${binding.vercelTeamSlug} / ${project}`;
 		await form(
 			reason +
@@ -103,6 +126,7 @@ export async function recoverOwnerVercel(
 				{
 					heading: "Approve Vercel access",
 					submit: "Check approval",
+					autocheck: true,
 					code: grant.code,
 					links: [{ label: "Approve on Vercel", href: device }],
 				},
@@ -144,8 +168,20 @@ export async function recoverOwnerVercel(
 			);
 		} catch {
 			checkOwnerSignal(signal);
+			await check();
+			const observed = await store.read(key, signal).catch(() => undefined);
+			checkOwnerSignal(signal);
+			if (
+				observed !== undefined &&
+				constantTimeEqual(observed, token) &&
+				(await api.projectAccess(observed, binding))
+			) {
+				await check();
+				checkOwnerSignal(signal);
+				return;
+			}
 			await form(
-				"The credential changed or the save could not be confirmed. Check the connected store. HoBo will read it again without repeating the write.",
+				"Vercel approved access. HoBo could not confirm the save in Bitwarden. Recheck the connected store before starting a new approval. HoBo will not repeat the write.",
 				{},
 				{
 					heading: "Review Bitwarden access",

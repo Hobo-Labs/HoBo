@@ -1,6 +1,7 @@
 import { VercelDeviceError } from "@hobo/cd";
 import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";
 import { createVercelSetupStore } from "../src/owner-relay-store.js";
 import { recoverOwnerVercel } from "../src/owner-vercel-recovery.js";
@@ -125,4 +126,74 @@ it.each([
 	);
 	expect(api.start).toHaveBeenCalledOnce();
 	if (reason === "expired") expect(api.poll).not.toHaveBeenCalled();
+});
+
+it("rechecks an unowned entry before requesting device approval and keeps provider details private", async () => {
+	const { port, api, request, run } = fixture();
+	await port.put(key, "fixture-stale");
+	const put = vi.spyOn(port, "put");
+	const verify = vi
+		.fn()
+		.mockRejectedValueOnce(
+			new BitwardenError("check", "ownership-unproven", "private-note-id"),
+		)
+		.mockResolvedValue(undefined);
+	port.proveWritable = verify;
+	request.mockImplementationOnce(async () => {
+		expect(api.start).not.toHaveBeenCalled();
+		return { action: "accept", content: {} };
+	});
+	await run();
+	expect(JSON.stringify(request.mock.calls[0])).toContain(
+		"Check Bitwarden ownership",
+	);
+	expect(JSON.stringify(request.mock.calls)).not.toMatch(
+		/private-note-id|fixture-current|fixture-stale/,
+	);
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(put).toHaveBeenCalledOnce();
+});
+
+it("checks the persisted credential after a lost reply without a second grant or write", async () => {
+	const { port, api, request, store, run } = fixture();
+	const deposit = store.deposit.bind(store);
+	const write = vi
+		.spyOn(store, "deposit")
+		.mockImplementationOnce(async (...args) => {
+			await deposit(...args);
+			throw Error("lost reply");
+		});
+	const create = vi.spyOn(port, "createOnly");
+	await run();
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(api.poll).toHaveBeenCalledOnce();
+	expect(api.projectAccess).toHaveBeenCalledTimes(2);
+	expect(write).toHaveBeenCalledOnce();
+	expect(create).toHaveBeenCalledOnce();
+	expect(request).toHaveBeenCalledTimes(2);
+	expect(request).toHaveBeenNthCalledWith(
+		2,
+		"elicitation/create",
+		expect.objectContaining({
+			recovery: expect.objectContaining({ autocheck: true }),
+		}),
+	);
+});
+
+it("keeps an unreadable result unverified after approval", async () => {
+	const { api, request, store, run } = fixture();
+	const write = vi.spyOn(store, "deposit").mockImplementationOnce(async () => {
+		vi.spyOn(store, "read").mockRejectedValue(Error("private-store"));
+		throw Error("lost reply");
+	});
+	request
+		.mockResolvedValueOnce({ action: "accept", content: {} })
+		.mockResolvedValueOnce({ action: "accept", content: {} })
+		.mockResolvedValue({ action: "cancel", content: {} });
+	await expect(run()).rejects.toMatchObject({ code: "HOBO_OWNER_CANCELLED" });
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(write).toHaveBeenCalledOnce();
+	const prompts = JSON.stringify(request.mock.calls);
+	expect(prompts).toContain("could not confirm the save");
+	expect(prompts).not.toMatch(/private-store|fixture-current|Vercel connected/);
 });
