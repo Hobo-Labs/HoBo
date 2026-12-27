@@ -3,16 +3,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { provisionInfisicalAccess, type RunCommand } from "@hobo/ci";
-import {
-	type CapturePublicKey,
-	createHoboMcpServer,
-	createSecretCaptureApp,
-	SECRET_CAPTURE_SEAL_SOURCE,
-	SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY,
-} from "@hobo/mcp";
+import { createHoboMcpServer, createSecretCaptureApp } from "@hobo/mcp";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-
 import { createComposedHoboCli } from "../../src/cli.js";
 import type { JsonObject } from "../../src/json.js";
 import {
@@ -29,6 +22,11 @@ import {
 	handleMcpMessage,
 	localOperatorAuth,
 } from "../../src/mcp-stdio.js";
+import {
+	APPS_CLIENT,
+	captureResult,
+	sealedAnswer,
+} from "./support/sealed-capture.js";
 
 // EVAL: Infisical from a remote dev box, end to end, with no inbound
 // connection, no tunnel and nothing provisioned by hand. A handed-off run
@@ -40,23 +38,6 @@ import {
 // Infisical's API. Neither the copied session nor the token ever appears in
 // an MCP response (so never in the agent's context or chat).
 
-type Seal = (
-	subtle: SubtleCrypto,
-	key: CapturePublicKey,
-	value: string,
-	ticketId: string,
-	aad: string,
-) => Promise<{ epk: CapturePublicKey; iv: string; ciphertext: string }>;
-// SAFETY: the shipped page source defines exactly this function signature.
-const hoboSeal = new Function(
-	`return (${SECRET_CAPTURE_SEAL_SOURCE})`,
-)() as Seal;
-
-const APPS_CLIENT = {
-	extensions: {
-		"io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] },
-	},
-};
 const PROJECT = "proj-1";
 const USER_JWT = `h.${Buffer.from(JSON.stringify({ organizationId: "org-1" })).toString("base64url")}.s`;
 // What Infisical's "Copy to clipboard" copies after the sign-in.
@@ -106,18 +87,6 @@ const noCli: RunCommand = async () => ({
 	stderr: "not found",
 });
 
-const capture = z.object({
-	structuredContent: z.object({
-		ticketId: z.string(),
-		name: z.string(),
-	}),
-	_meta: z.object({
-		[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY]: z.object({
-			formToken: z.string(),
-			key: z.custom<CapturePublicKey>(),
-		}),
-	}),
-});
 const submitted = z.object({
 	structuredContent: z.object({
 		status: z.string(),
@@ -188,31 +157,14 @@ describe("EVAL remote dev box: Infisical sign-in through the HoBo MCP App, end t
 
 		// 2. The owner signs in and hands Infisical's copied session over in the
 		// MCP App form, sealed in their browser.
-		const opened = capture.parse(
-			await rpc("tools/call", {
-				name: "capture_secret",
-				arguments: { name: INFISICAL_CLI_SESSION },
-			}),
-		);
-		const ticket = {
-			...opened.structuredContent,
-			...opened._meta[SECRET_CAPTURE_VIEW_ONLY_FORM_META_KEY],
-		};
-		const sealed = await hoboSeal(
-			globalThis.crypto.subtle,
-			ticket.key,
-			COPIED,
-			ticket.ticketId,
-			`${ticket.ticketId}:${ticket.name}`,
-		);
+		const opened = await rpc("tools/call", {
+			name: "capture_secret",
+			arguments: { name: INFISICAL_CLI_SESSION },
+		});
 		const stored = submitted.parse(
 			await rpc("tools/call", {
 				name: "submit_secret_value",
-				arguments: {
-					ticketId: ticket.ticketId,
-					formToken: ticket.formToken,
-					sealed: { ticketId: ticket.ticketId, ...sealed },
-				},
+				arguments: await sealedAnswer(captureResult.parse(opened), COPIED),
 			}),
 		).structuredContent;
 		expect(stored).toMatchObject({

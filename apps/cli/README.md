@@ -625,8 +625,8 @@ Canonical verb list: `CANONICAL_VERBS` in `@hobo/cli-shell` (`packages/internal/
 
 Setup refusals check and audit the caller’s tool authorization before returning handoff or argument guidance. These checks never invoke the CLI.
 
-`hobo-mcp`'s `choose_secret_store` connects the owner's secret store when an agent
-connects (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
+`hobo-mcp`'s `choose_secret_store` connects the owner's secret store when a task
+needs it (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
 through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never through tool
 arguments, writes the choice to the owner's locator for the project `cwd`
 (`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
@@ -664,17 +664,22 @@ Doctor reports open connections without opening another one. To use the other
 family, call `choose_secret_store` with that family. HoBo tries eligible access
 first. Doctor suggests `choose_secret_store` only when it can check both
 connections and neither is established. When a new sign-in requires private
-input and the host cannot show a form or MCP App, HoBo returns
-`secure-form-unavailable`. Standard hosts seal the original sign-in beside the
+input, ordinary MCP forms can confirm choices and approvals. They cannot
+collect credentials. Use an existing owner session, HoBo's private device
+handoff or the sealed `capture_secret` MCP App. With URL elicitation and
+MCP Apps available, HoBo can open a provider link before capture. The
+owner completes sign-in in the provider's browser. Resume the same operation
+after capture. A missing private channel returns a status such as
+`secure-form-unavailable` or `HOBO_MCP_OWNER_FORM_UNAVAILABLE`. Standard hosts seal the original sign-in beside the
 owner's write guard for later runs in the same scope. Browser pairing keeps
 both connections in memory for the active session. A `sign-in-needed` result carries only a refusal code, not a vendor-specific
 message.
 
 `store_owner_entries` is the optional later step that joins a Hostinger fleet: it fills the store with the provider entries HoBo reads
-(`HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG`, `HOBO_CI_ACCOUNT_TOKEN`, in `mcp-owner-entries.ts`): one host form per missing entry,
+(`HOSTINGER_API_TOKEN`, `HOSTINGER_ARC_KUBECONFIG`, `HOBO_CI_ACCOUNT_TOKEN`, in `mcp-owner-entries.ts`): one private owner prompt per missing entry,
 each value checked for shape and written with the selected family's session. Pass
 `family: "ci"` for the CI store; the default is `"cd"`. Values go to `entries(cwd).write`,
-never returned. It needs form elicitation and an established session. The server
+never returned. It needs a private owner channel and an established session. The server
 declares `tools.listChanged` and sends `notifications/tools/list_changed` after
 `notifications/initialized`, so a host that reconnects to a restarted server lists
 its current tools.
