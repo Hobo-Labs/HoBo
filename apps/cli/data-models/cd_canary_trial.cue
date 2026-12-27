@@ -9,14 +9,7 @@ package hobo
 	mode!:       "shadow" | "manual" | "preauthorized"
 	durationMs!: int & >=20000 & <=120000
 	operator!:   #CdTrialPrincipal
-	errors!: {
-		endpoint!:    #SignalEndpoint
-		credential?:  #SignalCredential
-		rate!:        #CdTrialMinuteQuery
-		requests!:    #CdTrialMinuteQuery
-		limit!:       number & >0 & <1
-		minRequests!: int & >=1 & <=1000000
-	}
+	errors!:     #CdMinuteErrors
 	observer!: {
 		name!:       #CdTrialPrincipal
 		endpoint!:   #SignalEndpoint

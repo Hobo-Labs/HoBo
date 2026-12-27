@@ -1,6 +1,6 @@
 {
-  "supported": 138,
-  "total": 147,
+  "supported": 141,
+  "total": 150,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -378,6 +378,24 @@
       "name": "CdJournalInput",
       "file": "cd_production_inputs.cue",
       "line": 125,
+      "supported": true
+    },
+    {
+      "name": "CdMinuteErrors",
+      "file": "cd_release_watch.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "CdProbeUrl",
+      "file": "cd_release_watch.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "CdReleaseWatch",
+      "file": "cd_release_watch.cue",
+      "line": 14,
       "supported": true
     },
     {

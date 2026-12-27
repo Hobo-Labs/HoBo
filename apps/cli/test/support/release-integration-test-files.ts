@@ -1,5 +1,6 @@
 export const RELEASE_CANDIDATE_TEST_FILES = [
 	"test/cd-canary-trial.test.ts",
+	"test/cd-release-watch.test.ts",
 	"test/cd-proof-sources-release.test.ts",
 	"test/vercel-project.test.ts",
 	"test/cd-runner-fleet-delivery.test.ts",

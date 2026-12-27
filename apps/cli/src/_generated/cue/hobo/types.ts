@@ -14,6 +14,7 @@ export type CdOperatorRole = ("reader" | "proposal-agent" | "approver" | "execut
 export type CdInputPath = string
 export type CdRegistryBase = string
 export type CdTopologyName = string
+export type CdProbeUrl = string
 export type SignalName = string
 export type SignalReference = string
 export type SignalQuery = string
@@ -76,6 +77,9 @@ CdGitInput?: CdGitInput
 CdGithubInput?: CdGithubInput
 CdBucketInput?: CdBucketInput
 CdJournalInput?: CdJournalInput
+CdMinuteErrors?: CdMinuteErrors
+CdProbeUrl?: CdProbeUrl
+CdReleaseWatch?: CdReleaseWatch
 SignalName?: SignalName
 SignalReference?: SignalReference
 SignalEndpoint?: SignalEndpoint
@@ -148,14 +152,7 @@ VercelGitDeploymentPlan?: VercelGitDeploymentPlan
 export interface CdCanaryTrial {
 camp: string
 durationMs: number
-errors: {
-credential?: SignalCredential
-endpoint: SignalEndpoint
-limit: number
-minRequests: number
-rate: CdTrialMinuteQuery
-requests: CdTrialMinuteQuery
-}
+errors: CdMinuteErrors
 mode: ("shadow" | "manual" | "preauthorized")
 observer: {
 credential?: SignalCredential
@@ -164,6 +161,14 @@ name: CdTrialPrincipal
 requests: CdTrialTrafficQuery
 }
 operator: CdTrialPrincipal
+}
+export interface CdMinuteErrors {
+credential?: SignalCredential
+endpoint: SignalEndpoint
+limit: number
+minRequests: number
+rate: CdTrialMinuteQuery
+requests: CdTrialMinuteQuery
 }
 export interface CdGovernanceProposal {
 camp: GovernedCamp
@@ -302,6 +307,19 @@ tenant: CdTopologyName
 trustedRootJson: string
 v: 1
 workflow: string
+}
+export interface CdReleaseWatch {
+availability: {
+baseline: CdProbeUrl
+candidate: CdProbeUrl
+}
+camp: string
+errors: CdMinuteErrors
+notify?: ("log" | "on-call")
+reconciliation: {
+maxLagSeconds: number
+}
+response?: ("observe" | "supervised")
 }
 export interface SignalCohorts {
 baseline: SignalQuery

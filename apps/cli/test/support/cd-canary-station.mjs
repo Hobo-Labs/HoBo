@@ -192,3 +192,4 @@ export const traffic = [
 	},
 ];
 export const canaryTrials = load("trial.json") ?? [];
+export const releaseWatches = load("watches.json") ?? [];

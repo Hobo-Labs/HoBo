@@ -38,6 +38,10 @@ import {
 	type ModuleImporter,
 } from "./cd-delivery-module.js";
 import { parseFanoutCost } from "./cd-fanout.js";
+import {
+	type DeclaredReleaseWatch,
+	parseReleaseWatches,
+} from "./cd-release-watch.js";
 import { parseYardRoutes, type YardRoute } from "./cd-yard-routes.js";
 import { isJsonObject, isJsonString } from "./json.js";
 
@@ -169,11 +173,12 @@ export type TopologyOutcome =
 			trustPolicy?: SignedReleasePolicy;
 			actionExecutors?: readonly ActionEndpointRecord[];
 			canaryTrials?: readonly DeclaredCanaryTrial[];
+			releaseWatches?: readonly DeclaredReleaseWatch[];
 	  }>
 	| TopologyRefusal;
 
 const INVALID_REMEDIATION =
-	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management) and/or `actionExecutors` and/or `canaryTrials`; see apps/cli/CD.md.";
+	"A topology file default-exports a @hobo/yards Yard, or exports `yards` (Yards) and/or `camps` (records with campId `<yard>/<camp>`, yardId, provider, envType, optional logicalId, regions, labels, stationId, management) and/or `actionExecutors` and/or `canaryTrials` and/or `releaseWatches`; see apps/cli/CD.md.";
 
 function splitFiles(value: unknown): string[] {
 	return isJsonString(value)
@@ -329,6 +334,7 @@ export function parseTopologyExports(
 	const camps: unknown[] = [];
 	const executors: unknown[] = [];
 	const trials: unknown[] = [];
+	const watches: unknown[] = [];
 	const fallback = exports.default;
 	const roots: Readonly<Record<string, unknown>>[] = [exports];
 	if (isJsonObject(fallback)) {
@@ -341,6 +347,7 @@ export function parseTopologyExports(
 			camps.push(...arrayExport("camps", root.camps));
 			executors.push(...arrayExport("actionExecutors", root.actionExecutors));
 			trials.push(...arrayExport("canaryTrials", root.canaryTrials));
+			watches.push(...arrayExport("releaseWatches", root.releaseWatches));
 		}
 		const serialized = extname(options.source) === ".json";
 		const registrations = roots.filter((root) =>
@@ -444,7 +451,16 @@ export function parseTopologyExports(
 			...(fanoutCost ? { fanoutCost } : undefined),
 			...(trustPolicy ? { trustPolicy } : undefined),
 			actionExecutors: readActionExecutors(executors, options.source),
-			canaryTrials: declaredTrials(trials, options.source),
+			canaryTrials: declaredBy(
+				() => parseCanaryTrials(trials),
+				options.source,
+				"Declare each canary trial as Rehearse a canary reduction in apps/cli/CD.md shows.",
+			),
+			releaseWatches: declaredBy(
+				() => parseReleaseWatches(watches),
+				options.source,
+				"Declare each release watch as Watch a canary for incidents in apps/cli/CD.md shows.",
+			),
 			value: [
 				...projected,
 				...camps.map((camp, i) =>
@@ -466,17 +482,14 @@ export function parseTopologyExports(
 	}
 }
 
-function declaredTrials(
-	declared: readonly unknown[],
-	source: string,
-): readonly DeclaredCanaryTrial[] {
+function declaredBy<T>(parse: () => T, source: string, remediation: string): T {
 	try {
-		return parseCanaryTrials(declared);
+		return parse();
 	} catch (error) {
 		throw new TopologyParseError(
 			"cd-topology-invalid",
 			`${source}: ${error instanceof Error ? error.message : String(error)}`,
-			"Declare each canary trial as Rehearse a canary reduction in apps/cli/CD.md shows.",
+			remediation,
 		);
 	}
 }
@@ -510,6 +523,7 @@ export async function loadTopologyFiles(
 	let fanoutCost: FanoutCostAuthority | undefined;
 	const actionExecutors: ActionEndpointRecord[] = [];
 	const canaryTrials: DeclaredCanaryTrial[] = [];
+	const releaseWatches: DeclaredReleaseWatch[] = [];
 	for (const file of files) {
 		const path = resolve(options.cwd, file);
 		let exports: Readonly<Record<string, unknown>>;
@@ -601,6 +615,16 @@ export async function loadTopologyFiles(
 				};
 			canaryTrials.push(trial);
 		}
+		for (const watch of parsed.releaseWatches ?? []) {
+			if (releaseWatches.some(({ camp }) => camp === watch.camp))
+				return {
+					ok: false,
+					code: "cd-topology-invalid",
+					message: `${file}: Camp ${watch.camp} has a release watch in another file.`,
+					remediation: "Declare one release watch for a Camp.",
+				};
+			releaseWatches.push(watch);
+		}
 		out.push(...parsed.value);
 	}
 	return {
@@ -609,6 +633,7 @@ export async function loadTopologyFiles(
 		...(routes.size > 0 ? { routes } : undefined),
 		actionExecutors,
 		canaryTrials,
+		releaseWatches,
 		...(trustPolicy ? { trustPolicy } : undefined),
 		...(fanoutCost ? { fanoutCost } : undefined),
 	};

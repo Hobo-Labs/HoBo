@@ -103,6 +103,8 @@ comma-separated list, the environment's first):
   pipeline's [ACTION tasks](#promotion-tasks).
 - a Yard module that exports `canaryTrials`: the staging Camps that may run
   [one bounded canary reduction](#rehearse-a-canary-reduction).
+- a Yard module that exports `releaseWatches`: the Camps whose canaries HoBo
+  [watches for incidents](#watch-a-canary-for-incidents).
 
 ### Publication Camps (catalog resolver realizers)
 
@@ -453,7 +455,7 @@ export const canaryTrials = [
     errors: {
       endpoint: "https://metrics.example.com",
       credential: "owner://METRICS_TOKEN",
-      rate: 'sum(rate(http_errors_total{build="$build"}[1m])) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / sum(rate(http_requests_total{build="$build"}[1m]))',
       requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
       limit: 0.05,
       minRequests: 100,
@@ -503,6 +505,104 @@ the journal and does not reduce again. Until then all traffic stays on the old
 version.
 [Staging canary trial](../../packages/internal/cd/core/src/rollout/README.md#staging-canary-trial)
 describes the states.
+
+### Watch a canary for incidents
+
+`hobo serve cd` can compare a canary with the version it replaces every minute,
+send a notice when the canary fails, and record when the service has recovered.
+This is off unless a Yard module declares it for a Camp:
+
+```js
+export const releaseWatches = [
+  {
+    camp: "edge/staging",
+    response: "observe",
+    notify: "log",
+    errors: {
+      endpoint: "https://metrics.example.com",
+      credential: "owner://METRICS_TOKEN",
+      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
+      limit: 0.05,
+      minRequests: 100,
+    },
+    availability: {
+      baseline: "https://checkout-old.example.com/healthz",
+      candidate: "https://checkout-new.example.com/healthz",
+    },
+    reconciliation: { maxLagSeconds: 300 },
+  },
+];
+```
+
+`errors` works as in [a canary reduction](#rehearse-a-canary-reduction). Keep the
+`or vector(0)`: a build without errors may have no error series yet, and a
+missing series is not read as zero. A minute with fewer than `minRequests` repeats
+the last measured rate for up to two minutes, then counts as a `telemetry-gap`.
+`availability` names one HTTPS URL that always reaches the old version and one
+that always reaches the new one. HoBo sends `HEAD`: any 2xx is up and any 5xx is
+down. The new version is also down if only it cannot be reached. `maxLagSeconds` is how long the Camp may differ from its desired state.
+
+| Field | Values |
+|---|---|
+| `response` | `observe` (default) only reports. `supervised` also asks a person to stop the canary, on staging Camps only |
+| `notify` | `log` (default) writes to standard error. `on-call` also [pages](#on-call-paging) |
+
+The host refuses to start if the Camp is not managed, has no Station traffic
+route, or also has a canary trial. It also refuses `supervised` outside staging,
+`on-call` without paging configured, a journal other than SQLite, and
+`--simulate`. The release host runs no watches.
+
+| Signal | Meaning |
+|---|---|
+| `application` | The new version's error rate is above `limit` |
+| `infrastructure` | The new version does not answer |
+| `control` | The Camp stays away from its desired state for longer than `maxLagSeconds` |
+| `mixed` | More than one of these |
+| `telemetry-gap` | HoBo could not measure, or the old version is failing too |
+
+A notice needs no AI model. If the signal of an open incident changes, HoBo
+sends another notice with the same incident ID. A host that was down for more
+than a minute during a canary reports `telemetry-gap`, because nothing measured
+availability in that time.
+
+`supervised` asks for `abort` only when the new version's error rate is above
+`limit` and the old version's is not. Nothing happens until someone approves. If
+the incident ends first, HoBo withdraws the request.
+
+#### Run the staging recovery trial
+
+Use a staging Camp whose Station routes traffic by weight, and a build that you
+can make fail, for example with a flag that returns errors.
+
+1. Declare the watch with `response: "supervised"`. Start
+   `hobo serve cd --yard ./hobo.yards.ts` and send its standard error to
+   `cd-host.log`.
+2. Promote the build with a canary. Wait about five minutes, until the
+   `release-watch` check of `GET /readyz` starts with `watching`.
+3. Make the new version fail and write down the time. A
+   `hobo_cd_release_incident` line appears in `cd-host.log`, usually within four
+   minutes.
+4. Find the request to abort, and approve it with the ID that `status` prints:
+
+   ```sh
+   hobo cd status --yard ./hobo.yards.ts
+   hobo cd approve proposal_1 --yard ./hobo.yards.ts
+   ```
+
+5. When the check starts with `recovering`, kill the host with `kill -9` and
+   start it again. It continues from the journal, does not abort twice and does
+   not repeat the notice.
+6. Wait for the `hobo_cd_release_incident_ended` line. Recovery needs five
+   healthy minutes in a row. `detectedAt` minus your time from step 3 is the
+   detection time. `seconds` is the time from detection to recovery.
+
+To rehearse a provider fault, make only the new version's URL answer 503. To
+rehearse a blackout, stop the metrics endpoint. HoBo reports both and does not
+ask to abort.
+
+A `result` of `unverified` means the canary has been gone for 30 minutes but
+recovery could not be measured. `superseded` means another version replaced it.
 
 ### Running a verification again
 

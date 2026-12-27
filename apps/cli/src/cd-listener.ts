@@ -145,19 +145,25 @@ export function sanitizedCdHealth(report: HealthReport): HealthReport {
 	const checks: { name: string; ok: boolean; detail: string }[] = [];
 	let reconcilers: boolean | undefined;
 	let other: boolean | undefined;
-	const trials = report.checks.filter(({ name }) =>
-		name.startsWith("canary-trial:"),
-	);
-	if (trials.length > 0)
-		checks.push({
-			name: "canary-trial",
-			ok: trials.every(({ ok }) => ok),
-			detail: [
-				...new Set(trials.map(({ detail }) => detail.replace(/ \(.*$/su, ""))),
-			].join(", "),
-		});
+	const loops = new Set<HealthReport["checks"][number]>();
+	for (const name of ["canary-trial", "release-watch"]) {
+		const matching = report.checks.filter((check) =>
+			check.name.startsWith(`${name}:`),
+		);
+		for (const check of matching) loops.add(check);
+		if (matching.length > 0)
+			checks.push({
+				name,
+				ok: matching.every(({ ok }) => ok),
+				detail: [
+					...new Set(
+						matching.map(({ detail }) => detail.replace(/ \(.*$/su, "")),
+					),
+				].join(", "),
+			});
+	}
 	for (const check of report.checks) {
-		if (trials.includes(check)) continue;
+		if (loops.has(check)) continue;
 		if (check.name.startsWith("reconciler:")) {
 			reconcilers = (reconcilers ?? true) && check.ok;
 		} else if (SAFE_CHECK_NAMES.has(check.name)) {

@@ -13,17 +13,22 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PromotionState, ReconcileStatus } from "@hobo/cd-core";
 import type { CanaryTrialSubject } from "@hobo/cd-core/rollout";
+import { createBoundedFetchTransport } from "@hobo/core";
 import { expect, type TestContext, vi } from "vitest";
 import { z } from "zod";
 import { packageApplication } from "../../src/cd-application.js";
 import type { DeclaredCanaryTrial } from "../../src/cd-canary-trial.js";
 import { runCdDeploySubcommand } from "../../src/cd-deploy.js";
+import type { DeclaredReleaseWatch } from "../../src/cd-release-watch.js";
 import { type CdRuntime, openCdRuntime } from "../../src/cd-runtime.js";
+import { startCdServer } from "../../src/cd-serve.js";
 import { campIdOf } from "../../src/cd-topology.js";
 import { YARD_SERVING_SUITE } from "../../src/cd-yard-traffic.js";
+import { createSelfHostedHttpsFixture } from "./https-fixture.js";
 
 const HOBO = fileURLToPath(new URL("../../dist/bin/hobo.js", import.meta.url));
 export const campId = campIdOf("edge", "staging");
+const CLOCK = new URL("./scaled-clock.mjs", import.meta.url).href;
 const MINUTE_MS = 60_000;
 const DURATION_MS = 20_000;
 const shiftSchema = z.object({
@@ -35,6 +40,7 @@ export type Health =
 	| "healthy"
 	| "regression"
 	| "shared-dependency-outage"
+	| "provider-fault"
 	| "blackout";
 
 async function listen(server: Server) {
@@ -67,19 +73,35 @@ async function stationHome() {
 	return { home, at, station, env };
 }
 
+function minuteErrors(endpoint: string) {
+	return {
+		endpoint,
+		rate: 'app_error_ratio{build="$build"}[1m]',
+		requests: 'app_requests{build="$build"}[1m]',
+		limit: 0.05,
+		minRequests: 100,
+	};
+}
+
+function watchDeclaration(endpoint: string, origin: string) {
+	return {
+		camp: campId,
+		errors: minuteErrors(endpoint),
+		availability: {
+			baseline: `${origin}/old`,
+			candidate: `${origin}/new`,
+		},
+		reconciliation: { maxLagSeconds: 120 },
+	};
+}
+
 function declaration(endpoint: string, mode: string) {
 	return {
 		camp: campId,
 		mode,
 		durationMs: DURATION_MS,
 		operator: "ops-lead",
-		errors: {
-			endpoint,
-			rate: 'app_error_ratio{build="$build"}[1m]',
-			requests: 'app_requests{build="$build"}[1m]',
-			limit: 0.05,
-			minRequests: 100,
-		},
+		errors: minuteErrors(endpoint),
 		observer: {
 			name: "edge-router",
 			endpoint,
@@ -92,10 +114,14 @@ export async function refusedTrial({
 	station: name = "staging",
 	simulate = false,
 	trial = {},
+	watch,
+	host = false,
 }: Readonly<{
+	host?: boolean;
 	station?: string;
 	simulate?: boolean;
-	trial?: Partial<DeclaredCanaryTrial>;
+	trial?: Partial<DeclaredCanaryTrial> | null;
+	watch?: Partial<DeclaredReleaseWatch>;
 }>) {
 	const { home, at, station, env } = await stationHome();
 	try {
@@ -103,10 +129,25 @@ export async function refusedTrial({
 		await writeFile(at("grants.json"), "[]", { mode: 0o600 });
 		await writeFile(
 			at("trial.json"),
-			JSON.stringify([
-				{ ...declaration("http://127.0.0.1:9", "manual"), ...trial },
-			]),
+			JSON.stringify(
+				trial
+					? [{ ...declaration("http://127.0.0.1:9", "manual"), ...trial }]
+					: [],
+			),
 		);
+		if (watch)
+			await writeFile(
+				at("watches.json"),
+				JSON.stringify([
+					{
+						...watchDeclaration(
+							"http://127.0.0.1:9",
+							"https://checkout.example.test",
+						),
+						...watch,
+					},
+				]),
+			);
 		const result = await openCdRuntime({
 			home,
 			cwd: home,
@@ -115,8 +156,22 @@ export async function refusedTrial({
 			topologyFiles: [station],
 		});
 		if (!result.ok) return result.reasons;
-		await result.value.close();
-		return [];
+		if (!host) {
+			await result.value.close();
+			return [];
+		}
+		return await startCdServer({
+			runtime: result.value,
+			host: "127.0.0.1",
+			port: 0,
+			log: () => {},
+		}).then(
+			async (server) => {
+				await server.close();
+				return [];
+			},
+			(error: Error) => [{ message: error.message }],
+		);
 	} finally {
 		await rm(home, { recursive: true, force: true });
 	}
@@ -149,6 +204,8 @@ export async function trialSubject({
 export async function canaryWorld(
 	mode: "shadow" | "manual" | "preauthorized",
 	onTestFinished: TestContext["onTestFinished"],
+	watch?: Partial<DeclaredReleaseWatch>,
+	speed = 1,
 ) {
 	const { home, at, station, env } = await stationHome();
 	const builds = new Map<string, "baseline" | "candidate">();
@@ -212,8 +269,40 @@ export async function canaryWorld(
 	const endpoint = `http://127.0.0.1:${port}`;
 	await writeFile(
 		at("trial.json"),
-		JSON.stringify([declaration(endpoint, mode)]),
+		JSON.stringify(watch ? [] : [declaration(endpoint, mode)]),
 	);
+	const baseMs = Date.now();
+	const clock = () =>
+		vi.isFakeTimers()
+			? Date.now()
+			: Math.floor(baseMs + (Date.now() - baseMs) * speed);
+	const probe = await createSelfHostedHttpsFixture((request, response) => {
+		const health = healthAt(clock());
+		if (health === "blackout") {
+			request.socket.destroy();
+			return;
+		}
+		response.statusCode =
+			health === "provider-fault" && request.url === "/new" ? 503 : 200;
+		response.end();
+	});
+	const probeOrigin = probe.origin;
+	if (watch)
+		await writeFile(
+			at("watches.json"),
+			JSON.stringify([
+				{ ...watchDeclaration(endpoint, probeOrigin), ...watch },
+			]),
+		);
+	const trusting = probe.fetchImpl;
+	const http = createBoundedFetchTransport({
+		fetchImpl: (input, init) =>
+			String(input instanceof Request ? input.url : input).startsWith(
+				probeOrigin,
+			)
+				? trusting(input, init)
+				: fetch(input, init),
+	});
 
 	let now = Date.now() - 29 * MINUTE_MS;
 	const hosts: Awaited<ReturnType<typeof open>>[] = [];
@@ -223,6 +312,7 @@ export async function canaryWorld(
 			cwd: home,
 			env,
 			simulate: false,
+			http,
 			topologyFiles: [station],
 			now: clock,
 		});
@@ -339,6 +429,7 @@ export async function canaryWorld(
 		for (const child of children) child.kill("SIGKILL");
 		metrics.closeAllConnections();
 		metrics.close();
+		await probe.close();
 		for (const host of hosts) await host.close();
 		await rm(home, { recursive: true, force: true });
 	});
@@ -350,6 +441,12 @@ export async function canaryWorld(
 				HOME: home,
 				HOBO_HOME: home,
 				NODE_NO_WARNINGS: "1",
+				NODE_EXTRA_CA_CERTS: probe.certificatePath,
+				...(speed !== 1 && {
+					NODE_OPTIONS: `--import=${CLOCK}`,
+					TEST_CLOCK_BASE_MS: String(baseMs),
+					TEST_CLOCK_SPEED: String(speed),
+				}),
 				...env,
 			},
 			stdio: ["ignore", "pipe", "pipe"],
@@ -383,22 +480,24 @@ export async function canaryWorld(
 			},
 			{ timeout: 30_000, interval: 100 },
 		);
+		const check = async (wanted: string) => {
+			const report = z
+				.object({
+					checks: z.array(z.object({ name: z.string(), detail: z.string() })),
+				})
+				.parse(await (await fetch(`${url}/readyz`)).json());
+			return report.checks.find(({ name }) => name === wanted)?.detail;
+		};
 		return {
 			child,
 			output,
-			async trial() {
-				const report = z
-					.object({
-						checks: z.array(z.object({ name: z.string(), detail: z.string() })),
-					})
-					.parse(await (await fetch(`${url}/readyz`)).json());
-				return report.checks.find(({ name }) => name === "canary-trial")
-					?.detail;
-			},
+			trial: () => check("canary-trial"),
+			watch: () => check("release-watch"),
 		};
 	}
 	return {
 		faults,
+		clock,
 		shifts,
 		serve,
 		seededAtMs: now,
