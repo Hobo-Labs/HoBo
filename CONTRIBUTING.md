@@ -74,7 +74,8 @@ Root verification uses `node --run` to launch each script in order. Root unit
 tasks ignore installed dependencies, build output, Astro state and Turbo logs.
 Their inputs still include workspace sources, shared test setup and fixtures.
 
-`pnpm run test:schema` checks every model package against the same clean stamps
+`pnpm run test:schema` builds core and data-cqrs before loading the CUE checker,
+which imports the built core package even in a fresh checkout. It checks every model package against the same clean stamps
 as `pnpm run codegen:check:affected`. An empty cache runs the full generator.
 Changes to the CUE, Go or Node version pins invalidate all clean stamps.
 Subsequent checks revalidate changed inputs and generated files. A symbolic
