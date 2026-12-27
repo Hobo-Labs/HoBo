@@ -1112,8 +1112,8 @@ candidate keeps isolated homes and SQLite setup. The development project retains
 setup. Scripts test workers share Node bytecode within each validation job.
 Workspace shard batches share one prerequisite build even with a single test worker.
 Each remaining shard runs against those build outputs with isolated scratch space
-and with Turbo test-result replay disabled. That space is under `/dev/shm` when it
-is held in memory, has 512 MiB free for each concurrent command and can run a
+and with Turbo test-result replay disabled. That space, and that of a job running
+one shard, is under `/dev/shm` when it is held in memory, has 512 MiB free for each concurrent command and can run a
 script. On disk every SQLite commit waits for its file to be written, so a test
 with a hundred commits runs at the speed of the runner's disk. Otherwise the files
 stay on disk and a notice titled "Workspace tests keep their files on disk" gives

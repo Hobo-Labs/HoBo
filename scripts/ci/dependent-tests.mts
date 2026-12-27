@@ -2048,18 +2048,29 @@ function runPlan(
 		const exit = installChromiumForWorkspaceTests([plan]);
 		if (exit !== 0) return exit;
 	}
+	const concurrency = process.env.HOBO_TURBO_CONCURRENCY ?? "100%";
+	const memory = memoryScratchParent(concurrentTasks(concurrency));
+	const scratch = memory && mkdtempSync(join(memory, SHARD_SCRATCH_PREFIX));
+	const env = scratch
+		? { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch }
+		: process.env;
 	let status = 0;
-	for (const args of planCommands(
-		plan,
-		turboArgs,
-		process.env.HOBO_TURBO_CONCURRENCY ?? "100%",
-		turboTestGraph,
-		buildConcurrencyFromEnv(),
-	)) {
-		const { command, prefix } = workspaceTurbo(args);
-		console.log(`$ ${command} ${prefix.join(" ")}`);
-		const exit = spawnSync(command, prefix, { stdio: "inherit" }).status ?? 1;
-		if (exit !== 0) status = exit;
+	try {
+		for (const args of planCommands(
+			plan,
+			turboArgs,
+			concurrency,
+			turboTestGraph,
+			buildConcurrencyFromEnv(),
+		)) {
+			const { command, prefix } = workspaceTurbo(args);
+			console.log(`$ ${command} ${prefix.join(" ")}`);
+			const exit =
+				spawnSync(command, prefix, { stdio: "inherit", env }).status ?? 1;
+			if (exit !== 0) status = exit;
+		}
+	} finally {
+		if (scratch) rmSync(scratch, { recursive: true, force: true });
 	}
 	return status;
 }
@@ -2356,14 +2367,34 @@ export function memoryScratchRefusal(
 	}
 }
 
-function workspaceScratchParent(preferred: string, commands: number): string {
+function memoryScratchParent(commands: number): string | undefined {
 	const refusal = memoryScratchRefusal(commands);
-	if (refusal !== undefined)
-		console.log(
-			`::notice title=Workspace tests keep their files on disk::${refusal}. Every SQLite commit in them waits for the disk.`,
-		);
-	const candidates = [tmpdir(), "/tmp", preferred, MEMORY_SCRATCH];
-	if (refusal === undefined) candidates.unshift(MEMORY_SCRATCH);
+	if (refusal === undefined) return MEMORY_SCRATCH;
+	console.log(
+		`::notice title=Workspace tests keep their files on disk::${refusal}. Every SQLite commit in them waits for the disk.`,
+	);
+	return undefined;
+}
+
+export function concurrentTasks(
+	concurrency: string,
+	cpus: number = availableParallelism(),
+): number {
+	const share = /^(\d+(?:\.\d+)?)%$/u.exec(concurrency)?.[1];
+	const tasks =
+		share === undefined ? Number(concurrency) : (cpus * Number(share)) / 100;
+	return Number.isFinite(tasks) ? Math.max(1, Math.floor(tasks)) : cpus;
+}
+
+function workspaceScratchParent(preferred: string, commands: number): string {
+	const memory = memoryScratchParent(commands);
+	const candidates = [
+		...(memory ? [memory] : []),
+		tmpdir(),
+		"/tmp",
+		preferred,
+		MEMORY_SCRATCH,
+	];
 	for (const dir of new Set(candidates)) {
 		if (!isAbsolute(dir)) continue;
 		try {

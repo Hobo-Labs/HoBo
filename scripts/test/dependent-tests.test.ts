@@ -21,6 +21,7 @@ import {
 	BUILD_TASK_MB,
 	batchWorkspaceBuild,
 	buildTaskConcurrency,
+	concurrentTasks,
 	createWalker,
 	exportTarget,
 	memoryScratchRefusal,
@@ -633,6 +634,10 @@ if (process.env.FIXTURE_MODE === "seed") {
 }
 assert.equal(built, "new");
 const scratch = process.env.TMPDIR;
+if (process.env.FIXTURE_MODE === "lone") {
+  appendFileSync("../../lone.fixture-log", scratch + "\\n");
+  process.exit(0);
+}
 assert.equal(process.env.TMP, scratch);
 assert.equal(process.env.TEMP, scratch);
 assert.ok(Buffer.byteLength(scratch) <= 27);
@@ -729,6 +734,17 @@ if (process.env.FIXTURE_MODE === "parallel") {
 			shards.stdout.includes("::notice title=Workspace tests keep"),
 			refusal !== undefined,
 		);
+		succeeded(run(process.execPath, [planner, "--shard=0/1", "--run"], "lone"));
+		for (const used of readFileSync(join(cwd, "lone.fixture-log"), "utf8")
+			.trim()
+			.split("\n")) {
+			assert.equal(
+				used.startsWith("/dev/shm/"),
+				memoryScratchRefusal(concurrentTasks("100%")) === undefined,
+				used,
+			);
+			assert.equal(existsSync(used), used === scratch);
+		}
 		write("packages/lib/input", "broken");
 		const failed = run(process.execPath, command);
 		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
@@ -762,6 +778,15 @@ describe("workspace test files in memory", () => {
 			? "no tmpfs at /dev/shm"
 			: false;
 	const accepts = () => true;
+	it("counts the tasks a Turbo concurrency allows", () => {
+		for (const [concurrency, tasks] of [
+			["100%", 4],
+			["50%", 2],
+			["10%", 1],
+			["3", 3],
+		] as const)
+			assert.equal(concurrentTasks(concurrency, 4), tasks);
+	});
 	it("refuses a directory on disk or one that is missing", () => {
 		assert.match(
 			String(memoryScratchRefusal(1, "/proc", accepts)),
