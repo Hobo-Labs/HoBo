@@ -2,6 +2,7 @@ import {
 	mkdir,
 	mkdtemp,
 	readdir,
+	readFile,
 	rm,
 	symlink,
 	writeFile,
@@ -86,7 +87,11 @@ function named(
 	revoke: () => Promise<void>,
 	present: () => Promise<boolean> = async () => false,
 ): LocalRealization {
-	return { physicalName, revoke, present };
+	return {
+		physicalName: `hobo-local--in-process-worker--${physicalName}`,
+		revoke,
+		present,
+	};
 }
 
 describe("revoking real local resources", () => {
@@ -308,6 +313,69 @@ describe("revoking real local resources", () => {
 		expect(order).toEqual(["served", "closed"]);
 	});
 
+	it("retries a failed close and remembers the successful attempt", async () => {
+		const loop = createLocalDownLoop();
+		let calls = 0;
+		const worker = revocableWorkerRealization(
+			"mailer",
+			() => new Response("ok"),
+			() => {
+				calls++;
+				if (calls === 1) throw new Error("close failed");
+			},
+		);
+		loop.register(worker);
+		expect((await loop.down()).remaining).toMatchObject([
+			{ physicalName: worker.physicalName, reason: "Error: close failed" },
+		]);
+		expect((await loop.down()).revoked).toEqual([worker.physicalName]);
+		await worker.revoke();
+		expect(calls).toBe(2);
+	});
+
+	it("shares a teardown even when callers revoke the worker directly", async () => {
+		const closing = gate();
+		let calls = 0;
+		const worker = revocableWorkerRealization(
+			"mailer",
+			() => new Response("ok"),
+			async () => {
+				calls++;
+				await closing.opened;
+			},
+		);
+		const first = worker.revoke();
+		const second = worker.revoke();
+		await setImmediate();
+		closing.open();
+		await Promise.all([first, second]);
+		expect(calls).toBe(1);
+	});
+
+	it("tracks a request before its handler can revoke the worker", async () => {
+		const served = gate();
+		const order: string[] = [];
+		let stopping: Promise<void> | undefined;
+		const worker = revocableWorkerRealization(
+			"mailer",
+			async () => {
+				stopping = worker.revoke();
+				await served.opened;
+				order.push("served");
+				return new Response("ok");
+			},
+			() => {
+				order.push("closed");
+			},
+		);
+		const serving = worker.handle(new Request("http://mailer.local/"));
+		await setImmediate();
+		served.open();
+		await serving;
+		await stopping;
+		expect(order).toEqual(["served", "closed"]);
+	});
+
 	it("claims revocation for exactly the products the loop can revoke", () => {
 		const names = [
 			localHttpServerRealization("x", createServer()),
@@ -326,6 +394,80 @@ describe("revoking real local resources", () => {
 });
 
 describe("the down loop", () => {
+	it("guards the loop before calling the first revoker", async () => {
+		const loop = createLocalDownLoop();
+		let nested: Promise<unknown> | undefined;
+		let calls = 0;
+		let refused = false;
+		loop.register(
+			named("first", async () => {
+				calls++;
+				if (calls !== 1) return;
+				try {
+					loop.register(named("late", async () => {}));
+				} catch {
+					refused = true;
+				}
+				nested = loop.down();
+			}),
+		);
+		const first = loop.down();
+		await first;
+		expect(calls).toBe(1);
+		expect(nested).toBe(first);
+		expect(refused).toBe(true);
+	});
+
+	it("does not delete a replacement after a late confirmation", async () => {
+		const release = gate();
+		const confirmed = gate();
+		const loop = createLocalDownLoop(20);
+		const file = localSqliteFilePath(directory, "orders");
+		await writeFile(file, "original");
+		const original = localSqliteFileRealization(
+			"orders",
+			file,
+			() => release.opened,
+		);
+		loop.register({
+			...original,
+			async present() {
+				const present = await original.present();
+				confirmed.open();
+				return present;
+			},
+		});
+		expect((await loop.down()).remaining).toHaveLength(1);
+		release.open();
+		await confirmed.opened;
+		await writeFile(file, "replacement");
+		expect((await loop.down()).revoked).toEqual([original.physicalName]);
+		expect(await readFile(file, "utf8")).toBe("replacement");
+	});
+
+	it("requires a physical name that can be recorded in the down report", () => {
+		const loop = createLocalDownLoop();
+		expect(() =>
+			loop.register({
+				...named("valid", async () => {}),
+				physicalName: "invalid",
+			}),
+		).toThrow();
+	});
+
+	it("continues after a rejection without a printable reason", async () => {
+		const loop = createLocalDownLoop();
+		const fine = named("fine", async () => {});
+		loop.register(fine);
+		loop.register(named("empty", () => Promise.reject("")));
+		loop.register(named("opaque", () => Promise.reject(Object.create(null))));
+		const report = await loop.down();
+		expect(report.revoked).toEqual([fine.physicalName]);
+		expect(report.remaining).toHaveLength(2);
+		for (const failure of report.remaining)
+			expect(failure.reason.length).toBeGreaterThan(0);
+	});
+
 	it("revokes in reverse order, reports what remains and converges on the next run", async () => {
 		const file = localSqliteFilePath(directory, "orders");
 		const store = openStore("orders");
@@ -382,7 +524,10 @@ describe("the down loop", () => {
 		expect(await loop.down()).toMatchObject({
 			revoked: [],
 			remaining: [
-				{ physicalName: "stuck", reason: expect.stringContaining("still") },
+				{
+					physicalName: "hobo-local--in-process-worker--stuck",
+					reason: expect.stringContaining("still"),
+				},
 			],
 		});
 	});
@@ -392,10 +537,10 @@ describe("the down loop", () => {
 		loop.register(named("fine", async () => {}));
 		loop.register(named("hangs", () => new Promise(() => {})));
 		expect(await loop.down()).toMatchObject({
-			revoked: ["fine"],
+			revoked: ["hobo-local--in-process-worker--fine"],
 			remaining: [
 				{
-					physicalName: "hangs",
+					physicalName: "hobo-local--in-process-worker--hangs",
 					reason: "Error: not revoked within 20 ms",
 				},
 			],

@@ -1440,6 +1440,8 @@ The job, scheduler, KV and queue children finish client, registry and engine cle
 each test file through `environmentOverlay()` from `@hobo/core/scoped-overlay`,
 and removes the profile when the file ends.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Actor HTTP contracts
 
 The key-value and queue clients reach their actors through RivetKit's

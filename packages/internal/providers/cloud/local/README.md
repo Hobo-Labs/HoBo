@@ -42,7 +42,10 @@ it was observed gone. A resource that could not be removed within the time
 limit (30 seconds each, `createLocalDownLoop(timeoutMs)` changes it) appears in
 `remaining` with the reason, does not stop the others, and is tried again by the
 next `down()`. While the first attempt is still running, the next `down()` waits
-for it instead of starting a second one.
+for it instead of starting a second one. If removal finishes after the deadline,
+the next run reports that success without deleting a replacement at the same
+path. Custom realizations must register a physical name in the format returned
+by `deterministicLocalResourceName`.
 
 `teardown` and `close` must also succeed on a resource that is already closed.
 Three things are not waited for, so stop them first if they use a resource you

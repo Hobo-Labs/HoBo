@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
 import type { FetchHandler, Queue } from "@hobo/core";
 
+import { parseLocalPhysicalName } from "./_generated/cue/provider_local/parse.js";
 import {
 	type LocalDownReportRecord,
 	LocalDownReportRecordSchema,
@@ -37,12 +38,23 @@ const RESPONSE_GRACE_MS = 5_000;
 const SQLITE_FILE_SUFFIXES = ["-wal", "-shm", "-journal", ""] as const;
 const nothingToTearDown: Teardown = () => {};
 
+function deferred<T>() {
+	let resolve: (value: T | PromiseLike<T>) => void;
+	const promise = new Promise<T>((accept) => {
+		resolve = accept;
+	});
+	return { promise, resolve: (value: T | PromiseLike<T>) => resolve(value) };
+}
+
 function untilItSucceeds(teardown: Teardown): () => Promise<void> {
-	let done = false;
-	return async () => {
-		if (done) return;
-		await teardown();
-		done = true;
+	let attempt: Promise<void> | undefined;
+	return () => {
+		if (attempt) return attempt;
+		attempt = Promise.resolve().then(teardown);
+		void attempt.catch(() => {
+			attempt = undefined;
+		});
+		return attempt;
 	};
 }
 
@@ -74,13 +86,16 @@ export function createLocalDownLoop(
 	const attempts = new Map<string, Promise<void>>();
 	let running: Promise<LocalDownReport> | undefined;
 
-	function attempt(realization: LocalRealization): Promise<void> {
-		const { physicalName } = realization;
-		const pending =
-			attempts.get(physicalName) ??
-			revokeAndConfirm(realization).finally(() => {
-				attempts.delete(physicalName);
-			});
+	function attempt(
+		physicalName: string,
+		realization: LocalRealization,
+	): Promise<void> {
+		const active = attempts.get(physicalName);
+		if (active) return active;
+		const pending = revokeAndConfirm(realization);
+		void pending.catch(() => {
+			attempts.delete(physicalName);
+		});
 		attempts.set(physicalName, pending);
 		return pending;
 	}
@@ -89,14 +104,21 @@ export function createLocalDownLoop(
 		const report = create(LocalDownReportRecordSchema);
 		for (const [physicalName, realization] of [...registered].reverse()) {
 			try {
-				await within(timeoutMs, attempt(realization));
+				await within(timeoutMs, attempt(physicalName, realization));
+				attempts.delete(physicalName);
 				registered.delete(physicalName);
 				report.revoked.push(physicalName);
 			} catch (error) {
+				let reason: string;
+				try {
+					reason = String(error);
+				} catch {
+					reason = "";
+				}
 				report.remaining.push({
 					$typeName: "hobo.provider.local.LocalRemainingResourceRecord",
 					physicalName,
-					reason: String(error),
+					reason: reason || "local resource revocation failed",
 				});
 			}
 		}
@@ -110,14 +132,18 @@ export function createLocalDownLoop(
 				throw new Error(
 					`${physicalName} cannot be registered while down is running`,
 				);
+			parseLocalPhysicalName(physicalName);
 			if (registered.has(physicalName))
 				throw new Error(`${physicalName} is already registered`);
 			registered.set(physicalName, realization);
 		},
 		down(): Promise<LocalDownReport> {
-			running ??= revokeAll().finally(() => {
+			if (running) return running;
+			const run = deferred<LocalDownReport>();
+			running = run.promise.finally(() => {
 				running = undefined;
 			});
+			run.resolve(revokeAll());
 			return running;
 		},
 	});
@@ -250,17 +276,15 @@ function inMemoryRealization<Target, Handle>(
 	async function track<Result>(
 		run: (target: Target) => Promise<Result>,
 	): Promise<Result> {
-		const result = run(current());
-		const settled: Promise<void> = result.then(
-			() => {
-				inFlight.delete(settled);
-			},
-			() => {
-				inFlight.delete(settled);
-			},
-		);
-		inFlight.add(settled);
-		return result;
+		const target = current();
+		const settled = deferred<void>();
+		inFlight.add(settled.promise);
+		try {
+			return await run(target);
+		} finally {
+			inFlight.delete(settled.promise);
+			settled.resolve(undefined);
+		}
 	}
 	return Object.freeze({
 		physicalName,
