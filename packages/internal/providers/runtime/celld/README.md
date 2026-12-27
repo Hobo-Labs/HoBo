@@ -56,3 +56,7 @@ workspace already installs, under the repository root that `repoRoot` from
 `@hobo/repo-root` finds. Neither lookup can turn a live test into a skip.
 Baremetal diagnostics bind an ephemeral loopback port rather than assuming the
 default 8080 is free.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
