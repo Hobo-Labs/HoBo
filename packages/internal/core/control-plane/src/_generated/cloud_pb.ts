@@ -13,8 +13,6 @@ export const file_cloud: GenFile = /*@__PURE__*/
   fileDesc("CgtjbG91ZC5wcm90bxIKaG9iby5jbG91ZCLFAQoOUmVzb3VyY2VJbnRlbnQSDAoEbmFtZRgBIAEoCRIMCgRwb3J0GAIgASgJEg8KB3JlcXVpcmUYAyADKAkSDgoGcHJlZmVyGAQgAygJEhMKC25lZ290aWF0aW9uGAUgASgJEgwKBGRlcHMYBiADKAkSDgoGcmVnaW9uGAcgASgJEhEKCW9iamVjdGl2ZRgIIAEoCRIwCglwbGFjZW1lbnQYCSABKAsyHS5ob2JvLmNsb3VkLlBsYWNlbWVudENyaXRlcmlhIkQKGVBsYWNlbWVudFByb3BlcnR5U2VsZWN0b3ISCwoDa2V5GAEgASgJEgoKAm9wGAIgASgJEg4KBnZhbHVlcxgDIAMoCSJJChVQbGFjZW1lbnRBZmZpbml0eVJ1bGUSDAoEbW9kZRgBIAEoCRITCgt0YXJnZXRfcG9ydBgCIAEoCRINCgVzY29wZRgDIAEoCSIkCg9QbGFjZW1lbnRTcHJlYWQSEQoJZGltZW5zaW9uGAEgASgJIh8KDlBsYWNlbWVudFBpY2tOEg0KBWNvdW50GAEgASgNIt0BChFQbGFjZW1lbnRDcml0ZXJpYRI4CglzZWxlY3RvcnMYASADKAsyJS5ob2JvLmNsb3VkLlBsYWNlbWVudFByb3BlcnR5U2VsZWN0b3ISNQoKYWZmaW5pdGllcxgCIAMoCzIhLmhvYm8uY2xvdWQuUGxhY2VtZW50QWZmaW5pdHlSdWxlEisKBnNwcmVhZBgDIAEoCzIbLmhvYm8uY2xvdWQuUGxhY2VtZW50U3ByZWFkEioKBnBpY2tfbhgEIAEoCzIaLmhvYm8uY2xvdWQuUGxhY2VtZW50UGlja04ipQIKFVJlc291cmNlRGVmaW5pdGlvblJlZhIKCgJpZBgBIAEoCRITCgtwcm92aWRlcl9pZBgCIAEoCRIMCgRwb3J0GAMgASgJEhAKCGZlYXR1cmVzGAQgAygJEg8KB3JlZ2lvbnMYBSADKAkSEwoLc3BlY2lmaWNpdHkYBiABKA0SEAoIcHJpb3JpdHkYByABKA0SEAoIY29zdF9za3UYCCABKAkSEQoJY29zdF91bml0GAkgASgJEhYKDm1hcmdpbmFsX3ByaWNlGAogASgJEhsKDnByaWNpbmdfc3RhdHVzGAsgASgJSACIAQESFwoKcHJvZHVjdF9pZBgMIAEoCUgBiAEBQhEKD19wcmljaW5nX3N0YXR1c0INCgtfcHJvZHVjdF9pZCIyChFDYXBhYmlsaXR5VmVyZGljdBIMCgRraW5kGAEgASgJEg8KB21pc3NpbmcYAiADKAkiZAoPUmFua2VkQ2FuZGlkYXRlEhUKDWRlZmluaXRpb25faWQYASABKAkSEwoLcHJvdmlkZXJfaWQYAiABKAkSEwoLc3BlY2lmaWNpdHkYAyABKA0SEAoIcHJpb3JpdHkYBCABKA0iOgoRUmVqZWN0ZWRDYW5kaWRhdGUSFQoNZGVmaW5pdGlvbl9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAki+wEKGkZpbmFuY2lhbFJvdXRpbmdEaXNjbG9zdXJlEhkKEWJ1ZGdldF9ldmFsdWF0aW9uGAEgASgJEhoKEmJ1ZGdldF9yZXNlcnZhdGlvbhgCIAEoCRIWCg5wcmljaW5nX3NvdXJjZRgDIAEoCRIVCg1yYW5raW5nX29yZGVyGAQgAygJEhsKE3VucHJpY2VkX2NhbmRpZGF0ZXMYBSADKAkSHgoWdW5wYXJzZWFibGVfY2FuZGlkYXRlcxgGIAMoCRIhChRjb3N0X29wdGltdW1fY2xhaW1lZBgHIAEoCEgAiAEBQhcKFV9jb3N0X29wdGltdW1fY2xhaW1lZCK1BQoMTWF0Y2hEZWNpZGVkEhUKDWRlcGxveW1lbnRfaWQYASABKAkSEAoIcmVzb3VyY2UYAiABKAkSDgoGd2lubmVyGAMgASgJEhMKC3Byb3ZpZGVyX2lkGAQgASgJEgwKBHBvcnQYBSABKAkSEwoLc3BlY2lmaWNpdHkYBiABKA0SEQoJb2JqZWN0aXZlGAggASgJEg4KBnJlZ2lvbhgJIAEoCRIRCglyYXRpb25hbGUYCiABKAkSLAoHcmFua2luZxgMIAMoCzIbLmhvYm8uY2xvdWQuUmFua2VkQ2FuZGlkYXRlEjoKE3JlamVjdGVkX2NhbmRpZGF0ZXMYDSADKAsyHS5ob2JvLmNsb3VkLlJlamVjdGVkQ2FuZGlkYXRlEgsKA3RpZRgOIAEoCBIcChRjYXRhbG9nX2NvbnRlbnRfaGFzaBgPIAEoCRIXCgpwcm9kdWN0X2lkGBAgASgJSACIAQESFAoMYXBwbGllZF9yb3dzGBEgAygJElMKFnJlYWxpemF0aW9uX3BhcmFtZXRlcnMYEiADKAsyMy5ob2JvLmNsb3VkLk1hdGNoRGVjaWRlZC5SZWFsaXphdGlvblBhcmFtZXRlcnNFbnRyeRIZChFub25fcG9ydGFibGVfcm93cxgTIAMoCRJBChFmaW5hbmNpYWxfcm91dGluZxgUIAEoCzImLmhvYm8uY2xvdWQuRmluYW5jaWFsUm91dGluZ0Rpc2Nsb3N1cmUSIQoUY2F0YWxvZ19vcmdhbml6YXRpb24YFSABKAlIAYgBARo8ChpSZWFsaXphdGlvblBhcmFtZXRlcnNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBQg0KC19wcm9kdWN0X2lkQhcKFV9jYXRhbG9nX29yZ2FuaXphdGlvbiLFAgoMUmVzb3VyY2VQbGFuEgwKBG5hbWUYASABKAkSDAoEcG9ydBgCIAEoCRIQCghwcm92aWRlchgDIAEoCRIMCgRkZXBzGAQgAygJEhAKCHN0cmF0ZWd5GAUgASgJEg4KBnJlZ2lvbhgGIAEoCRIVCg1kZXBsb3ltZW50X2lkGAcgASgJEhIKCnByb2R1Y3RfaWQYCCABKAkSUwoWcmVhbGl6YXRpb25fcGFyYW1ldGVycxgJIAMoCzIzLmhvYm8uY2xvdWQuUmVzb3VyY2VQbGFuLlJlYWxpemF0aW9uUGFyYW1ldGVyc0VudHJ5EhkKEW5vbl9wb3J0YWJsZV9yb3dzGAogAygJGjwKGlJlYWxpemF0aW9uUGFyYW1ldGVyc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiegoORGVwbG95bWVudFBsYW4SDgoGc2NoZW1hGAEgASgJEisKCXJlc291cmNlcxgCIAMoCzIYLmhvYm8uY2xvdWQuUmVzb3VyY2VQbGFuEhgKEGRlcGVuZGVuY3lfb3JkZXIYAyADKAkSEQoJb2JqZWN0aXZlGAQgASgJImcKEURlcGxveW1lbnRQbGFubmVkEhUKDWRlcGxveW1lbnRfaWQYASABKAkSEQoJcGxhbl9oYXNoGAIgASgJEigKBHBsYW4YAyABKAsyGi5ob2JvLmNsb3VkLkRlcGxveW1lbnRQbGFuIqUBCg9QbGFuUmVtZWRpYXRpb24SEAoIcmVzb3VyY2UYASABKAkSDAoEY29kZRgCIAEoCRIVCg1yZXF1aXJlZF9wb3J0GAMgASgJEhkKEXJlcXVpcmVkX2ZlYXR1cmVzGAQgAygJEg8KB21pc3NpbmcYBSADKAkSGgoSc3VnZ2VzdGVkX3Byb3ZpZGVyGAYgASgJEhMKC3JlbWVkaWF0aW9uGAcgASgJInIKFkRlcGxveW1lbnRQbGFuUmVqZWN0ZWQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRIOCgZyZWFzb24YAiABKAkSMQoMcmVtZWRpYXRpb25zGAMgAygLMhsuaG9iby5jbG91ZC5QbGFuUmVtZWRpYXRpb24iggEKFFJlZ2lzdHJ5Q2F0YWxvZ0VudHJ5EhMKC3Byb3ZpZGVyX2lkGAEgASgJEjYKC2RlZmluaXRpb25zGAIgAygLMiEuaG9iby5jbG91ZC5SZXNvdXJjZURlZmluaXRpb25SZWYSHQoVbWFuaWZlc3RfaW5kZXhfZGlnZXN0GAMgASgJImMKFlByb3ZpZGVyQXBwcm92ZWRSZWNvcmQSEwoLcHJvdmlkZXJfaWQYASABKAkSEwoLYXBwcm92ZWRfYnkYAiABKAkSDwoHdmVyc2lvbhgDIAEoCRIOCgZyZWFzb24YBCABKAkiSgoSQ2FwYWJpbGl0eURlY2lzaW9uEhMKC3Byb3ZpZGVyX2lkGAEgASgJEg8KB3ZlcnNpb24YAiABKAkSDgoGcmVhc29uGAMgASgJIvoBCgpJYWNQcm9ncmFtEhIKCnByb2dyYW1faWQYASABKAkSFQoNZGVwbG95bWVudF9pZBgCIAEoCRITCgtyZXNvdXJjZV9pZBgDIAEoCRIQCghwcm92aWRlchgEIAEoCRIOCgZkcml2ZXIYBSABKAkSDgoGYWN0aW9uGAYgASgJEhIKCnN0YWNrX25hbWUYByABKAkSKgoIcmVzb3VyY2UYCCABKAsyGC5ob2JvLmNsb3VkLlJlc291cmNlUGxhbhIhChRvcGVyYXRpb25fZ2VuZXJhdGlvbhgJIAEoCUgAiAEBQhcKFV9vcGVyYXRpb25fZ2VuZXJhdGlvbiJTChBTY29wZWRDcmVkZW50aWFsEgoKAmlkGAEgASgJEg0KBXNjb3BlGAIgASgJEhMKC3R0bF9zZWNvbmRzGAMgASgNEg8KB2FtYmllbnQYBCABKAgiQQoQRXhlY091dHB1dFJlY29yZBIPCgdleGVjX2lkGAEgASgJEg4KBnN0cmVhbRgCIAEoCRIMCgRsaW5lGAMgASgJIkMKDkV4ZWNEaWZmUmVjb3JkEg8KB2V4ZWNfaWQYASABKAkSDwoHc3VtbWFyeRgCIAEoCRIPCgdjaGFuZ2VzGAMgASgNIqsBChNFeGVjU3VjY2VlZGVkUmVjb3JkEg8KB2V4ZWNfaWQYASABKAkSFAoMb3V0cHV0c19oYXNoGAIgASgJEj0KB291dHB1dHMYAyADKAsyLC5ob2JvLmNsb3VkLkV4ZWNTdWNjZWVkZWRSZWNvcmQuT3V0cHV0c0VudHJ5Gi4KDE91dHB1dHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIoECChBFeGVjRmFpbGVkUmVjb3JkEg8KB2V4ZWNfaWQYASABKAkSFgoOY2xhc3NpZmljYXRpb24YAiABKAkSDgoGcmVhc29uGAMgASgJEiQKF3JlcXVpcmVzX3JlY29uY2lsaWF0aW9uGAQgASgISACIAQESGwoOcmVzZXJ2YXRpb25faWQYBSABKAlIAYgBARIlChhyZWNvbmNpbGlhdGlvbl9vcGVyYXRpb24YBiABKAlIAogBAUIaChhfcmVxdWlyZXNfcmVjb25jaWxpYXRpb25CEQoPX3Jlc2VydmF0aW9uX2lkQhsKGV9yZWNvbmNpbGlhdGlvbl9vcGVyYXRpb24i4wEKFVJlc291cmNlQWN0b3JTbmFwc2hvdBIVCg1kZXBsb3ltZW50X2lkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg0KBXN0YXRlGAMgASgJEhAKCHNlcXVlbmNlGAQgASgNEj8KB291dHB1dHMYBSADKAsyLi5ob2JvLmNsb3VkLlJlc291cmNlQWN0b3JTbmFwc2hvdC5PdXRwdXRzRW50cnkSDAoEZGVwcxgGIAMoCRouCgxPdXRwdXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASL7AQoaUmVzb3VyY2VQcm92aXNpb25pbmdSZWNvcmQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRITCgtyZXNvdXJjZV9pZBgCIAEoCRIPCgdleGVjX2lkGAMgASgJEhQKDHByb2dyYW1faGFzaBgEIAEoCRIWCglzcGVjX2hhc2gYBSABKAlIAIgBARIYCgtwcm92aWRlcl9pZBgGIAEoCUgBiAEBEiEKFG9wZXJhdGlvbl9nZW5lcmF0aW9uGAcgASgJSAKIAQFCDAoKX3NwZWNfaGFzaEIOCgxfcHJvdmlkZXJfaWRCFwoVX29wZXJhdGlvbl9nZW5lcmF0aW9uIvMBChlSZXNvdXJjZVByb3Zpc2lvbmVkUmVjb3JkEhUKDWRlcGxveW1lbnRfaWQYASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkSQwoHb3V0cHV0cxgDIAMoCzIyLmhvYm8uY2xvdWQuUmVzb3VyY2VQcm92aXNpb25lZFJlY29yZC5PdXRwdXRzRW50cnkSDwoHZXhlY19pZBgEIAEoCRIWCglzcGVjX2hhc2gYBSABKAlIAIgBARouCgxPdXRwdXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIMCgpfc3BlY19oYXNoIsECChRSZXNvdXJjZUZhaWxlZFJlY29yZBIVCg1kZXBsb3ltZW50X2lkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg4KBnJlYXNvbhgDIAEoCRIWCg5jbGFzc2lmaWNhdGlvbhgEIAEoCRIfChdjcm9zc2VkX25vX2dvX3RocmVzaG9sZBgFIAEoCBIkChdyZXF1aXJlc19yZWNvbmNpbGlhdGlvbhgGIAEoCEgAiAEBEhsKDnJlc2VydmF0aW9uX2lkGAcgASgJSAGIAQESJQoYcmVjb25jaWxpYXRpb25fb3BlcmF0aW9uGAggASgJSAKIAQFCGgoYX3JlcXVpcmVzX3JlY29uY2lsaWF0aW9uQhEKD19yZXNlcnZhdGlvbl9pZEIbChlfcmVjb25jaWxpYXRpb25fb3BlcmF0aW9uIr8EChhSZXNvdXJjZVJlY29uY2lsZWRSZWNvcmQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRITCgtyZXNvdXJjZV9pZBgCIAEoCRIYChBmYWlsdXJlX2V2ZW50X2lkGAMgASgJEhEKCW9wZXJhdGlvbhgEIAEoCRIPCgdvdXRjb21lGAUgASgJEhQKDGV2aWRlbmNlX3JlZhgGIAEoCRIeChZmaW5hbmNpYWxfZXZpZGVuY2VfcmVmGAcgASgJEh0KFWZpbmFuY2lhbF9kaXNwb3NpdGlvbhgIIAEoCRIbCg5yZXNlcnZhdGlvbl9pZBgJIAEoCUgAiAEBEhQKDGNsYWltX2RpZ2VzdBgKIAEoCRJCCgdvdXRwdXRzGAsgAygLMjEuaG9iby5jbG91ZC5SZXNvdXJjZVJlY29uY2lsZWRSZWNvcmQuT3V0cHV0c0VudHJ5EhQKB2V4ZWNfaWQYDCABKAlIAYgBARIWCglzcGVjX2hhc2gYDSABKAlIAogBARIdChBmaW5hbF9zdGF0ZV9oYXNoGA4gASgJSAOIAQESGwoOcmVzdG9yZWRfc3RhdGUYDyABKAlIBIgBARouCgxPdXRwdXRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIRCg9fcmVzZXJ2YXRpb25faWRCCgoIX2V4ZWNfaWRCDAoKX3NwZWNfaGFzaEITChFfZmluYWxfc3RhdGVfaGFzaEIRCg9fcmVzdG9yZWRfc3RhdGUi5AEKGFJlc291cmNlRGVzdHJveWluZ1JlY29yZBIVCg1kZXBsb3ltZW50X2lkGAEgASgJEhMKC3Jlc291cmNlX2lkGAIgASgJEg4KBnJlYXNvbhgDIAEoCRIhChRvcGVyYXRpb25fZ2VuZXJhdGlvbhgEIAEoCUgAiAEBEhkKDHByb2dyYW1faGFzaBgFIAEoCUgBiAEBEhYKCXNwZWNfaGFzaBgGIAEoCUgCiAEBQhcKFV9vcGVyYXRpb25fZ2VuZXJhdGlvbkIPCg1fcHJvZ3JhbV9oYXNoQgwKCl9zcGVjX2hhc2giXwoXUmVzb3VyY2VEZXN0cm95ZWRSZWNvcmQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRITCgtyZXNvdXJjZV9pZBgCIAEoCRIYChBmaW5hbF9zdGF0ZV9oYXNoGAMgASgJIlcKGERlcGxveW1lbnREZXBsb3llZFJlY29yZBIVCg1kZXBsb3ltZW50X2lkGAEgASgJEg4KBnNldF9pZBgCIAEoCRIUCgxyZXNvdXJjZV9pZHMYAyADKAkiWgoaRGVwbG95bWVudFJvbGxlZEJhY2tSZWNvcmQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRIVCg10YXJnZXRfc2V0X2lkGAIgASgJEg4KBnJlYXNvbhgDIAEoCSLVAQoaRGVwbG95bWVudFRyYW5zaXRpb25SZWNvcmQSFQoNZGVwbG95bWVudF9pZBgBIAEoCRIVCg10cmFuc2l0aW9uX2lkGAIgASgJEgwKBGtpbmQYAyABKAkSEQoJcGxhbl9oYXNoGAQgASgJEhQKDHJlc291cmNlX2lkcxgFIAMoCRIdChB0cmlnZ2VyX3Jlc291cmNlGAYgASgJSACIAQESEwoGcmVhc29uGAcgASgJSAGIAQFCEwoRX3RyaWdnZXJfcmVzb3VyY2VCCQoHX3JlYXNvbiI6ChBSZW9wZW5lZFJlc291cmNlEhMKC3Jlc291cmNlX2lkGAEgASgJEhEKCXNwZWNfaGFzaBgCIAEoCSI6ChBSZWNvdmVyeUV2aWRlbmNlEhMKC3Jlc291cmNlX2lkGAEgASgJEhEKCXN0YXRlbWVudBgCIAEoCSJwChZSZWNvdmVyeUV2aWRlbmNlUmVjb3JkEhUKDWRlcGxveW1lbnRfaWQYASABKAkSDwoHc3ViamVjdBgCIAEoCRIuCghldmlkZW5jZRgDIAEoCzIcLmhvYm8uY2xvdWQuUmVjb3ZlcnlFdmlkZW5jZSKQAQoYRGVwbG95bWVudFJlb3BlbmVkUmVjb3JkEhUKDWRlcGxveW1lbnRfaWQYASABKAkSGQoRcm9sbGJhY2tfZXZlbnRfaWQYAiABKAkSEQoJcGxhbl9oYXNoGAMgASgJEi8KCXJlc291cmNlcxgEIAMoCzIcLmhvYm8uY2xvdWQuUmVvcGVuZWRSZXNvdXJjZSJGChRDcmVkZW50aWFsQXVkaXRTY29wZRIMCgRwb3J0GAEgASgJEhAKCHJlc291cmNlGAIgASgJEg4KBmFjdGlvbhgDIAEoCSL2AQoUQ3JlZGVudGlhbEdyYW50QXVkaXQSEAoIZ3JhbnRfaWQYASABKAkSFAoMc3ZpZF9zdWJqZWN0GAIgASgJEi8KBXNjb3BlGAMgASgLMiAuaG9iby5jbG91ZC5DcmVkZW50aWFsQXVkaXRTY29wZRIRCgl0b2tlbl9yZWYYBCABKAkSDgoGc3RhdHVzGAUgASgJEhIKCmdyYW50ZWRfYXQYBiABKAkSDwoHdXNlZF9hdBgHIAEoCRISCgpyZXZva2VkX2F0GAggASgJEhYKDnJldm9rZWRfcmVhc29uGAkgASgJEhEKCXVzZV9jb3VudBgKIAEoDSJLChxDcmVkZW50aWFsQXVkaXRUaW1lbGluZUVudHJ5EgsKA3NlcRgBIAEoDRIMCgR0eXBlGAIgASgJEhAKCGdyYW50X2lkGAMgASgJIoYCChVDcmVkZW50aWFsQXVkaXRSZWNvcmQSFgoOY29ycmVsYXRpb25faWQYASABKAkSMAoGZ3JhbnRzGAIgAygLMiAuaG9iby5jbG91ZC5DcmVkZW50aWFsR3JhbnRBdWRpdBIUCgxpZGVudGl0eV9pZHMYAyADKAkSEwoLc2Vzc2lvbl9pZHMYBCADKAkSOgoIdGltZWxpbmUYBSADKAsyKC5ob2JvLmNsb3VkLkNyZWRlbnRpYWxBdWRpdFRpbWVsaW5lRW50cnkSEwoLZ3JhbnRfY291bnQYBiABKA0SEQoJdXNlX2NvdW50GAcgASgNEhQKDHJldm9rZV9jb3VudBgIIAEoDSLhAQobUmVzb2x2ZWREZXBsb3ltZW50U2V0UmVjb3JkEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEg4KBnNldF9pZBgCIAEoCRIOCgZ0ZW5hbnQYAyABKAkSEwoLZW52aXJvbm1lbnQYBCABKAkSDwoHY2FtcF9pZBgFIAEoCRIRCglwbGFuX2hhc2gYBiABKAkSFAoMY29udGVudF9oYXNoGAcgASgJEh4KFmdhdGVrZWVwZXJfZGVjaXNpb25faWQYCCABKAkSGwoTZ2F0ZWtlZXBlcl9kZWNpc2lvbhgJIAEoCSK8AQoXQXR0ZXN0ZWRQcmluY2lwYWxSZWNvcmQSFAoMc3ZpZF9zdWJqZWN0GAEgASgJEhMKC2lkZW50aXR5X2lkGAIgASgJEg4KBnRlbmFudBgDIAEoCRITCgtjb2RlX2RpZ2VzdBgEIAEoCRIeChZjb21wb25lbnRfaW1hZ2VfZGlnZXN0GAUgASgJEhkKEWF0dGVzdGF0aW9uX3N0YXRlGAYgASgJEhYKDmlzb2xhdGlvbl90aWVyGAcgASgJImkKFlNlY3JldEZyZWVTdGF0dXNSZWNvcmQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSEwoLcmVzb3VyY2VfaWQYAiABKAkSDQoFc3RhdGUYAyABKAkSEwoLc2VjcmV0X2ZyZWUYBCABKAgi6AEKFFNhZmV0eUVudmVsb3BlUmVjb3JkEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhQKDGJsYXN0X3JhZGl1cxgCIAEoCRISCgpyZXZlcnNpYmxlGAMgASgIEhUKDXNwZW5kX2NhcF91c2QYBCABKA0SGwoTZXN0aW1hdGVkX3NwZW5kX3VzZBgFIAEoDRIWCg5zZWxmX2NhdXNhdGlvbhgGIAEoCBIUCgxtYXhfYXR0ZW1wdHMYByABKA0SFQoNYXR0ZW1wdHNfdXNlZBgIIAEoDRIVCg1yZXF1aXJlc19sYW5lGAkgASgIIsQBChBBMkhIYW5kb2ZmUmVjb3JkEhYKDnNjaGVtYV92ZXJzaW9uGAEgASgJEhMKC2luY2lkZW50X2lkGAIgASgJEg4KBnNpZ25hbBgDIAEoCRIOCgZ0ZW5hbnQYBCABKAkSEwoLZW52aXJvbm1lbnQYBSABKAkSFQoNZGVwbG95bWVudF9pZBgGIAEoCRIOCgZzZXRfaWQYByABKAkSEAoIZGVhZGxpbmUYCCABKAkSFQoNb2JsaWdhdGlvbl9pZBgJIAEoCSLnAQoMVG9wb2xvZ3lOb2RlEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSDQoFbGFiZWwYAyABKAkSDAoEcG9ydBgEIAEoCRITCgtwcm92aWRlcl9pZBgFIAEoCRIOCgZyZWdpb24YBiABKAkSEQoJbGlmZWN5Y2xlGAcgASgJEiQKF3JlY29uY2lsaWF0aW9uX2V2ZW50X2lkGAggASgJSACIAQESJgoeb3RoZXJfcmVjb25jaWxpYXRpb25fZXZlbnRfaWRzGAkgAygJQhoKGF9yZWNvbmNpbGlhdGlvbl9ldmVudF9pZCJGCgxUb3BvbG9neUVkZ2USDAoEZnJvbRgBIAEoCRIKCgJ0bxgCIAEoCRIMCgRraW5kGAMgASgJEg4KBnJlZ2lvbhgEIAEoCSKPAQoPVG9wb2xvZ3lWaWV3Um93EhUKDWRlcGxveW1lbnRfaWQYASABKAkSEwoLYmluZGxlX2hhc2gYAiABKAkSJwoFbm9kZXMYAyADKAsyGC5ob2JvLmNsb3VkLlRvcG9sb2d5Tm9kZRInCgVlZGdlcxgEIAMoCzIYLmhvYm8uY2xvdWQuVG9wb2xvZ3lFZGdlIr0BCg9MYW5lR3JhbnRSZWNvcmQSDwoHbGFuZV9pZBgBIAEoCRIOCgZ0ZW5hbnQYAiABKAkSEgoKbWVtYmVyc2hpcBgDIAEoCRIVCg1mb3JrX29uX3RvdWNoGAQgASgIEiQKHGJhc2VsaW5lX3NpbmdsZV93cml0ZXJfbGVhc2UYBSABKAgSGQoRYmFzZWxpbmVfbXV0YXRpb24YBiABKAgSHQoVZXh0ZXJuYWxfc2lkZV9lZmZlY3RzGAcgASgJYgZwcm90bzM");
 
 /**
- * Step 0 output: a manifest IR node lowered to a provider-neutral intent.
- *
  * @generated from message hobo.cloud.ResourceIntent
  */
 export type ResourceIntent = Message<"hobo.cloud.ResourceIntent"> & {
@@ -24,57 +22,41 @@ export type ResourceIntent = Message<"hobo.cloud.ResourceIntent"> & {
   name: string;
 
   /**
-   * capability class: compute | kv | objectStore | ...
-   *
    * @generated from field: string port = 2;
    */
   port: string;
 
   /**
-   * required capability features
-   *
    * @generated from field: repeated string require = 3;
    */
   require: string[];
 
   /**
-   * preferred (degradable) features
-   *
    * @generated from field: repeated string prefer = 4;
    */
   prefer: string[];
 
   /**
-   * "require" | "prefer"
-   *
    * @generated from field: string negotiation = 5;
    */
   negotiation: string;
 
   /**
-   * bind-edge dependency ids
-   *
    * @generated from field: repeated string deps = 6;
    */
   deps: string[];
 
   /**
-   * explicit region, if pinned
-   *
    * @generated from field: string region = 7;
    */
   region: string;
 
   /**
-   * routing objective (default: min-cost)
-   *
    * @generated from field: string objective = 8;
    */
   objective: string;
 
   /**
-   * optional placement-constraint vocabulary (E19)
-   *
    * @generated from field: hobo.cloud.PlacementCriteria placement = 9;
    */
   placement?: PlacementCriteria | undefined;
@@ -88,29 +70,20 @@ export const ResourceIntentSchema: GenMessage<ResourceIntent> = /*@__PURE__*/
   messageDesc(file_cloud, 0);
 
 /**
- * A property selector over a Resource Definition candidate: well-known keys
- * (cost | region | provider | capacity | latency) or a custom feature key.
- *
  * @generated from message hobo.cloud.PlacementPropertySelector
  */
 export type PlacementPropertySelector = Message<"hobo.cloud.PlacementPropertySelector"> & {
   /**
-   * "cost" | "region" | "provider" | "capacity" | "latency" | custom key
-   *
    * @generated from field: string key = 1;
    */
   key: string;
 
   /**
-   * "eq" | "ne" | "in" | "not-in" | "lt" | "lte" | "gt" | "gte" | "exists"
-   *
    * @generated from field: string op = 2;
    */
   op: string;
 
   /**
-   * comparison operands (empty for "exists")
-   *
    * @generated from field: repeated string values = 3;
    */
   values: string[];
@@ -124,30 +97,20 @@ export const PlacementPropertySelectorSchema: GenMessage<PlacementPropertySelect
   messageDesc(file_cloud, 1);
 
 /**
- * Affinity/anti-affinity between resource classes (capability ports): the
- * matched candidate must co-locate with (affinity) or avoid (anti-affinity)
- * the placements already decided for the target class, at the given scope.
- *
  * @generated from message hobo.cloud.PlacementAffinityRule
  */
 export type PlacementAffinityRule = Message<"hobo.cloud.PlacementAffinityRule"> & {
   /**
-   * "affinity" | "anti-affinity"
-   *
    * @generated from field: string mode = 1;
    */
   mode: string;
 
   /**
-   * the referenced resource class (capability port)
-   *
    * @generated from field: string target_port = 2;
    */
   targetPort: string;
 
   /**
-   * "region" | "yard"
-   *
    * @generated from field: string scope = 3;
    */
   scope: string;
@@ -161,14 +124,10 @@ export const PlacementAffinityRuleSchema: GenMessage<PlacementAffinityRule> = /*
   messageDesc(file_cloud, 2);
 
 /**
- * Spread the placements of one resource class across a topology dimension.
- *
  * @generated from message hobo.cloud.PlacementSpread
  */
 export type PlacementSpread = Message<"hobo.cloud.PlacementSpread"> & {
   /**
-   * "region" | "yard"
-   *
    * @generated from field: string dimension = 1;
    */
   dimension: string;
@@ -182,9 +141,6 @@ export const PlacementSpreadSchema: GenMessage<PlacementSpread> = /*@__PURE__*/
   messageDesc(file_cloud, 3);
 
 /**
- * pickN cardinality: matching must find at least `count` distinct satisfying
- * candidates (the full ranking records them); the Planner still places one.
- *
  * @generated from message hobo.cloud.PlacementPickN
  */
 export type PlacementPickN = Message<"hobo.cloud.PlacementPickN"> & {
@@ -202,8 +158,6 @@ export const PlacementPickNSchema: GenMessage<PlacementPickN> = /*@__PURE__*/
   messageDesc(file_cloud, 4);
 
 /**
- * The composed placement-constraint set carried by a ResourceIntent.
- *
  * @generated from message hobo.cloud.PlacementCriteria
  */
 export type PlacementCriteria = Message<"hobo.cloud.PlacementCriteria"> & {
@@ -236,14 +190,10 @@ export const PlacementCriteriaSchema: GenMessage<PlacementCriteria> = /*@__PURE_
   messageDesc(file_cloud, 5);
 
 /**
- * A Resource Definition candidate indexed by the Registry catalog projection.
- *
  * @generated from message hobo.cloud.ResourceDefinitionRef
  */
 export type ResourceDefinitionRef = Message<"hobo.cloud.ResourceDefinitionRef"> & {
   /**
-   * "<providerId>:<port>"
-   *
    * @generated from field: string id = 1;
    */
   id: string;
@@ -312,14 +262,10 @@ export const ResourceDefinitionRefSchema: GenMessage<ResourceDefinitionRef> = /*
   messageDesc(file_cloud, 6);
 
 /**
- * Capability negotiation verdict: full | partial(missing) | none.
- *
  * @generated from message hobo.cloud.CapabilityVerdict
  */
 export type CapabilityVerdict = Message<"hobo.cloud.CapabilityVerdict"> & {
   /**
-   * "full" | "partial" | "none"
-   *
    * @generated from field: string kind = 1;
    */
   kind: string;
@@ -338,8 +284,6 @@ export const CapabilityVerdictSchema: GenMessage<CapabilityVerdict> = /*@__PURE_
   messageDesc(file_cloud, 7);
 
 /**
- * deployment stream body for match.Decided (one per resolved resource).
- *
  * @generated from message hobo.cloud.RankedCandidate
  */
 export type RankedCandidate = Message<"hobo.cloud.RankedCandidate"> & {
@@ -455,8 +399,6 @@ export type MatchDecided = Message<"hobo.cloud.MatchDecided"> & {
   resource: string;
 
   /**
-   * "<providerId>.<port>"
-   *
    * @generated from field: string winner = 3;
    */
   winner: string;
@@ -522,11 +464,6 @@ export type MatchDecided = Message<"hobo.cloud.MatchDecided"> & {
   appliedRows: string[];
 
   /**
-   * Provider-native realization parameters merged from the applied rows.
-   * Non-string JSON values are carried as canonical JSON text in this wire
-   * form. Credential-shaped keys are refused at the parse boundary, so this
-   * map never carries material.
-   *
    * @generated from field: map<string, string> realization_parameters = 18;
    */
   realizationParameters: { [key: string]: string };
@@ -555,8 +492,6 @@ export const MatchDecidedSchema: GenMessage<MatchDecided> = /*@__PURE__*/
   messageDesc(file_cloud, 11);
 
 /**
- * A resolved node of the DeploymentPlan DAG (control-plane.md step 6).
- *
  * @generated from message hobo.cloud.ResourcePlan
  */
 export type ResourcePlan = Message<"hobo.cloud.ResourcePlan"> & {
@@ -601,19 +536,11 @@ export type ResourcePlan = Message<"hobo.cloud.ResourcePlan"> & {
   productId: string;
 
   /**
-   * Yard-scoped, provider-native realization parameters. Non-string JSON
-   * values are carried as canonical JSON text in this wire form. Never carries
-   * credential material — the parse boundary refuses credential-shaped keys
-   * before a row reaches a plan.
-   *
    * @generated from field: map<string, string> realization_parameters = 9;
    */
   realizationParameters: { [key: string]: string };
 
   /**
-   * Applied rows that contributed parameters, so the PortabilityReport can
-   * attribute the loss rather than merely report that something was lost.
-   *
    * @generated from field: repeated string non_portable_rows = 10;
    */
   nonPortableRows: string[];
@@ -627,8 +554,6 @@ export const ResourcePlanSchema: GenMessage<ResourcePlan> = /*@__PURE__*/
   messageDesc(file_cloud, 12);
 
 /**
- * The content-addressed DeploymentPlan DAG.
- *
  * @generated from message hobo.cloud.DeploymentPlan
  */
 export type DeploymentPlan = Message<"hobo.cloud.DeploymentPlan"> & {
@@ -661,8 +586,6 @@ export const DeploymentPlanSchema: GenMessage<DeploymentPlan> = /*@__PURE__*/
   messageDesc(file_cloud, 13);
 
 /**
- * deployment.Planned body: the content-addressed plan + its hash.
- *
  * @generated from message hobo.cloud.DeploymentPlanned
  */
 export type DeploymentPlanned = Message<"hobo.cloud.DeploymentPlanned"> & {
@@ -690,8 +613,6 @@ export const DeploymentPlannedSchema: GenMessage<DeploymentPlanned> = /*@__PURE_
   messageDesc(file_cloud, 14);
 
 /**
- * Machine-readable remediation carried by a rejection (agent self-correction).
- *
  * @generated from message hobo.cloud.PlanRemediation
  */
 export type PlanRemediation = Message<"hobo.cloud.PlanRemediation"> & {
@@ -739,8 +660,6 @@ export const PlanRemediationSchema: GenMessage<PlanRemediation> = /*@__PURE__*/
   messageDesc(file_cloud, 15);
 
 /**
- * deployment.PlanRejected body.
- *
  * @generated from message hobo.cloud.DeploymentPlanRejected
  */
 export type DeploymentPlanRejected = Message<"hobo.cloud.DeploymentPlanRejected"> & {
@@ -768,8 +687,6 @@ export const DeploymentPlanRejectedSchema: GenMessage<DeploymentPlanRejected> = 
   messageDesc(file_cloud, 16);
 
 /**
- * Registry catalog projection row: a provider's Capability Manifest snapshot.
- *
  * @generated from message hobo.cloud.RegistryCatalogEntry
  */
 export type RegistryCatalogEntry = Message<"hobo.cloud.RegistryCatalogEntry"> & {
@@ -797,10 +714,6 @@ export const RegistryCatalogEntrySchema: GenMessage<RegistryCatalogEntry> = /*@_
   messageDesc(file_cloud, 17);
 
 /**
- * Approval fact body for a registered provider (provider.Approved). Only
- * approved providers are matchable by the Planner (walkthrough Part 0/2
- * "default providers approved"); registration alone leaves a provider held.
- *
  * @generated from message hobo.cloud.ProviderApprovedRecord
  */
 export type ProviderApprovedRecord = Message<"hobo.cloud.ProviderApprovedRecord"> & {
@@ -860,9 +773,6 @@ export const CapabilityDecisionSchema: GenMessage<CapabilityDecision> = /*@__PUR
   messageDesc(file_cloud, 19);
 
 /**
- * The program a CloudProvider realizes and the Orchestrator dispatches to an
- * Executor (control-plane.md "A CloudProvider composes ... emits an IacProgram").
- *
  * @generated from message hobo.cloud.IacProgram
  */
 export type IacProgram = Message<"hobo.cloud.IacProgram"> & {
@@ -892,29 +802,21 @@ export type IacProgram = Message<"hobo.cloud.IacProgram"> & {
   driver: string;
 
   /**
-   * "preview" | "apply" | "destroy"
-   *
    * @generated from field: string action = 6;
    */
   action: string;
 
   /**
-   * per-resource stack key: tenant/deployment/resource
-   *
    * @generated from field: string stack_name = 7;
    */
   stackName: string;
 
   /**
-   * desired declaration to realize, when supplied
-   *
    * @generated from field: hobo.cloud.ResourcePlan resource = 8;
    */
   resource?: ResourcePlan | undefined;
 
   /**
-   * persisted before provider work, reused on retry
-   *
    * @generated from field: optional string operation_generation = 9;
    */
   operationGeneration?: string | undefined;
@@ -928,9 +830,6 @@ export const IacProgramSchema: GenMessage<IacProgram> = /*@__PURE__*/
   messageDesc(file_cloud, 20);
 
 /**
- * A short-lived, capability-scoped token injected per-exec (control-plane.md:
- * "no ambient cloud creds ... a short-lived, capability-scoped token").
- *
  * @generated from message hobo.cloud.ScopedCredential
  */
 export type ScopedCredential = Message<"hobo.cloud.ScopedCredential"> & {
@@ -940,8 +839,6 @@ export type ScopedCredential = Message<"hobo.cloud.ScopedCredential"> & {
   id: string;
 
   /**
-   * tenant:<t>/resource:<r>/job:<k>/action:<a>
-   *
    * @generated from field: string scope = 2;
    */
   scope: string;
@@ -952,8 +849,6 @@ export type ScopedCredential = Message<"hobo.cloud.ScopedCredential"> & {
   ttlSeconds: number;
 
   /**
-   * always false — creds arrive only by injection
-   *
    * @generated from field: bool ambient = 4;
    */
   ambient: boolean;
@@ -967,8 +862,6 @@ export const ScopedCredentialSchema: GenMessage<ScopedCredential> = /*@__PURE__*
   messageDesc(file_cloud, 21);
 
 /**
- * exec.Output: streamed stdout/stderr line from a running Executor.
- *
  * @generated from message hobo.cloud.ExecOutputRecord
  */
 export type ExecOutputRecord = Message<"hobo.cloud.ExecOutputRecord"> & {
@@ -978,8 +871,6 @@ export type ExecOutputRecord = Message<"hobo.cloud.ExecOutputRecord"> & {
   execId: string;
 
   /**
-   * "stdout" | "stderr"
-   *
    * @generated from field: string stream = 2;
    */
   stream: string;
@@ -998,8 +889,6 @@ export const ExecOutputRecordSchema: GenMessage<ExecOutputRecord> = /*@__PURE__*
   messageDesc(file_cloud, 22);
 
 /**
- * exec.Diff: the preview diff summary streamed before apply.
- *
  * @generated from message hobo.cloud.ExecDiffRecord
  */
 export type ExecDiffRecord = Message<"hobo.cloud.ExecDiffRecord"> & {
@@ -1027,8 +916,6 @@ export const ExecDiffRecordSchema: GenMessage<ExecDiffRecord> = /*@__PURE__*/
   messageDesc(file_cloud, 23);
 
 /**
- * exec.Succeeded: terminal success carrying captured stack outputs.
- *
  * @generated from message hobo.cloud.ExecSucceededRecord
  */
 export type ExecSucceededRecord = Message<"hobo.cloud.ExecSucceededRecord"> & {
@@ -1056,8 +943,6 @@ export const ExecSucceededRecordSchema: GenMessage<ExecSucceededRecord> = /*@__P
   messageDesc(file_cloud, 24);
 
 /**
- * exec.Failed: terminal failure with a classified error (retryable | fatal).
- *
  * @generated from message hobo.cloud.ExecFailedRecord
  */
 export type ExecFailedRecord = Message<"hobo.cloud.ExecFailedRecord"> & {
@@ -1067,8 +952,6 @@ export type ExecFailedRecord = Message<"hobo.cloud.ExecFailedRecord"> & {
   execId: string;
 
   /**
-   * "retryable" | "fatal"
-   *
    * @generated from field: string classification = 2;
    */
   classification: string;
@@ -1089,8 +972,6 @@ export type ExecFailedRecord = Message<"hobo.cloud.ExecFailedRecord"> & {
   reservationId?: string | undefined;
 
   /**
-   * "preview" | "apply" | "destroy"
-   *
    * @generated from field: optional string reconciliation_operation = 6;
    */
   reconciliationOperation?: string | undefined;
@@ -1104,8 +985,6 @@ export const ExecFailedRecordSchema: GenMessage<ExecFailedRecord> = /*@__PURE__*
   messageDesc(file_cloud, 25);
 
 /**
- * The durable ResourceActor FSM snapshot, folded from the resource's own facts.
- *
  * @generated from message hobo.cloud.ResourceActorSnapshot
  */
 export type ResourceActorSnapshot = Message<"hobo.cloud.ResourceActorSnapshot"> & {
@@ -1120,8 +999,6 @@ export type ResourceActorSnapshot = Message<"hobo.cloud.ResourceActorSnapshot"> 
   resourceId: string;
 
   /**
-   * Pending|Planning|Provisioning|Provisioned|Updating|Failed|ReconciliationRequired|Compensating|Destroying|Destroyed
-   *
    * @generated from field: string state = 3;
    */
   state: string;
@@ -1150,8 +1027,6 @@ export const ResourceActorSnapshotSchema: GenMessage<ResourceActorSnapshot> = /*
   messageDesc(file_cloud, 26);
 
 /**
- * resource.Provisioning: apply dispatched to an Executor (transition to Provisioning).
- *
  * @generated from message hobo.cloud.ResourceProvisioningRecord
  */
 export type ResourceProvisioningRecord = Message<"hobo.cloud.ResourceProvisioningRecord"> & {
@@ -1176,22 +1051,16 @@ export type ResourceProvisioningRecord = Message<"hobo.cloud.ResourceProvisionin
   programHash: string;
 
   /**
-   * desiredSpecHash of the resource being applied; absent on legacy facts.
-   *
    * @generated from field: optional string spec_hash = 5;
    */
   specHash?: string | undefined;
 
   /**
-   * Provider that may have received the apply; absent on legacy facts.
-   *
    * @generated from field: optional string provider_id = 6;
    */
   providerId?: string | undefined;
 
   /**
-   * absent on legacy in-flight operations
-   *
    * @generated from field: optional string operation_generation = 7;
    */
   operationGeneration?: string | undefined;
@@ -1205,8 +1074,6 @@ export const ResourceProvisioningRecordSchema: GenMessage<ResourceProvisioningRe
   messageDesc(file_cloud, 27);
 
 /**
- * resource.Provisioned: apply ok, outputs recorded (unblocks dependents).
- *
  * @generated from message hobo.cloud.ResourceProvisionedRecord
  */
 export type ResourceProvisionedRecord = Message<"hobo.cloud.ResourceProvisionedRecord"> & {
@@ -1231,8 +1098,6 @@ export type ResourceProvisionedRecord = Message<"hobo.cloud.ResourceProvisionedR
   execId: string;
 
   /**
-   * desiredSpecHash the resource now matches (upsert/no-op detection).
-   *
    * @generated from field: optional string spec_hash = 5;
    */
   specHash?: string | undefined;
@@ -1246,8 +1111,6 @@ export const ResourceProvisionedRecordSchema: GenMessage<ResourceProvisionedReco
   messageDesc(file_cloud, 28);
 
 /**
- * resource.Failed: apply error with classified reason + no-go threshold flag.
- *
  * @generated from message hobo.cloud.ResourceFailedRecord
  */
 export type ResourceFailedRecord = Message<"hobo.cloud.ResourceFailedRecord"> & {
@@ -1267,8 +1130,6 @@ export type ResourceFailedRecord = Message<"hobo.cloud.ResourceFailedRecord"> & 
   reason: string;
 
   /**
-   * "retryable" | "fatal"
-   *
    * @generated from field: string classification = 4;
    */
   classification: string;
@@ -1289,8 +1150,6 @@ export type ResourceFailedRecord = Message<"hobo.cloud.ResourceFailedRecord"> & 
   reservationId?: string | undefined;
 
   /**
-   * "apply" | "destroy"
-   *
    * @generated from field: optional string reconciliation_operation = 8;
    */
   reconciliationOperation?: string | undefined;
@@ -1304,8 +1163,6 @@ export const ResourceFailedRecordSchema: GenMessage<ResourceFailedRecord> = /*@_
   messageDesc(file_cloud, 29);
 
 /**
- * A host has verified the exact provider outcome and financial disposition.
- *
  * @generated from message hobo.cloud.ResourceReconciledRecord
  */
 export type ResourceReconciledRecord = Message<"hobo.cloud.ResourceReconciledRecord"> & {
@@ -1325,15 +1182,11 @@ export type ResourceReconciledRecord = Message<"hobo.cloud.ResourceReconciledRec
   failureEventId: string;
 
   /**
-   * "apply" | "destroy"
-   *
    * @generated from field: string operation = 4;
    */
   operation: string;
 
   /**
-   * "applied" | "destroyed" | "no-effect"
-   *
    * @generated from field: string outcome = 5;
    */
   outcome: string;
@@ -1349,8 +1202,6 @@ export type ResourceReconciledRecord = Message<"hobo.cloud.ResourceReconciledRec
   financialEvidenceRef: string;
 
   /**
-   * "none" | "held" | "settled" | "released"
-   *
    * @generated from field: string financial_disposition = 8;
    */
   financialDisposition: string;
@@ -1386,8 +1237,6 @@ export type ResourceReconciledRecord = Message<"hobo.cloud.ResourceReconciledRec
   finalStateHash?: string | undefined;
 
   /**
-   * "provisioned" | "destroyed" | "failed" after no-effect
-   *
    * @generated from field: optional string restored_state = 15;
    */
   restoredState?: string | undefined;
@@ -1401,8 +1250,6 @@ export const ResourceReconciledRecordSchema: GenMessage<ResourceReconciledRecord
   messageDesc(file_cloud, 30);
 
 /**
- * resource.Destroying: choreographed compensation started for this actor.
- *
  * @generated from message hobo.cloud.ResourceDestroyingRecord
  */
 export type ResourceDestroyingRecord = Message<"hobo.cloud.ResourceDestroyingRecord"> & {
@@ -1445,8 +1292,6 @@ export const ResourceDestroyingRecordSchema: GenMessage<ResourceDestroyingRecord
   messageDesc(file_cloud, 31);
 
 /**
- * resource.Destroyed: compensation applied; slice removed.
- *
  * @generated from message hobo.cloud.ResourceDestroyedRecord
  */
 export type ResourceDestroyedRecord = Message<"hobo.cloud.ResourceDestroyedRecord"> & {
@@ -1474,8 +1319,6 @@ export const ResourceDestroyedRecordSchema: GenMessage<ResourceDestroyedRecord> 
   messageDesc(file_cloud, 32);
 
 /**
- * deployment.Deployed: every resource actor reached Provisioned.
- *
  * @generated from message hobo.cloud.DeploymentDeployedRecord
  */
 export type DeploymentDeployedRecord = Message<"hobo.cloud.DeploymentDeployedRecord"> & {
@@ -1503,8 +1346,6 @@ export const DeploymentDeployedRecordSchema: GenMessage<DeploymentDeployedRecord
   messageDesc(file_cloud, 33);
 
 /**
- * deployment.RolledBack: compensation completed after the transition closed.
- *
  * @generated from message hobo.cloud.DeploymentRolledBackRecord
  */
 export type DeploymentRolledBackRecord = Message<"hobo.cloud.DeploymentRolledBackRecord"> & {
@@ -1532,8 +1373,6 @@ export const DeploymentRolledBackRecordSchema: GenMessage<DeploymentRolledBackRe
   messageDesc(file_cloud, 34);
 
 /**
- * deployment.TransitionStarted / deployment.TransitionCompleted: CAS-fenced work.
- *
  * @generated from message hobo.cloud.DeploymentTransitionRecord
  */
 export type DeploymentTransitionRecord = Message<"hobo.cloud.DeploymentTransitionRecord"> & {
@@ -1548,8 +1387,6 @@ export type DeploymentTransitionRecord = Message<"hobo.cloud.DeploymentTransitio
   transitionId: string;
 
   /**
-   * "rollback" | "prune"
-   *
    * @generated from field: string kind = 3;
    */
   kind: string;
@@ -1654,8 +1491,6 @@ export const RecoveryEvidenceRecordSchema: GenMessage<RecoveryEvidenceRecord> = 
   messageDesc(file_cloud, 38);
 
 /**
- * deployment.Reopened: explicitly start a new reviewed run after rollback.
- *
  * @generated from message hobo.cloud.DeploymentReopenedRecord
  */
 export type DeploymentReopenedRecord = Message<"hobo.cloud.DeploymentReopenedRecord"> & {
@@ -1715,8 +1550,6 @@ export const CredentialAuditScopeSchema: GenMessage<CredentialAuditScope> = /*@_
   messageDesc(file_cloud, 40);
 
 /**
- * The per-grant lifecycle fold: grant -> use -> revoke.
- *
  * @generated from message hobo.cloud.CredentialGrantAudit
  */
 export type CredentialGrantAudit = Message<"hobo.cloud.CredentialGrantAudit"> & {
@@ -1741,8 +1574,6 @@ export type CredentialGrantAudit = Message<"hobo.cloud.CredentialGrantAudit"> & 
   tokenRef: string;
 
   /**
-   * "granted" | "used" | "revoked"
-   *
    * @generated from field: string status = 5;
    */
   status: string;
@@ -1781,8 +1612,6 @@ export const CredentialGrantAuditSchema: GenMessage<CredentialGrantAudit> = /*@_
   messageDesc(file_cloud, 41);
 
 /**
- * A single ordered step in a correlation's credential timeline.
- *
  * @generated from message hobo.cloud.CredentialAuditTimelineEntry
  */
 export type CredentialAuditTimelineEntry = Message<"hobo.cloud.CredentialAuditTimelineEntry"> & {
@@ -1810,8 +1639,6 @@ export const CredentialAuditTimelineEntrySchema: GenMessage<CredentialAuditTimel
   messageDesc(file_cloud, 42);
 
 /**
- * The CredentialAudit read-model row, one per correlationId.
- *
  * @generated from message hobo.cloud.CredentialAuditRecord
  */
 export type CredentialAuditRecord = Message<"hobo.cloud.CredentialAuditRecord"> & {
@@ -1864,8 +1691,6 @@ export const CredentialAuditRecordSchema: GenMessage<CredentialAuditRecord> = /*
   messageDesc(file_cloud, 43);
 
 /**
- * Continuous Delivery plane (attested apply + progressive + A2H).
- *
  * @generated from message hobo.cloud.ResolvedDeploymentSetRecord
  */
 export type ResolvedDeploymentSetRecord = Message<"hobo.cloud.ResolvedDeploymentSetRecord"> & {
@@ -2120,15 +1945,11 @@ export const A2HHandoffRecordSchema: GenMessage<A2HHandoffRecord> = /*@__PURE__*
  */
 export type TopologyNode = Message<"hobo.cloud.TopologyNode"> & {
   /**
-   * "<kind>:<name>"
-   *
    * @generated from field: string id = 1;
    */
   id: string;
 
   /**
-   * "bindle" | "resource" | "yard"
-   *
    * @generated from field: string kind = 2;
    */
   kind: string;
@@ -2139,15 +1960,11 @@ export type TopologyNode = Message<"hobo.cloud.TopologyNode"> & {
   label: string;
 
   /**
-   * resource nodes: capability class
-   *
    * @generated from field: string port = 4;
    */
   port: string;
 
   /**
-   * resource/yard nodes: backing provider
-   *
    * @generated from field: string provider_id = 5;
    */
   providerId: string;
@@ -2158,8 +1975,6 @@ export type TopologyNode = Message<"hobo.cloud.TopologyNode"> & {
   region: string;
 
   /**
-   * resource nodes: provisioning|provisioned|failed|reconciliation-required|destroying|destroyed
-   *
    * @generated from field: string lifecycle = 7;
    */
   lifecycle: string;
@@ -2197,8 +2012,6 @@ export type TopologyEdge = Message<"hobo.cloud.TopologyEdge"> & {
   to: string;
 
   /**
-   * "binding" | "placement"
-   *
    * @generated from field: string kind = 3;
    */
   kind: string;
