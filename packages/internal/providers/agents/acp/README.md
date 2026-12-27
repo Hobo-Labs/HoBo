@@ -35,3 +35,7 @@ M4 vendor adapters) integrate.
 - **Audit:** every turn/grant/refusal/result is a past-tense fact; the
   session replays from the log.
 - **No public `agent()`** — the negative conformance vector asserts it.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
