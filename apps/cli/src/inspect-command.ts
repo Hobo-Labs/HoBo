@@ -10,6 +10,7 @@ import {
 	type DeploymentRecords,
 	isLiveDeployment,
 	liveDeploymentKeys,
+	localStanding,
 	unhandledDeploymentMode,
 	type YardDeploymentRecord,
 } from "./deployment-records.js";
@@ -199,15 +200,13 @@ function deploymentResult(
 			return yardResult(record, base, emitProgress);
 		case "local": {
 			const { receipt } = record;
-			emitProgress(`${receipt.bindleName}: running at ${receipt.primaryUrl}`);
-			const status = record.alive ? "deployed" : "stopped";
+			const { status, line } = localStanding(record);
+			emitProgress(`${receipt.bindleName}: ${line}`);
 			return {
 				ok: true,
 				status,
 				code: "HOBO_OK",
-				message: record.alive
-					? `hobo inspect: ${receipt.bindleName} is running locally at ${receipt.primaryUrl}`
-					: `hobo inspect: ${receipt.bindleName}'s local deployment process ${receipt.pid} has stopped`,
+				message: `hobo inspect: ${receipt.bindleName} is ${line}`,
 				data: {
 					...base,
 					found: true,

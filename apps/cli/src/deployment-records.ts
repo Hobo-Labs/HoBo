@@ -4,6 +4,8 @@ import type {
 	topologyViewProjection,
 } from "@hobo/control-plane";
 import type { LocalDeploymentReceipt } from "./_generated/composition_pb.js";
+import { recoverySteps } from "./local-container-isolation.js";
+import { LocalDeploymentAccessDenied } from "./project-ownership.js";
 
 export const INCIDENT_STATES = Object.freeze([
 	PromotionState.FAILED,
@@ -27,11 +29,26 @@ export interface YardDeploymentRecord {
 	readonly topology: YardTopologyView | undefined;
 }
 
+export type LocalDeploymentCondition =
+	| {
+			readonly state:
+				| "running"
+				| "unhealthy"
+				| "unsupervised"
+				| "stopped"
+				| "unknown";
+	  }
+	| {
+			readonly state: "quarantined";
+			readonly reason: string;
+			readonly commands: readonly string[];
+	  };
+
 export interface LocalDeploymentRecord {
 	readonly mode: "local";
 	readonly key: string;
 	readonly receipt: LocalDeploymentReceipt;
-	readonly alive: boolean;
+	readonly condition: LocalDeploymentCondition;
 }
 
 export interface PromotionDeploymentRecord {
@@ -71,7 +88,9 @@ export interface DeploymentRecordSources {
 	readonly local: (
 		projectDir: string,
 	) => Promise<LocalDeploymentReceipt | undefined>;
-	readonly alive: (pid: number) => boolean;
+	readonly condition: (
+		receipt: LocalDeploymentReceipt,
+	) => Promise<LocalDeploymentCondition>;
 	readonly promotions: (
 		projectDir: string,
 		signal: AbortSignal,
@@ -101,11 +120,80 @@ export function isLiveDeployment(record: DeploymentRecord): boolean {
 				)
 			);
 		case "local":
-			return record.alive;
+			return record.condition.state !== "stopped";
 		case "promotion":
 			return record.promotion.state === PromotionState.PROMOTED;
 		default:
 			return unhandledDeploymentMode(record);
+	}
+}
+
+export interface LocalStanding {
+	readonly status: string;
+	readonly line: string;
+	readonly attention?: {
+		readonly code: string;
+		readonly remediation: readonly string[];
+	};
+}
+
+export function localStanding({
+	receipt: { primaryUrl, startedAt },
+	condition,
+}: LocalDeploymentRecord): LocalStanding {
+	switch (condition.state) {
+		case "running":
+			return {
+				status: "deployed",
+				line: `running locally at ${primaryUrl} since ${startedAt}`,
+			};
+		case "stopped":
+			return {
+				status: "stopped",
+				line: `stopped locally (was at ${primaryUrl})`,
+			};
+		case "quarantined":
+			return {
+				status: "quarantined",
+				line: `quarantined locally at ${primaryUrl}, where its containers may still run. ${condition.reason}. Stored data was kept`,
+				attention: {
+					code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+					remediation: recoverySteps(condition.commands),
+				},
+			};
+		case "unsupervised":
+			return {
+				status: "unsupervised",
+				line: `still running locally at ${primaryUrl}, but the HoBo process that checks it has stopped`,
+				attention: {
+					code: "HOBO_LOCAL_DEPLOYMENT_UNSUPERVISED",
+					remediation: [
+						"Run `hobo up` to check it and manage it again, or `hobo down` to stop it. Stored data is kept.",
+					],
+				},
+			};
+		case "unhealthy":
+			return {
+				status: "unhealthy",
+				line: `not serving locally at ${primaryUrl}. Its services are paused, stopped or unhealthy`,
+				attention: {
+					code: "HOBO_LOCAL_DEPLOYMENT_UNHEALTHY",
+					remediation: [
+						"If you paused it, resume it. Otherwise run `hobo down`, then `hobo up`. Stored data is kept.",
+					],
+				},
+			};
+		case "unknown":
+			return {
+				status: "unknown",
+				line: `recorded locally at ${primaryUrl}, but HoBo could not check whether it runs`,
+				attention: {
+					code: "HOBO_STATUS_UNREADABLE",
+					remediation: [
+						"Check that Docker Engine is running and that this account can use it, then run `hobo status` again.",
+					],
+				},
+			};
 	}
 }
 
@@ -151,6 +239,11 @@ export function createDeploymentRecords(
 					deploymentId,
 					...yard.value,
 				});
+			if (
+				local.status === "rejected" &&
+				local.reason instanceof LocalDeploymentAccessDenied
+			)
+				throw local.reason;
 			if (local.status === "rejected")
 				unreadable.push({ mode: "local", reason: reasonOf(local) });
 			else if (local.value)
@@ -158,7 +251,7 @@ export function createDeploymentRecords(
 					mode: "local",
 					key: `local:${local.value.leaseId}`,
 					receipt: local.value,
-					alive: sources.alive(local.value.pid),
+					condition: await sources.condition(local.value),
 				});
 			if (promotions.status === "rejected")
 				unreadable.push({

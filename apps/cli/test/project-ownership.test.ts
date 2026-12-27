@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readdir,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -9,7 +18,10 @@ import {
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, holdDeployment } from "@hobo/control-plane";
-import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
+import {
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createComposedHoboCli,
@@ -355,6 +367,46 @@ describe("an account whose sign-in names its issuer", () => {
 		await p.signInFrom("https://other.example.test");
 		expect(await localDeploymentHidden(p.cwd)).toBe(true);
 	});
+});
+
+describe.runIf(process.platform !== "win32")("the local project state", () => {
+	it("closes an existing installation to other accounts on this computer", async () => {
+		const p = await project();
+		const state = path.join(p.cwd, ".hobo");
+		const events = path.join(state, "local-deployment-events");
+		const earlier = createRuntimeLocalEventStore({ dataDir: events });
+		cleanups.push(() => earlier.close());
+		await chmod(state, 0o755);
+		await chmod(events, 0o755);
+		const names = await readdir(events);
+		expect(names).toHaveLength(3);
+		const files = names.map((name) => path.join(events, name));
+		for (const file of files) await chmod(file, 0o644);
+
+		openLocalDeploymentEvents(p.cwd).close();
+
+		for (const entry of [state, events, ...files])
+			expect((await stat(entry)).mode & 0o077, entry).toBe(0);
+	});
+
+	it.runIf(process.getuid?.() !== 0)(
+		"names the deploying account to an account that cannot open it",
+		async () => {
+			const p = await project();
+			openLocalDeploymentEvents(p.cwd).close();
+			const state = path.join(p.cwd, ".hobo");
+			await chmod(state, 0);
+			try {
+				for (const command of [["status"], ["up"], ["down"], ["claim", "acme"]])
+					expect(await p.run(...command), command[0]).toMatchObject({
+						ok: false,
+						code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					});
+			} finally {
+				await chmod(state, 0o700);
+			}
+		},
+	);
 });
 
 describe("who holds a local deployment", () => {

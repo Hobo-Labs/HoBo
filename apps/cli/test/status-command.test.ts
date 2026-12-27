@@ -1,13 +1,16 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { create } from "@bufbuild/protobuf";
 import { describe, expect, it } from "vitest";
+import { LocalDeploymentReceiptSchema } from "../src/_generated/composition_pb.js";
 import {
 	createComposedHoboCli,
 	createDefaultYardRuntime,
 	createStatusCommand,
 } from "../src/index.js";
 import type { JsonObject } from "../src/json.js";
+import { localDeploymentCondition } from "../src/local-deployment.js";
 import {
 	RUNNING_LOCAL_DEPLOYMENT,
 	writeRunningLocalDeployment,
@@ -100,6 +103,51 @@ describe("hobo status", () => {
 		});
 	});
 
+	it("reports the drift of a quarantined local deployment and how to recover", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd, {
+				reason: "Network private has different isolation",
+				commands: ["hobo down", "hobo up"],
+			});
+			const { stdout } = await createComposedHoboCli().run(
+				["status", "--json"],
+				{ cwd },
+			);
+			expect(JSON.parse(stdout)).toMatchObject({
+				ok: false,
+				status: "quarantined",
+				code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+				message: expect.stringContaining(
+					"Network private has different isolation",
+				),
+				remediation: ["Run `hobo down`", "Run `hobo up`"],
+			});
+		});
+	});
+
+	it.each([
+		[true, "unsupervised", "HOBO_LOCAL_DEPLOYMENT_UNSUPERVISED", false],
+		[false, "stopped", "HOBO_OK", true],
+	] as const)(
+		"with a dead worker and running containers %s reports %s",
+		async (containersRun, status, code, ok) => {
+			const receipt = create(LocalDeploymentReceiptSchema, {
+				pid: 2 ** 31 - 1,
+				componentHost: "oci",
+				primaryUrl: RUNNING_LOCAL_DEPLOYMENT.primaryUrl,
+			});
+			const result = await createStatusCommand({
+				sources: {
+					yard: async () => undefined,
+					local: async () => receipt,
+					condition: () =>
+						localDeploymentCondition(receipt, async () => containersRun),
+				},
+			}).run(runInput([], {}, "status"));
+			expect(result).toMatchObject({ ok, status, code });
+		},
+	);
+
 	it("reports an unreadable record instead of calling the app not deployed", async () => {
 		const result = await createStatusCommand({
 			sources: {
@@ -107,7 +155,7 @@ describe("hobo status", () => {
 					throw new Error("disk full");
 				},
 				local: async () => undefined,
-				alive: () => false,
+				condition: async () => ({ state: "stopped" }),
 			},
 		}).run(runInput([], {}, "status"));
 		expect(result).toMatchObject({

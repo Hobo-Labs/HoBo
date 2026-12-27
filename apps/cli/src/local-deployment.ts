@@ -8,14 +8,7 @@ import {
 	lstatSync,
 	readFileSync,
 } from "node:fs";
-import {
-	mkdir,
-	readFile,
-	realpath,
-	rename,
-	rm,
-	writeFile,
-} from "node:fs/promises";
+import { readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, fromJson, toJson } from "@bufbuild/protobuf";
@@ -44,6 +37,7 @@ import {
 	type LocalDeploymentReceipt,
 	LocalDeploymentReceiptSchema,
 } from "./_generated/composition_pb.js";
+import type { LocalDeploymentCondition } from "./deployment-records.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import {
@@ -56,11 +50,13 @@ import {
 	LocalContainerQuarantineError,
 	mountedVolumes,
 } from "./local-container-engine.js";
+import { recoverySteps } from "./local-container-isolation.js";
 import { containerProjectIdentity } from "./local-container-plan.js";
 import {
 	hasContainerApproval,
 	type InterruptedStartCleanup,
 	localContainersRemain,
+	localContainersRun,
 	stopAbandonedLocalContainers,
 	stopInterruptedLocalStart,
 } from "./local-containers.js";
@@ -90,12 +86,16 @@ import {
 } from "./local-start-phase.js";
 import type { LocalTrial } from "./local-trial.js";
 import {
+	asDeployingAccount,
 	claimStartedHereRemediation,
 	holdLocalDeployment,
+	LocalDeploymentAccessDenied,
 	LocalDeploymentOwnerError,
 	localDeploymentHidden,
 	localStarter,
 	openLocalDeploymentEvents,
+	projectStateDirectory,
+	secureProjectState,
 	visibleDeployment,
 } from "./project-ownership.js";
 import { outputSelectionRefusal } from "./static-site.js";
@@ -123,24 +123,6 @@ export class LocalDeploymentUnhealthy extends Error {
 	}
 }
 
-export class LocalDeploymentAccessDenied extends Error {
-	constructor() {
-		super(
-			"This account cannot read the deployment. Use the account that ran `hobo up` for this project.",
-		);
-	}
-}
-
-function asDeployingAccount<Result>(read: () => Result): Result {
-	try {
-		return read();
-	} catch (error) {
-		if (error instanceof Error && "code" in error && error.code === "EACCES")
-			throw new LocalDeploymentAccessDenied();
-		throw error;
-	}
-}
-
 function present(path: string) {
 	return asDeployingAccount(
 		() => lstatSync(path, { throwIfNoEntry: false }) !== undefined,
@@ -151,10 +133,6 @@ function requireWritable(paths: readonly string[]) {
 	for (const path of paths)
 		if (present(path))
 			asDeployingAccount(() => accessSync(path, constants.W_OK));
-}
-
-function directory(projectDir: string) {
-	return join(resolve(projectDir), ".hobo");
 }
 
 async function atomicPrivateFile(path: string, value: string) {
@@ -170,7 +148,7 @@ async function atomicPrivateFile(path: string, value: string) {
 export async function readLocalDeployment(
 	projectDir: string,
 ): Promise<LocalDeploymentReceipt | undefined> {
-	const path = join(directory(projectDir), RECEIPT_FILE);
+	const path = join(projectStateDirectory(projectDir), RECEIPT_FILE);
 	if (!present(path)) return undefined;
 	const receipt = fromJson(
 		LocalDeploymentReceiptSchema,
@@ -210,7 +188,7 @@ async function controlRequest(
 ): Promise<string[]> {
 	const { shutdown, localContainerDigest } = options;
 	const token = await readFile(
-		join(directory(receipt.projectDir), TOKEN_FILE),
+		join(projectStateDirectory(receipt.projectDir), TOKEN_FILE),
 		"utf8",
 	);
 	const response = await fetch(
@@ -323,8 +301,12 @@ export async function clearLocalDeployment(
 	const current = await readLocalDeployment(receipt.projectDir);
 	if (current?.leaseId !== receipt.leaseId) return;
 	await recordLocalDeployment(receipt, "deployment.LocalStopped", reason);
-	await rm(join(directory(receipt.projectDir), RECEIPT_FILE), { force: true });
-	await rm(join(directory(receipt.projectDir), TOKEN_FILE), { force: true });
+	await rm(join(projectStateDirectory(receipt.projectDir), RECEIPT_FILE), {
+		force: true,
+	});
+	await rm(join(projectStateDirectory(receipt.projectDir), TOKEN_FILE), {
+		force: true,
+	});
 }
 
 function processAlive(pid: number): boolean {
@@ -335,6 +317,40 @@ function processAlive(pid: number): boolean {
 		if (error instanceof Error && "code" in error && error.code === "ESRCH")
 			return false;
 		throw error;
+	}
+}
+
+function connectionRefused(error: Error) {
+	return (
+		error.cause instanceof Error &&
+		"code" in error.cause &&
+		error.cause.code === "ECONNREFUSED"
+	);
+}
+
+export async function localDeploymentCondition(
+	receipt: LocalDeploymentReceipt,
+	containersRun = localContainersRun,
+): Promise<LocalDeploymentCondition> {
+	try {
+		if (processAlive(receipt.pid)) {
+			const failure = await controlRequest(receipt, { replacing: true }).then(
+				() => undefined,
+				(error: Error) => error,
+			);
+			if (!failure) return { state: "running" };
+			if (failure instanceof LocalContainerQuarantineError)
+				return { state: "quarantined", ...failure.drift };
+			if (failure instanceof LocalControlFailure && failure.status === 503)
+				return { state: "unhealthy" };
+			if (!connectionRefused(failure)) return { state: "unknown" };
+		}
+		const left =
+			receipt.componentHost === "oci" &&
+			(await containersRun(receipt.projectDir));
+		return { state: left ? "unsupervised" : "stopped" };
+	} catch {
+		return { state: "unknown" };
 	}
 }
 
@@ -349,7 +365,7 @@ async function stopContainerWorker(child: ChildProcess) {
 }
 
 export async function readContainerHome(projectDir: string) {
-	const path = join(directory(projectDir), CONTAINER_HOME_FILE);
+	const path = join(projectStateDirectory(projectDir), CONTAINER_HOME_FILE);
 	if (!present(path)) return undefined;
 	const home: unknown = JSON.parse(
 		asDeployingAccount(() => readFileSync(path, "utf8")),
@@ -453,8 +469,7 @@ export async function startLocalDeployment(
 	};
 	const projectDir = resolve(launch.projectDir);
 	const hoboHome = resolve(launch.hoboHome);
-	const dir = directory(projectDir);
-	await mkdir(dir, { recursive: true });
+	const dir = secureProjectState(projectDir);
 	const releaseLock = acquireLocalDeploymentLock(dir);
 	try {
 		await holdLocalDeployment(
@@ -648,6 +663,13 @@ export async function startLocalDeployment(
 						}
 						if (message.type === "error") {
 							finish();
+							const refusal = quarantineRefusal.safeParse(message);
+							if (refusal.success) {
+								reject(
+									new LocalContainerQuarantineError(refusal.data.quarantine),
+								);
+								return;
+							}
 							reject(
 								new Error(
 									isJsonString(message.message)
@@ -701,6 +723,10 @@ export async function startLocalDeployment(
 			const mismatched = await controlRequest(receipt, {
 				...approval,
 				...(secrets && { proven: true, localContainerSecrets: secrets }),
+			}).catch((error: Error) => {
+				throw error instanceof LocalContainerQuarantineError
+					? interruptedByDrift(error.drift)
+					: error;
 			});
 			if (mismatched.length > 0)
 				throw new Error("The worker did not start with the stored credentials");
@@ -712,9 +738,7 @@ export async function startLocalDeployment(
 		} catch (error) {
 			if (localContainerDigest) await stopContainerWorker(child);
 			else child.kill("SIGTERM");
-			throw error instanceof LocalContainerQuarantineError
-				? interruptedByDrift(error.drift)
-				: error;
+			throw error;
 		}
 	} finally {
 		releaseLock();
@@ -734,7 +758,9 @@ export async function stopLocalDeploymentLease(
 		await controlRequest(current, { shutdown: true });
 	} catch (error) {
 		if (processAlive(current.pid)) throw error;
-		const releaseLock = acquireLocalDeploymentLock(directory(projectDir));
+		const releaseLock = acquireLocalDeploymentLock(
+			projectStateDirectory(projectDir),
+		);
 		try {
 			if ((await readLocalDeployment(projectDir))?.leaseId !== leaseId) return;
 			if (current.componentHost === "oci")
@@ -758,7 +784,7 @@ async function stopUnrecordedStart(
 	projectDir: string,
 	stopInterruptedStart: typeof stopInterruptedLocalStart,
 ): Promise<InterruptedStartCleanup> {
-	const dir = directory(projectDir);
+	const dir = projectStateDirectory(projectDir);
 	if (!present(dir)) return "none";
 	requireWritable([dir, join(dir, LOCK_FILE)]);
 	const releaseLock = acquireLocalDeploymentLock(dir);
@@ -804,9 +830,7 @@ function refuseUnsafeStop(
 				status: "needs-human",
 				code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
 				message: `hobo down: ${error.message}`,
-				remediation: error.drift.commands.map(
-					(command) => `Run \`${command}\``,
-				),
+				remediation: recoverySteps(error.drift.commands),
 				data: { command: "down" },
 			};
 		}
@@ -844,7 +868,7 @@ export async function whileLocalDeploymentStopped<T>(
 ): Promise<T> {
 	const receipt = await readLocalDeployment(projectDir);
 	if (receipt) await stopLocalDeploymentLease(projectDir, receipt.leaseId);
-	const lockDirectory = directory(projectDir);
+	const lockDirectory = projectStateDirectory(projectDir);
 	if (!present(lockDirectory)) return then();
 	const releaseLock = acquireLocalDeploymentLock(lockDirectory);
 	try {
