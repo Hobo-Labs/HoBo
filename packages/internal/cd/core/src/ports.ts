@@ -955,6 +955,7 @@ export type RolloutTrialTarget = Readonly<{
 }>;
 
 export interface RolloutTrials {
+	live(campId: CampId): Promise<RolloutTrialTarget | undefined>;
 	target(
 		campId: CampId,
 		durationMs: number,

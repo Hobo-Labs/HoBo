@@ -196,6 +196,14 @@ export interface DeliveryActions {
 		ctx: CdContext,
 		scope?: DeliveryScope,
 	): Promise<Outcome<DeliveryActionResult>>;
+	propose(
+		action: ProposableAction,
+		ctx: CdContext,
+	): Promise<Outcome<DeliveryActionResult>>;
+	withdraw(
+		input: Readonly<{ id: string; reason: string }>,
+		ctx: CdContext,
+	): Promise<Outcome<DeliveryActionResult>>;
 	proposals(): Promise<readonly DeliveryProposal[]>;
 }
 
@@ -222,6 +230,16 @@ function missing(action: DeliveryAction): Refusal {
 			`${subject} is not a delivery this caller can act on`,
 			"Read the pipeline status and use an id it lists.",
 			subject,
+		),
+	);
+}
+
+function invalid(): Refusal {
+	return refuse(
+		reason(
+			DELIVERY_ACTION_REASON.invalid,
+			"the delivery action does not parse",
+			"Send one known verb with its id, reason and idempotency key.",
 		),
 	);
 }
@@ -705,14 +723,7 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 			scope?: DeliveryScope,
 		) {
 			const parsed = checkDeliveryAction(toJsonValue(input));
-			if (!parsed.ok)
-				return refuse(
-					reason(
-						DELIVERY_ACTION_REASON.invalid,
-						"the delivery action does not parse",
-						"Send one known verb with its id, reason and idempotency key.",
-					),
-				);
+			if (!parsed.ok) return invalid();
 			const action = parsed.value;
 			if (ctx.tenant !== d.tenant) return missing(action);
 			if (
@@ -741,6 +752,58 @@ export function createDeliveryActions(d: DeliveryActionDeps): DeliveryActions {
 			return decision.value.proposalOnly || action.verb === "canary-trial"
 				? propose(proposable.value, subject, ctx)
 				: run(action, ctx);
+		},
+
+		async propose(input: ProposableAction, ctx: CdContext) {
+			const parsed = checkProposableAction(toJsonValue(input));
+			if (!parsed.ok) return invalid();
+			const action = parsed.value;
+			const subject =
+				ctx.tenant === d.tenant ? await subjectOf(action) : undefined;
+			if (!subject) return missing(action);
+			const decision = await cd.authorizer.authorize(
+				CD_ACTION[action.verb],
+				authorizationSubject({ action, ...subject }),
+				ctx,
+			);
+			return decision.ok ? propose(action, subject, ctx) : decision;
+		},
+
+		async withdraw(
+			{ id, reason: why }: Readonly<{ id: string; reason: string }>,
+			ctx: CdContext,
+		): Promise<Outcome<DeliveryActionResult>> {
+			const verb = "reject";
+			const action = { verb, id, reason: why } as const;
+			const parsed = checkDeliveryAction(toJsonValue(action));
+			if (!parsed.ok || !isProposalId(id)) return invalid();
+			const view = ctx.tenant === d.tenant ? await load(id) : undefined;
+			const caller = principalKey(ctx.principal);
+			if (!view || view.proposal.proposedBy !== caller) return missing(action);
+			if (view.state !== "awaiting-approval") return closed(view);
+			const decision = await cd.authorizer.authorize(
+				CD_ACTION[view.proposal.action.verb],
+				{ proposalId: id, ...authorizationSubject(view.proposal) },
+				ctx,
+			);
+			if (!decision.ok) return decision;
+			const proposal = await record(
+				id,
+				DELIVERY_ACTION_EVENTS.decided,
+				{
+					proposalId: id,
+					decision: "rejected",
+					decidedBy: caller,
+					decidedAt: iso(ctx.now()),
+					decisionId: decision.value.decisionId,
+					reason: why,
+				},
+				ctx.principal,
+			);
+			if (!proposal?.decided) return unrecorded(id);
+			return proposal.decided.decision === "rejected"
+				? { ok: true, value: { status: "rejected", verb, id, proposal } }
+				: closed(proposal);
 		},
 
 		async proposals() {

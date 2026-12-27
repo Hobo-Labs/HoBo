@@ -1,13 +1,7 @@
 import { createHash } from "node:crypto";
 import { isFresh } from "@hobo/core/freshness";
 import { ReconcileStatus } from "../_generated/cd_pb.js";
-import type {
-	CampId,
-	CdContext,
-	DesiredStateReader,
-	PromotionService,
-	SetId,
-} from "../ports.js";
+import type { CampId, CdContext, DesiredStateReader, SetId } from "../ports.js";
 import type { createReleaseMonitor } from "../telemetry/observations.js";
 import { HOBO_ATTR, RELEASE_RESOURCE as R } from "../telemetry/semconv.js";
 
@@ -207,55 +201,5 @@ export function createDeliveryAdvisor(binding: Binding) {
 		} catch {
 			return { action: "hold", reason: "unavailable" } as const;
 		}
-	};
-}
-
-type Advice = Awaited<ReturnType<ReturnType<typeof createDeliveryAdvisor>>>;
-type Proposal = Extract<Advice, { evidence: string }>;
-
-export function createSupervisedReversal(
-	advise: ReturnType<typeof createDeliveryAdvisor>,
-	promotions: Pick<PromotionService, "rollback">,
-	authorizeAndLease: (
-		proposal: Proposal,
-		ctx: CdContext,
-		apply: (
-			approval: Readonly<{
-				approvedBy: string;
-				expiresAtMs: number;
-				evidence: string;
-			}>,
-		) => ReturnType<PromotionService["rollback"]>,
-	) => Promise<Awaited<ReturnType<PromotionService["rollback"]>> | undefined>,
-) {
-	return async function reverse(evidence: string, ctx: CdContext) {
-		const proposal = await advise(ctx);
-		if (proposal.action !== "reverse" || proposal.evidence !== evidence)
-			return undefined;
-		return authorizeAndLease(proposal, ctx, async (approval) => {
-			const latest = await advise(ctx);
-			if (
-				!approval.approvedBy ||
-				approval.approvedBy === ctx.principal.id ||
-				approval.evidence !== evidence ||
-				!Number.isSafeInteger(approval.expiresAtMs) ||
-				ctx.now() >= approval.expiresAtMs ||
-				latest.action !== "reverse" ||
-				latest.evidence !== evidence ||
-				ctx.now() >= latest.expiresAtMs ||
-				ctx.signal?.aborted
-			)
-				throw new Error("Reversal evidence changed");
-			return promotions.rollback(
-				{
-					campId: latest.campId,
-					toSetId: latest.predecessor,
-					expectedCurrentSetId: latest.current,
-					idempotencyKey: evidence,
-					reason: "Supervised release regression",
-				},
-				ctx,
-			);
-		});
 	};
 }

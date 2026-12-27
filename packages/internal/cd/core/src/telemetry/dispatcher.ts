@@ -16,7 +16,7 @@ type Message = Readonly<{
 	body: JsonValue;
 	deliveryAttempt: number;
 }>;
-type Journal = Pick<DurableEventStore, "read" | "commit"> &
+export type IncidentJournal = Pick<DurableEventStore, "read" | "commit"> &
 	StreamHeadSource & {
 		acquireActorLease?(input: {
 			key: string;
@@ -126,7 +126,11 @@ async function review(
 
 const batchSize = 8;
 
-function rotation(store: Journal, routes: readonly Route[], leaseId: string) {
+function rotation(
+	store: IncidentJournal,
+	routes: readonly Route[],
+	leaseId: string,
+) {
 	if (routes.length <= batchSize) return () => 0;
 	if (!store.acquireActorLease || !store.releaseActorLease)
 		throw new RangeError("Missing durable incident rotation");
@@ -149,7 +153,7 @@ function rotation(store: Journal, routes: readonly Route[], leaseId: string) {
 
 export function createIncidentDispatcher(
 	options: Readonly<{
-		store: Journal;
+		store: IncidentJournal;
 		actor: PrincipalRef;
 		leaseId: string;
 		leaseFence: bigint;
@@ -235,10 +239,10 @@ export function createIncidentDispatcher(
 						events: [{ type: "cd.IncidentRejected", data }],
 						effects: [
 							{
-								kind: "outbox",
-								destination: onCall,
+								kind: "queue",
+								queueName: onCall,
 								idempotencyKey: key,
-								payload: data,
+								body: data,
 							},
 						],
 					});
@@ -288,10 +292,10 @@ export function createIncidentDispatcher(
 					? []
 					: [
 							{
-								kind: "outbox" as const,
-								destination: onCall,
+								kind: "queue" as const,
+								queueName: onCall,
 								idempotencyKey: event.key,
-								payload: data,
+								body: data,
 							},
 						];
 			const receipt = await store.commit({

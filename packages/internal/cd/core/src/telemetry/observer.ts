@@ -333,6 +333,21 @@ export function createReleaseObserver(
 		return { after, delivered: result.effects.length };
 	}
 	return {
+		async open(tenant: string) {
+			if (!("store" in enqueueOnce))
+				throw new RangeError("Observer requires a durable queue");
+			const { store } = enqueueOnce;
+			const streamId = `cd.release.observer/${binding}`;
+			const revision = (await readStreamHead(store, streamId))?.revision ?? 0;
+			const cursor = await restore(store, streamId, tenant, revision);
+			return cursor.incident && cursor.previous
+				? {
+						incident: cursor.incident,
+						signal: cursor.previous,
+						openedAtMs: cursor.openedAt,
+					}
+				: undefined;
+		},
 		async incidents(request: Request) {
 			return page(
 				(await replay(request)).incidents.map((event) => event.row),

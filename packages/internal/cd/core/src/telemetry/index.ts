@@ -52,6 +52,18 @@ export {
 export { createAvailabilityProbe } from "./probe.js";
 export { createIncidentRecovery } from "./recovery.js";
 export {
+	createReleaseIncidents,
+	RELEASE_WATCH_EVENTS,
+	type ReleaseIncidentNotice,
+	type ReleaseIncidentReport,
+	type ReleaseIncidents,
+	type ReleaseWatchErrors,
+	type ReleaseWatchOptions,
+	type ReleaseWatchOutcome,
+	type ReleaseWatchSubject,
+	releaseWatchStream,
+} from "./release-incidents.js";
+export {
 	createReleaseSignals,
 	type ReleaseCohort,
 	type ReleaseSignalOptions,

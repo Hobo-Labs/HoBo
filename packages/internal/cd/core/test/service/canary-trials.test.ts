@@ -58,6 +58,7 @@ async function hosted(stepTimeoutMs: number) {
 		.mockImplementationOnce(hang)
 		.mockResolvedValue("restored");
 	const trials: RolloutTrials = {
+		live: async () => undefined,
 		target: async () => undefined,
 		outcome: async () => "open",
 		void: async () => "voided",
