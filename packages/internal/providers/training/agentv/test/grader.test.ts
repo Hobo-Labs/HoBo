@@ -14,7 +14,7 @@ const NOW = "2026-07-10T00:00:00.000Z";
 function grader(threshold?: number) {
 	return createAgentVLiveEvalGrader({
 		rubricRef: RUBRIC_REF,
-		threshold,
+		...(threshold === undefined ? undefined : { threshold }),
 		now: () => NOW,
 		metrics: {
 			categoryCorrect: { kind: "icontains", value: '"category":"outage"' },
