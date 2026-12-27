@@ -6,6 +6,7 @@ import { RecoveryRefused } from "@hobo/cd-core/service";
 import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import type { CdRuntime } from "./cd-runtime.js";
 import {
+	verifyYardContracts,
 	verifyYardRestore,
 	verifyYardRollback,
 	yardMigrationOrigin,
@@ -94,7 +95,6 @@ export async function reviewYardRecovery(
 		{ campId, toSetId: restore },
 		ctx,
 	);
-	if (!review.safe) throw new RecoveryRefused(subject, review.safeSetId);
 	const deps = { ...cd.scope.base, desired: cd.desired };
 	const scope = {
 		routes: productionYard.routes,
@@ -103,6 +103,27 @@ export async function reviewYardRecovery(
 		campId,
 	};
 	const { file } = productionYard.enrollment;
+	try {
+		const candidate = review.safe
+			? review
+			: review.safeSetId &&
+				(await cd.rollbackReviews.reviewRollback(
+					{ campId, toSetId: review.safeSetId },
+					ctx,
+				));
+		if (!candidate?.safe) throw new RecoveryRefused(subject);
+		await verifyYardContracts(
+			deps,
+			scope,
+			ctx,
+			file,
+			candidate.followedContracts,
+		);
+	} catch {
+		ctx.signal?.throwIfAborted();
+		throw new RecoveryRefused(subject);
+	}
+	if (!review.safe) throw new RecoveryRefused(subject, review.safeSetId);
 	const path = history.slice(start, end + 1);
 	for (const [i, record] of path.entries()) {
 		ctx.signal?.throwIfAborted();
@@ -144,17 +165,22 @@ export async function reviewYardRecovery(
 					throw new Error("Recovery cannot bypass the active traffic route.");
 			}
 		}
-		if (record === ancestor && yardMigrationOrigin(prior).sourceSetId)
-			await verifyYardRestore(deps, scope, buildId, prior, ctx, file);
-		else
-			await verifyYardRollback(
-				deps,
-				scope,
-				record,
-				ctx,
-				file,
-				review.followedContracts,
-			);
+		try {
+			if (record === ancestor && yardMigrationOrigin(prior).sourceSetId)
+				await verifyYardRestore(deps, scope, buildId, prior, ctx, file);
+			else
+				await verifyYardRollback(
+					deps,
+					scope,
+					record,
+					ctx,
+					file,
+					review.followedContracts,
+				);
+		} catch {
+			ctx.signal?.throwIfAborted();
+			throw new RecoveryRefused(subject);
+		}
 	}
 	return {
 		target,

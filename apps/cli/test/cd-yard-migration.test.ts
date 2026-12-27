@@ -416,8 +416,17 @@ async function setup(routed = false) {
 	const rollback = async (
 		destination = campId,
 		followedContracts?: readonly string[],
+		from: "migration" | "later" = "migration",
 	) => {
-		const before = await current(destination);
+		const before =
+			from === "later"
+				? create(SetRecordSchema, {
+						tenant,
+						campId: destination,
+						buildId: "later",
+						setId: "later",
+					})
+				: await current(destination);
 		if (!before) throw new Error("Missing active release.");
 		const previous = resolve(destination);
 		return resume().gate.evaluate(
@@ -754,6 +763,27 @@ it("restores the migrated Set from a later one only after its contract completed
 	expect((await restore({ plan: "another" })).effect).toBe("deny");
 	await authorize();
 	expect((await restore()).effect).toBe("deny");
+});
+
+it("checks prior migration authority between two later Sets without migration pins", async () => {
+	const { authorize, control, gate, lookup, rollback, run } = await setup();
+	await gate(sourceCampId);
+	await gate(campId);
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	const followed = [(await lookup())?.migrationId ?? ""];
+	const back = (contracts = followed) => rollback(campId, contracts, "later");
+	expect((await run("contract")).ok).toBe(false);
+	expect((await back()).effect).toBe("deny");
+	control.decision = "finalize";
+	expect((await run("contract")).ok).toBe(true);
+	expect((await back()).effect).toBe("allow");
+	expect((await back([...followed, "cd-yard-migration:missing"])).effect).toBe(
+		"deny",
+	);
+	await authorize();
+	expect((await back()).effect).toBe("deny");
+	expect((await back([])).effect).toBe("allow");
 });
 
 it("leaves the migrated Set only for one that follows its completed contract", async () => {

@@ -353,7 +353,7 @@ export async function shipPastContract(
 	const migrated = await ship(moved, live, source);
 	const latest = await ship(three, live);
 	await ship(three, source);
-	return { before, migrated, latest };
+	return { before, migrated, latest, shipNext: () => ship(fixture.two, live) };
 }
 
 export function yardCredentials(
