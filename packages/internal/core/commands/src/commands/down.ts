@@ -71,7 +71,7 @@ export function createDownCommand(
 			const folderNamed = await folderNamedRefusal(
 				runtime.store,
 				projectDir,
-				session.tenant,
+				sessionScope(session),
 				"down",
 			);
 			if (folderNamed !== undefined) return folderNamed;

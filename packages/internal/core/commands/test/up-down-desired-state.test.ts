@@ -1475,6 +1475,79 @@ describe("two projects with the same folder name", () => {
 	});
 
 	it.each(["up", "down"])(
+		"refuses %s for a folder name with reserved hosting without resources",
+		async (verb) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const { runtime, store } = harness();
+				const session = createFixtureSession();
+				const deploymentId = folderName(cwd);
+				const stream = `deployment:${deploymentId}`;
+				await store.append(
+					stream,
+					[
+						{
+							type: "deployment.Requested",
+							data: { deploymentId, config: { budgetId: "budget-1" } },
+						},
+						{ type: "hosting.BudgetReserved", data: { deploymentId } },
+					],
+					{
+						expectedSeq: 0,
+						actor: session.principal,
+						tenant: session.tenant,
+					},
+				);
+				const before = await collectStream(store, stream);
+				const refused = envelopeOf(
+					(await cliFor(runtime).run([verb, "--json"], { cwd })).stdout,
+				);
+				expect(refused.code).toBe("HOBO_HOSTING_AUTHORITY_REQUIRED");
+				await expect(stat(path.join(cwd, PROJECT_FILE))).rejects.toThrow();
+				expect(await collectStream(store, stream)).toEqual(before);
+			});
+		},
+	);
+
+	it.each(["up", "down"])(
+		"refuses %s for a folder name with a different holder",
+		async (verb) => {
+			await withProject(HELLO_BINDLE, async (cwd) => {
+				const { runtime, store } = harness();
+				const session = createFixtureSession();
+				const deploymentId = folderName(cwd);
+				const stream = `deployment:${deploymentId}`;
+				await store.append(
+					stream,
+					[
+						{ type: "deployment.Held", data: { deploymentId } },
+						{
+							type: "deployment.Imported",
+							data: {
+								deploymentId,
+								bindleHash: `sha256:${"0".repeat(64)}`,
+								resources: ["private-db"],
+							},
+						},
+					],
+					{
+						expectedSeq: 0,
+						actor: { kind: "user", id: "user:other" },
+						tenant: session.tenant,
+					},
+				);
+				const before = await collectStream(store, stream);
+				const refused = envelopeOf(
+					(await cliFor(runtime).run([verb, "--json"], { cwd })).stdout,
+				);
+				expect(refused.status).toBe("denied");
+				expect(JSON.stringify(refused)).not.toContain("private-db");
+				await expect(stat(path.join(cwd, PROJECT_FILE))).rejects.toThrow();
+				expect(await collectStream(store, stream)).toEqual(before);
+			});
+		},
+	);
+
+	it.each(["up", "down"])(
 		"refuses `%s` while live resources are recorded under the folder name",
 		async (verb) => {
 			await withProject(HELLO_BINDLE, async (cwd) => {

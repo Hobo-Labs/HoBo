@@ -108,7 +108,10 @@ export {
 	type ExecutionVerb,
 	withExecution,
 } from "./cloud/execution.js";
-export { folderNamedResources } from "./cloud/folder-named-deployment.js";
+export {
+	folderNamedDeployment,
+	folderNamedRefusal,
+} from "./cloud/folder-named-deployment.js";
 export {
 	BINDLE_MANIFEST_FILE,
 	loadProjectManifest,
