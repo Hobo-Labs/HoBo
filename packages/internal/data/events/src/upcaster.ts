@@ -49,6 +49,7 @@ export interface EventBodyUpcaster {
 
 type EventBodyInput =
 	| EventBody
+	| readonly EventBodyValue[]
 	| string
 	| number
 	| boolean
