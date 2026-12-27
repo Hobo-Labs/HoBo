@@ -106,6 +106,11 @@ resource. The proof is one of:
 | DNS zone | The zone exists as soon as you own the domain, so HoBo never creates one. The first reconcile needs `ref.physicalId` set to the domain. Without it, HoBo neither replaces nor deletes records. |
 | Web hosting, static site, MySQL | HoBo creates the site or database when none is listed, and returns the id to record: the domain of a site, or `<hosting account>/<database>` for a database, for example `u123456/u123456_app`. One that already exists is refused. |
 
+For MySQL, import the full database name shown in Hostinger, such as
+`u123456_app`. A short name such as `app` does not prove ownership.
+If you previously recorded `u123456/app`, verify the account and database
+in Hostinger before updating the recorded id to `u123456/u123456_app`.
+
 `read` refuses an unproven resource when the request has an owner. Without an
 owner it only reports what it sees.
 
@@ -171,8 +176,10 @@ regressions and actual `#CostFact` CUE fixtures cover these boundaries. `test/ho
    `overwrite` replaces the sets with the same name and type and keeps the rest,
    and its `DELETE` takes the sets to remove as `filters`. A set you drop from
    `desired.records` therefore stays in the zone until you delete it, and removing
-   the zone from a Bindle deletes the authored sets, never your mail or
-   verification records. Hostinger marks this `PUT` as deprecated in favour of
+   the zone from a Bindle deletes the authored sets. Each operation affects
+   every value with that name and type. Include any SPF or verification values
+   you need to keep when you author a shared TXT set. Hostinger marks this
+   `PUT` as deprecated in favour of
    calls for one record; HoBo keeps it because it replaces a whole set at once.
 4. **A database name carries its account.** Hostinger prefixes a new database with
    `<account>_`, so HoBo sends, looks up, records and deletes `app` as

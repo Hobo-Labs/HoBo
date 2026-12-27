@@ -894,14 +894,26 @@ function recordSetKey(set: JsonObject): string {
 
 function recordValues(set: JsonObject): readonly string[] {
 	const records = isJsonArray(set.records) ? set.records : [];
+	const type = optionalString(set, "type");
 	return records
 		.filter(isJsonObject)
 		.map((record) => optionalString(record, "content") ?? "")
-		.map((content) =>
-			optionalString(set, "type") === "TXT"
-				? content.replace(/^"(.*)"$/u, "$1")
-				: content.replace(/\.$/u, "").toLowerCase(),
-		)
+		.map((content) => {
+			switch (type) {
+				case "TXT":
+					return content.replace(/^"(.*)"$/u, "$1");
+				case "CNAME":
+				case "NS":
+				case "PTR":
+				case "MX":
+				case "SRV":
+					return content.replace(/\.$/u, "").toLowerCase();
+				case "AAAA":
+					return content.toLowerCase();
+				default:
+					return content;
+			}
+		})
 		.sort(compareCodeUnits);
 }
 
@@ -1362,7 +1374,7 @@ function databaseId(context: HostingerResolverContext): string {
 function claimDatabase(context: HostingerResolverContext): OwnedResource {
 	return claimRecorded(context, {
 		label: "MySQL database",
-		name: context.name,
+		name: databaseName(context),
 		physicalId: databaseId(context),
 	});
 }

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread -- PostgreSQL row shape is validated before each cast; conformance tests cover transitions */
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion, anti-slop/no-unknown-parameters, anti-slop/no-conditional-empty-object-spread */
 
 import { randomUUID } from "node:crypto";
 import { clone, create } from "@bufbuild/protobuf";

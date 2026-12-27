@@ -1,11 +1,3 @@
-/**
- * The parse boundary. Untrusted YAML/JSON text becomes a
- * `ParsedProviderManifest` or a complete list of issues — never a partially
- * checked DTO. Every lowering in this package accepts only the parsed type.
- *
- * The CUE file pins the same constraints for fixtures at build time; this is
- * the runtime side, because a community manifest never passes through `cue vet`.
- */
 import { fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { type ProviderTerms, parseProviderTerms } from "@hobo/core";
 import {
@@ -33,7 +25,6 @@ import {
 } from "./_generated/provider_manifest_pb.js";
 import { readYaml } from "./yaml.js";
 
-// public-contract: the schema id every provider manifest document carries.
 export const PROVIDER_MANIFEST_SCHEMA = "hobo.provider-manifest/v1";
 
 export const OAUTH2_GRANTS = [
@@ -60,7 +51,6 @@ export const RECURRING_INTERVALS = [
 	"yearly",
 ] as const;
 export const TIMINGS = ["advance", "arrears"] as const;
-/** Spec standards a manifest may name. Generation covers `openapi` today. */
 export const API_FORMATS = ["openapi", "asyncapi", "graphql", "grpc"] as const;
 export const MCP_TRANSPORTS = ["streamable-http", "sse"] as const;
 export const INCLUDED_RESETS = [
@@ -72,14 +62,12 @@ export const INCLUDED_RESETS = [
 ] as const;
 
 export type ManifestIssue = {
-	/** Dotted path into the document, e.g. `billing.products[0].plans[1]`. */
 	readonly path: string;
 	readonly message: string;
 };
 
 declare const parsedBrand: unique symbol;
 
-/** A manifest that crossed the parse boundary. Construct only by parsing. */
 export type ParsedProviderManifest = ProviderManifest & {
 	readonly [parsedBrand]: true;
 };
@@ -122,7 +110,6 @@ class Checker {
 		}
 	}
 
-	/** An omitted vocabulary field takes the documented default at lowering. */
 	optionalOneOf(path: string, value: string, allowed: readonly string[]): void {
 		if (value !== "") this.oneOf(path, value, allowed);
 	}
@@ -173,7 +160,6 @@ export function readTerms(terms: ProviderTerms) {
 	return parseProviderTerms({ url: terms.url, reviewedOn: terms.reviewedOn });
 }
 
-/** `amount / per` when that quotient is an exact decimal, else undefined. */
 export function perUnitPrice(
 	amount: Decimal,
 	per: Decimal,
@@ -200,8 +186,6 @@ function checkOAuth2(c: Checker, path: string, flow: OAuth2Flow): void {
 		flow.clientRegistration,
 		CLIENT_REGISTRATIONS,
 	);
-	// Endpoints are either spelled out or discoverable; a flow with neither is
-	// a flow nobody can run.
 	const discoverable = flow.metadataUrl !== "";
 	if (!discoverable && flow.tokenEndpoint === "") {
 		c.fail(path, "needs tokenEndpoint or metadataUrl");
@@ -210,7 +194,6 @@ function checkOAuth2(c: Checker, path: string, flow: OAuth2Flow): void {
 		if (!discoverable && flow.authorizationEndpoint === "") {
 			c.fail(path, "authorization-code needs authorizationEndpoint");
 		}
-		// PKCE is not optional for a public agent client; "plain" is refused.
 		c.optionalOneOf(`${path}.pkce`, flow.pkce, ["S256"]);
 	} else if (flow.pkce !== "") {
 		c.fail(`${path}.pkce`, "only applies to the authorization-code grant");
@@ -357,7 +340,6 @@ function checkTiers(c: Checker, path: string, list: TierList): void {
 			return;
 		}
 		if (last) {
-			// A closed last tier leaves usage above it with no price at all.
 			c.fail(`${tierPath}.upTo`, "the last tier must be open-ended");
 		}
 		const bound = c.decimal(`${tierPath}.upTo`, tier.upTo, "positive");
@@ -400,8 +382,6 @@ function checkMetered(
 				!rate.value.whole &&
 				perUnitPrice(amount, per) === undefined
 			) {
-				// Pro-rata lowers to an exact per-unit price; a rate that cannot
-				// be written exactly would silently drift from the published one.
 				c.fail(
 					`${path}.package`,
 					"amount / per is not an exact decimal; set whole: true or restate the rate",
@@ -507,15 +487,12 @@ function checkBilling(c: Checker, billing: BillingSection): void {
 			UTC_TIMESTAMP,
 			"a UTC timestamp",
 		);
-		// Instants, not strings: "…:00.5Z" sorts before "…:00Z" lexically.
 		if (
 			Date.parse(billing.effectiveUntil) <= Date.parse(billing.effectiveFrom)
 		) {
 			c.fail("billing.effectiveUntil", "must be after effectiveFrom");
 		}
 	}
-	// Transcribed prices are ranking input; they always name where they came
-	// from and when a human last looked (AGENTS.md legal hygiene).
 	if (billing.source === undefined) {
 		c.fail("billing.source", "is required: prices carry a source and a date");
 	} else {
@@ -573,7 +550,6 @@ function checkBilling(c: Checker, billing: BillingSection): void {
 		product.plans.forEach((plan, planIndex) => {
 			checkPlan(c, `${path}.plans[${planIndex}]`, plan, billableIds);
 		});
-		// The pricing catalog requires every product to name what it sells.
 		const sells =
 			product.billables.length > 0 ||
 			product.plans.some((plan) =>
@@ -625,7 +601,6 @@ function checkApi(
 			c.fail(path, "must declare exactly one of url, path");
 		}
 		c.optionalHttps(`${path}.url`, spec.url);
-		// A spec file travels with the manifest; it never reaches outside it.
 		if (spec.path.startsWith("/") || spec.path.split(/[\\/]/u).includes("..")) {
 			c.fail(
 				`${path}.path`,
@@ -648,7 +623,6 @@ function checkApi(
 	});
 }
 
-/** Refine a decoded message. Exported for callers that already hold JSON. */
 export function parseProviderManifestJson(value: JsonValue): ParseResult {
 	let manifest: ProviderManifest;
 	try {
@@ -708,7 +682,6 @@ export function parseProviderManifestJson(value: JsonValue): ParseResult {
 		);
 	}
 	if (c.issues.length > 0) return { ok: false, issues: c.issues };
-	// SAFETY: the brand is conferred here and nowhere else; every check passed.
 	return { ok: true, manifest: manifest as ParsedProviderManifest };
 }
 
@@ -722,14 +695,12 @@ function keepWrittenNumbers(document: Document) {
 	});
 }
 
-/** Parse manifest text. YAML is the default authoring format. */
 export function parseProviderManifest(
 	text: string,
 	format: ManifestFormat = "yaml",
 ): ParseResult {
 	if (format === "json") {
 		try {
-			// SAFETY: JSON.parse yields only JSON values; fromJson refines it next.
 			return parseProviderManifestJson(JSON.parse(text) as JsonValue);
 		} catch (error) {
 			return {

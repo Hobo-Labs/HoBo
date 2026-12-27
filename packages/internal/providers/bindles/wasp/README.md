@@ -133,3 +133,5 @@ Gates protecting this package: TypeScript (`strict`,
 `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), the consumer-driven
 contract in `contracts/wasp-app-source-tree.pact.json`, and the protobuf + CUE
 boundary shapes in `data-models/`.
+
+The package `typecheck` covers every file under `test/`.
