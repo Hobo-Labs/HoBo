@@ -31,7 +31,7 @@ import {
 	type ReleaseReprice,
 	releaseWithinBudget,
 } from "./cd-release-capacity.js";
-import type { ReleaseCutover } from "./cd-release-cutover.js";
+import { type ReleaseCutover, releaseHold } from "./cd-release-cutover.js";
 import type { CdRuntime } from "./cd-runtime.js";
 
 type Credentials = Parameters<CdActionMount["authenticate"]>[0];
@@ -172,12 +172,15 @@ export function composeReleaseOperators(
 			async dispatch(command, context) {
 				const { signal } = context;
 				const refresh = signal && sessions.get(signal);
+				const refusal = await releaseHold(
+					context,
+					async () =>
+						!refresh ||
+						!(await operators.cutover?.admitted(command, context)) ||
+						!(await refresh()),
+				);
+				if (refusal) return refusal;
 				if (
-					!signal ||
-					!refresh ||
-					!(await operators.cutover?.admitted(command, context)) ||
-					!(await refresh().catch(() => undefined)) ||
-					signal.aborted ||
 					compareInstants(
 						instant(context.now()),
 						instant(command.subject.expiresAt),
@@ -187,9 +190,9 @@ export function composeReleaseOperators(
 						ok: false,
 						reasons: [
 							create(ReasonRecordSchema, {
-								code: "REVOKED",
-								message: "Release writer is on hold",
-								remediation: "Check current cohort and worker authority",
+								code: "STALE_PLAN",
+								message: "Release plan expired",
+								remediation: "Review a current plan",
 							}),
 						],
 					};

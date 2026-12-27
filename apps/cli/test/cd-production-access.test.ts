@@ -242,13 +242,6 @@ describe("an operator session", () => {
 				o.host.origin = "https://cd.example.test";
 			},
 		],
-		[
-			"has unreadable authority",
-			session,
-			(o) => {
-				o.host.v = 2;
-			},
-		],
 	])("that %s is refused", async (_case, value, alter) => {
 		const o = owner();
 		const access = await productionAccess(o.read, "local");
@@ -259,6 +252,17 @@ describe("an operator session", () => {
 			undefined,
 		);
 		expect(await access.sourceGrant(signal)).toBeUndefined();
+	});
+
+	it("is not called ungranted while the owner's grants cannot be read", async () => {
+		const o = owner();
+		const access = await productionAccess(o.read, "local");
+		const { authenticate } = access.operators(runtime, {});
+		o.host.v = 2;
+		const { signal } = new AbortController();
+		await expect(
+			authenticate({ kind: "bearer", value: session }, signal),
+		).rejects.toThrow("Operator grants are unreadable");
 	});
 
 	it("is refused once its request ends", async () => {
