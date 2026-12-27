@@ -1709,6 +1709,8 @@ Query surfaces are event-driven: `foldBrokerDecisions` and
 the current rows to a **read store** for cached current reads; replaying the
 stream over a restored snapshot yields the same view.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Parse, don't validate
 
 Untrusted policy documents, brokering requests, connector configs, and scale
