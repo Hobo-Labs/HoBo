@@ -103,27 +103,28 @@ export async function reviewYardRecovery(
 		campId,
 	};
 	const { file } = productionYard.enrollment;
-	try {
-		const candidate = review.safe
-			? review
-			: review.safeSetId &&
+	if (!review.safe) {
+		try {
+			const nearest =
+				review.safeSetId &&
 				(await cd.rollbackReviews.reviewRollback(
 					{ campId, toSetId: review.safeSetId },
 					ctx,
 				));
-		if (!candidate?.safe) throw new RecoveryRefused(subject);
-		await verifyYardContracts(
-			deps,
-			scope,
-			ctx,
-			file,
-			candidate.followedContracts,
-		);
-	} catch {
-		ctx.signal?.throwIfAborted();
-		throw new RecoveryRefused(subject);
+			if (!nearest?.safe) throw new RecoveryRefused(subject);
+			await verifyYardContracts(
+				deps,
+				scope,
+				ctx,
+				file,
+				nearest.followedContracts,
+			);
+		} catch {
+			ctx.signal?.throwIfAborted();
+			throw new RecoveryRefused(subject);
+		}
+		throw new RecoveryRefused(subject, review.safeSetId);
 	}
-	if (!review.safe) throw new RecoveryRefused(subject, review.safeSetId);
 	const path = history.slice(start, end + 1);
 	for (const [i, record] of path.entries()) {
 		ctx.signal?.throwIfAborted();

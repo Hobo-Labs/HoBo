@@ -843,12 +843,15 @@ export function yardTrails(
 				if (authorize && routes?.has(campId))
 					await authorize(campId, build.buildId, resolved.planHash);
 				const id = await migration(build);
-				if (input.intent === "rollback") {
-					const followed = input.followedContracts ?? [];
-					await verifyYardContracts(deps, scope, ctx, file, followed);
-					if (current)
-						await verifyYardRollback(deps, scope, current, ctx, file, followed);
-				}
+				if (input.intent === "rollback" && current)
+					await verifyYardRollback(
+						deps,
+						scope,
+						current,
+						ctx,
+						file,
+						input.followedContracts ?? [],
+					);
 				if (!id && !params?.yardMigration) return verdict;
 				if (
 					!id ||

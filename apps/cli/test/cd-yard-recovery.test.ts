@@ -12,6 +12,9 @@ import {
 	yardOperator,
 } from "./support/cd-yard-fixture.js";
 
+const loseJournal = (home: string) =>
+	rename(join(home, "migration-journal"), join(home, "offline-journal"));
+
 async function migratedYard() {
 	const home = await mkdtemp(join(tmpdir(), "yard-recovery-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
@@ -26,18 +29,14 @@ async function migratedYard() {
 it.for([
 	{ target: "before", release: "one" },
 	{ target: "migrated", release: "moved" },
-	{ target: "latest", release: "three" },
 ] as const)(
 	"refuses recovery to $target without a safe hint when the migration journal is missing",
 	{ timeout: 120_000 },
 	async ({ target, release }) => {
 		const { fixture, operator, sets } = await migratedYard();
-		const current = target === "latest" ? await sets.shipNext() : sets.latest;
+		const current = sets.latest;
 		const selected = fixture[release];
-		await rename(
-			join(fixture.home, "migration-journal"),
-			join(fixture.home, "offline-journal"),
-		);
+		await loseJournal(fixture.home);
 		await expect(
 			operator.prepare(selected, live, current, undefined, sets[target]),
 		).rejects.toMatchObject({
@@ -50,6 +49,24 @@ it.for([
 		);
 	},
 );
+
+it("recovers between two later Sets when the finished migration journal is missing", {
+	timeout: 120_000,
+}, async () => {
+	const { fixture, operator, sets } = await migratedYard();
+	const current = await sets.shipNext();
+	await loseJournal(fixture.home);
+	const plan = await operator.prepare(
+		fixture.three,
+		live,
+		current,
+		undefined,
+		sets.latest,
+	);
+	expect((await plan.act("recover", "responder", "recover")).reason).toBe(
+		"ACCEPTED",
+	);
+});
 
 it("recovers the Set that completed a contract and returns to the later one, but never crosses it", {
 	timeout: 120_000,
