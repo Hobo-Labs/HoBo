@@ -1,8 +1,13 @@
 import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { camp } from "@hobo/camps";
 import { createComposedHoboCli, createDefaultYardRuntime } from "@hobo/cli";
-import type { HoboCli, YardRuntime } from "@hobo/commands";
+import {
+	deploymentIdFor,
+	type HoboCli,
+	type YardRuntime,
+} from "@hobo/commands";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { type Yard, yard } from "@hobo/yards/catalog";
 
@@ -16,8 +21,9 @@ import { type Yard, yard } from "@hobo/yards/catalog";
 // lands there and survives the process — restart the control plane over the
 // same dataDir and the history is still the source of truth.
 
-/** The stable deployment id the cloud verbs derive from this project dir. */
-export const SELF_HOST_DEPLOYMENT_ID = "self-host-yard";
+export const SELF_HOST_DEPLOYMENT_ID = deploymentIdFor(
+	fileURLToPath(new URL("..", import.meta.url)),
+);
 
 /** The event-store stream the Yard appends this deployment's facts to. */
 export const SELF_HOST_DEPLOYMENT_STREAM = `deployment:${SELF_HOST_DEPLOYMENT_ID}`;
