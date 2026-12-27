@@ -105,6 +105,20 @@ describe("script test runners", () => {
 			const success = run();
 			assert.equal(success.status, 0, `${success.stdout}\n${success.stderr}`);
 			assert.match(success.stdout, /node-only/u);
+			const manifest = join(dir, "packages/broken/package.json");
+			mkdirSync(join(dir, "packages/broken"), { recursive: true });
+			writeFileSync(
+				join(dir, "pnpm-workspace.yaml"),
+				"packages:\n  - packages/*\n",
+			);
+			writeFileSync(manifest, "{");
+			git("add", "pnpm-workspace.yaml", "packages/broken/package.json");
+			const invalidInventory = run();
+			assert.notEqual(invalidInventory.status, 0);
+			assert.match(invalidInventory.stderr, /SyntaxError/u);
+			writeFileSync(manifest, '{"name":"@fixture/fixed"}');
+			const repaired = run();
+			assert.equal(repaired.status, 0, repaired.stderr);
 			writeFileSync(
 				file,
 				'import { test } from "node:test";\ntest("node-only failure", () => { throw new Error("expected failure"); });\n',

@@ -9,7 +9,7 @@ import {
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { createWalker, type Repo } from "./dependent-tests.mts";
-import { readWorkspaces, type Workspace } from "./job-scope.mts";
+import { readWorkspaces } from "./job-scope.mts";
 
 export const SCRIPTS_TEST = /^scripts\/test\/[^/]+\.test\.ts$/u;
 export const SCRIPTS_TEST_SHARDS = 4;
@@ -420,14 +420,11 @@ export function readScriptsRepo(): Repo {
 	});
 	if (listed.status !== 0)
 		throw new Error("scripts-test-selection: git ls-files failed");
-	let workspaces: Workspace[] = [];
-	try {
-		workspaces = readWorkspaces();
-	} catch {
-		workspaces = [];
-	}
+	const files = new Set(
+		listed.stdout.split("\0").filter((path) => path !== ""),
+	);
 	return {
-		files: new Set(listed.stdout.split("\0").filter((path) => path !== "")),
+		files,
 		read: (path) => {
 			try {
 				return readFileSync(path, "utf8");
@@ -435,7 +432,7 @@ export function readScriptsRepo(): Repo {
 				return undefined;
 			}
 		},
-		workspaces,
+		workspaces: files.has("pnpm-workspace.yaml") ? readWorkspaces() : [],
 	};
 }
 
