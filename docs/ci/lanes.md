@@ -1042,7 +1042,13 @@ so signal V1 reports them when they are red or have not passed lately.
 
 - `cd-mutation` runs every Stryker configuration: three shards of `pnpm run test:mutation:cd`, then `pnpm run test:mutation` for `@hobo/core` and the documentation link check. Its last shard runs the oracle check on a fixed sample of mutants in the four smaller packages that have one; `pnpm test:oracles` covers `@hobo/ci-core` too and every mutant, which takes hours.
 - `deep-tests` runs `test:deep` in every package that has it, in six shards of the sorted package list.
-- `state-machine-verification` runs `pnpm run test:domain-verification` in its first shard, after that shard's models, when every model is selected.
+- `state-machine-verification` runs the `verify-*` checks. When every one is selected, as in a dispatch, each shard then builds the workspace and runs its part of [`scripts/checks/proof-scripts.mts`](../../scripts/checks/proof-scripts.mts), and the first shard runs `pnpm run test:domain-verification`.
+
+`proof-scripts.mts` finds the proof scripts that no other job runs: every mutation suite in `.agents/skills/verify-*/mutations`
+and every `model/*.mts` or `proof/*.mts` script of a package that no other script imports, that starts work of its own, and
+that the `pricing-models` list does not name. A new script is picked up without a list to edit. The few scripts that
+are not proofs are named in `NOT_PROOFS` with the reason. `node scripts/checks/proof-scripts.mts --list` prints the scripts, and
+one or more of their paths as arguments runs just those, after `pnpm run build`.
 
 [`stage-gate-s0.yml`](../../.github/workflows/stage-gate-s0.yml) runs the whole S0 gate of
 [`@hobo/stage-gate`](../../tools/stage-gate/README.md) every day at 05:23 UTC and on dispatch, from a clean checkout with

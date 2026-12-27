@@ -373,11 +373,12 @@ December).
 
 ## Formal proofs
 
-**V3** covers the proofs that the manual-only lane `state-machine-verification` runs, the `verify-*` skills. It opens
+**V3** covers the proofs that the manual-only lane `state-machine-verification` runs: the `verify-*` skills, their
+mutation suites and the package proofs no other job runs. It opens
 as soon as a commit on `main` changes a file one of them reads, however recent the lane's last pass is, and names
 those proofs. The step in `CI health` takes the commit of the last pass, fetches it, lists the files that differ from
 the checked-out `main`, and asks [`scripts/ci/state-machine-scope.mts`](../../scripts/ci/state-machine-scope.mts), the
-lane's own selection, which proofs they reach. A change no proof reads, such as this page, leaves it closed. When a
+lane's own selection, and [`scripts/checks/proof-scripts.mts`](../../scripts/checks/proof-scripts.mts) which proofs they reach. A change no proof reads, such as this page, leaves it closed. When a
 shared input changed (the lockfile, the proof drivers), it says every proof and names that input.
 
 To act, run the command in the issue. The dispatch runs every proof. There is one issue; each monitor run updates it,
