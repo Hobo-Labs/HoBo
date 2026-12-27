@@ -699,9 +699,10 @@ re-importing the `@hobo/*` graph; `restoreMocks: true` undoes a spy a test leave
 `test/setup/no-leaked-handles.ts` fails a file that leaves a timer, server, socket or child process
 running in the shared worker. `isolated` keeps per-file isolation for the files that load Docker, Pact
 or Dagger tooling, which could not be run in a shared worker where this was measured. A globalSetup
-(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) moves the tests' `TMPDIR` to
-`/dev/shm` when it has at least 512 MiB free and can run a file from there, because every SQLite store
-the tests open waits on an fsync per commit; `HOBO_CI_TEST_TMPFS=0` keeps the disk.
+(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) gives the run its own
+`TMPDIR` inside the current one and removes it at the end. In CI that is the shard's scratch space,
+which the workspace test lane keeps in memory (see [lanes](lanes.md)), because every SQLite store the
+tests open waits on an fsync per commit.
 
 The suite also no longer runs pnpm (the `project` script is checked statically and its built CLI
 started once), no longer starts a Postgres container only for `SELECT 1` (`ci-store-contract.test.ts`
