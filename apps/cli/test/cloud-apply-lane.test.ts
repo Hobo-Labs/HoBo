@@ -242,7 +242,7 @@ function hetzner(world: World, { method, url, body }: Call): Reply {
 			labels: body.labels ?? {},
 			status: "running",
 			server_type: { name: "cx23" },
-			datacenter: { location: { name: "fsn1" } },
+			location: { name: "fsn1" },
 			image: { name: "ubuntu-24.04" },
 		};
 		return [
@@ -396,7 +396,7 @@ describe("cloud apply lane", () => {
 		["digitalocean", { size_slug: "unquoted" }],
 		["digitalocean", { region: { slug: "wrong" } }],
 		["hetzner", { server_type: { name: "unquoted" } }],
-		["hetzner", { datacenter: { location: { name: "wrong" } } }],
+		["hetzner", { location: { name: "wrong" } }],
 	] as const)(
 		"rejects a running %s server outside the quote (%j)",
 		async (slug, drift) => {
