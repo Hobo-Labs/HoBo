@@ -41,7 +41,7 @@ import { checkoutHeadOf } from "./vercel-prebuilt.js";
 
 export type { DeviceNotice } from "./owner-device-host.js";
 
-async function verifyCheckout(cwd: string, revision: string) {
+export async function verifyCheckout(cwd: string, revision: string) {
 	const git = async (args: string[]) =>
 		(
 			await promisify(execFile)("git", args, {

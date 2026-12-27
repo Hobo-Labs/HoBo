@@ -97,8 +97,8 @@ export const STORE_OPTIONS = [
 	{
 		id: "bitwarden",
 		label: "Bitwarden",
-		needs: "nothing to look up",
-		form: "Bitwarden: choose where your account lives, and leave the server empty unless you host your own. You give HoBo your personal API key in the next step.",
+		needs: "your personal API key from the Bitwarden web vault",
+		form: "Select your Bitwarden account region. Leave the server empty unless you host it yourself. For the next step, open the web vault in another browser tab. The mobile app does not show your personal API key.",
 	},
 ] as const;
 

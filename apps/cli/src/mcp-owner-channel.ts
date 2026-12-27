@@ -429,13 +429,13 @@ export const OWNER_HANDOFF_SPECS: readonly ParsedSecretCaptureSpec[] =
 		handoff(
 			BITWARDEN_API_KEY_CAPTURES[0],
 			"Bitwarden client_id",
-			"Account settings → Security → Keys → View API key.",
+			"Web vault → Settings → Security → Keys → View API key. Copy the ID starting with user.",
 			{ minBytes: 10, maxBytes: 64, pattern: "^user\\.[0-9a-fA-F-]{36}$" },
 		),
 		handoff(
 			BITWARDEN_API_KEY_CAPTURES[1],
 			"Bitwarden client_secret",
-			"Account settings → Security → Keys → View API key.",
+			"Copy client_secret from the same personal API key in the Bitwarden web vault.",
 			{ minBytes: 20, maxBytes: 256, pattern: "^[A-Za-z0-9]{20,}$" },
 		),
 		handoff(

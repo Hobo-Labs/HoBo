@@ -277,3 +277,49 @@ it("switches methods once without sending partial key input", () => {
 		win.close();
 	}
 });
+
+it("opens only the selected Bitwarden web vault from a phone and hides cloud links for a private server", () => {
+	const { doc, win, show } = page();
+	try {
+		show({
+			recovery: null,
+			requestedSchema: {
+				properties: {
+					BWS_SERVER: {
+						type: "string",
+						oneOf: [
+							{ const: "us", title: "US" },
+							{ const: "eu", title: "EU" },
+						],
+						default: "us",
+					},
+					BITWARDEN_SERVER_URL: { type: "string" },
+				},
+			},
+		});
+		const link = doc.querySelector<HTMLAnchorElement>("#fields a");
+		const picker = doc.querySelector<HTMLSelectElement>(
+			"select[name=BWS_SERVER]",
+		);
+		const own = doc.querySelector<HTMLInputElement>(
+			"#fields input[type=checkbox]",
+		);
+		if (!link || !picker || !own) throw Error("Missing vault navigation");
+		expect(link.href).toBe(
+			"https://vault.bitwarden.com/#/settings/security/security-keys",
+		);
+		expect(link.target).toBe("_blank");
+		expect(link.rel).toContain("noreferrer");
+		picker.value = "eu";
+		picker.dispatchEvent(new win.Event("change"));
+		expect(link.href).toBe(
+			"https://vault.bitwarden.eu/#/settings/security/security-keys",
+		);
+		own.click();
+		expect(link.hasAttribute("href")).toBe(false);
+		own.click();
+		expect(link.hostname).toBe("vault.bitwarden.eu");
+	} finally {
+		win.close();
+	}
+});

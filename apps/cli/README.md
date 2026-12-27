@@ -3517,6 +3517,27 @@ same project. HoBo keeps verified entries and requires conflicting values
 to be corrected in Bitwarden. Recovery never registers another GitHub App.
 A working workload reader and Vercel connection are still required to deploy.
 
+### Confirm a supplied Bitwarden key on a phone
+
+A managed launcher using `@hobo/cli/owner-host` can call
+`takeOwnerBitwardenKey` with the owner's existing, single-use sign-in input.
+The helper consumes and removes the key fields from that input. Keep the
+returned handle on the trusted host and call its `clear()` in a `finally`
+block. Never forward the key to a browser, sandbox or deployment.
+
+After matching one phone, call
+`preparePhoneOwner(relayDirectory, revision, handle, report)` and await the
+returned function to open the encrypted device session. Keep pairing material
+inside the approved browser channel. Report only stages and refusal codes.
+When you return from Bitwarden after switching apps, the page checks for the
+next prompt without submitting your previous answer again.
+
+Select Bitwarden and the matching cloud region, then confirm the use of the
+supplied key. Approve only a matching fingerprint in the Bitwarden app. The
+host refuses a changed region or a self-hosted endpoint. The key alone cannot
+authorize a deployment. A live store session, complete settings, release
+approval and a persistent runtime reader are still required.
+
 ### Owner recovery transitions
 
 When GitHub cannot show an App registration, check the slug and registration

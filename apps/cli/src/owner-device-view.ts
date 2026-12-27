@@ -128,6 +128,23 @@ function render(prompt,stage,deadline){
     input.disabled=label.hidden=!toggle.checked;input.required=toggle.checked;
     input.value='';input.setCustomValidity('');if(toggle.checked)input.focus()
    };
+   const region=fields.querySelector('select[name=BWS_SERVER]');
+   if(region){
+   const help=document.createElement('p'),link=document.createElement('a');
+   link.target='_blank';link.rel='noopener noreferrer';
+   help.append(link,document.createElement('br'),'In the web vault, choose Settings → Security → Keys → View API key. Return to this tab to continue.');
+   fields.append(help);
+   const update=()=>{
+    const site=region.value==='us'?'vault.bitwarden.com':region.value==='eu'?'vault.bitwarden.eu':'';
+    help.hidden=!input.disabled||!site;
+    if(help.hidden){link.removeAttribute('href');return}
+    link.href='https://'+site+'/#/settings/security/security-keys';
+    link.textContent='Open '+site+' in a new tab';
+   };
+   region.addEventListener('change',update);
+   toggle.addEventListener('change',update);
+   update();
+   }
    input.oninput=()=>{
     let valid=false;
     try{const u=new URL(input.value);valid=u.protocol==='https:'&&!u.username&&!u.password&&u.pathname==='/'&&!u.search&&!u.hash}catch{}
@@ -157,7 +174,7 @@ async function send(data){
   catch(error){
    if(seq===0&&attempt===0&&error.message==='refused'){denied=true;continue}
    if(seq===0&&attempt===1&&!denied&&error.message==='refused'){unprocessed=true;continue}
-   if(seq>0&&error.message==='refused')throw Error('offline');
+   if(seq>0)throw Error('offline');
    if(error.message==='refused'||error.message==='closed')throw Error(denied?'refused':'closed');
    if(seq!==0||attempt+1===attempts)throw Error('offline');
    await new Promise(resolve=>setTimeout(resolve,250*2**attempt))

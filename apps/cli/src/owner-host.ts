@@ -27,4 +27,6 @@ export {
 	vercelCredentialOffer,
 } from "./mcp-provider-registry.js";
 export { serveHoboMcpOn } from "./mcp-serve.js";
+export { takeOwnerBitwardenKey } from "./owner-bitwarden-bootstrap.js";
+export { preparePhoneOwner } from "./owner-phone-host.js";
 export { startOwnerService } from "./owner-service.js";
