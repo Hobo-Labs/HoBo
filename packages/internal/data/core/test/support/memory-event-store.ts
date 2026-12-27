@@ -103,10 +103,10 @@ export function createMemoryEventStore(clock: () => string): MemoryEventStore {
 				}
 			}
 		},
-		async *readAll(options = {}) {
-			const after = options.after ?? parseEventPosition(0);
+		async *readAll(options) {
+			const after = options?.after ?? parseEventPosition(0);
 			const { maxReadPage } = EVENTSTORE_LIMITS;
-			const limit = Math.min(options.limit ?? maxReadPage, maxReadPage);
+			const limit = Math.min(options?.limit ?? maxReadPage, maxReadPage);
 			let yielded = 0;
 			for (const item of log) {
 				if (item.position <= after) continue;
