@@ -32,16 +32,22 @@ for each resource, then call `down()`:
 
 | Realization | What `down()` does |
 |---|---|
-| `localHttpServerRealization(logicalId, server, teardown?)` | Closes the `node:http` server and every connection it holds, upgraded ones included, then calls `teardown`. Pass the component host's `teardownComponent` there. A server that already listens is refused, because connections made before the realization could not be closed. |
-| `localSqliteFileRealization(logicalId, file, close?)` | Calls `close`, then deletes `file` and its `-wal`, `-shm` and `-journal` files. |
-| `revocableQueueRealization(logicalId, queue)` | Stops deliveries, waits for the message being handled and drops the queue. Every operation of the returned `handle` then fails. |
-| `revocableWorkerRealization(logicalId, handler, close?)` | Refuses new requests, waits for the running ones, drops the handler and calls `close`. |
+| `localHttpServerRealization(logicalId, server, teardown?)` | Stops listening, gives open responses 5 seconds to finish (a fourth argument changes it), closes every connection, upgraded ones included, then calls `teardown`. Pass the component host's `teardownComponent` there. A server that already listens is refused, because connections made before the realization could not be closed. |
+| `localSqliteFileRealization(logicalId, file, close?)` | Calls `close`, then deletes the `-wal`, `-shm` and `-journal` files and `file` itself. A symbolic link is refused, because the store behind it would stay. |
+| `revocableQueueRealization(logicalId, queue)` | Stops deliveries, waits for the message `handle` is processing and drops the queue. Every operation of the returned `handle` then fails. |
+| `revocableWorkerRealization(logicalId, handler, close?)` | Refuses new requests, waits until every running handler has returned, drops the handler and calls `close`. |
 
 Resources go in reverse order of registration. One counts as revoked only after
 it was observed gone. A resource that could not be removed within the time
 limit (30 seconds each, `createLocalDownLoop(timeoutMs)` changes it) appears in
 `remaining` with the reason, does not stop the others, and is tried again by the
-next `down()`.
+next `down()`. While the first attempt is still running, the next `down()` waits
+for it instead of starting a second one.
+
+`teardown` and `close` must also succeed on a resource that is already closed.
+Three things are not waited for, so stop them first if they use a resource you
+registered: a message a consumer took with `dequeue`, a response body a worker is
+still streaming, and an HTTP handler that runs on after its connection closed.
 
 Open the database at the path you pass to `localSqliteFileRealization`:
 `createRuntimeLocalEventStore({ dataDir, dbPath })` uses its own file name when

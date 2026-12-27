@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import {
+	mkdir,
+	mkdtemp,
+	readdir,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { type AddressInfo, connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -111,7 +118,7 @@ describe("revoking real local resources", () => {
 
 	it("closes connections that outlive a server the host already closed", async () => {
 		const server = createServer(() => {});
-		const realization = localHttpServerRealization("api", server);
+		const realization = localHttpServerRealization("api", server, () => {}, 20);
 		const port = await listening(server);
 		const client = connect(port, "127.0.0.1");
 		const ended = new Promise((resolve) => client.once("close", resolve));
@@ -123,6 +130,31 @@ describe("revoking real local resources", () => {
 		await realization.revoke();
 		await ended;
 		expect(await realization.present()).toBe(false);
+	});
+
+	it("lets an open response finish before it tears the engine down", async () => {
+		const { opened: release, open: finish } = gate();
+		const order: string[] = [];
+		const server = createServer(async (_request, response) => {
+			await release;
+			order.push("served");
+			response.end("ok");
+		});
+		const realization = localHttpServerRealization("api", server, () => {
+			order.push("torn down");
+		});
+		const port = await listening(server);
+		const accepted = new Promise((resolve) => server.once("request", resolve));
+		const answer = fetch(`http://127.0.0.1:${port}`).then((response) =>
+			response.text(),
+		);
+		await accepted;
+		const revoking = realization.revoke();
+		await setImmediate();
+		finish();
+		expect(await answer).toBe("ok");
+		await revoking;
+		expect(order).toEqual(["served", "torn down"]);
 	});
 
 	it("closes a server whose listen call finishes after it was revoked", async () => {
@@ -188,6 +220,17 @@ describe("revoking real local resources", () => {
 		);
 		await loop.down();
 		expect(await readdir(directory)).toEqual([]);
+	});
+
+	it("refuses a store path that is a symbolic link", async () => {
+		const real = join(directory, "real.sqlite");
+		const link = join(directory, "link.sqlite");
+		await writeFile(real, "");
+		await symlink(real, link);
+		await expect(
+			localSqliteFileRealization("orders", link).revoke(),
+		).rejects.toThrow("symbolic link");
+		expect(await readdir(directory)).toEqual(["link.sqlite", "real.sqlite"]);
 	});
 
 	it("cuts off every operation of a queue, including ones a caller kept", async () => {
@@ -357,6 +400,27 @@ describe("the down loop", () => {
 				},
 			],
 		});
+	});
+
+	it("joins an attempt that is still running instead of starting another", async () => {
+		const { opened: release, open: finish } = gate();
+		let closes = 0;
+		const loop = createLocalDownLoop(20);
+		loop.register(
+			localSqliteFileRealization(
+				"orders",
+				localSqliteFilePath(directory, "orders"),
+				async () => {
+					closes += 1;
+					await release;
+				},
+			),
+		);
+		expect((await loop.down()).remaining).toHaveLength(1);
+		const second = loop.down();
+		finish();
+		expect((await second).remaining).toEqual([]);
+		expect(closes).toBe(1);
 	});
 
 	it("shares one run between callers and refuses registration during it", async () => {

@@ -1,5 +1,7 @@
+import { once } from "node:events";
+import type { Stats } from "node:fs";
 import { lstat, rm } from "node:fs/promises";
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import { join } from "node:path";
 import { create } from "@bufbuild/protobuf";
@@ -31,7 +33,8 @@ export interface LocalDownLoop {
 }
 
 const REVOKE_TIMEOUT_MS = 30_000;
-const SQLITE_FILE_SUFFIXES = ["", "-wal", "-shm", "-journal"] as const;
+const RESPONSE_GRACE_MS = 5_000;
+const SQLITE_FILE_SUFFIXES = ["-wal", "-shm", "-journal", ""] as const;
 const nothingToTearDown: Teardown = () => {};
 
 function untilItSucceeds(teardown: Teardown): () => Promise<void> {
@@ -68,13 +71,25 @@ export function createLocalDownLoop(
 	timeoutMs: number = REVOKE_TIMEOUT_MS,
 ): LocalDownLoop {
 	const registered = new Map<string, LocalRealization>();
+	const attempts = new Map<string, Promise<void>>();
 	let running: Promise<LocalDownReport> | undefined;
+
+	function attempt(realization: LocalRealization): Promise<void> {
+		const { physicalName } = realization;
+		const pending =
+			attempts.get(physicalName) ??
+			revokeAndConfirm(realization).finally(() => {
+				attempts.delete(physicalName);
+			});
+		attempts.set(physicalName, pending);
+		return pending;
+	}
 
 	async function revokeAll(): Promise<LocalDownReport> {
 		const report = create(LocalDownReportRecordSchema);
 		for (const [physicalName, realization] of [...registered].reverse()) {
 			try {
-				await within(timeoutMs, revokeAndConfirm(realization));
+				await within(timeoutMs, attempt(realization));
 				registered.delete(physicalName);
 				report.revoked.push(physicalName);
 			} catch (error) {
@@ -112,6 +127,7 @@ export function localHttpServerRealization(
 	logicalId: string,
 	server: Server,
 	teardown: Teardown = nothingToTearDown,
+	responseGraceMs: number = RESPONSE_GRACE_MS,
 ): LocalRealization {
 	const physicalName = deterministicLocalResourceName(
 		"local:node-http-server",
@@ -122,6 +138,7 @@ export function localHttpServerRealization(
 			`${physicalName} must be realized before its server listens, or connections it already holds could not be closed`,
 		);
 	const sockets = new Set<Socket>();
+	const responses = new Set<ServerResponse>();
 	const tearDownOnce = untilItSucceeds(teardown);
 	let revoked = false;
 	server.on("connection", (socket: Socket) => {
@@ -132,6 +149,10 @@ export function localHttpServerRealization(
 		sockets.add(socket);
 		socket.once("close", () => sockets.delete(socket));
 	});
+	server.prependListener("request", (_request, response: ServerResponse) => {
+		responses.add(response);
+		response.once("close", () => responses.delete(response));
+	});
 	server.on("listening", () => {
 		if (revoked) server.close();
 	});
@@ -140,6 +161,12 @@ export function localHttpServerRealization(
 		async revoke() {
 			revoked = true;
 			if (server.listening) server.close();
+			await within(
+				responseGraceMs,
+				Promise.all(
+					[...responses].map((response) => once(response, "close")),
+				).then(() => {}),
+			).catch(() => {});
 			await Promise.all(
 				[...sockets].map(
 					(socket) =>
@@ -167,14 +194,11 @@ export function localSqliteFilePath(
 	);
 }
 
-async function exists(path: string): Promise<boolean> {
-	return lstat(path).then(
-		() => true,
-		(error: NodeJS.ErrnoException) => {
-			if (error.code === "ENOENT") return false;
-			throw error;
-		},
-	);
+async function statusOf(path: string): Promise<Stats | undefined> {
+	return lstat(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
 }
 
 export function localSqliteFileRealization(
@@ -190,11 +214,17 @@ export function localSqliteFileRealization(
 			logicalId,
 		),
 		async revoke() {
+			if ((await statusOf(file))?.isSymbolicLink())
+				throw new Error(
+					`${file} is a symbolic link, so deleting it would leave the store`,
+				);
 			await closeOnce();
 			for (const path of paths) await rm(path, { force: true });
 		},
 		async present() {
-			return (await Promise.all(paths.map(exists))).includes(true);
+			return (await Promise.all(paths.map(statusOf))).some(
+				(status) => status !== undefined,
+			);
 		},
 	});
 }
