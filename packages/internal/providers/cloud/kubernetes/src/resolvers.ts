@@ -741,6 +741,7 @@ async function deleteObject(
 			apiVersion: "v1",
 			kind: "DeleteOptions",
 			preconditions: { uid: observedUid(context, kind, observed) },
+			propagationPolicy: "Background",
 		},
 	});
 	if (isNotFound(response)) return;

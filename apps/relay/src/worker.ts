@@ -12,8 +12,6 @@ interface WorkerFailureEvent {
 	status?: number;
 }
 
-/** Log only fixed operation names and an allowlisted numeric GitHub status.
- * Exception text can contain database URLs, credentials, or webhook data. */
 export function reportWorkerFailure(
 	stage: FailureStage,
 	error?: Error,

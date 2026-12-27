@@ -12,10 +12,6 @@ import relayYard, {
 } from "../deploy/yard.js";
 import { RELAY_REPAIR_SCHEDULE, RELAY_RESOURCES } from "../src/bindle.js";
 
-// The relay's placement (`deploy/yard.ts`) against the relay itself: the
-// platform configuration Vercel reads, the Bindle, and the config service's
-// coordinates. A name changed on one side and not the other fails here.
-
 const packageUrl = new URL("../", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, packageUrl), "utf8");
 
@@ -35,11 +31,8 @@ interface PlatformConfig {
 	>;
 }
 
-// SAFETY: vercel.json is this package's own committed platform configuration.
 const platform = JSON.parse(text("vercel.json")) as PlatformConfig;
 
-// Rows across the relay's junction: the Vercel Yard and every Yard joined to
-// it (a service another vendor runs lives in that vendor's Yard).
 const junctionRows = relayJunction.yards.flatMap((member) => member.bindings);
 const rowsOf = (profile: string) =>
 	junctionRows.filter((row) => row.profile === profile);
@@ -131,7 +124,6 @@ describe("the relay's Yard", () => {
 			["hobo-ci-relay-cache-aiven", "aiven"],
 			["hobo-ci-relay-cache-valkey", "valkey"],
 		]);
-		// In the Vercel Yard: Vercel's products, and what Vercel runs for us.
 		for (const row of relayYard.bindings)
 			expect(
 				row.productId === undefined ||
@@ -209,7 +201,6 @@ describe("the Yard is not deployed code", () => {
 				.map((entry) => `src/${entry.name}`),
 		];
 		for (const file of files) expect(text(file), file).not.toMatch(importsIt);
-		// SAFETY: tsconfig.json is this package's own committed configuration.
 		const build = JSON.parse(text("tsconfig.json")) as {
 			readonly include?: readonly string[];
 			readonly compilerOptions?: { readonly rootDir?: string };

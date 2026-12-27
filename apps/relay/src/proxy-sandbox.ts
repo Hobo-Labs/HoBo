@@ -24,8 +24,6 @@ export interface ProxySandboxCreate {
 	domains: readonly string[];
 }
 
-/** Creating the named ephemeral VM is a non-idempotent side effect. The caller
- * must persist a deterministic create intent before this function is called. */
 export async function createProxySandbox(config: ProxySandboxCreate) {
 	if (!/^hobo-proxy-[a-f0-9-]{36}$/.test(config.name))
 		throw new Error("invalid proxy name");
@@ -119,7 +117,6 @@ async function proxySession(name: string, sessionId: string): Promise<Session> {
 	return session;
 }
 
-/** A token is sent only to the separate trusted proxy VM, never to the guest. */
 export async function startProxySandbox(
 	name: string,
 	sessionId: string,
@@ -143,7 +140,6 @@ export async function startProxySandbox(
 export const discoverProxySandbox = discoverIsolatedSandbox;
 export const stopProxySandbox = stopIsolatedSandbox;
 
-/** Bind this exact guest before it can spend any proxy quota. */
 export async function bindProxySandbox(
 	origin: string,
 	token: string,
@@ -183,11 +179,6 @@ const ProxyMeterReport = z
 	.strict();
 export type ProxyMeterReport = z.infer<typeof ProxyMeterReport>;
 
-/**
- * Read the proxy VM's own meter (bytes it reserved, quota calls it made)
- * through its exposed port, with the lease's derived token. Only a running
- * proxy session answers; the caller reads it before stopping the VM.
- */
 export async function meterProxySandbox(
 	name: string,
 	sessionId: string,

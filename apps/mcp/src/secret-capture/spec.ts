@@ -1,10 +1,3 @@
-/**
- * What a capture may hold. The composition declares one `SecretCaptureSpec`
- * per secret name (the hosted relay's live in `@hobo/hobo`); this module
- * parses them once, so the app only ever holds specs that meet
- * `#SecretCaptureSpec` in `data-models/secret_capture.cue`.
- */
-
 import { create } from "@bufbuild/protobuf";
 import {
 	type SecretCaptureSpec,
@@ -12,16 +5,9 @@ import {
 } from "../_generated/secret_capture_pb.js";
 import { SecretCaptureError } from "./errors.js";
 
-/**
- * Where a captured value goes: the store's runtime or deploy folder, the
- * store's one-use writer sign-in, or `handoff`: straight to the ceremony
- * running in this process, in memory, never to a store (a provider's sign-in
- * the run needs before any store exists).
- */
 export type SecretCaptureTarget = "runtime" | "deploy" | "writer" | "handoff";
 export type SecretCaptureCharset = "printable-line" | "printable-multiline";
 
-/** The largest value any capture accepts (a 4096-bit PEM key fits many times over). */
 export const SECRET_CAPTURE_MAX_BYTES = 32_768;
 
 const NAME = /^[A-Z][A-Z0-9_]{0,63}$/u;
@@ -37,12 +23,10 @@ export type ParsedSecretCaptureSpec = Readonly<{
 	minBytes: number;
 	maxBytes: number;
 	charset: SecretCaptureCharset;
-	/** The extra shape check, compiled; absent when the spec names none. */
 	pattern: RegExp | undefined;
 	readonly [parsedSpec]: true;
 }>;
 
-/** A secret name the store accepts as an entry key. */
 export function isSecretCaptureName(value: string): boolean {
 	return NAME.test(value);
 }
@@ -86,7 +70,6 @@ export function parseSecretCaptureSpec(
 			return invalid();
 		}
 	}
-	// SAFETY: every field above was checked; the brand records that.
 	return Object.freeze({
 		name: record.name,
 		target,
@@ -99,7 +82,6 @@ export function parseSecretCaptureSpec(
 	}) as ParsedSecretCaptureSpec;
 }
 
-/** Build and parse a spec from its fields, for compositions and tests. */
 export function secretCaptureSpec(
 	init: Partial<Omit<SecretCaptureSpec, "$typeName" | "$unknown">>,
 ): ParsedSecretCaptureSpec {

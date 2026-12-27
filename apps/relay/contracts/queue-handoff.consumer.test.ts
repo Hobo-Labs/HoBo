@@ -55,8 +55,6 @@ it("forwards each recorded body exactly, and the relay answers each as recorded"
 			},
 		});
 		let sent: unknown;
-		// What a queue consumer received is the recorded body; it is parsed,
-		// then encoded again for the handoff, as `entry.ts` does.
 		const received = JsonBody.parse(interaction.request.body);
 		const forwarded = forwardQueueHandoff({
 			origin,

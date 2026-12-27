@@ -68,7 +68,10 @@ OIDC Auth login (`POST /api/v1/auth/oidc-auth/login`, `{identityId, jwt}`) and
 gets a short-lived access token, which it keeps in memory until shortly before
 `expiresIn`. With it, one `GET /api/v4/secrets` lists the relay's folder: the
 config document and every secret in one request. The loader keeps the parsed
-result for a minute; a failed refresh keeps the last good copy.
+result for a minute; a failed refresh keeps the last good copy. It then waits
+another minute before it asks again. Vercel delivers the OIDC token with each request
+and says not to cache it, so the relay can read its configuration only while it
+handles a request.
 
 Vercel's token claims, for team issuer mode
 ([Vercel OIDC reference](https://vercel.com/docs/oidc/reference)):
@@ -136,6 +139,16 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   GitHub OIDC); the cache's
   default member is Vercel Blob over OIDC. The amendment's table lists every
   secret, what it became and the vendor evidence.
+- **Rotating the App private key rotates every derived key.** Each is HKDF-SHA256
+  of the key's PKCS#8 DER with a fixed salt (`RELAY_DERIVED_KEY_SALT`) and the
+  entry's name as info. Changing the salt also rotates them all. The queue
+  consumer reads `CRON_SECRET` from the refreshed configuration, but a composed relay
+  keeps the keys it started with, so redeploy straight after a rotation. Then sealed
+  sessions no longer open and owners sign in again. The proxy tokens of running
+  Sandbox leases stop verifying, so let running jobs finish first. The relay refuses
+  a queue handoff that carries the other `CRON_SECRET`, and the queue redelivers it
+  until both sides use the same key or the message expires. To keep an existing key,
+  store it under its entry's name first: a stored value wins until it is deleted.
 - **Coordinates only in the owner's store.** The store coordinates (project
   and deploy project ids, the relay, writer and reader identity ids, the Vercel
   team id, the OIDC subjects and the claim bundle id) are the owner's private
