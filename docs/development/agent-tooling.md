@@ -514,7 +514,8 @@ attach the server. Report which client worked and which connection or private
 session step remains unverified; do not infer the cause of a missing host tool
 without evidence.
 
-Connecting an agent includes connecting the owner's secret store: call
+Tool discovery does not require a store. When the owner asks to connect
+a store or the operation requires one, start the store workflow by calling
 **`choose_secret_store`** with the target project directory as `cwd` (no store
 settings in its arguments). It reuses an established owner store session, or
 asks the owner privately: through MCP form elicitation (a store picker, then
