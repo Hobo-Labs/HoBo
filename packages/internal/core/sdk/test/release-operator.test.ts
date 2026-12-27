@@ -1146,7 +1146,7 @@ describe("Camp governance", () => {
 			const result = await read({ promotions: { promotions } });
 			return result.ok && result.value.pendingApprovals.complete;
 		};
-		const both = [campId, "eu"];
+		const both = ["eu", campId];
 		const { AWAITING_WINDOW, PROMOTED } = PromotionState;
 		expect(await complete(promotion("a", AWAITING_WINDOW))).toBe(true);
 		expect(await complete(promotion("a", PROMOTED, both))).toBe(true);
@@ -1274,6 +1274,19 @@ describe("Camp governance", () => {
 			{ campStatus: { ...unobserved, drift: status.drift ?? {} } },
 		],
 		[
+			"a drift summary that omits an observed change",
+			{ campStatus: { ...unobserved, observation: observationJson } },
+		],
+		[
+			"an unknown reconciliation status",
+			{
+				campStatus: {
+					...unobserved,
+					observation: { campId, observedAt: at, status: 999 },
+				},
+			},
+		],
+		[
 			"a condition without a status",
 			{
 				campStatus: {
@@ -1295,12 +1308,33 @@ describe("Camp governance", () => {
 			},
 		],
 		[
+			"an approval targeting only another Camp",
+			{
+				promotions: {
+					promotions: [
+						promotion("prm-1", PromotionState.AWAITING_APPROVAL, ["eu"]),
+					],
+				},
+			},
+		],
+		[
+			"more promotions than requested",
+			{
+				promotions: {
+					promotions: Array(PROMOTIONS_MAX_LIMIT + 1).fill(
+						promotion("prm-1", PromotionState.PROMOTED),
+					),
+				},
+			},
+		],
+		[
 			"a promotion without a request time",
 			{
 				promotions: {
 					promotions: [
 						{
 							promotionId: "prm-1",
+							targetCampIds: [campId],
 							state: "PROMOTION_STATE_AWAITING_APPROVAL",
 						},
 					],

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { fromJson } from "@bufbuild/protobuf";
 import {
 	type CampConditionRecord,
@@ -13,11 +14,11 @@ import {
 	SetRecordSchema,
 	SignalSource,
 } from "@hobo/cd-core";
-import { DRIFT_CLASSES, type DriftFinding } from "@hobo/cd-core/reconcile";
+import { type DriftFinding, observedDrift } from "@hobo/cd-core/reconcile";
 import { PROMOTIONS_MAX_LIMIT } from "@hobo/cd-core/service";
 import type { JsonObject, JsonValue } from "@hobo/core";
-import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
-import { fields, text, timestamp, validLabel } from "./release-views.js";
+import { isJsonArray } from "@hobo/core/json-value";
+import { text, timestamp, validLabel } from "./release-views.js";
 
 const conditionTypes = {
 	[CampConditionType.UNSPECIFIED]: undefined,
@@ -106,46 +107,22 @@ function required<T>(value: T | undefined): T {
 	return value;
 }
 
-const driftFinding = (value: JsonValue): value is JsonObject & DriftFinding =>
-	isJsonObject(value) &&
-	fields(value, [
-		"resource",
-		"driftClass",
-		"fields",
-		"kind",
-		"classification",
-		"outputsHash",
-	]) &&
-	isJsonString(value.resource) &&
-	value.resource !== "" &&
-	[...DRIFT_CLASSES, "unknown"].some((name) => name === value.driftClass) &&
-	isJsonArray(value.fields) &&
-	value.fields.every(isJsonString) &&
-	isJsonString(value.kind) &&
-	isJsonString(value.classification) &&
-	isJsonString(value.outputsHash);
-
 function campDrift(value: JsonObject, campId: string): CampGovernance["drift"] {
-	const { drift } = value;
-	ensure(
-		isJsonObject(drift) &&
-			fields(drift, ["resources", "proposedDiff"]) &&
-			isJsonArray(drift.resources) &&
-			drift.resources.every(driftFinding) &&
-			isJsonArray(drift.proposedDiff) &&
-			drift.proposedDiff.every(driftFinding),
-	);
+	const observation =
+		value.observation === undefined
+			? undefined
+			: fromJson(ReconcileObservationRecordSchema, value.observation);
+	const drift = observedDrift(observation);
+	ensure(isDeepStrictEqual(value.drift, drift));
+	if (!observation) return { state: "unobserved" };
 	const { resources } = drift;
-	if (value.observation === undefined) {
-		ensure(resources.length === 0);
-		return { state: "unobserved" };
-	}
-	const observation = fromJson(
-		ReconcileObservationRecordSchema,
-		value.observation,
-	);
 	const { observedAt, status, resources: inspected } = observation;
-	ensure(observation.campId === campId && timestamp(observedAt));
+	ensure(
+		observation.campId === campId &&
+			timestamp(observedAt) &&
+			ReconcileStatus[status] !== undefined &&
+			resources.every(({ resource }) => resource !== ""),
+	);
 	if (
 		status === ReconcileStatus.UNSPECIFIED ||
 		(!inspected.length &&
@@ -229,12 +206,14 @@ const beforeApproval: ReadonlySet<PromotionState> = new Set([
 
 function pendingApprovals(
 	value: JsonValue | undefined,
+	campId: string,
 ): CampGovernance["pendingApprovals"] {
-	ensure(isJsonArray(value));
+	ensure(isJsonArray(value) && value.length <= PROMOTIONS_MAX_LIMIT);
 	const records = value.map((item) => {
 		const record = fromJson(PromotionRecordSchema, item);
 		ensure(
 			record.promotionId !== "" &&
+				record.targetCampIds.includes(campId) &&
 				PromotionState[record.state] !== undefined &&
 				record.state !== PromotionState.UNSPECIFIED &&
 				timestamp(record.requestedAt),
@@ -275,7 +254,7 @@ export function campGovernance(
 			drift: campDrift(status, campId),
 			health: campHealth(status.inventory, campId),
 			compliance: campCompliance(compliance, campId),
-			pendingApprovals: pendingApprovals(promotions),
+			pendingApprovals: pendingApprovals(promotions, campId),
 			budget: { state: "unsupported" },
 		};
 	} catch {

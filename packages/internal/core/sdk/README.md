@@ -406,7 +406,8 @@ entry names the `stable` revision of its destination. A failed step also has a
 `breach` with the decision reason and the `previous` healthy revision. `hold`
 marks an unfinished step whose change window is closed. `currentSetId` appears
 on a step that ended as `UNKNOWN_OUTCOME` and names the Set its Camp still
-holds. Responses over 4 MiB are refused. An `UNKNOWN_OUTCOME` reply to an
+holds. The reader stops at 4 MiB of response bytes. The JSON parser also
+refuses decoded text longer than 262,144 UTF-16 code units. An `UNKNOWN_OUTCOME` reply to an
 `action` means the service may have received the request. Reconcile the
 original request with the operation history before retrying.
 
@@ -431,7 +432,8 @@ and the promotions that wait for approval.
   route.
 
 The three underlying requests are not one snapshot. If any of them is refused,
-malformed or over 4 MiB, the whole read fails. The service returns the Camp's
-whole compliance history, so a long one can reach that limit. A Camp without
+malformed or over either response limit, the whole read fails. The service
+returns the Camp's whole compliance history, so a long one can exceed the
+JSON parser limit. A Camp without
 inventory returns `INSUFFICIENT_EVIDENCE`. The CD read API refuses a Camp id
 that contains `/` with `query-invalid`, and `governance` returns that refusal.

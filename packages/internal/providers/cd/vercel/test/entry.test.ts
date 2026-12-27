@@ -711,6 +711,58 @@ describe("the CD function's HTTP entry", () => {
 		);
 		expect(fixture.paths).toEqual([`/v1/cd/releases/${releaseId}`]);
 	});
+	it.each([
+		"camp=deploy/prod",
+		"Camp=%3Cscript%3Ebad()%3C/script%3E",
+		"pipeline=shop&camp=deploy/prod",
+		"view=governance",
+		"view=governance-drift",
+		"view=releases&view=governance",
+		"view=releases&camp=deploy/prod",
+		`release=${releaseId}&health=deploy/prod`,
+		"approvals",
+	])(
+		"refuses the governance query %s after the operator gate",
+		async (query) => {
+			const fixture = releaseFixture();
+			const path = `/v1/cd/dashboard?${query}`;
+			const denied = await serve(createCdHttpEntry(async () => fixture));
+			expect((await fetch(denied + path)).status).toBe(401);
+			const origin = await serve(
+				createCdHttpEntry(async () => fixture, { operatorReads: "allow" }),
+			);
+			const refused = await fetch(origin + path);
+			expect(refused.status).toBe(400);
+			const html = await refused.text();
+			expect(html).toContain(
+				"This dashboard does not show Camp governance state.",
+			);
+			expect(html).toContain("<code>hobo cd camp show &lt;camp&gt;</code>");
+			expect(html).not.toMatch(/<script|deploy\/prod/u);
+			const head = await fetch(origin + path, { method: "HEAD" });
+			expect(head.status).toBe(400);
+			expect(await head.text()).toBe("");
+			for (const name of [
+				"content-type",
+				"cache-control",
+				"content-security-policy",
+			])
+				expect(head.headers.get(name)).toBe(refused.headers.get(name));
+			expect(fixture.paths).toEqual([]);
+		},
+	);
+
+	it("reads a pipeline whose name is a governance term", async () => {
+		const fixture = releaseFixture();
+		const origin = await serve(
+			createCdHttpEntry(async () => fixture, { operatorReads: "allow" }),
+		);
+		await fetch(`${origin}/v1/cd/dashboard?pipeline=governance&page=2`, {
+			headers: { cookie: "session=north" },
+		});
+		expect(fixture.paths).toEqual(["/v1/cd/pipelines/governance"]);
+	});
+
 	it("renders untrusted package and provider labels as text and never reflects arbitrary response fields", async () => {
 		const fixture = releaseFixture();
 		const origin = await serve(

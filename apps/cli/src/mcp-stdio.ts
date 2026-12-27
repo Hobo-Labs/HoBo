@@ -25,6 +25,7 @@ import {
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import { type ProviderHost, withProviderHost } from "./mcp-provider-host.js";
 import {
 	type ClientRequest,
 	NO_STORE_CHOICE_SUPPORT,
@@ -119,6 +120,7 @@ export function localOperatorAuth(
 // the app, and what the client said it supports at `initialize` (MCP Apps,
 // URL-mode elicitation). Absent, the server is the CLI verb surface only.
 export interface McpStdioSession {
+	providerHost?: ProviderHost;
 	delegatedCd?: boolean;
 	readonly capture: SecretCaptureApp;
 	support: SecretCaptureHostSupport;
@@ -847,20 +849,36 @@ export async function handleMcpMessage(
 				session.request !== undefined;
 			let result: Awaited<ReturnType<HoboMcpServer["callTool"]>>;
 			try {
-				result = await server.callTool(
-					params.name,
-					{
-						...(isJsonString(args.cwd) ? { cwd: args.cwd } : undefined),
-						...(isJsonString(args.camp) ? { camp: args.camp } : undefined),
-						...(Array.isArray(args.args)
-							? {
-									args: commandArgs,
-								}
-							: undefined),
-					},
-					auth,
-					signal ? { signal } : undefined,
-				);
+				const invoke = () =>
+					server.callTool(
+						toolName,
+						{
+							...(isJsonString(args.cwd) ? { cwd: args.cwd } : undefined),
+							...(isJsonString(args.camp) ? { camp: args.camp } : undefined),
+							...(Array.isArray(args.args)
+								? {
+										args: commandArgs,
+									}
+								: undefined),
+						},
+						auth,
+						signal ? { signal } : undefined,
+					);
+				result =
+					session?.providerHost &&
+					session.request &&
+					formAvailable &&
+					!auth.monitoring &&
+					auth.principal.kind === "user" &&
+					!auth.principal.delegatedBy &&
+					(toolName === "ci" || toolName === "can-deploy")
+						? await withProviderHost(
+								session.providerHost,
+								session.request,
+								signal,
+								invoke,
+							)
+						: await invoke();
 			} catch (error) {
 				if (ownerUp && error instanceof OwnerStoreOperationUncertainError)
 					return ownerSetupRefusal(
