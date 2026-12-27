@@ -505,6 +505,23 @@ it.each([
 	},
 );
 
+it.each([10, 60])(
+	"reports one gap after a late start and a %i-minute outage",
+	async (outage) => {
+		const { w, step, skip, restart } = world();
+		w.now += 5 * MINUTE + 45_000;
+		await step();
+		expect(w.notices).toEqual([]);
+		skip(outage);
+		restart();
+		await step();
+		expect(w.notices).toMatchObject([{ signal: "telemetry-gap" }]);
+		restart();
+		await step();
+		expect(w.notices).toMatchObject([{ signal: "telemetry-gap" }]);
+	},
+);
+
 it("reports a telemetry gap when error rates never answer", async () => {
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 	onTestFinished(() => {

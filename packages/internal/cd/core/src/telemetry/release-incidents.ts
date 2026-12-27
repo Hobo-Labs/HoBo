@@ -592,7 +592,7 @@ export function createReleaseIncidents(
 		);
 		return (
 			(rows.at(-1)?.readAtMs ?? 0) >= minute * MINUTE_MS &&
-			rows.every((row) => row.late || row.minute < row.watchedFrom)
+			rows.every((row) => row.minute < row.watchedFrom)
 		);
 	}
 
