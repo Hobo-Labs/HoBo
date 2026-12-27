@@ -177,7 +177,8 @@ describe("reviewed release graph", () => {
 		async (mode) => {
 			const scenarios = await everyFault(
 				async (faults, fault, at) => {
-					const f = await fixture();
+					const f = await fixture(true);
+					f.waiting.add("first");
 					const result = await createReleaseController({
 						...f.ports,
 						current: faults.guard("current", f.ports.current),
@@ -196,6 +197,7 @@ describe("reviewed release graph", () => {
 							fault === "abort" ? "CANCELLED" : "AUTHORITY_UNAVAILABLE",
 						]);
 					else expect(outcome).toContain("UNKNOWN_OUTCOME");
+					f.waiting.delete("first");
 					await f.run();
 					expect(new Set(f.sent).size, `${fault}@${at}`).toBe(f.sent.length);
 				},
