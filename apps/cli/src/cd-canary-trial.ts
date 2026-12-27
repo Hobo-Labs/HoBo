@@ -35,6 +35,11 @@ import {
 	checkCdCanaryTrial,
 	type ParsedCdCanaryTrial,
 } from "./_generated/cue/hobo/parse.js";
+import {
+	type ReleaseErrors,
+	releaseErrorReader,
+	releasePair,
+} from "./cd-release-signals.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import { yardServing } from "./cd-yard-traffic.js";
 import { signalBackend } from "./signal-monitor.js";
@@ -68,8 +73,7 @@ type Host = Readonly<{
 	credentials: CredentialResolver;
 }>;
 
-type Cohort = Readonly<{ rate: number; requests: number }>;
-type Minute = Readonly<{ baseline: Cohort; candidate: Cohort }>;
+type Minute = Readonly<{ baseline: ReleaseErrors; candidate: ReleaseErrors }>;
 
 function window(heldMs: number): number {
 	const usable = Math.floor((heldMs - MIN_WINDOW_MS) / 1000) * 1000;
@@ -200,6 +204,7 @@ export function canaryTrialOptions(
 	const { store, tenant } = scope.base;
 	const { errors, observer, operator, mode, durationMs } = declared;
 	const policyDigest = `sha256:${sha256(JSON.stringify(declared))}`;
+	const readErrors = releaseErrorReader(errors, { http, credentials });
 	const minutes = new Map<string, Minute>();
 	let asked: Readonly<{ key: string; atMs: number }> | undefined;
 	let polled:
@@ -242,28 +247,11 @@ export function canaryTrialOptions(
 			(asked?.key !== last || now >= asked.atMs + RETRY_MS)
 		) {
 			asked = { key: last, atMs: now };
-			const backend = await connect(errors);
-			const read = async (query: string, build: string, atMs: number) => {
-				const sample = await readPrometheusMinute(backend, {
-					query: query.replaceAll("$build", build),
-					atMs,
-				});
-				return sample.ok ? sample.value : undefined;
-			};
-			const cohort = async (build: string, atMs: number) => {
-				const [rate, requests] = await Promise.all([
-					read(errors.rate, build, atMs),
-					read(errors.requests, build, atMs),
-				]);
-				return rate === undefined || requests === undefined
-					? undefined
-					: { rate, requests: Math.round(requests) };
-			};
 			await Promise.all(
 				missing.map(async ({ atMs, key }) => {
 					const [baseline, candidate] = await Promise.all([
-						cohort(cohorts.baseline, atMs),
-						cohort(cohorts.candidate, atMs),
+						readErrors(cohorts.baseline, atMs),
+						readErrors(cohorts.candidate, atMs),
 					]);
 					if (baseline && candidate) minutes.set(key, { baseline, candidate });
 				}),
@@ -276,37 +264,9 @@ export function canaryTrialOptions(
 	}
 
 	async function identities(subject: CanaryTrialSubject, target: SetRecord) {
-		const { campId, promotionId } = subject;
-		const [camp, prior, app] = await Promise.all([
-			cd.topology.camp(campId),
-			cd.desired.get(subject.predecessor),
-			cd.build.get(subject.buildId),
-		]);
-		const service = app?.manifest?.bindle;
-		if (!camp || !prior || !service) return undefined;
-		const release = (set: SetRecord, promotion: string) => ({
-			version: set.setId,
-			revision: set.setId,
-			digest: set.buildId,
-			commit: set.resolvedSetDigest.replace(/^sha256:/u, ""),
-			ciRun: set.gateDecisionId,
-			promotionId: promotion,
-		});
-		return {
-			tenant,
-			project: camp.yardId,
-			service,
-			environment: "staging",
-			deployment: {
-				stationId: camp.stationId,
-				yardId: camp.yardId,
-				campId,
-				provider: camp.provider,
-				region: camp.regions[0] ?? "local",
-				baseline: release(prior, prior.setId),
-				candidate: release(target, promotionId),
-			},
-		};
+		const prior = await cd.desired.get(subject.predecessor);
+		const pair = prior && (await releasePair(cd, subject, target, prior));
+		return pair && { ...pair, tenant, environment: "staging" };
 	}
 
 	async function advise(subject: CanaryTrialSubject, ctx: CdContext) {

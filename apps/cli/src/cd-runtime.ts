@@ -95,6 +95,7 @@ import { createDriftPolicy } from "@hobo/cd-core/reconcile";
 import type { CanaryTrialOptions } from "@hobo/cd-core/rollout";
 import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
+import type { ReleaseWatchOptions } from "@hobo/cd-core/telemetry";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
 import { registrySources } from "@hobo/cd-package-registries/sources";
 import {
@@ -185,7 +186,7 @@ import {
 	bindNativeTarget,
 	type NativeReleaseHost,
 } from "./cd-native-release-bindings.js";
-import { readOnCall } from "./cd-on-call.js";
+import { type OnCall, onCallChannel, readOnCall } from "./cd-on-call.js";
 import { portPlannerProviders } from "./cd-planner-offerings.js";
 import {
 	createRepositoryPreviews,
@@ -210,6 +211,12 @@ import {
 	bindApplicationSources,
 	stageReleaseApplication,
 } from "./cd-release-sources.js";
+import {
+	guardWatchApprovals,
+	releaseWatchOptions,
+	releaseWatchRefusal,
+	unpagedWatch,
+} from "./cd-release-watch.js";
 import { RUNNER_RELEASE_TRUST } from "./cd-runner-release-trust.js";
 import {
 	type CdSecretReader,
@@ -353,6 +360,8 @@ export type CdRuntime = Readonly<{
 	cd: ComposedContinuousDelivery;
 	escalations?: Escalations;
 	canaryTrials?: readonly CanaryTrialOptions[];
+	releaseWatches?: readonly ReleaseWatchOptions[];
+	hostRefusal?: string;
 	releaseRetention?: ApplicationSources["retention"];
 	hostedRelease?: (
 		plan: Parameters<typeof bindHostedRelease>[1],
@@ -684,6 +693,22 @@ async function openComposedCdRuntime(
 		http,
 	});
 	if (!onCall.ok) return onCall;
+	const releaseWatches = declared.releaseWatches ?? [];
+	const watchRefusal = releaseWatchRefusal(releaseWatches, {
+		camps: declared.value,
+		routes: declared.routes,
+		trials: canaryTrials,
+		simulate: config.simulate,
+		enrolled: enrollment !== undefined,
+		sqlite: "leaseMessages" in store,
+	});
+	const hostRefusal = unpagedWatch(releaseWatches, onCall.value !== undefined);
+	if (watchRefusal)
+		return refusal(
+			"cd-topology-invalid",
+			watchRefusal,
+			"Declare releaseWatches only for managed Camps with a Station traffic route, on a host that hobo serve cd runs with the SQLite journal.",
+		);
 	const kube = await openKubeFleet({
 		env: options.env,
 		cwd: options.cwd,
@@ -1084,9 +1109,10 @@ async function openComposedCdRuntime(
 	const adapters = defaultCdAdapters(host);
 	let yardResolver: SetResolver | undefined;
 	let escalations: Escalations | undefined;
+	let page: OnCall["notify"] | undefined;
 	const composeOnCall = onCall.value;
 	let verifySuites: VerifyPort = unconfiguredSuites();
-	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
+	const composed = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
 			: undefined),
@@ -1122,6 +1148,7 @@ async function openComposedCdRuntime(
 							unroutedNotifications({ telemetry }),
 					});
 					escalations = composed.escalations;
+					page = composed.notify;
 					return composed.notify;
 				},
 			}),
@@ -1214,6 +1241,7 @@ async function openComposedCdRuntime(
 			? { telemetryEndpoint: config.telemetryEndpoint }
 			: { telemetry: DISABLED_TELEMETRY }),
 	});
+	const cd = guardWatchApprovals(composed, releaseWatches);
 	const ctx: CdContext = { tenant: config.tenant, principal, now };
 	const conductor = (
 		campIds: readonly CampId[],
@@ -1274,6 +1302,20 @@ async function openComposedCdRuntime(
 							]
 						: [];
 				}),
+			}),
+			...(hostRefusal && { hostRefusal }),
+			...(releaseWatches.length > 0 && {
+				releaseWatches: releaseWatches.map((watch) =>
+					releaseWatchOptions(watch, {
+						cd,
+						environment:
+							declared.value.find(({ campId }) => campId === watch.camp)
+								?.envType ?? "",
+						http,
+						credentials,
+						page: page && { channel: onCallChannel(options.env), port: page },
+					}),
+				),
 			}),
 			...(enrollment &&
 				yardResolver && {

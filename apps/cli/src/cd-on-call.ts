@@ -53,6 +53,10 @@ export type OnCallComposer = (
 	scope: Readonly<{ telemetry: TelemetrySink; otherwise: NotificationPort }>,
 ) => OnCall;
 
+export function onCallChannel(env: Env): string {
+	return env[ON_CALL_ENV.channel]?.trim() || DEFAULT_CHANNEL;
+}
+
 function invalid(message: string): Outcome<never> {
 	return {
 		ok: false,
@@ -190,9 +194,7 @@ export function readOnCall(
 			`${ON_CALL_ENV.rotationId} is the id of a PagerDuty escalation policy, ${ON_CALL_ENV.ackTimeoutMs} is 60000 to 86400000 and ${ON_CALL_ENV.maxRounds} is 1 to 10.`,
 		);
 	if (input.simulate) return { ok: true, value: undefined };
-	const channels = new Map([
-		[read(ON_CALL_ENV.channel) ?? DEFAULT_CHANNEL, policy.value],
-	]);
+	const channels = new Map([[onCallChannel(input.env), policy.value]]);
 	const deps = { config, credentials: input.credentials, http: input.http };
 	return {
 		ok: true,

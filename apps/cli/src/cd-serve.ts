@@ -31,6 +31,7 @@ type CdServerInput = Readonly<{
 }>;
 async function composeListener(input: CdServerInput) {
 	const { runtime } = input;
+	if (runtime.hostRefusal) throw new Error(runtime.hostRefusal);
 	const { config } = runtime;
 	const issuerReady = () => {
 		try {

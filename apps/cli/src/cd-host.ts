@@ -232,6 +232,9 @@ export async function composeCdHost(
 		...(runtime.canaryTrials
 			? { canaryTrials: runtime.canaryTrials }
 			: undefined),
+		...(runtime.releaseWatches
+			? { releaseWatches: runtime.releaseWatches }
+			: undefined),
 		store: runtime.store,
 		tenant: config.tenant,
 		now: runtime.ctx.now,
