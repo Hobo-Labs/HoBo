@@ -80,7 +80,7 @@ oracleProperty({
 		statement:
 			"A new request has zero queue age. Requeue and replay preserve the age since the first reservation of that repository, job and attempt. The parent receives elapsed milliseconds until the exclusive deadline.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission; packages/internal/ci/README.md, Apply routing and budgets",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Admission; packages/internal/ci/core/README.md, Apply routing and budgets",
 		limits:
 			"SQLite workflow-job admission. One older reservation differs on exactly one job identity field. The parent records the CI queue-duration measurement and enforces its declared limit.",
 	},
@@ -174,7 +174,7 @@ oracleProperty({
 		statement:
 			"The parent claim uses elapsed time from the first matching reservation. A different account or pipeline does not age the claim.",
 		authority:
-			"docs/design/shared-budget-policy.md, CI-local constraints and admission",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, CI-local constraints and admission",
 		limits:
 			"One canceled native reservation and one independently funded neighbor before retry and replay.",
 	},

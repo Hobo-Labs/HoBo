@@ -15,9 +15,6 @@ export type CiPlanQuantity = number
 export type CiPlanSpent = {"verdict":"spent"}
 export type CiPlanSettled = {"settled":true}
 export type RelayJobValueName = string
-/**
- * A `runs-on` label: one label, never a comma-separated list.
- */
 export type RunnerLabel = string
 export type InsightConclusion = ("success" | "failure" | "cancelled" | "skipped" | "timed_out" | "unknown")
 export type RunnerStepKey = string
@@ -286,9 +283,6 @@ periodId: string
 policyRevision: string
 tenantId: string
 }
-/**
- * Desired policy does not contain runtime-owned balances, observations or leases.
- */
 export interface CiProviderScaleSet {
 maxRunners?: number
 minRunners?: number

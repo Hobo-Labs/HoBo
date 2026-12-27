@@ -2,9 +2,6 @@ syntax = "proto3";
 package hobo.ci;
 import "google/protobuf/struct.proto";
 
-// Conservative Sandbox rate card. All monetary values are integer microdollars.
-// The caller must obtain independently verified current rates and measured usage.
-// Remaining verified free allocation, in resource units at the Offer observed_at snapshot.
 message SandboxAllowance {
   double cpu_vcpu_ms = 1;
   double memory_mb_ms = 2;
@@ -26,8 +23,6 @@ message SandboxPricing {
   double proxy_fixed_micros = 9;
   double network_headroom_bytes = 10;
   double bootstrap_fixed_micros = 11;
-  // When true, a second ephemeral Sandbox forwards network traffic for this job.
-  // Both sessions must use the same project, region, and rate/allowance bucket.
   bool proxy_vm_required = 12;
   uint32 proxy_vm_vcpus = 13;
   uint32 proxy_vm_memory_mb = 14;
@@ -39,7 +34,6 @@ message SandboxPricing {
   double proxy_control_call_micros = 20;
   string plan = 21;
 }
-// Durable provider-confirmed terminal session usage. No absent record means zero usage.
 message SandboxMeasuredUsage {
   string session_id = 1;
   double cpu_ms = 2;
@@ -50,7 +44,6 @@ message SandboxMeasuredUsage {
   double ingress_bytes = 7;
   string stopped_at = 8;
 }
-// All costs are integer USD microdollars. Allocations are runner minutes.
 message Offer {
   string id = 1;
   string provider = 2;
@@ -99,24 +92,19 @@ message Connection {
   string bridge_ref = 11;
   double dispatcher_actor_id = 12;
   bool public_repository_acknowledged = 13;
-  // Explicitly permits isolated pull_request runs for any target branch.
   bool allow_all_pull_requests = 14;
-  // Only an isolated runner may accept jobs for this repository.
   bool isolated_only = 15;
-  // Explicit consent to run every matching repository job on isolated runners.
   bool accept_all_matching_repository_jobs = 16;
 }
 message Configuration {
   repeated Account accounts = 1;
   repeated Connection connections = 2;
 }
-// Revisioned platform configuration, committed with its audit event.
 message ConfigurationState {
   uint32 revision = 1;
   Configuration configuration = 2;
   string updated_at = 3;
 }
-// Opaque protobuf-JSON operation records, parsed by their owning integration.
 message ControlRecord {
   string key = 1;
   string account_id = 2;
@@ -196,7 +184,6 @@ message Lease {
   hobo.ci.PipelineResult result = 27;
   string pipeline_digest = 28;
   string usage_completed_at = 29;
-  // Native isolated host identity. A session never resumes after its runner starts.
   string sandbox_name = 30;
   string sandbox_session_id = 31;
   string sandbox_command_id = 32;
@@ -243,29 +230,18 @@ message Snapshot {
   repeated Lease leases = 1;
   repeated CiEvent events = 2;
 }
-// A stored event with its position in the partition's log. The position is
-// local to the database: it orders a catch-up read and is not part of the event.
 message SequencedCiEvent {
   double seq = 1;
   CiEvent event = 2;
 }
-// One cursor read of an account's events, oldest first. `cursor` is the
-// position to read after next: the position of the page's last event, or the
-// position the read was given when the page is empty (zero for a read of the
-// newest events). It is always a position of the account's own.
 message CiEventPage {
   repeated SequencedCiEvent events = 1;
   double cursor = 2;
-  // The page is full and the account has events after it: read again from
-  // `cursor`.
   bool more = 3;
-  // A read of the newest events filled the page and the account has events
-  // older than it.
   bool truncated = 4;
 }
 
 
-// A portable command pipeline. The backend binds its source workspace separately.
 message PipelineStep {
   string id = 1;
   repeated string argv = 2;
@@ -300,7 +276,6 @@ message PipelineResult {
   string error = 6;
 }
 
-// Broker facts consumed by the Station CI routing bridge.
 message BudgetSignalData {
   string tenant_id = 1;
   double threshold_fraction = 2;

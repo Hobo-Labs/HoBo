@@ -257,85 +257,85 @@
     {
       "name": "ResidencyPolicyDecisionRecord",
       "file": "compliance.cue",
-      "line": 7,
+      "line": 3,
       "supported": true
     },
     {
       "name": "EventStreamEvidenceRef",
       "file": "compliance.cue",
-      "line": 17,
+      "line": 13,
       "supported": true
     },
     {
       "name": "GateEvidenceRef",
       "file": "compliance.cue",
-      "line": 25,
+      "line": 21,
       "supported": true
     },
     {
       "name": "ArtifactEvidenceRef",
       "file": "compliance.cue",
-      "line": 30,
+      "line": 26,
       "supported": true
     },
     {
       "name": "RetentionEvidenceRef",
       "file": "compliance.cue",
-      "line": 35,
+      "line": 31,
       "supported": true
     },
     {
       "name": "ControlEvidenceRefRecord",
       "file": "compliance.cue",
-      "line": 37,
+      "line": 33,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "compliance.cue:37:1"
+          "at": "compliance.cue:33:1"
         }
       ]
     },
     {
       "name": "ControlMappingRecord",
       "file": "compliance.cue",
-      "line": 51,
+      "line": 47,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "compliance.cue:51:1"
+          "at": "compliance.cue:47:1"
         }
       ]
     },
     {
       "name": "ControlEvidencePackRecord",
       "file": "compliance.cue",
-      "line": 58,
+      "line": 54,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "compliance.cue:58:1"
+          "at": "compliance.cue:54:1"
         }
       ]
     },
     {
       "name": "ControlCoverageReportRecord",
       "file": "compliance.cue",
-      "line": 65,
+      "line": 61,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "compliance.cue:68:32"
+          "at": "compliance.cue:64:32"
         }
       ]
     },
     {
       "name": "OscalExportSummaryRecord",
       "file": "compliance.cue",
-      "line": 72,
+      "line": 68,
       "supported": true
     }
   ]

@@ -551,3 +551,5 @@ Gates protecting this package: TypeScript (`strict`,
 in `data-models/data_mongodb.proto`, the CUE invariants in
 `data-models/data_mongodb.cue`, and the pact in
 `contracts/pacts/mongo-executor.pact.json`.
+
+The package `typecheck` covers every file under `test/`.

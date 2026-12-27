@@ -40,7 +40,6 @@ message CiProviderWorkerPool {
   CiProviderPoolBudget budget = 11;
   bool allow_above_free_tier = 12;
 }
-// Authored intent only. Financial observations and leases live in separate records.
 message CiPolicyProvider {
   string id = 1;
   string kind = 2;
@@ -85,6 +84,5 @@ message DesiredCiPolicy {
   CiPolicyBudget budget = 5;
   CiPolicyRouting routing = 6;
   repeated CiPolicyThreshold thresholds = 7;
-  // Shared hobo.budget-policy/v1 authoring JSON, parsed by @hobo/core.
   google.protobuf.Struct budget_policy = 8;
 }
