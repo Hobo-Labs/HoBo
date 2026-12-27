@@ -3,12 +3,13 @@ import {
 	type OpenedSecretStore,
 	storeOwnershipRefusal,
 	VERCEL_DEPLOY_ENTRIES,
-	withStoreWriteLock,
+	withPreparedStoreWriteLock,
 } from "@hobo/ci";
 import { isJsonString } from "./json.js";
 import { readOwnerSession } from "./owner-device-failure.js";
 
 export interface RelaySetupStore {
+	checkWritable?(name: string, signal: AbortSignal): Promise<void>;
 	read(name: string, signal?: AbortSignal): Promise<string | undefined>;
 	deposit(
 		entries: ReadonlyMap<string, string>,
@@ -136,7 +137,17 @@ function createSetupStore(
 			unavailable();
 		return { value: result.material, version: result.versionId };
 	}
+	async function checkWritable(name: string, signal: AbortSignal) {
+		if (!allowed.has(name) || !store.withWriteLock || !store.port.createOnly)
+			unavailable();
+		signal.throwIfAborted();
+		assertCurrent();
+		await store.port.proveWritable?.([name]);
+		signal.throwIfAborted();
+		assertCurrent();
+	}
 	return {
+		checkWritable,
 		read: async (name, signal) =>
 			(await read(name, signal).catch(unavailable))?.value,
 		async deposit(entries, signal, expected) {
@@ -151,59 +162,81 @@ function createSetupStore(
 				check();
 				await validate(proposed, replacements);
 				check();
-				await withStoreWriteLock(store, async () => {
-					const missing = new Map<string, string>();
-					const rotations = new Map<string, string>();
-					for (const [name, value] of proposed) {
+				const confirmed = await withPreparedStoreWriteLock<
+					{ missing: Map<string, string>; rotations: Map<string, string> },
+					boolean
+				>(
+					store,
+					async () => {
+						const missing = new Map<string, string>();
+						const rotations = new Map<string, string>();
+						for (const [name, value] of proposed) {
+							check();
+							const existing = await read(name, signal);
+							if (!value) unavailable();
+							if (existing?.value === value) continue;
+							if (replacements.has(name)) {
+								if (
+									!existing?.version ||
+									existing.value !== replacements.get(name)
+								)
+									unavailable();
+								rotations.set(name, existing.version);
+							} else if (existing) unavailable();
+							else missing.set(name, value);
+						}
+						if (rotations.size > 0)
+							await store.port.proveWritable?.([...rotations.keys()]);
 						check();
-						const existing = await read(name, signal);
-						if (!value) unavailable();
-						if (existing?.value === value) continue;
-						if (replacements.has(name)) {
-							if (
-								!existing?.version ||
-								existing.value !== replacements.get(name)
-							)
-								unavailable();
-							rotations.set(name, existing.version);
-						} else if (existing) unavailable();
-						else missing.set(name, value);
-					}
-					if (rotations.size > 0)
-						await store.port.proveWritable?.([...rotations.keys()]);
-					for (const [name, value] of missing) {
-						check();
-						await store.port.createOnly?.(name, value);
-						if ((await read(name, signal))?.value !== value) unavailable();
-					}
-					for (const [name, version] of rotations) {
-						check();
-						const current = await read(name, signal);
-						const value = proposed.get(name);
-						if (
-							!value ||
-							current?.version !== version ||
-							current.value !== replacements.get(name)
-						)
-							unavailable();
-						check();
-						const written = await store.port.put(name, value);
-						check();
-						const after = await read(name, signal);
-						if (
-							!written.versionId ||
-							after?.value !== value ||
-							after.version !== written.versionId
-						)
-							unavailable();
-					}
-					for (const [name, value] of proposed) {
-						check();
-						if ((await read(name, signal))?.value !== value) unavailable();
-					}
-					check();
-				});
+						if (!missing.size && !rotations.size)
+							return { kind: "completed", result: true };
+						return { kind: "write", value: { missing, rotations } };
+					},
+					async ({ missing, rotations }) => {
+						let dispatched = false;
+						try {
+							for (const [name, value] of missing) {
+								check();
+								dispatched = true;
+								await store.port.createOnly?.(name, value);
+								if ((await read(name, signal))?.value !== value) unavailable();
+							}
+							for (const [name, version] of rotations) {
+								check();
+								const current = await read(name, signal);
+								const value = proposed.get(name);
+								if (
+									!value ||
+									current?.version !== version ||
+									current.value !== replacements.get(name)
+								)
+									unavailable();
+								check();
+								dispatched = true;
+								const written = await store.port.put(name, value);
+								check();
+								const after = await read(name, signal);
+								if (
+									!written.versionId ||
+									after?.value !== value ||
+									after.version !== written.versionId
+								)
+									unavailable();
+							}
+							for (const [name, value] of proposed) {
+								check();
+								if ((await read(name, signal))?.value !== value) unavailable();
+							}
+							check();
+							return true;
+						} catch (error) {
+							if (dispatched) throw error;
+							return false;
+						}
+					},
+				);
 				check();
+				if (!confirmed) unavailable();
 			} catch (error) {
 				if (
 					error instanceof Error &&

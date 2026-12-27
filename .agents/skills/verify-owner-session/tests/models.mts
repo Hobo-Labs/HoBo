@@ -263,6 +263,17 @@ try {
 	relay.witness("NoRecovery");
 	relay.witness("NoPromptFreeRecovery");
 
+	const save = model("VercelSave");
+	save.mutate("SkipOwnership", "OwnershipFirst", "IF writable' THEN", "IF TRUE THEN");
+	save.mutate("SkipTeamCheck", "VerifiedProject", "IF approved' THEN", "IF TRUE THEN");
+	save.mutate("CountRefusal", "NoPhantomWrite", "held' = FALSE", "held' = TRUE");
+	save.mutate("DropHold", "KeepUncertain", "held' = ~matched'", "held' = FALSE");
+	save.mutate("DuplicateSave", "OneDispatch", "sends + 1", "sends + 2");
+	save.mutate("IgnoreReadback", "ReadBeforeSuccess", "IF matched' THEN", "IF TRUE THEN");
+	save.witness("NoApprovedRefusal");
+	save.witness("NoUnknownSave");
+	save.witness("NoVerifiedSave");
+
 	const delivery = model("PairedDelivery");
 	delivery.mutate(
 		"ReplayUncertain",

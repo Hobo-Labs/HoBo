@@ -27,6 +27,8 @@
 		"test/deployment-records.test-d.ts",
 		"test/vercel-project.test.ts",
 		"test/vercel-deploy.test.ts",
+		"test/owner-relay-guard.test.ts",
+		"test/owner-vercel-recovery.test.ts",
 		"test/vercel-git-deploy.test.ts",
 		"test/ci-relay-deploy.test.ts",
 		"test/mcp-provider-host.test.ts",
