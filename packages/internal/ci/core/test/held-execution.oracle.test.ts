@@ -146,7 +146,7 @@ oracleProperty({
 		statement:
 			"An execution effect claims one current reservation for its original payer, rate, validity instant and funded runtime. A scheduled rate drop keeps the reserved rate; a rise that reaches the later execution window refuses the effect. A refused effect preserves the previous state, the original hold and any earlier claim.",
 		authority:
-			"docs/design/shared-budget-policy.md, transaction and execution boundaries; packages/internal/ci/README.md, routing and budgets",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, transaction and execution boundaries; packages/internal/ci/core/README.md, routing and budgets",
 		limits:
 			"A two-minute GitHub workflow reservation, the local SQLite store, a durable SQLite parent and a separately settled hosting operation. Each case changes one funding fact before a host transition.",
 	},
@@ -435,7 +435,7 @@ oracleProperty({
 		statement:
 			"Recovered records must match the stored account, repository installation and exact financial policy. A desired provider revocation stops the effect before claiming money. The reported reason identifies the first authority that disagreed.",
 		authority:
-			"packages/internal/ci/README.md, durable lease identity and configuration; docs/design/shared-budget-policy.md, transaction and execution boundaries",
+			"packages/internal/ci/core/README.md, durable lease identity and configuration; https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, transaction and execution boundaries",
 		limits:
 			"One real reserved job, a truncated or inconsistent recovered lease record, and the original independent SQLite parent hold. Each case changes one recovered field or publishes one desired provider setting.",
 	},
@@ -631,7 +631,7 @@ oracleProperty({
 		statement:
 			"A newly published fixed bootstrap charge cannot increase an existing Sandbox reservation. Both an exact charge and a one-microdollar shortfall retain the originally reserved amount.",
 		authority:
-			"packages/internal/ci/README.md, published Sandbox prices and complete runtime reservation",
+			"packages/internal/ci/core/README.md, published Sandbox prices and complete runtime reservation",
 		limits:
 			"A local SQLite isolated resource, no included allocation, one independently mutable fixed bootstrap charge and an unchanged hourly card.",
 	},
