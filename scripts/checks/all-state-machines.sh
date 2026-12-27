@@ -12,6 +12,7 @@ shard_count=1
 shard_seen=false
 jobs=1
 jobs_seen=false
+start_seconds=
 while (( $# > 0 )); do
 	case "$1" in
 		--) shift ;;
@@ -36,6 +37,13 @@ while (( $# > 0 )); do
 			fi
 			jobs="${1#--jobs=}"
 			jobs_seen=true
+			shift ;;
+		--start-seconds=*)
+			if [[ -n "$start_seconds" || ! "${1#--start-seconds=}" =~ ^[1-9][0-9]{0,4}$ ]]; then
+				echo 'Start seconds must be a single count from 1 to 99999.' >&2
+				exit 2
+			fi
+			start_seconds="${1#--start-seconds=}"
 			shift ;;
 		--*) echo "Unknown verification option: $1" >&2; exit 2 ;;
 		*) break ;;
@@ -147,10 +155,16 @@ if (( jobs > 1 )) && [[ -r "$durations" ]]; then
 	mapfile -t execution <<< "$sorted_execution"
 fi
 running=0
+begun="$SECONDS"
+not_run=()
 for skill in "${execution[@]}"; do
 	if (( running >= jobs )); then
 		wait -n
 		running=$((running - 1))
+	fi
+	if [[ -n "$start_seconds" ]] && (( SECONDS - begun >= start_seconds )); then
+		not_run+=("${skill##*/}")
+		continue
 	fi
 	run_skill "$skill" &
 	running=$((running + 1))
@@ -160,6 +174,7 @@ wait
 failed=0
 for skill in "${skills[@]}"; do
 	name="${skill##*/}"
+	[[ " ${not_run[*]} " == *" $name "* ]] && continue
 	status=1
 	seconds=0
 	read -r status seconds 2>/dev/null <"$scratch_dir/$name.result"
@@ -171,5 +186,9 @@ for skill in "${skills[@]}"; do
 		failed=$((failed + 1))
 	fi
 done
-printf 'Checked %s skills with %s jobs in %ss; %s failed.\n' "${#skills[@]}" "$jobs" "$SECONDS" "$failed"
+printf 'Checked %s skills with %s jobs in %ss; %s failed.\n' "$((${#skills[@]} - ${#not_run[@]}))" "$jobs" "$SECONDS" "$failed"
+if (( ${#not_run[@]} > 0 )); then
+	printf 'NOT RUN: %s skills were left when the %ss to start them ended. Run them with:\n  pnpm run verify:state-machines -- --jobs=%s %s\n' \
+		"${#not_run[@]}" "$start_seconds" "$jobs" "${not_run[*]}"
+fi
 (( failed == 0 ))

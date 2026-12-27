@@ -207,6 +207,24 @@ describe("state-machine verification jobs", () => {
 		}
 	});
 
+	it("starts no skill after the start limit, names the ones it left and still fails on a failure", () => {
+		const limited = (...skills: string[]) =>
+			runWith(
+				{ FAKE_SKILL_SECONDS: "1.1" },
+				"--jobs=1",
+				"--start-seconds=1",
+				...skills,
+			);
+		const passed = limited("verify-a", "verify-c", "verify-d");
+		assert.equal(passed.status, 0, passed.stderr);
+		assert.match(
+			passed.stdout,
+			/^PASS verify-a \(\d+s\)\nChecked 1 skills .*\nNOT RUN: 2 skills .*\n {2}pnpm run verify:state-machines -- --jobs=1 verify-c verify-d\n$/u,
+		);
+		assert.equal(limited("verify-bad", "verify-c").status, 1);
+		assert.doesNotMatch(run("--jobs=1", "verify-a").stdout, /NOT RUN/u);
+	});
+
 	it("fails after every skill ran and prints the failing skill's log", () => {
 		const result = run("--jobs=4");
 		assert.equal(result.status, 1);

@@ -881,6 +881,11 @@ Pre-commit checks now route through `check:relevant:staged`, which discovers sta
 
 Without `--staged`, `agent:check` also runs every `check:integration` check that reads a changed file, as declared in `scripts/dev/whole-repo-checks.mts`; see [Checks that read the whole repository](../ci/lanes.md#checks-that-read-the-whole-repository).
 
+Without `--staged` or `--promotion`, `agent:check` also runs the formal proofs that read a changed file
+(`scripts/checks/changed-proofs.mts`), because no pull request job runs them. The selection is the one the
+`state-machine-verification` lane uses. All 94 took 122 s with three at a time on four CPUs. After 180 s it starts no more and
+prints `NOT RUN`, the names left and the command that runs them. A change no proof reads runs none.
+
 Checks that can build workspace packages (tests, type checks and Turbo tasks) run one at a time in `agent:check`; the others run beside them. Two builds writing one `dist/` at once can leave an empty file in it, and Turbo then caches that broken build for every later run.
 
 On Windows, `scripts/dev/run-relevant-checks.ts` invokes nested pnpm commands through `cmd.exe /d /c pnpm.cmd`.
