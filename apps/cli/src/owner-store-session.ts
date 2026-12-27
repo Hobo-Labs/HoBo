@@ -516,6 +516,8 @@ export function createOwnerStoreSessions(options: {
 				};
 			}
 			if (closed || (revisions.get(key) ?? 0) !== revision) {
+				if (outcome.kind === "owner" && outcome.owner.opened)
+					await signOut(outcome.owner.opened);
 				vault.clear();
 				return {
 					status: "sign-in-needed",

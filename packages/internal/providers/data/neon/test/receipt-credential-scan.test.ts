@@ -2,6 +2,7 @@ import { createClaimableOperationKeyDeriver } from "@hobo/core";
 import { parseJsonValue } from "@hobo/core/json";
 import { parseSecretRef } from "@hobo/secrets-locators";
 import { afterEach, describe, expect, it } from "vitest";
+import { serializeNeonIdentity } from "../src/api.js";
 import { createNeonClient } from "../src/client.js";
 import { createNeonClaimableDatabaseDriver } from "../src/driver.js";
 import { NeonProviderError } from "../src/errors.js";
@@ -15,6 +16,7 @@ import {
 } from "../src/receipt.js";
 import {
 	createStubCustody,
+	FIXTURE_IDENTITY,
 	FIXTURE_NOW_MS,
 	neonApi,
 	recordedCreateStore,
@@ -63,7 +65,11 @@ describe("Neon public credential scan", () => {
 		["npg_AbCd1234", "neon-role-password"],
 		["amqps://user:pass@broker/", "userinfo-pair"],
 		["-----BEGIN RSA PRIVATE KEY-----\nMIIE", "private-key"],
-		["https://neon.new/claim/private-id", "claim-capability-url"],
+		[
+			"https://claimable.neon.tech/claim?user_code=ABCD-2345",
+			"claim-capability-url",
+		],
+		["eyJhbGciOiJub25l.eyJzdWIi.c2ln", "json-web-token"],
 	])("recognizes %s without exposing its content", (value, rule) => {
 		const hits = scanForCredentialMaterial({ nested: { value } });
 		expect(hits.map((hit) => hit.rule)).toContain(rule);
@@ -72,15 +78,12 @@ describe("Neon public credential scan", () => {
 	});
 	it("recognizes native capability identity fields", () => {
 		expect(
-			scanForCredentialMaterial({ databaseId: "private-native-id" }).map(
+			scanForCredentialMaterial({ projectId: "private-native-id" }).map(
 				(hit) => hit.rule,
 			),
 		).toContain("native-capability-id");
 		expect(() =>
-			assertNoCredentialMaterial(
-				{ databaseId: "private-native-id" },
-				"receipt",
-			),
+			assertNoCredentialMaterial({ projectId: "private-native-id" }, "receipt"),
 		).toThrow("native-capability-id");
 	});
 	it("reports every matching rule with bounded, control-free excerpts", () => {
@@ -128,18 +131,14 @@ describe("Neon public credential scan", () => {
 });
 
 describe("Neon custody-required public serialization", () => {
-	it("seals native ids, project ids, claim URLs, endpoints and bindings", async () => {
+	it("seals project ids, identity assertions, endpoints and bindings", async () => {
 		const { record, custody, options } = await provision();
 		const receipt = await toProvisionReceipt(record, options);
 		const facts = await toProviderFacts(record, options);
 		const serialized = JSON.stringify({ receipt, facts });
-		for (const hidden of [
-			record.databaseId,
-			record.neonProjectId,
-			record.claim.claimUrl,
-		])
+		for (const hidden of [record.projectId, FIXTURE_IDENTITY.identityAssertion])
 			expect(serialized).not.toContain(hidden);
-		expect(receipt.schemaVersion).toBe("hobo.provider-neon.receipt/v2");
+		expect(receipt.schemaVersion).toBe("hobo.provider-neon.receipt/v3");
 		expect(receipt.opaquePhysicalId).toMatch(/^claimable:[a-f0-9]{64}$/u);
 		expect(receipt.bindingProfiles).toBe(NEON_BINDING_PROFILE_REFS);
 		expect(receipt.migrationProfiles).toBe(NEON_MIGRATION_PROFILE_REFS);
@@ -147,26 +146,21 @@ describe("Neon custody-required public serialization", () => {
 			(
 				await custody.resolve(parseSecretRef(receipt.nativeIdentityRef).ref)
 			).expose(),
-		).toBe(record.databaseId);
-		expect(
-			(
-				await custody.resolve(parseSecretRef(receipt.claim.claimRef).ref)
-			).expose(),
-		).toBe(record.claim.claimUrl);
+		).toBe(serializeNeonIdentity(FIXTURE_IDENTITY));
 		expect(scanForCredentialMaterial(parseJsonValue(serialized))).toEqual([]);
 		expect(
 			JSON.stringify(custody.deposits.map((item) => item.scope)),
-		).not.toContain(record.databaseId);
+		).not.toContain(record.projectId);
 	});
 	it("hashes source resource identities even when they embed a native capability", async () => {
 		const { record, options } = await provision();
 		const contaminated = {
 			...record,
-			resourceRef: `hobo://resource/${record.databaseId}`,
+			resourceRef: `hobo://resource/${record.projectId}`,
 		};
 		expect(
 			JSON.stringify(await toProvisionReceipt(contaminated, options)),
-		).not.toContain(record.databaseId);
+		).not.toContain(record.projectId);
 	});
 	it("requires custody and a private host key even at a JavaScript call boundary", async () => {
 		const { record } = await provision();
@@ -182,7 +176,7 @@ describe("Neon custody-required public serialization", () => {
 				...options,
 				custody: {
 					async deposit() {
-						return `vault://public/${record.databaseId}`;
+						return `vault://public/${record.projectId}`;
 					},
 				},
 			}),
@@ -193,7 +187,7 @@ describe("Neon custody-required public serialization", () => {
 				...options,
 				custody: {
 					async deposit() {
-						throw new Error(record.databaseId);
+						throw new Error(record.projectId);
 					},
 				},
 			});
@@ -202,7 +196,7 @@ describe("Neon custody-required public serialization", () => {
 			else throw cause;
 		}
 		expect(error).toBeInstanceOf(Error);
-		expect(String(error)).not.toContain(record.databaseId);
+		expect(String(error)).not.toContain(record.projectId);
 		expect(error?.cause).toBeUndefined();
 	});
 	it("rejects poisoned public fields and malformed existing credential locators", async () => {
@@ -218,8 +212,8 @@ describe("Neon custody-required public serialization", () => {
 				{
 					...record,
 					credentialRef: parseSecretRef("vault://safe/value").ref,
-					providerStatus: "UNCLAIMED",
-					databaseName: record.databaseId,
+					providerStatus: "unclaimed",
+					databaseName: record.projectId,
 				},
 				options,
 			),
@@ -228,21 +222,17 @@ describe("Neon custody-required public serialization", () => {
 	it("refuses case and URI-encoded native capability variants", async () => {
 		const { record, options } = await provision();
 		for (const databaseName of [
-			record.databaseId.toUpperCase(),
-			record.databaseId.replaceAll("-", "%2D"),
-			record.databaseId.replaceAll("-", "%252D"),
+			record.projectId.toUpperCase(),
+			record.projectId.replaceAll("-", "%2D"),
+			record.projectId.replaceAll("-", "%252D"),
 		])
 			await expect(
 				toProvisionReceipt({ ...record, databaseName }, options),
 			).rejects.toThrow("capability material");
 	});
-	it("preserves distinct adopted, rotation and expiry facts without native identities", async () => {
+	it("preserves distinct adopted, claim and expiry facts without native identities", async () => {
 		const { record, options } = await provision();
-		for (const state of [
-			"claimed-pending-rotation",
-			"complete",
-			"expired",
-		] as const) {
+		for (const state of ["complete", "expired"] as const) {
 			const facts = await toProviderFacts(
 				{ ...record, adopted: true, claim: { ...record.claim, state } },
 				options,
@@ -250,7 +240,7 @@ describe("Neon custody-required public serialization", () => {
 			expect(facts[0]?.kind).toBe("provider.neon.database.adopted");
 			expect(facts).toHaveLength(2);
 			expect(new Set(facts.map((fact) => fact.occurredAtMs)).size).toBe(1);
-			expect(JSON.stringify(facts)).not.toContain(record.databaseId);
+			expect(JSON.stringify(facts)).not.toContain(record.projectId);
 		}
 	});
 });

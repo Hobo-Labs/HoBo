@@ -10,10 +10,9 @@ export type { SecretResolverPort } from "@hobo/manifest-bindings/claimable";
 export type SecretPurpose =
 	| "connection-string-pooled"
 	| "connection-string-direct"
-	| "claim-url"
+	| "identity-assertion"
 	| "capability-binding"
-	| "native-resource-id"
-	| "rotation-evidence";
+	| "native-resource-id";
 
 export type SecretCustodyScope = CustodyScope<SecretPurpose>;
 export type SecretCustodyPort = CustodyPort<SecretPurpose>;

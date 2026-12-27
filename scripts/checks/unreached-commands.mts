@@ -1,12 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
 import { z } from "zod";
-import { LANE_DIR, loadLanes } from "../ci/ci-lanes.mts";
-import {
-	isManualOnly,
-	startsUnattended,
-	workflowEvents,
-} from "../ci/manual-lanes.mts";
+import { LANE_DIR, type Lane, loadLanes } from "../ci/ci-lanes.mts";
+import { startsUnattended } from "../ci/manual-lanes.mts";
 import { selectRelevantChecks } from "../dev/relevant-check-policy.ts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
 import { rootUnitTaskNames } from "../lib/unit-test-selection.ts";
@@ -34,6 +30,13 @@ const TurboTasks = z.object({
 		z.object({ dependsOn: z.array(z.string()).default([]) }),
 	),
 });
+
+const AUTOMATIC_EVENTS = [
+	"merge_group",
+	"pull_request",
+	"schedule",
+	"workflow_run",
+];
 
 const LOCAL_GATE =
 	"agent:check or the pre-commit hook runs it before CI for the changes it covers";
@@ -194,20 +197,54 @@ export function unreachedCommandFindings(
 	};
 }
 
+export function workflowStartsUnattended(workflow: string): boolean {
+	const [, block = ""] =
+		/^on:[^\n]*\n((?:(?:[ #].*)?\n)+)/mu.exec(workflow) ?? [];
+	const events = new Map(
+		block
+			.split(/^ {2}(?=\w)/mu)
+			.slice(1)
+			.map((event) => [event.slice(0, event.indexOf(":")), event]),
+	);
+	const push = events.get("push");
+	return (
+		AUTOMATIC_EVENTS.some((event) => events.has(event)) ||
+		(push !== undefined &&
+			(/^ {4}branches:.*\bmain\b/mu.test(push) ||
+				/^ {4}branches:\n(?: {6}- .*\n)*? {6}- ["']?main["']?$/mu.test(push) ||
+				!/^ {4}(?:branches|tags):/mu.test(push)))
+	);
+}
+
+export function unattendedLanes<
+	const Source extends Pick<Lane, "id" | "events">,
+>(lanes: readonly Source[], workflows: readonly string[]): Source[] {
+	return lanes.filter(
+		(lane) =>
+			startsUnattended(lane) &&
+			(lane.events.length > 0 ||
+				workflows.some((text) => text.includes(`${LANE_DIR}/${lane.id}.sh`))),
+	);
+}
+
 export function ciCallers({ unattended = false } = {}): string[] {
+	const workflows = globSync(".github/workflows/*.{yml,yaml}")
+		.map((file) => ({ file, text: readFileSync(file, "utf8") }))
+		.filter(({ text }) => !unattended || workflowStartsUnattended(text));
+	const lanes = loadLanes();
 	const files = [
 		...globSync(".github/actions/**/*.{yml,yaml}"),
-		...globSync(".github/workflows/*.{yml,yaml}").filter(
-			(file) =>
-				!unattended ||
-				!isManualOnly({ events: workflowEvents(readFileSync(file, "utf8")) }),
-		),
+		...workflows.map(({ file }) => file),
 		...globSync(".mise/tasks/*.toml"),
 		"mise.toml",
 		...globSync(`{scripts/ci,${LANE_DIR}/lib}/*.sh`),
-		...loadLanes()
-			.filter((lane) => !unattended || startsUnattended(lane))
-			.flatMap(({ id }) => globSync(`${LANE_DIR}/${id}{,.scope}.sh`)),
+		...(unattended
+			? unattendedLanes(
+					lanes,
+					workflows.map(({ text }) => text),
+				)
+			: lanes
+		).flatMap(({ id }) => globSync(`${LANE_DIR}/${id}{,.scope}.sh`)),
 	];
 	const tracked = execFileSync("git", ["ls-files"], {
 		encoding: "utf8",

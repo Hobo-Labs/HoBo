@@ -18,10 +18,10 @@ import {
 	lowerManifest,
 } from "@hobo/control-plane";
 import type { TrustedVault } from "@hobo-labs/core";
-
 import { relayYardRegistryProvider } from "./ci-relay-delivery.js";
 import { runCiRelayDeploy } from "./ci-relay-deploy.js";
 import { relayCommitSnapshot } from "./ci-relay-snapshot.js";
+import { LIVE_EXECUTION } from "./execution.js";
 
 export { relayCommitSnapshot } from "./ci-relay-snapshot.js";
 
@@ -92,9 +92,10 @@ export function createCiRelayPlanCommand(
 			input.emitProgress(
 				`placing on the relay's Yards: ${[relay, ...joined].map((yard) => yard.name).join(", ")}`,
 			);
-			return createPlanCommand({ runtime: { ...runtime, registry } }).run(
-				input,
-			);
+			return createPlanCommand({
+				runtime: { ...runtime, registry },
+				execution: LIVE_EXECUTION,
+			}).run(input);
 		},
 	};
 }

@@ -140,6 +140,7 @@ Each part has its own README next to its code.
 
 All events are in one family, `fleet.*`. Streams are on the core `EventStore` port. In local mode the store is in memory and nothing is exported.
 `FleetEventStore.readAll` returns one page of at most 1,000 events. Readers that need the whole journal use `readJournal` from `@hobo/core`.
+The in-memory test store numbers positions consecutively from one. It snapshots the tail starting at the zero-based offset equal to the last position read, then applies filters and the page limit.
 
 | Stream id | Events | Written by |
 |---|---|---|

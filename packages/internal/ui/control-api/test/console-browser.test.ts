@@ -1,14 +1,8 @@
-import axe from "axe-core";
-import { type Browser, chromium, type Page } from "playwright";
+import type { Browser } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { type ConsolePage, markup } from "../src/index.js";
+import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
-
-declare global {
-	interface Window {
-		axe: typeof axe;
-	}
-}
 
 const saved: string[] = [];
 const pages: ConsolePage[] = [
@@ -34,34 +28,13 @@ const pages: ConsolePage[] = [
 let browser: Browser;
 let world: Awaited<ReturnType<typeof openConsoleWorld>>;
 beforeAll(async () => {
-	const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH;
-	browser = await chromium.launch(executablePath ? { executablePath } : {});
+	browser = await openBrowser();
 	world = await openConsoleWorld(pages, { ada: ["acme", "globex"] });
 }, 60_000);
 afterAll(async () => {
 	await browser?.close();
 	await world?.close();
 });
-
-async function tabTo(page: Page, name: string) {
-	for (let step = 0; step < 30; step++) {
-		await page.keyboard.press("Tab");
-		const focused = page.locator(":focus");
-		if ((await focused.count()) === 0) continue;
-		const outline = await focused.evaluate(
-			(element) => getComputedStyle(element).outlineStyle,
-		);
-		expect(outline).toBe("solid");
-		const label = await focused.evaluate(
-			(element) =>
-				(element instanceof HTMLInputElement
-					? element.labels?.[0]?.textContent
-					: element.textContent) ?? "",
-		);
-		if (label.trim() === name) return;
-	}
-	throw new Error(`Keyboard focus never reached ${name}`);
-}
 
 it.each([
 	["desktop", 1280, 900, "light"],
@@ -78,21 +51,12 @@ it.each([
 		page.on("console", (message) => {
 			if (message.type() === "error") problems.push(message.text());
 		});
-		const inspect = async () => {
-			expect(
-				await page.evaluate(() => document.documentElement.scrollWidth),
-			).toBeLessThanOrEqual(width);
-			const { violations } = (await page.evaluate(
-				`(() => { ${axe.source}; return window.axe.run() })()`,
-			)) as Awaited<ReturnType<typeof axe.run>>;
-			expect(violations.map(({ id }) => id)).toEqual([]);
-		};
 		await page.goto(`${world.origin}/console/notes`);
-		await inspect();
+		await inspect(page, width);
 		await tabTo(page, "Continue with example");
 		await page.keyboard.press("Enter");
 		await page.getByRole("heading", { name: "Notes" }).waitFor();
-		await inspect();
+		await inspect(page, width);
 		await tabTo(page, "Skip to content");
 		await page.keyboard.press("Enter");
 		await tabTo(page, "Note");

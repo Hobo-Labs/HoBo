@@ -25,6 +25,7 @@
 		"apps",
 		"test",
 		"checkout",
+		"app-catalog.ts",
 		"budget-route.ts",
 		"checkout-deployment.ts",
 		"checkout-live.ts",
