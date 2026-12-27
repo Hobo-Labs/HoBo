@@ -65,3 +65,7 @@ A marker is taken as it is found: its owner and mode are not checked.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
