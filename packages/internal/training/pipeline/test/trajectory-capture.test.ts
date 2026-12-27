@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { JsonValue } from "@hobo/core";
+import type { JsonObject } from "@hobo/core";
 import { test } from "vitest";
 import type { SpanIdGenerator } from "../src/index.js";
 import {
@@ -205,8 +205,9 @@ test("parseCapturedSpan rejects unfinished spans and bad timestamps", () => {
 	};
 	assert.equal(parseCapturedSpan(valid).spanId, "00f067aa0ba902b7");
 
-	const cases: Array<Record<string, JsonValue | undefined>> = [
-		{ ...valid, endTime: undefined },
+	const { endTime: _endTime, ...unfinished } = valid;
+	const cases: JsonObject[] = [
+		unfinished,
 		{ ...valid, endTime: "" },
 		{ ...valid, startTime: "1969-12-31T23:59:59.000Z" },
 		{ ...valid, endTime: "2026-07-25T11:59:59.000Z" },
