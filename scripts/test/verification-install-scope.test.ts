@@ -292,7 +292,12 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		);
 		assert.deepEqual(
 			new Set(gate),
-			new Set([".", "./apps/cli", "./tools/agent-skills"]),
+			new Set([
+				".",
+				"./apps/cli",
+				"./tools/agent-skills",
+				"./tools/schema-tools",
+			]),
 		);
 		const gateScope = (from: string) =>
 			JSON.parse(
