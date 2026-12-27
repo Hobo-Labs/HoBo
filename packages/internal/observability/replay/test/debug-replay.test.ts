@@ -117,7 +117,7 @@ describe("debug replay contract", () => {
 			index: fixtures.index,
 			blobs: fixtures.blobs,
 			stationId: "station:local",
-			blobRefs: recording?.chunks.map((chunk) => chunk.blobRef),
+			blobRefs: recording?.chunks.map((chunk) => chunk.blobRef) ?? [],
 		});
 		expect(player.debugTimeline.map((item) => item.sequence)).toEqual([
 			0, 1, 2, 3, 4, 5, 6,

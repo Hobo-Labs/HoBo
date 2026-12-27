@@ -170,3 +170,7 @@ retry the link or stop recording. If an ErrorLinked or Ended listener throws,
 the corresponding call rejects but later writes can proceed. A failed
 chunk write still rejects subsequent links and prevents the tracker from
 reporting a completed session.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
