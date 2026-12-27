@@ -10,6 +10,8 @@
 		"test/cd-canary-trial.test.ts",
 		"test/live-machine-supervisor.test.ts",
 		"test/support/native-service-program.mts",
+		"test/live-clouds.test.ts",
+		"test/cloud-apply-lane.test.ts",
 		"test/live-managed-postgres.test.ts",
 		"test/managed-postgres-lane.test.ts",
 		"test/live-cloudflare-restart.test.ts",
