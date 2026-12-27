@@ -107,6 +107,7 @@ describe("state-machine verification jobs", () => {
 			"fi",
 			'sleep "${FAKE_SKILL_SECONDS:-0.4}"',
 			`printf 'end %s\\n' "$name" >>'${events}'`,
+			`echo "\${FORMAL_SKIP_MODELS:-checked}" >>'${repo}/models.log'`,
 			'echo "checked $name"',
 			'[[ "$name" != verify-bad ]] || { echo boom; exit 1; }',
 			"",
@@ -175,6 +176,15 @@ describe("state-machine verification jobs", () => {
 			result.stdout,
 			/Checked 4 skills with 3 jobs in \d+s; 0 failed\.\n$/u,
 		);
+	});
+
+	it("runs every model even when the caller's environment says to skip them", () => {
+		const result = runWith({ FORMAL_SKIP_MODELS: "1" }, "verify-a");
+		assert.equal(result.status, 0, result.stderr);
+		const settings = readFileSync(join(repo, "models.log"), "utf8")
+			.trim()
+			.split("\n");
+		assert.deepEqual([...new Set(settings)], ["checked"]);
 	});
 
 	it("keeps one skill at a time by default", () => {

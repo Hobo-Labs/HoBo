@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -u -o pipefail
 
+unset FORMAL_SKIP_MODELS
 FORMAL_SKILL_TIMEOUT_SEC="${FORMAL_SKILL_TIMEOUT_SEC:-1500}"
 
 repo_dir="$(git rev-parse --show-toplevel)"
