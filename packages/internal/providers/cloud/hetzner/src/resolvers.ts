@@ -911,6 +911,16 @@ function actionOutputs(created: JsonObject): JsonObject {
 // Cloud Servers — /v1/servers
 // ---------------------------------------------------------------------------
 
+function serverLocation(record: JsonObject): string | undefined {
+	return (
+		optionalString(nestedRecord(record, "location"), "name") ??
+		optionalString(
+			nestedRecord(nestedRecord(record, "datacenter"), "location"),
+			"name",
+		)
+	);
+}
+
 function serverOutputs(record: JsonObject): JsonObject {
 	const publicNet = nestedRecord(record, "public_net");
 	const ipv4 = optionalString(nestedRecord(publicNet, "ipv4"), "ip");
@@ -919,8 +929,7 @@ function serverOutputs(record: JsonObject): JsonObject {
 		nestedRecord(record, "server_type"),
 		"name",
 	);
-	const datacenter = nestedRecord(record, "datacenter");
-	const location = optionalString(nestedRecord(datacenter, "location"), "name");
+	const location = serverLocation(record);
 	const name = optionalString(record, "name");
 	const status = optionalString(record, "status");
 	return {
@@ -950,10 +959,7 @@ function serverDiagnostics(
 	const wanted =
 		optionalString(context.desired, "location") ??
 		optionalString(context.desired, "region");
-	const actual = optionalString(
-		nestedRecord(nestedRecord(record, "datacenter"), "location"),
-		"name",
-	);
+	const actual = serverLocation(record);
 	if (wanted !== undefined && actual !== undefined && wanted !== actual) {
 		diagnostics.push(
 			`server is in ${actual} but the request asks for ${wanted}; a server cannot be moved between locations and this resolver never replaces one, so the drift is reported for a human rather than "fixed" by destroying the machine`,
