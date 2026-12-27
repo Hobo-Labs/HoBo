@@ -72,7 +72,7 @@ type CalloutInput = Readonly<{
 	servers: readonly string[];
 	credentials: string;
 	xkeySeed: string;
-	accountSigningSeed?: string;
+	accountSigningSeed: string;
 	scopedSeeds: Readonly<Record<"observer" | "executor" | "dispatcher", string>>;
 	registry: RegistryView;
 	replay: ReplayStore;
@@ -340,7 +340,7 @@ export function startCalloutResponder(
 		servers: readonly string[];
 		credentials: string;
 		xkeySeed: string;
-		accountSigningSeed?: string;
+		accountSigningSeed: string;
 		scopedSeeds: Readonly<
 			Record<"observer" | "executor" | "dispatcher", string>
 		>;
