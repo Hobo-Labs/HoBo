@@ -177,7 +177,8 @@ describe("reviewed release graph", () => {
 		async (mode) => {
 			const scenarios = await everyFault(
 				async (faults, fault, at) => {
-					const f = await fixture();
+					const f = await fixture(true);
+					f.waiting.add("first");
 					const result = await createReleaseController({
 						...f.ports,
 						current: faults.guard("current", f.ports.current),
@@ -196,6 +197,7 @@ describe("reviewed release graph", () => {
 							fault === "abort" ? "CANCELLED" : "AUTHORITY_UNAVAILABLE",
 						]);
 					else expect(outcome).toContain("UNKNOWN_OUTCOME");
+					f.waiting.delete("first");
 					await f.run();
 					expect(new Set(f.sent).size, `${fault}@${at}`).toBe(f.sent.length);
 				},
@@ -204,6 +206,59 @@ describe("reviewed release graph", () => {
 			expect(scenarios).toBeGreaterThan(10);
 		},
 	);
+	it.each(["plan", "policy"])(
+		"refuses a changed %s during the final lease check before sending",
+		async (change) => {
+			const f = await fixture();
+			const policy = f.policies.get("api");
+			if (!policy) throw new Error("Missing policy");
+			let intent = false;
+			const append = f.ports.store.append.bind(f.ports.store);
+			const result = await createReleaseController({
+				...f.ports,
+				store: {
+					...f.ports.store,
+					append: async (...args) => {
+						const written = await append(...args);
+						if (args[1][0]?.type === "release.OperationIntent") intent = true;
+						return written;
+					},
+				},
+				holds: async () => {
+					if (intent) {
+						if (change === "plan") Object.assign(f.plan, { generation: 4 });
+						else Object.assign(policy, { revision: "changed" });
+					}
+					return true;
+				},
+			}).advance(f.plan, f.policies, f.ctx);
+			expect(f.sent).toEqual([]);
+			expect(result).toMatchObject({
+				ok: false,
+				reasons: [{ code: "STALE_PLAN" }],
+			});
+		},
+	);
+	it("rechecks the Camp lease after collecting health samples before advancing dependents", async () => {
+		const f = await fixture(true);
+		let lost = false;
+		const result = await createReleaseController({
+			...f.ports,
+			observe: async (...args) => {
+				const samples = await f.ports.observe(...args);
+				lost = true;
+				return samples;
+			},
+			holds: async (_, step) => step.stepId !== "first" || !lost,
+		}).advance(f.plan, f.policies, f.ctx);
+		expect(f.sent).toEqual(["first"]);
+		expect(result).toMatchObject({
+			ok: false,
+			reasons: [{ code: "AUTHORITY_UNAVAILABLE" }],
+		});
+		expect((await f.run()).state).toBe("succeeded");
+		expect(f.sent).toEqual(["first", "second", "last"]);
+	});
 	it("reports a lost Camp lease without a revocation or a duplicate send", async () => {
 		let at = 0;
 		for (let calls = 0; calls >= at; at++) {

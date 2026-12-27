@@ -282,6 +282,28 @@ describe("fenced release operations", () => {
 		expect(stats.calls).toBe(1);
 		expect(store.log.length).toBe(3);
 	});
+	it("does not send when the plan expires while checking the lease after recording intent", async () => {
+		const { store, ctx, clock, provider, lease, request, stats } =
+			await fixture();
+		const operations = createReleaseOperations(store, {
+			tenant: ctx.tenant,
+			authorize: async () => true,
+			holds: async () => {
+				if (store.log.at(-1)?.event.type === "release.OperationIntent")
+					clock.advance(10);
+				return true;
+			},
+		});
+		const plan = { ...request.plan, expiresAt: clock.now() + 10 };
+		const result = await operations.perform(
+			{ ...request, plan },
+			lease,
+			provider,
+			ctx,
+		);
+		expect(stats.calls).toBe(0);
+		expect(result).toMatchObject({ ok: false, reasons: [{ code: "REVOKED" }] });
+	});
 	it("tells a lapsed lease from a refused authority before anything is sent", async () => {
 		const { ctx, clock, operations, provider, lease, request, stats } =
 			await fixture();

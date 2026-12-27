@@ -301,7 +301,7 @@ describe("hobo ci deploy: stage on the preview node", () => {
 							uncertain++;
 						},
 					},
-					askForm: async (params) => {
+					askPrivateForm: async (params) => {
 						prompts++;
 						if (
 							!JSON.stringify(params).includes(key) ||

@@ -6,12 +6,12 @@ export const UNCHECKED_AUTHORITY = Object.freeze({
 	AUTHORITY_UNAVAILABLE: {
 		message: "Release authority could not be checked",
 		remediation:
-			"A dependency failed before the authority check finished. Restore it, inspect the release, then submit the action again.",
+			"A dependency failed before the authority check finished. Restore it, inspect the release, then submit a new request. A recorded request returns this answer again.",
 	},
 	CANCELLED: {
 		message: "The request ended before its authority check finished",
 		remediation:
-			"The request was cancelled before its authority check finished. Inspect the release, then submit the action again.",
+			"The request was cancelled before its authority check finished. Inspect the release, then submit a new request. A recorded request returns this answer again.",
 	},
 } as const);
 export type UncheckedReason = keyof typeof UNCHECKED_AUTHORITY;

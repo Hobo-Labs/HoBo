@@ -98,7 +98,7 @@ export async function runPairedOperations(
 		urlElicitation: false,
 		apps: false,
 	};
-	server.session.request = request;
+	server.session.privateRequest = request;
 	checkOwnerSignal(signal);
 	const automatic = storePolicy === undefined;
 	if (automatic) {
@@ -198,7 +198,7 @@ export async function runPairedOperations(
 			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
 		}
 		const result = await recoverStore(request, signal, async (prompt) => {
-			server.session.request = prompt;
+			server.session.privateRequest = prompt;
 			try {
 				return await server.session.storeChoice?.callTool(
 					CHOOSE_SECRET_STORE_TOOL,
@@ -207,7 +207,7 @@ export async function runPairedOperations(
 					prompt,
 				);
 			} finally {
-				server.session.request = request;
+				server.session.privateRequest = request;
 			}
 		});
 		checkOwnerSignal(signal);

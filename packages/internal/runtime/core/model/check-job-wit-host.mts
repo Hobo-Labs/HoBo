@@ -30,7 +30,7 @@ try {
 			String.raw`/\ outcome' = [outcome EXCEPT ![r] = "rejected"]`,
 			"TimeoutIsUnknown",
 		],
-	];
+	] as const;
 	for (const [index, [from, to, invariant]] of mutations.entries()) {
 		if (!model.includes(from)) throw new Error(`Missing mutation ${index}`);
 		check(`JobWitMutation${index}`, model.replace(from, to), config, invariant);

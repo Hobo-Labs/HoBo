@@ -227,18 +227,16 @@ export function createReleaseOperations(
 				resolution,
 			);
 			assertActive(ctx);
-			if (
-				!permitted ||
-				(decision !== "resolve-uncertain" &&
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
-			)
-				return false;
+			if (!permitted) return false;
 			const held = await authority.holds(lease, request, ctx);
 			assertActive(ctx);
+			const now = instant(ctx.now());
 			if (
-				!held ||
-				compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) >= 0
+				decision !== "resolve-uncertain" &&
+				compareInstants(now, instant(plan.expiresAt)) >= 0
 			)
+				return false;
+			if (!held || compareInstants(now, instant(lease.expiresAtMs)) >= 0)
 				throw lapsedLease();
 			return true;
 		};
@@ -375,7 +373,6 @@ export function createReleaseOperations(
 			if (!attempted && !(await valid())) return blocked();
 			attempted = true;
 			if (!(await record(seq, "running", absence))) return result();
-			if (!(await valid())) return blocked();
 			const intent = await history(operationId);
 			if (
 				intent?.seq !== seq + 1 ||
@@ -383,6 +380,7 @@ export function createReleaseOperations(
 				intent.status !== "running"
 			)
 				return result();
+			if (!(await valid())) return blocked();
 			let receipt: Digest | undefined;
 			try {
 				receipt = parseDigest(await provider.send(ref, ctx));

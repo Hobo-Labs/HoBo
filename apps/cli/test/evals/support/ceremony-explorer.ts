@@ -215,6 +215,7 @@ export async function runSchedule(
 			ownerWriteGuardFor: (scope, project) =>
 				ownerWriteGuard(scope, project, UNSYNCED_GUARD),
 		});
+		composed.session.privateRequest = answerSignIn;
 		const serving = serveMcpStdio({
 			server: composed.server,
 			auth: localOperatorAuth({}),
@@ -296,19 +297,19 @@ export async function runSchedule(
 			});
 			return acted.resolve();
 		}
+		throw new Error("Unexpected public form");
+	}
+
+	async function answerSignIn(): Promise<JsonObject> {
 		story.push("form: sign-in");
 		if (owner.declineSignInLink > 0 || owner.declineForm > 0) {
 			if (owner.declineSignInLink > 0) owner.declineSignInLink -= 1;
 			else owner.declineForm -= 1;
-			return send({ jsonrpc: "2.0", id, result: { action: "decline" } });
+			return { action: "decline" };
 		}
 		if (owner.wrongPaste > 0) {
 			owner.wrongPaste -= 1;
-			return send({
-				jsonrpc: "2.0",
-				id,
-				result: { action: "accept", content: { value: "not-a-session!" } },
-			});
+			return { action: "accept", content: { value: "not-a-session!" } };
 		}
 		const jwt = api.signIn();
 		const copied = copiedSession(jwt);
@@ -318,11 +319,7 @@ export async function runSchedule(
 			owner.infisicalFault = "none";
 			api.expireAll();
 		}
-		return send({
-			jsonrpc: "2.0",
-			id,
-			result: { action: "accept", content: { value: copied } },
-		});
+		return { action: "accept", content: { value: copied } };
 	}
 
 	let ids = 0;

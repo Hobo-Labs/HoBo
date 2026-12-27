@@ -3,6 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import type { CdContext } from "@hobo/cd-core";
 import { type CredentialResolver, ReasonRecordSchema } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { assertActive } from "@hobo/cd-core/authz";
 import {
 	createReleaseContinuation,
 	parseReadRequest,
@@ -27,6 +28,7 @@ import type {
 } from "./cd-production-controller.js";
 import type { ProductionInputs } from "./cd-production-inputs.js";
 import { releaseWithinBudget } from "./cd-release-capacity.js";
+import { releaseHold } from "./cd-release-cutover.js";
 import { createCdOwnerSessions } from "./cd-release-session.js";
 import { type CdRuntime, openCdRuntime } from "./cd-runtime.js";
 import { startCdServer } from "./cd-serve.js";
@@ -196,6 +198,11 @@ function grantIdentity(grant: CdOperatorGrant) {
 export async function productionAccess(read: Reader, tenant: string) {
 	const authority = async () =>
 		parseProductionGrants(await read("HOBO_CD_OPERATOR_HOST"), tenant);
+	const liveAuthority = async () => {
+		const latest = await authority();
+		if (!latest) throw new Error("Operator grants are unreadable");
+		return latest;
+	};
 	const initial = await authority();
 	if (!initial) return unavailable();
 	const { origin } = initial;
@@ -222,8 +229,8 @@ export async function productionAccess(read: Reader, tenant: string) {
 		)
 			return;
 		const digest = sha256Digest(Buffer.from(value.slice(7)));
-		const latest = await authority().catch(() => undefined);
-		if (!latest || latest.origin !== origin || signal.aborted) return;
+		const latest = await liveAuthority();
+		if (latest.origin !== origin || signal.aborted) return;
 		const grant = latest.grants.find((g) => g.sessionDigest === digest);
 		if (!grant || !activeProductionGrant(grant, Date.now())) return;
 		grants.set(signal, grant);
@@ -286,8 +293,9 @@ export async function productionAccess(read: Reader, tenant: string) {
 					store: runtime.store,
 					holderId: randomUUID(),
 					async restore(identity, signal) {
-						const latest = await authority();
-						if (!latest || latest.origin !== origin || signal.aborted) return;
+						const latest = await liveAuthority();
+						assertActive({ signal });
+						if (latest.origin !== origin) return;
 						const grant = latest.grants.find(
 							(g) => grantIdentity(g) === identity,
 						);
@@ -300,35 +308,29 @@ export async function productionAccess(read: Reader, tenant: string) {
 						...actions,
 						async authorize(request, subject, ctx) {
 							const decision = await actions.authorize(request, subject, ctx);
-							if (
-								!decision.allowed ||
-								!(await releaseWithinBudget(request, ctx, c.reprice))
-							)
-								return { allowed: false, reason: "REVOKED" };
+							if (!decision.allowed) return decision;
+							if (!(await releaseWithinBudget(request, ctx, c.reprice)))
+								return { allowed: false, reason: "APPROVAL_REQUIRED" };
 							return decision;
 						},
 						controller: {
 							...actions.controller,
 							async dispatch(command, ctx) {
 								const grant = ctx.signal && grants.get(ctx.signal);
-								if (
-									!grant ||
-									!ctx.signal ||
-									ctx.signal.aborted ||
-									!(await c.cutover?.admitted(command, ctx))
-								)
-									return refused("REVOKED");
-								const current = await authority();
-								if (
-									!current ||
-									current.origin !== origin ||
-									!current.grants.some(
-										(g) =>
-											grantIdentity(g) === grantIdentity(grant) &&
-											activeProductionGrant(g, ctx.now()),
-									)
-								)
-									return refused("REVOKED");
+								const refusal = await releaseHold(ctx, async () => {
+									if (!grant || !(await c.cutover?.admitted(command, ctx)))
+										return true;
+									const current = await liveAuthority();
+									return (
+										current.origin !== origin ||
+										!current.grants.some(
+											(g) =>
+												grantIdentity(g) === grantIdentity(grant) &&
+												activeProductionGrant(g, ctx.now()),
+										)
+									);
+								});
+								if (refusal) return refusal;
 								return actions.controller.dispatch(command, ctx);
 							},
 						},
