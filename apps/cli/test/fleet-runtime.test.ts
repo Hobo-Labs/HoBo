@@ -321,6 +321,72 @@ describe("ops provision", () => {
 		expect(await read("callout-xkey")).toBe(xkeySeed);
 	});
 
+	it.each(["tenant/callout", ""])(
+		"writes the xkey where the authority reads it for override %j",
+		async (calloutXkeySecret) => {
+			const { secrets, read } = await ceremony();
+			const result = await provisionWith({
+				configText: JSON.stringify({
+					tenant: "acme",
+					natsUrls: ["nats://n:4222"],
+					calloutXkeySecret,
+				}),
+				secrets,
+				replicas: 1,
+				provision: async () => provisioned,
+			});
+			const target = calloutXkeySecret || "hobo-fleet/acme/callout-xkey";
+			expect(result.ok && result.value).toContain(target);
+			const stored = await secrets.access(target);
+			expect(stored.status === "ok" && stored.material === xkeySeed).toBe(true);
+			if (calloutXkeySecret) expect(await read("callout-xkey")).toBeUndefined();
+		},
+	);
+
+	it("writes each static user to the configured secret and leaves the defaults alone", async () => {
+		const { secrets, read } = await ceremony();
+		const result = await provisionWith({
+			configText: JSON.stringify({
+				tenant: "acme",
+				natsUrls: ["nats://n:4222"],
+				natsCredentialsSecret: "custom/authority",
+				natsSentinelCredentialsSecret: "custom/sentinel",
+				witnessNatsCredentialsSecret: "custom/witness",
+			}),
+			secrets,
+			replicas: 1,
+			provision: async () => provisioned,
+		});
+		for (const user of ["authority", "sentinel", "witness"] as const) {
+			const target = `custom/${user}`;
+			expect(result.ok && result.value).toContain(target);
+			const stored = await secrets.access(target);
+			expect(stored.status === "ok" && stored.material).toBe(
+				provisioned.staticCredentials[user],
+			);
+			expect(await read(`nats-${user}`)).toBeUndefined();
+		}
+		expect(await read("nats-provisioner")).toBe("p");
+	});
+
+	it.each(["account-signing", "rotation/scoped-observer"])(
+		"rejects secret paths overlapping %s before publishing",
+		async (reserved) => {
+			const { secrets } = await ceremony();
+			const result = await provisionWith({
+				configText: JSON.stringify({
+					tenant: "acme",
+					natsUrls: ["nats://n:4222"],
+					calloutXkeySecret: `hobo-fleet/acme/${reserved}`,
+				}),
+				secrets,
+				replicas: 1,
+				provision: async () => provisioned,
+			});
+			expect(!result.ok && result.error.code).toBe("invalid-request");
+		},
+	);
+
 	it("replaces an xkey and a slot the account does not name and keeps a rotated slot", async () => {
 		const { secrets, read } = await ceremony();
 		const rotated = keySlot("scoped-observer", [2, 8], 2);
@@ -371,41 +437,48 @@ describe("ops provision", () => {
 		expect(await read("account-signing")).toBeUndefined();
 	});
 
+	const added = async () => ({
+		ok: true as const,
+		value: { reached: "add" as const },
+	});
+	const progress = (oldKid: string, newKid: string) =>
+		JSON.stringify({ v: 1, reached: "add", oldKid, newKid });
+
+	it("does not publish on an unrelated failure", async () => {
+		const { secrets } = await ceremony();
+		const failed = {
+			ok: false,
+			error: { code: "unavailable", message: "service down" },
+		} as const;
+		const publish = vi.fn(async () => failed);
+		const result = await rotateKeyWith({
+			configText: config,
+			secrets,
+			which: "scoped-observer",
+			rotate: async () => failed,
+			publish,
+		});
+		expect(result).toEqual(failed);
+		expect(publish).not.toHaveBeenCalled();
+	});
+
 	it("publishes a rotated account key through publishAccountSigningKeys when the rotation cannot", async () => {
 		const secrets = createMemorySecretsPort();
-		const operator = encodeSeed("account", new Uint8Array(32).fill(1));
-		const slot = (which: string, fill: number[]) =>
-			JSON.stringify({
-				v: 1,
-				active: `${which}#1`,
-				keys: fill.map((byte, index) => {
-					const seed = encodeSeed("account", new Uint8Array(32).fill(byte));
-					return {
-						kid: `${which}#${index + 1}`,
-						seed,
-						publicKey: publicOfSeed(seed),
-					};
-				}),
-			});
-		await secrets.put(
-			"hobo-fleet/acme/operator-signing",
-			slot("operator-signing", [1]),
-		);
-		await secrets.put(
-			"hobo-fleet/acme/account-signing",
-			slot("account-signing", [6]),
-		);
+		const operator = seedOf(1);
+		for (const [name, bytes] of [
+			["operator-signing", [1]],
+			["account-signing", [6]],
+			["scoped-executor", [4]],
+			["scoped-dispatcher", [5]],
+		] as const)
+			await secrets.put(`hobo-fleet/acme/${name}`, keySlot(name, bytes));
 		await secrets.put(
 			"hobo-fleet/acme/scoped-observer",
-			slot("scoped-observer", [2, 3]),
+			keySlot("scoped-observer", [8, 2, 3], 2),
 		);
 		await secrets.put(
-			"hobo-fleet/acme/scoped-executor",
-			slot("scoped-executor", [4]),
-		);
-		await secrets.put(
-			"hobo-fleet/acme/scoped-dispatcher",
-			slot("scoped-dispatcher", [5]),
+			"hobo-fleet/acme/rotation/scoped-observer",
+			progress("scoped-observer#2", "scoped-observer#3"),
 		);
 		const published: unknown[] = [];
 		const unpublished = async () => ({
@@ -419,12 +492,13 @@ describe("ops provision", () => {
 			configText: config,
 			secrets,
 			which: "scoped-observer",
-			rotate: unpublished,
+			rotate: added,
 			publish: async (input) => {
 				published.push({
 					servers: input.servers,
 					tenant: input.tenant,
 					operator: input.operatorSigningSeed === operator,
+					rotateOnly: input.rotateOnly,
 					signingKeys: input.signingKeys,
 				});
 				return { ok: true, value: { accountPublicKey: "AACC" } };
@@ -437,6 +511,7 @@ describe("ops provision", () => {
 				servers: ["nats://n:4222"],
 				tenant: "acme",
 				operator: true,
+				rotateOnly: "observer",
 				signingKeys: {
 					account: [key(6)],
 					scoped: {
@@ -480,10 +555,7 @@ describe("ops provision", () => {
 			configText: config,
 			secrets,
 			which: "account-signing",
-			rotate: async () => ({
-				ok: false,
-				error: { code: "unavailable", message: "not published" },
-			}),
+			rotate: added,
 			publish: async () => {
 				throw new Error("not reached");
 			},
@@ -497,10 +569,14 @@ describe("ops provision", () => {
 		const slot = JSON.stringify({
 			v: 1,
 			active: "k",
-			keys: [{ kid: "k", seed: "S", publicKey: "P" }],
+			keys: [
+				{ kid: "k", seed: "S", publicKey: "P" },
+				{ kid: "n", seed: "T", publicKey: "Q" },
+			],
 		});
 		const names = [
 			"operator-signing",
+			"rotation/account-signing",
 			"account-signing",
 			"scoped-observer",
 			"scoped-executor",
@@ -519,7 +595,7 @@ describe("ops provision", () => {
 				configText,
 				secrets,
 				which: "account-signing",
-				rotate: async () => unpublished,
+				rotate: added,
 				publish,
 			});
 			expect(result.ok).toBe(false);
@@ -528,7 +604,11 @@ describe("ops provision", () => {
 		const stored = async (absent?: string) => {
 			const secrets = createMemorySecretsPort();
 			for (const name of names)
-				if (name !== absent) await secrets.put(`hobo-fleet/acme/${name}`, slot);
+				if (name !== absent)
+					await secrets.put(
+						`hobo-fleet/acme/${name}`,
+						name === "rotation/account-signing" ? progress("k", "n") : slot,
+					);
 			return secrets;
 		};
 		expect(await rotated(await stored())).toBe(1);

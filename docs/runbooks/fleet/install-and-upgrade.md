@@ -33,7 +33,10 @@ HoBo Fleet.
    run --rm provision`, or apply the kustomization and let the
    `hobo-fleet-provision` job run. This is `hobo fleet ops provision
    [--replicas 1|3]`, an operator task; no service holds the provisioner's
-   credentials.
+   credentials. Provisioning uses the authority's configured
+   `calloutXkeySecret`, `natsCredentialsSecret`, `natsSentinelCredentialsSecret`
+   and `witnessNatsCredentialsSecret`. Omitted or empty names use the defaults
+   under `secretPrefix`. Give each secret a distinct path.
 6. **Start the rest:** the authority (two or more replicas in high
    availability), the witness (another OS account standalone, another host in
    high availability), the relays. `GET /readyz` on the authority must answer

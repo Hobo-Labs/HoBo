@@ -30,7 +30,8 @@ second sees no refused request during a rotation. Details:
    the last step reached: `add` (publication could not happen yet: the
    witness or NATS is unavailable), `switch` (waiting for the grace period),
    or `done`.
-3. Run it again until it answers `done`.
+3. For NATS keys, follow [Known limit](#known-limit). For other keys, run
+   the command again until it answers `done`.
 4. Verify: `hobo fleet audit verify` passes; for a trust-record key, devices
    accept the new record (it verifies against the pinned record's keys).
 
@@ -45,10 +46,12 @@ to co-sign a checkpoint while a registry change has no audit entry.
 
 ## Known limit
 
-Rotations of the NATS signing keys stop at `add` and answer `unavailable`.
-For `account-signing` and `scoped-*` the account is published with the old
-and the new key, and the old one keeps signing; what is missing is the
-rotation recording that publication, so it never switches. `operator-signing`
+NATS signing key rotations stop at `add`. For `account-signing` and
+`scoped-*`, the CLI publishes the active and pending keys named in the
+rotation record. It keeps the resolver's published keys for every other
+role. The old key keeps signing. Even after successful publication, the
+CLI reports `unavailable` because the rotation record cannot advance
+automatically. Check the message to confirm publication. `operator-signing`
 is not published at all, because the operator JWT needs the ceremony's two
 shares. Until that is built, finish those rotations with the NATS operator
 tools by hand: push the account JWT with the new key, let the grace period
