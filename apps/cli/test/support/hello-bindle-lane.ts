@@ -8,7 +8,6 @@ import {
 	createCloudflareClient,
 } from "../../src/cloudflare-client.js";
 import { createCloudflareDeployProvider } from "../../src/cloudflare-deploy-provider.js";
-import { createVercelDeployProvider } from "../../src/vercel-deploy-provider.js";
 
 export interface LaneClock {
 	readonly now: () => number;
@@ -23,6 +22,14 @@ const systemClock: LaneClock = {
 const READY_WITHIN_MS = 120_000;
 const POLL_MS = 3_000;
 const REQUEST_MS = 20_000;
+
+const VERCEL_FILES = [
+	[
+		"api/hello.js",
+		'export default (req, res) => res.json({ message: `hello, ${req.query.name ?? "world"}` });\n',
+	],
+	["package.json", '{"private":true,"type":"module"}\n'],
+] as const;
 
 class DeploymentEnded extends Error {}
 
@@ -170,30 +177,25 @@ export async function runVercelHelloBindle(input: {
 	};
 	if (await project("GET"))
 		throw new Error(`the Vercel project ${projectName} already exists`);
-	const provider = createVercelDeployProvider({
-		fixtureArtifact: true,
-		token,
-		projectName,
-		target: "preview",
-		fetch,
-		teamId,
-	});
-	const program = helloProgram("vercel", runId);
+	const client = createVercelClient({ token, teamId, fetch });
 	let created = true;
 	await withTeardown(
 		async () => {
-			({ created } = await createVercelClient({
-				token,
-				teamId,
-				fetch,
-			}).createProject(projectName));
+			({ created } = await client.createProject(projectName));
 			if (!created)
 				throw new Error(`the Vercel project ${projectName} already exists`);
-			await provider.apply(program);
+			const { id } = await client.createDeployment({
+				name: projectName,
+				files: VERCEL_FILES.map(([file, source]) => ({
+					file,
+					data: Buffer.from(source).toString("base64"),
+					encoding: "base64" as const,
+				})),
+			});
 			await until(
 				"the Vercel deployment was not READY",
 				async () => {
-					const state = (await provider.refresh(program)).observed?.readyState;
+					const state = (await client.getDeployment(id))?.readyState;
 					if (state === "ERROR" || state === "CANCELED")
 						throw new DeploymentEnded(`the Vercel deployment ended ${state}`);
 					return state === "READY";

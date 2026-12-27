@@ -605,10 +605,6 @@ export {
 	type TrailsCommandDeps,
 } from "./trails-command.js";
 export {
-	createVercelDeployProvider,
-	type VercelDeployProviderOptions,
-} from "./vercel-deploy-provider.js";
-export {
 	createVerifyCommand,
 	type VerifyCommandDeps,
 } from "./verify-command.js";
