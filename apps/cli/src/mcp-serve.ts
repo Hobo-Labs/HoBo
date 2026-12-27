@@ -1447,7 +1447,9 @@ export async function serveHoboMcp(
 	const sources = [...LOCAL_OBSERVATION_SOURCES, ...(signals?.sources ?? [])];
 	const composed = composeHoboMcp({
 		output: io.output,
-		...(io.providerHost && !monitor ? { providerHost: io.providerHost } : {}),
+		...(io.providerHost && !monitor
+			? { providerHost: io.providerHost }
+			: undefined),
 		workingDir,
 		yardRuntime: await openHomeRuntime(prepareHoboHome(process.env), {}),
 		ownerAccess: process.argv.includes("--separate-owner-stores")

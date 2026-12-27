@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { realpathSync } from "node:fs";
+import { isDeepStrictEqual } from "node:util";
 import type { CredentialResolver } from "@hobo/cd-core";
 import type { VercelClient } from "@hobo/cloud-vercel/deployment-client";
 import { z } from "zod";
@@ -205,11 +206,18 @@ export async function selectProviders(
 			const found = await inspect();
 			if (
 				!found ||
-				!Object.entries(target).every(
-					([k, v]) => Reflect.get(found, k) === v,
-				) ||
+				found.project !== target.project ||
+				found.repository !== target.repository ||
+				found.environment !== target.environment ||
+				found.provider !== target.provider ||
+				found.operation !== target.operation ||
+				found.revisionId !== target.revisionId ||
+				found.effects !== target.effects ||
+				(target.team !== undefined && found.team !== target.team) ||
+				(target.projectId !== undefined &&
+					found.projectId !== target.projectId) ||
 				![found.account, found.team, found.projectId, found.revision].every(
-					(v) => typeof v === "string" && label.test(v),
+					(v) => z.string().regex(label).safeParse(v).success,
 				)
 			)
 				return mismatch;
@@ -231,13 +239,7 @@ export async function selectProviders(
 			const check = async () => {
 				if (signal.aborted) return false;
 				const next = await inspect().catch(() => undefined);
-				return (
-					!signal.aborted &&
-					!!next &&
-					Object.entries(identity).every(
-						([key, value]) => Reflect.get(next, key) === value,
-					)
-				);
+				return !signal.aborted && !!next && isDeepStrictEqual(identity, next);
 			};
 			if (!(await check())) return mismatch;
 			const port = await item.bind(identity, signal);
@@ -258,10 +260,10 @@ export async function selectProviders(
 				case "deployment":
 					if (
 						port.provider !== target.provider ||
-						typeof port.build !== "function" ||
-						typeof port.provision !== "function" ||
-						typeof port.client.createDeployment !== "function" ||
-						typeof port.client.promoteDeployment !== "function" ||
+						!z.function().safeParse(port.build).success ||
+						!z.function().safeParse(port.provision).success ||
+						!z.function().safeParse(port.client.createDeployment).success ||
+						!z.function().safeParse(port.client.promoteDeployment).success ||
 						(await port.client.readProject(target.project)).id !==
 							identity.projectId
 					)

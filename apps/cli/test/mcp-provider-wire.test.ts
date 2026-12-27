@@ -1,10 +1,12 @@
 import { createHoboCli } from "@hobo/commands";
+import type { HoboMcpServer } from "@hobo/mcp";
 import {
 	createHoboMcpServer,
 	createSecretCaptureApp,
 	restrictMonitoring,
 } from "@hobo/mcp";
 import { describe, expect, it, vi } from "vitest";
+import type { JsonObject } from "../src/json.js";
 import { currentProviderHost } from "../src/mcp-provider-host.js";
 import {
 	createMcpStdioSession,
@@ -35,7 +37,10 @@ function harness() {
 	const seen = vi.fn();
 	const server = {
 		...createHoboMcpServer({ cli: createHoboCli() }),
-		async callTool(tool: string, input: unknown) {
+		async callTool(
+			tool: string,
+			input: Parameters<HoboMcpServer["callTool"]>[1],
+		) {
 			await Promise.resolve();
 			seen(currentProviderHost(), input);
 			return { ok: true, tool, code: "HOBO_OK", status: "ok", output: {} };
@@ -43,7 +48,7 @@ function harness() {
 	};
 	const rpc = (
 		method: string,
-		params: object,
+		params: JsonObject,
 		auth = owner,
 		context = session,
 	) =>
@@ -57,7 +62,7 @@ function harness() {
 		rpc("initialize", { capabilities: { elicitation: { form: {} } } });
 	const call = (
 		name: string,
-		args: object = {},
+		args: JsonObject = {},
 		auth = owner,
 		context = session,
 	) => rpc("tools/call", { name, arguments: args }, auth, context);
@@ -136,7 +141,11 @@ describe("MCP provider context", () => {
 		const { providerHost, ...unconfigured } = session;
 		await call(
 			"can-deploy",
-			{ providerHost, providers: ["github"], approved: true },
+			{
+				providerHost: { projectDir: providerHost?.projectDir ?? "" },
+				providers: ["github"],
+				approved: true,
+			},
 			owner,
 			unconfigured,
 		);

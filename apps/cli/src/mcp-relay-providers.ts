@@ -1,5 +1,6 @@
 import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import { loadRelayYard } from "./ci-relay-yard.js";
+import { isJsonString } from "./json.js";
 import {
 	currentProviderHost,
 	type ProviderTarget,
@@ -17,8 +18,8 @@ export async function relayProviders(
 	const project = yard.properties.project;
 	const repository = yard.properties.repository;
 	if (
-		typeof project !== "string" ||
-		typeof repository !== "string" ||
+		!isJsonString(project) ||
+		!isJsonString(repository) ||
 		(overrides.project && project !== overrides.project) ||
 		(overrides.repository && repository !== overrides.repository)
 	)

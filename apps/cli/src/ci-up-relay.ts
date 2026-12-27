@@ -307,7 +307,7 @@ export function createCiRelayUpCommand(
 				const sessionKey = projectOf(input);
 				return await (deps.deploy ?? runCiRelayDeploy)({
 					cwd: relayDir,
-					...(registered ? { nativeConnection } : {}),
+					...(registered ? { nativeConnection } : undefined),
 					values,
 					env: deps.env ?? process.env,
 					...(deps.owner !== undefined

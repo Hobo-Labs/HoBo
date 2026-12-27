@@ -582,9 +582,9 @@ export async function runCiRelayDeploy(
 						values.provision === true
 							? "production-provision-and-settings"
 							: "production-settings",
-					...(explicitTeam ? { team: explicitTeam } : {}),
-					...(explicitProject ? { project: explicitProject } : {}),
-					...(repoFlag ? { repository: repoFlag } : {}),
+					...(explicitTeam ? { team: explicitTeam } : undefined),
+					...(explicitProject ? { project: explicitProject } : undefined),
+					...(repoFlag ? { repository: repoFlag } : undefined),
 				}).catch(() => ({
 					code: "HOBO_PROVIDER_UNAVAILABLE",
 					message: "Recheck the Yard and registered connections.",
@@ -608,8 +608,10 @@ export async function runCiRelayDeploy(
 	if (access.store || access.credentials)
 		input = {
 			...input,
-			...(access.store ? { bindingStore: access.store } : {}),
-			...(access.credentials ? { ownerCredentials: access.credentials } : {}),
+			...(access.store ? { bindingStore: access.store } : undefined),
+			...(access.credentials
+				? { ownerCredentials: access.credentials }
+				: undefined),
 		};
 	let storeBindingText: string | undefined;
 	try {

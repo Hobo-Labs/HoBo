@@ -73,7 +73,7 @@ export function vercelCredentialOffer(input: {
 			const project = await createVercelClient({
 				teamId: team,
 				token: result.token,
-				...(input.fetch ? { fetch: input.fetch } : {}),
+				...(input.fetch ? { fetch: input.fetch } : undefined),
 			}).readProject(target.project);
 			if (project.id !== projectId || before !== revision()) return;
 			return { ...target, team, projectId, account, revision: before };
