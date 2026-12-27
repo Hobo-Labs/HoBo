@@ -983,7 +983,7 @@ locale.
 
 ### Checking domain rules
 
-Run `node --run test:domain-rules` from this package to compile the domain
+Run `node --run test:domain-rules` from this package to build it if needed
 and prove the provider connection and CI job dispatch rules with Alchemy
 Domain beta.88. The verifier checks every command against its implementation
 and requires all eight rules to stay proved. Review changes to the two
