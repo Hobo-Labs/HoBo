@@ -11,6 +11,8 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statfsSync,
+	writeFileSync,
 	writeSync,
 } from "node:fs";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
@@ -2319,8 +2321,50 @@ function hasGitAncestor(dir: string): boolean {
 const MAX_SHARD_SCRATCH_PATH_BYTES = 27;
 const SHARD_SCRATCH_PREFIX = "hs-";
 
-function workspaceScratchParent(preferred: string): string {
-	for (const dir of new Set([tmpdir(), "/tmp", preferred, "/dev/shm"])) {
+const MEMORY_SCRATCH = "/dev/shm";
+const TMPFS_MAGIC = 0x01021994;
+const MEBIBYTE = 1024 * 1024;
+const MEMORY_SCRATCH_MIB_PER_COMMAND = 512;
+
+function runsScriptsFrom(directory: string): boolean {
+	const probe = mkdtempSync(join(directory, "exec-"));
+	try {
+		const script = join(probe, "probe");
+		writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+		return spawnSync(script, { stdio: "ignore" }).status === 0;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+}
+
+export function memoryScratchRefusal(
+	commands: number,
+	directory: string = MEMORY_SCRATCH,
+	runsScripts: (directory: string) => boolean = runsScriptsFrom,
+): string | undefined {
+	try {
+		const { type, bavail, bsize } = statfsSync(directory);
+		if (type !== TMPFS_MAGIC) return `${directory} is not held in memory`;
+		const free = Math.floor((bavail * bsize) / MEBIBYTE);
+		const needed = commands * MEMORY_SCRATCH_MIB_PER_COMMAND;
+		if (free < needed)
+			return `${directory} has ${free} MiB free of the ${needed} MiB that ${commands} concurrent commands may need`;
+		if (!runsScripts(directory)) return `${directory} cannot run a script`;
+		return undefined;
+	} catch (error) {
+		return `${directory} is unusable: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
+function workspaceScratchParent(preferred: string, commands: number): string {
+	const refusal = memoryScratchRefusal(commands);
+	if (refusal !== undefined)
+		console.log(
+			`::notice title=Workspace tests keep their files on disk::${refusal}. Every SQLite commit in them waits for the disk.`,
+		);
+	const candidates = [tmpdir(), "/tmp", preferred, MEMORY_SCRATCH];
+	if (refusal === undefined) candidates.unshift(MEMORY_SCRATCH);
+	for (const dir of new Set(candidates)) {
 		if (!isAbsolute(dir)) continue;
 		try {
 			const canonical = realpathSync(dir);
@@ -2414,7 +2458,7 @@ async function runWorkspaceShards(
 		);
 	timing({ phase: "plan", commands: work });
 	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
-	const scratchParent = workspaceScratchParent(root);
+	const scratchParent = workspaceScratchParent(root, concurrency);
 	if (shared.build.length > 0) {
 		const started = performance.now();
 		const packages = shared.build

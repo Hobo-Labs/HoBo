@@ -7,6 +7,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	statfsSync,
 	writeFileSync,
 } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
@@ -22,6 +23,7 @@ import {
 	buildTaskConcurrency,
 	createWalker,
 	exportTarget,
+	memoryScratchRefusal,
 	planCommands,
 	planDependentTests,
 	planHasWorkspaceWork,
@@ -721,6 +723,12 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		const b = readFileSync(join(cwd, "b.fixture-log"), "utf8").trim();
 		assert.notEqual(a, b);
 		assert.ok(!existsSync(a) && !existsSync(b));
+		const refusal = memoryScratchRefusal(workers);
+		assert.equal(a.startsWith("/dev/shm/"), refusal === undefined, a);
+		assert.equal(
+			shards.stdout.includes("::notice title=Workspace tests keep"),
+			refusal !== undefined,
+		);
 		write("packages/lib/input", "broken");
 		const failed = run(process.execPath, command);
 		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
@@ -745,6 +753,38 @@ if (process.env.FIXTURE_MODE === "parallel") {
 			},
 			(context) => runNativeShards(workers, context, count),
 		);
+});
+
+describe("workspace test files in memory", () => {
+	const memory = "/dev/shm";
+	const absent =
+		!existsSync(memory) || statfsSync(memory).type !== 0x01021994
+			? "no tmpfs at /dev/shm"
+			: false;
+	const accepts = () => true;
+	it("refuses a directory on disk or one that is missing", () => {
+		assert.match(
+			String(memoryScratchRefusal(1, "/proc", accepts)),
+			/not held in memory/u,
+		);
+		assert.match(
+			String(memoryScratchRefusal(1, join(tmpdir(), "absent"), accepts)),
+			/unusable: ENOENT/u,
+		);
+	});
+	it("refuses memory too small for the commands or closed to scripts", {
+		skip: absent,
+	}, () => {
+		assert.equal(memoryScratchRefusal(0, memory, accepts), undefined);
+		assert.match(
+			String(memoryScratchRefusal(1_000_000, memory, accepts)),
+			/MiB free of the 512000000 MiB/u,
+		);
+		assert.match(
+			String(memoryScratchRefusal(0, memory, () => false)),
+			/cannot run a script/u,
+		);
+	});
 });
 
 const manifest = (name: string, test: string, extra = {}) =>
