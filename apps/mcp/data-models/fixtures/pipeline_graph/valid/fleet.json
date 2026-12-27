@@ -57,5 +57,15 @@
 				"buildId": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 			}
 		}
+	],
+	"proposals": [
+		{
+			"proposalId": "proposal_trial1",
+			"verb": "canary-trial",
+			"subject": "promo_1",
+			"reason": "staging canary error rate doubled",
+			"proposedBy": "agent:canary-trial",
+			"expiresAt": "2026-12-27T07:00:00.000Z"
+		}
 	]
 }
