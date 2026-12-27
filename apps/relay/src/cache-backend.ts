@@ -1,17 +1,3 @@
-/**
- * Only variable names are read here and logged; a value (a URL that carries a
- * password, a REST or database token) goes straight to its client and nowhere
- * else, not even into an error message.
- *
- * Which of them is active is not decided here: `cache-fleet.ts` reads it from
- * the fleet's assignment register and routes every call to it (phase 4c).
- * This file only answers which backends exist, in a fixed configured order
- * (Upstash REST, Valkey, Redis, Turso, Vercel Blob), and opens them. The
- * in-memory engine is a member only off Vercel and only when nothing else is
- * bound: a deployed relay with no cache refuses to start rather than keep
- * state each instance forgets.
- */
-
 import {
 	createMemoryRedisExecutor,
 	createRedisEphemeralState,
@@ -29,11 +15,8 @@ import type { FleetUsageUnit } from "@hobo-labs/engine/matching/routing";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** The variables a Redis-protocol binding over TCP is read from, in order. */
 const REDIS_URL_NAMES = ["VALKEY_URL", "REDIS_URL"] as const;
-/** The Turso Marketplace integration's names (`@hobo/provider-turso`). */
 const TURSO_NAMES = ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"] as const;
-/** A connected Blob store's id (`@hobo/provider-vercel-blob`); OIDC does the rest. */
 const BLOB_STORE_NAME = "BLOB_STORE_ID";
 
 export const CACHE_BACKEND_KINDS = [
@@ -45,7 +28,6 @@ export const CACHE_BACKEND_KINDS = [
 ] as const;
 export type CacheBackendKind = (typeof CACHE_BACKEND_KINDS)[number];
 
-/** A member's id in the cache fleet: stable, short, and never a value. */
 export const CACHE_BACKEND_IDS = [
 	"upstash",
 	"valkey",
@@ -56,21 +38,17 @@ export const CACHE_BACKEND_IDS = [
 ] as const;
 export type CacheBackendId = (typeof CACHE_BACKEND_IDS)[number];
 
-/** One bound backend: its fleet id, its kind, and the variable names that bound it. */
 export type CacheBackendBinding = Readonly<{
 	id: CacheBackendId;
 	kind: CacheBackendKind;
 	names: readonly string[];
 }>;
 
-/** What the deployment binds, in configured order. */
 export type CacheBindings = Readonly<{
 	members: readonly CacheBackendBinding[];
-	/** Every cache variable the environment names, bound or not. Names only. */
 	candidates: readonly string[];
 }>;
 
-/** Raised when no cache is bound where one must be. Names variables only. */
 export class CacheBindingError extends Error {
 	constructor(message: string) {
 		super(message);
@@ -78,7 +56,6 @@ export class CacheBindingError extends Error {
 	}
 }
 
-/** Where the relay runs: on Vercel (production or preview), or not. */
 export function onVercel(env: Env): boolean {
 	return env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview";
 }
@@ -86,14 +63,6 @@ export function onVercel(env: Env): boolean {
 const present = (value: string | undefined) =>
 	value !== undefined && value.trim() !== "";
 
-/**
- * Every cache this deployment binds, in configured order: a complete Upstash
- * REST pair (`UPSTASH_REDIS_REST_*`, then `KV_REST_API_*`), `VALKEY_URL`,
- * `REDIS_URL` (a member only when it is not the same URL as `VALKEY_URL`),
- * the Turso pair, and `BLOB_STORE_ID`. With none, the in-memory engine, and
- * only off Vercel. A half-configured pair or a malformed URL is an error that
- * names the variable.
- */
 export function discoverCacheBackends(env: Env): CacheBindings {
 	const candidates: string[] = [];
 	const members: CacheBackendBinding[] = [];
@@ -103,8 +72,6 @@ export function discoverCacheBackends(env: Env): CacheBindings {
 	for (const name of TURSO_NAMES) if (env[name]) candidates.push(name);
 	if (env[BLOB_STORE_NAME]) candidates.push(BLOB_STORE_NAME);
 
-	// Throws, naming the variable, for a half-configured pair or a host
-	// outside Upstash's data plane.
 	const rest = resolveUpstashRestEnv(env);
 	if (rest)
 		members.push({
@@ -151,7 +118,6 @@ export function discoverCacheBackends(env: Env): CacheBindings {
 	};
 }
 
-/** The units each kind of backend bills, in the order a report lists them. */
 export const CACHE_BILLED_UNITS: Readonly<
 	Record<CacheBackendKind, readonly FleetUsageUnit[]>
 > = Object.freeze({
@@ -164,10 +130,6 @@ export const CACHE_BILLED_UNITS: Readonly<
 
 export type CacheUsage = Readonly<Partial<Record<FleetUsageUnit, number>>>;
 
-/**
- * An opened backend: the port, what it has cost since it was opened (in the
- * units it bills, counted at its client), and its close.
- */
 export type OpenedCacheBackend = Readonly<{
 	binding: CacheBackendBinding;
 	state: EphemeralStatePort;
@@ -178,7 +140,6 @@ export type OpenedCacheBackend = Readonly<{
 
 export type OpenCacheOptions = Readonly<{
 	fetch?: typeof fetch;
-	/** Tests: the Blob SDK stand-in (`createMemoryBlobSdk`). */
 	blobSdk?: import("@hobo/data-vercel-blob").VercelBlobSdk;
 }>;
 
@@ -205,11 +166,6 @@ function commandsBackend(
 	});
 }
 
-/**
- * Open one bound backend with every call metered. A client is imported only
- * when its binding is present, so a deployment bound to Upstash REST alone
- * never loads a socket, libSQL or Blob client.
- */
 export async function openCacheBackend(
 	binding: CacheBackendBinding,
 	env: Env,
@@ -257,7 +213,6 @@ export async function openCacheBackend(
 			try {
 				opened = turso.createTursoEphemeralState(withFetch);
 			} catch (error) {
-				// The provider's message names variables only.
 				throw new CacheBindingError(
 					error instanceof Error ? error.message : "Turso binding refused",
 				);
@@ -317,7 +272,6 @@ export async function openCacheBackend(
 	}
 }
 
-/** Open every member; if one fails to open, close the ones already opened. */
 export async function openCacheBackends(
 	bindings: CacheBindings,
 	env: Env,
@@ -336,13 +290,6 @@ export async function openCacheBackends(
 	return opened;
 }
 
-/**
- * Cache bindings the config service may hold as well as the deployment's
- * environment (an Aiven Valkey URL is stored there, ADR-0179). A name the
- * environment sets keeps the environment's value; the config service fills in
- * the rest. Returns the merged bindings and which names came from the config
- * service, never a value.
- */
 export const CACHE_CONFIG_KEYS = [
 	"VALKEY_URL",
 	"TURSO_DATABASE_URL",
@@ -350,7 +297,6 @@ export const CACHE_CONFIG_KEYS = [
 	"BLOB_STORE_ID",
 ] as const;
 
-/** The merged cache bindings, and which names the config service supplied. */
 export type CacheBindingEnv = Readonly<{
 	env: Env;
 	fromConfig: readonly string[];
@@ -373,10 +319,8 @@ export function cacheBindingEnv(
 	return { env: merged, fromConfig };
 }
 
-/** The default allowance: the Upstash free tier's monthly commands (vendor's figure; re-check). */
 export const DEFAULT_MONTHLY_CACHE_COMMANDS = 500_000;
 
-/** `HOBO_CI_CACHE_MONTHLY_COMMANDS`, or the free-tier default. */
 export function monthlyCommandAllowance(env: Env): number {
 	const raw = env.HOBO_CI_CACHE_MONTHLY_COMMANDS;
 	if (raw === undefined || raw === "") return DEFAULT_MONTHLY_CACHE_COMMANDS;

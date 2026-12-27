@@ -51,7 +51,6 @@ import type {
 } from "./cache-backend.js";
 import type { CacheOffers } from "./cache-offers.js";
 
-/** A structured log line: an event name, then names, ids and numbers. */
 export type CacheFleetLogLine = Readonly<
 	{ event: string } & Record<
 		string,
@@ -63,7 +62,6 @@ export type CacheFleetLogLine = Readonly<
 	>
 >;
 
-/** The fleet cannot say which backend is active right now. Retry later. */
 export class CacheFleetUnavailableError extends Error {
 	readonly retryable = true;
 	readonly reason: string;
@@ -90,7 +88,6 @@ type PortOperation =
 	| "increment"
 	| "expire";
 
-/** Port calls this instance routed, by operation, plus keys asked by `getMany`. */
 type PortTally = Record<PortOperation, number> & { getManyKeys: number };
 
 type CostTables = Readonly<{
@@ -108,12 +105,6 @@ type CostTables = Readonly<{
 	>;
 }>;
 
-/**
- * What a tally of port calls costs in one unit, by the bindings' own tables:
- * one command per call on a Redis-protocol store, rows from
- * `LIBSQL_EPHEMERAL_COST`, Blob operations (the uncontended path) from
- * `VERCEL_BLOB_EPHEMERAL_COST`.
- */
 export function tallyCost(
 	tally: PortTally,
 	unit: FleetUsageUnit,
@@ -168,7 +159,6 @@ async function loadCostTables(): Promise<CostTables> {
 	};
 }
 
-/** Which class of failure a cache call ended in. Only the class leaves. */
 export function classifyCacheFailure(error: Error | undefined): Health {
 	if (error === undefined) return Health.UNKNOWN;
 	const text = `${"code" in error ? String(error.code) : ""} ${error.message}`;
@@ -195,18 +185,14 @@ export function classifyCacheFailure(error: Error | undefined): Health {
 
 export type CacheFleetOptions = Readonly<{
 	backends: readonly OpenedCacheBackend[];
-	/** Cache namespace: production, preview and local never share keys. */
 	environment: string;
 	offers: CacheOffers;
 	now?: () => number;
 	log?: (line: CacheFleetLogLine) => void;
-	/** Deliver a repair tick in `delaySeconds` (the activation of a sealed move). */
 	scheduleActivation?: (delaySeconds: number, epoch: number) => Promise<void>;
 	assignmentTtlMs?: number;
 	sealWaitMs?: number;
-	/** Who proposes entries; a short token, never a person. */
 	decidedBy?: string;
-	/** Usage is written to the members at most this often, outside a tick. */
 	flushIntervalMs?: number;
 	sleep?: (ms: number) => Promise<void>;
 }>;
@@ -218,21 +204,17 @@ export type CacheLocalFleet = Readonly<{
 }>;
 
 export type CacheFleet = Readonly<{
-	/** The port the relay uses: every call goes to the active backend. */
 	state: EphemeralStatePort;
 	members: readonly CacheBackendId[];
-	/** The active backend as last resolved, without a read. */
 	activeId(): string | undefined;
-	/** The repair tick: usage, register upkeep, the budget decision. */
 	tick(): Promise<OneActiveTick>;
-	/** Write usage now (a tick does) or when the interval has passed. */
 	flushUsage(force?: boolean): Promise<void>;
 	localFleet(): Promise<CacheLocalFleet>;
 	close(): Promise<void>;
 }>;
 
-const CACHE_TENANT = "relay"; // public-contract: the local-mode tenant named in the cache fleet's records
-const CACHE_FLEET_ID = "cache"; // public-contract: the local-mode fleet id named in the cache fleet's records
+const CACHE_TENANT = "relay";
+const CACHE_FLEET_ID = "cache";
 
 type RoutingHealth =
 	| "reachable"
@@ -240,7 +222,7 @@ type RoutingHealth =
 	| "quota-exhausted"
 	| "auth"
 	| "unknown";
-// domain-view: the flat per-member fields today's routeFleetByBudget reads, beside the NamedObservation the frozen one reads (§7.3).
+// domain-view:
 type RoutedObservation = NamedObservation &
 	Readonly<{
 		backend: string;
@@ -414,9 +396,7 @@ export function createCacheFleet(options: CacheFleetOptions): CacheFleet {
 					(entry) => entry.unit === unit,
 				)?.included;
 				if (included !== undefined) allowance[unit] = included;
-			} catch {
-				// Kept for the next flush: nothing dropped, nothing counted twice.
-			}
+			} catch {}
 		}
 		flushed.set(backend.binding.id, done);
 		if (Object.keys(used).length === 0) return;
@@ -471,7 +451,6 @@ export function createCacheFleet(options: CacheFleetOptions): CacheFleet {
 		}
 	}
 
-	/** The month's workload in every unit, from each member's spend and the call mix. */
 	async function workload(
 		spends: ReadonlyMap<string, readonly FleetUsageMeasurement[]>,
 	): Promise<FleetUsageMeasurement[]> {
@@ -492,7 +471,6 @@ export function createCacheFleet(options: CacheFleetOptions): CacheFleet {
 			if (native === undefined || !measured) continue;
 			const base = tallyCost(tally, native, tables);
 			for (const unit of units) {
-				// With no calls seen yet, assume one unit per unit: conservative.
 				const ratio = base > 0 ? tallyCost(tally, unit, tables) / base : 1;
 				totals.set(unit, (totals.get(unit) ?? 0) + measured * ratio);
 			}

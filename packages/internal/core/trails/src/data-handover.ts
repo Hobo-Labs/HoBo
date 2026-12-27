@@ -1,4 +1,3 @@
-/** Durable cross-Yard handoff, backed by data-core's single-authority copy. */
 import { createHash } from "node:crypto";
 import {
 	type CopyMigrationOptions,
@@ -19,9 +18,7 @@ import type {
 	MigrationFact,
 } from "./migration-executor.js";
 
-// The engine remains opaque at the Trails boundary. The existing data-engine
-// SDK binding supplies the actual ports; Trails does not re-export its types.
-/* oxlint-disable anti-slop/no-unknown-returns -- Trails intentionally seals the data-engine SDK boundary: concrete engine ports own their results and data-core validates and consumes them. */
+/* oxlint-disable anti-slop/no-unknown-returns */
 export interface HandoverEngine {
 	readonly declaration: Readonly<{ engine: string; fenceEnforcement: string }>;
 	readonly datasets: Readonly<{
@@ -130,10 +127,8 @@ export type DataHandoverInput = Readonly<{
 	scope: Readonly<{ dataset: string; tenant: string }>;
 	journal: DataMigrationJournal;
 	clock: () => string;
-	/** Reauthorize the exact producer and consumer bindings, Junctions and Broker hold. */
 	revalidate: (phase: HandoverPhase) => void | Promise<void>;
 	policy: (phase: HandoverPhase) => HandoverVerdict | Promise<HandoverVerdict>;
-	/** A receiver enrolled by createDurableHandoverRouter for this exact Camp and migration. */
 	flipAuthority: (
 		input: Readonly<{
 			migrationId: string;
@@ -142,7 +137,6 @@ export type DataHandoverInput = Readonly<{
 			fenceToken: string;
 		}>,
 	) => void | Promise<void>;
-	/** Retirement occurs only when the independently observed soak says finalize. */
 	soakDecision: () =>
 		| "finalize"
 		| "rollback"
@@ -162,15 +156,11 @@ function endpointIdentity(endpoint: HandoverEndpoint): readonly string[] {
 	];
 }
 
-/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-get, anti-slop/no-reflect-apply, anti-slop/no-runtime-typeof -- The SDK engine has multiple independently owned dynamic ports. This proxy forwards every method with its original receiver and reauthorizes each forward dispatch; an empty target also respects frozen-port Proxy invariants. Data-core validates the engine contract. */
+/* oxlint-disable anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-get, anti-slop/no-reflect-apply, anti-slop/no-runtime-typeof */
 function guardedEngine(
 	engine: HandoverEngine,
 	revalidate: (call: string) => Promise<void>,
 ): EngineBinding {
-	// Every engine call, including native operations, passes `revalidate`
-	// immediately before dispatch. An
-	// already-dispatched request still needs the engine's own fence and the
-	// router's compare-and-set to reject a stale writer.
 	const wrap = (value: object, port: string): object =>
 		new Proxy(
 			{},
@@ -204,8 +194,6 @@ function guardedEngine(
 			},
 		},
 	);
-	// SAFETY: engine is an enrolled data-engine SDK binding; its opaque ports
-	// are checked and consumed by data-core. The proxy preserves each call.
 	return wrapped as EngineBinding;
 }
 /* oxlint-enable anti-slop/no-known-value-widening, anti-slop/no-object-parameters, anti-slop/no-reflect-get, anti-slop/no-reflect-apply, anti-slop/no-runtime-typeof */
@@ -248,8 +236,6 @@ function prepared(input: HandoverPlan) {
 		throw new Error(
 			"data handover requires distinct scoped endpoints, a durable journal and authorized routing",
 		);
-	// Parse and snapshot the schema and scope before any asynchronous work, so
-	// a caller cannot change the dataset after its identity was calculated.
 	const schema = parseDatasetSchema(structuredClone(input.schema));
 	const scope = Object.freeze({ ...input.scope });
 	const pattern = input.pattern ?? "snapshot-and-tail";
@@ -289,7 +275,6 @@ export function dataHandoverId(input: HandoverPlan) {
 	return prepared(input).migrationId;
 }
 
-/** Read the journal without starting or resuming any migration effects. */
 export async function inspectDataHandover(
 	input: HandoverPlan & Partial<Pick<DataHandoverInput, "flipAuthority">>,
 ): Promise<
@@ -311,8 +296,6 @@ export async function inspectDataHandover(
 		throw new Error(
 			"data handover journal is outside the approved migration scope",
 		);
-	// `migration.Planned` records plan; only the subsequent phases emit
-	// `PhaseApplied` facts.
 	const phases = getPattern(pattern).phases.slice(1);
 	let last = -1;
 	for (const fact of facts) {
@@ -323,7 +306,6 @@ export async function inspectDataHandover(
 			throw new Error("data handover journal has an invalid phase sequence");
 		last = index;
 	}
-	// SAFETY: the Trails journal is the same JSON fact structure used by data-core.
 	const state = foldMigration(
 		migrationId,
 		facts as Parameters<typeof foldMigration>[1],
@@ -359,7 +341,6 @@ export async function inspectDataHandover(
 	return { migrationId, status: "running" };
 }
 
-/** Execute or resume the same scoped migration; a different placement gets a different journal. */
 export async function executeDataHandover(
 	input: DataHandoverInput,
 ): Promise<DataHandoverResult> {
@@ -401,8 +382,6 @@ export async function executeDataHandover(
 	const journal: MigrationJournal = {
 		async load(id) {
 			await revalidate();
-			// SAFETY: the Trails journal is the same compare-and-set fact port;
-			// committed facts do not contain undefined JSON values.
 			const facts = (await input.journal.load(id)) as Awaited<
 				ReturnType<MigrationJournal["load"]>
 			>;
@@ -421,8 +400,6 @@ export async function executeDataHandover(
 			async policy(next) {
 				phase = next;
 				await revalidate();
-				// SAFETY: the host supplies a data-core custody verdict; these
-				// locally declared fields are its structural mirror.
 				const verdict = (await input.policy(next)) as PolicyVerdict;
 				await revalidate();
 				return verdict;
@@ -470,9 +447,6 @@ export async function executeDataHandover(
 			return input.soakDecision();
 		},
 	};
-	// If authority lapses, retain the engine fence for an independently
-	// authorized successor. A local pre-call check cannot fence a delayed
-	// compensation against a newer Camp owner.
 	const result =
 		pattern === "offline-copy"
 			? await runOfflineCopy(options)

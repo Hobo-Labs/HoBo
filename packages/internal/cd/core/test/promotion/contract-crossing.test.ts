@@ -173,6 +173,42 @@ describe("a rollback that crosses an earlier contract", () => {
 		},
 	);
 
+	it("reports the contracts seen during the review, even if Trails advances on the next read", async () => {
+		const { h, trail, promote } = shop();
+		await promote("fa");
+		trail.finishes = false;
+		const b = await promote("fb", "orders-v2");
+		vi.spyOn(trail.readings, "get").mockReturnValueOnce("in-progress");
+		const review = () =>
+			h.service.reviewRollback({ campId: DEV, toSetId: b.set }, h.ctx());
+		expect(await review()).toEqual({ safe: true, followedContracts: [] });
+		expect(await review()).toEqual({
+			safe: true,
+			followedContracts: ["orders-v2"],
+		});
+	});
+
+	it("refuses a contract that completes while the rollback Delta opens", async () => {
+		const { h, trail, promote, back, running } = shop();
+		const a = await promote("fa");
+		trail.finishes = false;
+		const b = await promote("fb", "orders-v2");
+		trail.reading = "not-contracted";
+		const open = h.desired.open.bind(h.desired);
+		vi.spyOn(h.desired, "open").mockImplementationOnce(async (delta) => {
+			const result = await open(delta);
+			trail.reading = "contracted";
+			return result;
+		});
+		const calls = h.gate.calls.length;
+		expect((await back(a.set))?.code).toBe(
+			PROMOTION_REASON.rollbackPastContract,
+		);
+		expect(h.gate.calls).toHaveLength(calls);
+		expect((await running()).set).toBe(b.set);
+		expect(await h.desired.pending(DEV)).toBeUndefined();
+	});
+
 	it("names the newest of two contracts and a Set that follows both", async () => {
 		const { h, promote, back } = shop();
 		const a = await promote("fa");

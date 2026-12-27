@@ -34,7 +34,6 @@ const delivery = (deliveryCount: number) => ({
 	consumerGroup: "api_queue",
 	region: "iad1",
 });
-/** The handoff's failure against a relay that answers `response` to every wakeup. */
 async function refused(
 	response: () => Response,
 	now?: () => number,
@@ -256,7 +255,6 @@ describe("refused queue handoff", () => {
 		expect(
 			(await stated("Wed, 11 Nov 2026 12:00:40 GMT")).retryAfterSeconds,
 		).toBe(40);
-		// A date already past means "now", not a negative wait.
 		expect(
 			(await stated("Wed, 11 Nov 2026 11:59:00 GMT")).retryAfterSeconds,
 		).toBe(0);
@@ -288,7 +286,6 @@ describe("refused queue handoff", () => {
 			);
 			expect(tick.status, source).toBe(204);
 		}
-		// The first attempt after a back-off fails with the store's own error.
 		run.mockRejectedValueOnce(
 			new Error("bootstrap store initialization failed"),
 		);
@@ -330,7 +327,6 @@ describe("refused queue handoff", () => {
 		expect(failed.status).toBe(503);
 		expect(failed.headers.has("retry-after")).toBe(false);
 
-		// End to end: the forwarder's error carries what the handler stated.
 		run.mockRejectedValueOnce(new StoreUnavailable(20_000));
 		const send: typeof fetch = async (input, init) =>
 			handle(new Request(input, init));
@@ -349,21 +345,16 @@ describe("queue redelivery after a refused wakeup", () => {
 	it("waits at least the stated delay, doubles from 5 s per delivery, and never past five minutes", () => {
 		const wait = (deliveryCount: number, retryAfterSeconds?: number) =>
 			queueRedeliveryDelaySeconds({ deliveryCount, retryAfterSeconds });
-		// No stated delay: 5 s doubling with each delivery of the message.
 		expect([1, 2, 3, 4, 5, 6, 7, 8, 500].map((count) => wait(count))).toEqual([
 			5, 10, 20, 40, 80, 160, 300, 300, 300,
 		]);
-		// The relay's statement is a floor, not a replacement for the doubling:
-		// "come back in 5" on the sixth delivery is still 160 s.
 		expect(wait(1, 35)).toBe(35);
 		expect(wait(1, 34.2)).toBe(35);
 		expect(wait(6, 5)).toBe(160);
 		expect(wait(2, 60)).toBe(60);
 		expect(wait(1, 86_400)).toBe(300);
-		// A delivery count the queue did not supply is treated as the first.
 		for (const count of [0, -3, 1.5, Number.NaN])
 			expect(wait(count), String(count)).toBe(5);
-		// Nothing usable stated: the doubling alone decides.
 		for (const stated of [0, -10, Number.NaN, Number.POSITIVE_INFINITY])
 			expect(wait(1, stated), String(stated)).toBe(5);
 	});
@@ -378,11 +369,9 @@ describe("queue redelivery after a refused wakeup", () => {
 				delivery(3),
 			),
 		).toEqual({ afterSeconds: 20 });
-		// A preview deployment runs the worker in the callback itself.
 		expect(
 			redeliverRefusedWakeup(new StoreUnavailable(59_001), delivery(1)),
 		).toEqual({ afterSeconds: 60 });
-		// Fail fast: no directive, so the queue client rethrows.
 		for (const status of [400, 403, 404, 413, 429, 500, 502, 504])
 			expect(
 				redeliverRefusedWakeup(new QueueHandoffError(status, 30), delivery(1)),

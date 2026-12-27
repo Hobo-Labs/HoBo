@@ -619,13 +619,18 @@ export function createReleaseActionService(ports: ReleaseActionPorts) {
 							operationId,
 							value.evidenceRefs,
 						);
-					} else if (value.safeSetId)
+					} else if (value.reason === "RECOVERY_UNAVAILABLE" && value.app) {
+						if (
+							value.app !== request.app ||
+							value.subjectId !== request.subjectId
+						)
+							return denied("UNAVAILABLE");
 						decision = refusedRecovery(
 							value.observedAt,
 							request,
 							value.safeSetId,
 						);
-					else decision = response(value.reason, value.observedAt);
+					} else decision = response(value.reason, value.observedAt);
 				}
 			}
 			return (

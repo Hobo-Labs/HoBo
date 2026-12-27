@@ -25,8 +25,6 @@ describe("scheduled repair", () => {
 		const config = JSON.parse(
 			await readFile(new URL("../vercel.json", import.meta.url), "utf8"),
 		);
-		// A cron or a path schedule would call a public URL; the queue consumer
-		// is private, so a topic target needs no shared secret.
 		expect(config.crons).toBeUndefined();
 		expect(config.schedules).toEqual({
 			"hobo-ci-repair": { schedule: "*/15 * * * *", topic: "hobo-ci" },
@@ -35,7 +33,6 @@ describe("scheduled repair", () => {
 		expect(consumer).toEqual([{ type: "queue/v2beta", topic: "hobo-ci" }]);
 	});
 	it("accepts the scheduler's run message and tells it from the relay's own", () => {
-		// The shape Vercel publishes for a static schedule with a topic target.
 		const run = parseRelayQueueMessage({
 			scheduleId: "sch_example",
 			executionId: "schx_example",
@@ -53,7 +50,6 @@ describe("scheduled repair", () => {
 		expect(
 			parseRelayQueueMessage({ source: "static", name: "hobo-ci-repair" }),
 		).toMatchObject({ platformSchedule: false });
-		// A schedule under any other name is not repair.
 		expect(() =>
 			parseRelayQueueMessage({
 				scheduleId: "sch_other",

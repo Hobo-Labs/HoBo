@@ -13,18 +13,10 @@ export const file_worker_health: GenFile = /*@__PURE__*/
   fileDesc("ChN3b3JrZXJfaGVhbHRoLnByb3RvEg5ob2JvLmNpLnZlcmNlbCJUChFSZWxheVdvcmtlckhlYWx0aBIRCgljb21wb25lbnQYASABKAkSFQoNc3VjY2Vzc19hdF9tcxgCIAEoARIVCg1mYWlsdXJlX2F0X21zGAMgASgBYgZwcm90bzM");
 
 /**
- * `hobo-ci:<env>:worker-health:<deployment>:<component>` in the relay's cache
- * (ADR-0179 phase 5), in place of a `hobo_ci_worker_health` row: the last
- * success and failure of the repair tick or one repair scanner, as epoch
- * milliseconds (0 = none). Kept for a day; a missing key reads as "starting".
- * Constrained by worker-health/worker_health.cue.
- *
  * @generated from message hobo.ci.vercel.RelayWorkerHealth
  */
 export type RelayWorkerHealth = Message<"hobo.ci.vercel.RelayWorkerHealth"> & {
   /**
-   * `repair`, `repair-deliveries` or `repair-queued`.
-   *
    * @generated from field: string component = 1;
    */
   component: string;

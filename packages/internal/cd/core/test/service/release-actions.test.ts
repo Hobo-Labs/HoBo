@@ -625,6 +625,28 @@ describe("release actions", () => {
 			expect(denied.safeSetId).toBeUndefined();
 		},
 	);
+	it("replays a claimed recovery refusal in its original scope without a safe Set", async () => {
+		const h = host("incident-operator");
+		const req = request("recover");
+		const current = vi
+			.spyOn(h.ports, "current")
+			.mockResolvedValueOnce(h.subject)
+			.mockRejectedValueOnce(new RecoveryRefused(req));
+		const refused = await h.service.dispatch(req, h.ctx);
+		expect(refused).toMatchObject({
+			decision: "denied",
+			reason: "RECOVERY_UNAVAILABLE",
+			app,
+			subjectId,
+		});
+		expect(refused).not.toHaveProperty("safeSetId");
+		h.time.advance(5000);
+		const restarted = createReleaseActionService(h.ports);
+		expect(await restarted.dispatch(req, h.ctx)).toEqual(refused);
+		expect(current).toHaveBeenCalledTimes(2);
+		expect(h.append).toHaveBeenCalledTimes(2);
+		expect(h.calls).toEqual([]);
+	});
 	it("binds the endpoint to one strict OpenAPI operation and rejects invalid transport before service", async () => {
 		const h = host("executor");
 		const dispatch = vi.spyOn(h.service, "dispatch");

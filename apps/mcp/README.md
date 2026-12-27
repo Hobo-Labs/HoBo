@@ -20,9 +20,16 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   A tool call must answer, so `serve` and `dev --serve` are refused with
   `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
   Their `--help` still runs.
-- `src/auth.ts` — composes `@hobo/identity-core` for SVID scope, emits audited
-  `mcp.ToolCallDecided` decisions, and proves the ADR-0023 inert-output rule.
-
+- `src/auth.ts` — checks SVID scope through `@hobo/identity-core` and records
+  `mcp.ToolCallDecided` decisions. A monitoring grant can further restrict
+  which tools, actions and targets the caller may use. Tool output is
+  untrusted text and cannot grant access (ADR-0023).
+- `src/rate-limit.ts` — limits calls per tenant and principal when configured.
+  A token bucket controls the rate. A policy can also cap calls in a fixed
+  window. Both checks run before authorization and dispatch.
+  The clock value is an argument, so the same calls at the same
+  times give the same decisions. Throttles and decisions both carry the
+  credential-audit retention and are never compacted.
 - `src/secret-capture/` — the secret-capture MCP App (below).
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
@@ -417,7 +424,9 @@ store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
 environment that names another store, or none, would otherwise make pnpm
 recreate all of `node_modules` from that store. The server
 answers the MCP handshake before either step, so a cold install or build does
-not reach the host's startup limit. `test/launch.test.ts` holds that order and
+not reach the host's startup limit (30 seconds in Claude Code). `src/handshake.ts`
+imports nothing, so it loads before the CLI does. The early answer and the full
+server both use its `initializeResult`. `test/launch.test.ts` holds that order and
 that a server which cannot start exits 1 and logs why.
 
 ## Scripts
@@ -500,6 +509,26 @@ in this order:
 Repeating a call while a page is open returns the same ticket and opens no
 second page; `replace: true` closes it and opens a new one. A call that arrives
 while another is still finding a channel for the same name waits for it.
+
+A client offers form elicitation with an empty `elicitation` capability (MCP
+2025-06-18) or with `elicitation.form` (2025-11-25). A malformed capability counts
+as absent. The capture's result reports what the host can show in `hostSupport`.
+The elicitation message is a single line, because one host did not show forms
+whose message had several. When the value comes from a link, such as a sign-in to
+complete first, the link is a prefilled field of the form with `format: "uri"`,
+because a host may show forms and have no link prompt. The `linkShown` argument
+is accepted and has no effect. A value of the wrong shape is asked for again with
+the reason.
+
+The completion notification and the `onEvent` audit sink cannot fail a capture.
+If the notification does not arrive, `secret_capture_status` still answers. An
+open loopback page does not keep the server running after its input ends.
+
+**Hand-over.** A spec whose target is `handoff` sends the value to the run waiting
+in this process, in memory, and to no store. It serves a sign-in that a run needs
+before any store is open. The run's `held()` (or the composition's `handoffHeld`)
+says whether the value still waits. Once the run has taken it, or when neither is
+supplied, asking again opens a new form instead of returning the earlier result.
 
 ### Security boundaries
 
@@ -591,7 +620,11 @@ while another is still finding a channel for the same name waits for it.
   `test/secret-capture-design-lint.test.ts` → `"clears both fields immediately
   after reading the submitted value"`.
 
-HoBo's own forms (steps 1 to 3) seal the value in transit. The host's
+HoBo's own forms (steps 1 to 3) seal the value in transit. MCP Apps asks hosts to
+log the calls a form makes, so the host relays and logs only ciphertext. Each
+ticket has its own key pair, and its private key never leaves this process. The
+ticket ID is the HKDF salt, and `<ticketId>:<name>` is the associated data, so a
+sealed value does not open for another ticket or name. The host's
 elicitation form (step 4) does not: the host returns it in plain text in its
 `elicitation/create` answer, so the host and anything logging its MCP traffic
 can read it; it still never enters a tool result. After that the value exists

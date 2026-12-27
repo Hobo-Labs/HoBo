@@ -46,7 +46,6 @@ describe("the relay's cache backends, from the deployment's bindings", () => {
 			},
 			{ id: "blob", kind: "vercel-blob", names: ["BLOB_STORE_ID"] },
 		]);
-		// No values anywhere in what is logged.
 		const logged = JSON.stringify(bindings);
 		for (const secret of [TOKEN, "secret-password", TURSO_TOKEN, "upstash.io"])
 			expect(logged).not.toContain(secret);

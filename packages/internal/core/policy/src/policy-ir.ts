@@ -37,9 +37,6 @@ export const EFFECTS = Object.freeze([
 	"require-approval",
 ]);
 
-// Mirrors the ADR-0146 classification vocabulary pinned in
-// data-models/compliance.cue — kept local because this package is
-// deliberately dependency-free.
 export const DATA_CLASSIFICATIONS = Object.freeze([
 	"public",
 	"internal",
@@ -367,9 +364,6 @@ function parseEffect(input, path) {
 	return effect;
 }
 
-// context.dataClassifications is the one context key with pinned semantics
-// (ADR-0146): when present it must be an array drawn from the classification
-// vocabulary, so residency-aware packs can trust it without re-parsing.
 function assertDataClassifications(context, path) {
 	if (
 		context === null ||

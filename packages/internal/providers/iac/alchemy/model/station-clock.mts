@@ -90,7 +90,7 @@ function visit(node: ts.Node) {
 		ok(object && ts.isObjectLiteralExpression(object));
 		const field = object.properties.find(
 			(x) =>
-				x.name &&
+				!ts.isSpreadAssignment(x) &&
 				["completedAtMs", "rolledBackAtMs"].includes(x.name.getText()),
 		);
 		ok(field && ts.isPropertyAssignment(field));

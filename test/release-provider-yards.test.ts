@@ -1,5 +1,5 @@
-import { compareCodeUnits } from "@hobo/core/order";
 import { describe, expect, it } from "vitest";
+import { compareCodeUnits } from "#hobo/core/order";
 import { camps, pipelines } from "../deploy/release/train.delivery.js";
 
 describe("release provider boundaries", () => {
