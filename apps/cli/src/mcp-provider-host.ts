@@ -18,7 +18,11 @@ export type ProviderTarget = Readonly<{
 	team?: string;
 	projectId?: string;
 	revisionId?: string;
-	effects?: "production-provision-and-settings" | "production-settings";
+	effects?:
+		| "production-provision-and-settings"
+		| "production-settings"
+		| "production-promotion"
+		| "production-provision-and-promotion";
 }>;
 export type ProviderIdentity = ProviderTarget &
 	Readonly<{
@@ -150,6 +154,7 @@ const unavailable = {
 export async function selectProviders(
 	cwd: string,
 	target: ProviderTarget,
+	{ matchesYard = true }: { matchesYard?: boolean } = {},
 ): Promise<Access | typeof decline> {
 	const ctx = calls.getStore();
 	if (!ctx) return {};
@@ -163,6 +168,7 @@ export async function selectProviders(
 			Object.freeze({ ...target }),
 			signal,
 		);
+		if (offers.length && !matchesYard) return mismatch;
 		const access: Access = {};
 		const checks: Array<() => Promise<boolean>> = [];
 		for (const role of ["store", "github", "deployment"]) {
@@ -184,11 +190,15 @@ export async function selectProviders(
 				target.environment,
 				target.repository,
 				target.revisionId,
-				target.effects === "production-provision-and-settings"
-					? "May provision production resources and update production settings"
-					: target.effects
-						? "May update production settings"
-						: undefined,
+				target.effects?.includes("provision")
+					? "May provision production resources"
+					: undefined,
+				target.effects?.endsWith("settings")
+					? "May update production settings"
+					: undefined,
+				target.operation === "deploy" && target.environment === "production"
+					? "May switch production traffic to this build and roll back if verification fails"
+					: undefined,
 			]
 				.filter(Boolean)
 				.join(" · ");

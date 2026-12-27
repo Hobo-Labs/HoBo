@@ -85,6 +85,33 @@ describe.concurrent("a Yard release stopped by kill -9 at every other point", ()
 		},
 	);
 
+	it("settles a stopped recovery to the Set that completed a contract and still refuses to cross it", {
+		timeout,
+	}, async (test) => {
+		const { expect } = test;
+		const yard = await killableYard(test, 2, true);
+		const { before, migrated, latest } = await yard.shipPastContract();
+		const plan = await yard.operator.prepare(
+			yard.moved,
+			live,
+			latest,
+			undefined,
+			migrated,
+		);
+		await yard.killDuring(plan, "recover", stopAt.setCreated);
+		expect(await yard.resubmitted(plan, "recover")).toEqual({
+			stopped: "UNKNOWN_OUTCOME",
+			reason: "STALE_PLAN",
+		});
+		const [current] = await yard.sets();
+		expect(current?.buildId).toBe(yard.moved.buildId);
+		const crossed = await yard.rollBack(before, "cross");
+		expect(crossed.output).toContain(PROMOTION_REASON.rollbackPastContract);
+		expect(crossed.output).toContain(latest);
+		expect((await yard.rollBack(latest, "later")).status).toBe(0);
+		expect((await yard.sets())[0]?.buildId).toBe(yard.three.buildId);
+	});
+
 	it("finishes a stopped rollback command once with its own key", {
 		timeout,
 	}, async (test) => {

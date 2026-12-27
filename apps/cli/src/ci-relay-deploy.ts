@@ -571,15 +571,22 @@ export async function runCiRelayDeploy(
 	if (!GIT_SHA.test(sha))
 		return usage("--sha must be a full 40-character lowercase commit sha.");
 	const { relayProviders } = await import("./mcp-relay-providers.js");
+	const wait = values.wait === true;
+	const productionNeedsWait =
+		target === "production" && !wait && values["dry-run"] !== true;
+	const promote = target === "production" && !stagedProduction;
 	const explicitTeam = text("team");
 	const explicitProject = text("project");
 	const access =
-		values["dry-run"] === true
+		values["dry-run"] === true || productionNeedsWait
 			? {}
 			: await relayProviders(input.cwd, target, {
 					revisionId: sha,
-					effects:
-						values.provision === true
+					effects: promote
+						? values.provision === true
+							? "production-provision-and-promotion"
+							: "production-promotion"
+						: values.provision === true
 							? "production-provision-and-settings"
 							: "production-settings",
 					...(explicitTeam ? { team: explicitTeam } : undefined),
@@ -899,8 +906,7 @@ export async function runCiRelayDeploy(
 			},
 		};
 
-	const wait = values.wait === true;
-	if (target === "production" && !wait)
+	if (productionNeedsWait)
 		return usage(
 			"Production delivery requires --wait to verify the deployed commit and relay readiness.",
 		);
