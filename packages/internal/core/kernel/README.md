@@ -760,6 +760,8 @@ The shared delivery coverage suite exercises both fallback rules and verifies
 that instrumentation preserves resolver results, typed failures and method
 receivers. Provider suites still check each product catalog and traffic profile.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Capability document bundles
 
 `publishManifestBundle` in `@hobo/core/provider-mapping` hashes the capability, auth and cost documents in that order and emits the canonical four files. Execution hosts can add their schema ID to the index.
