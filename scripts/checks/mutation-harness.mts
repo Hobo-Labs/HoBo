@@ -393,7 +393,7 @@ export function runCommand(
 	const logDirectory = options.log ? undefined : tempDirectory("hobo-run-");
 	const log = options.log ?? path.join(logDirectory ?? "", "output.log");
 	const descriptor = options.inherit ? undefined : openSync(log, "w");
-	return new Promise<CommandResult>((resolve, reject) => {
+	return new Promise<number | null>((resolve, reject) => {
 		const child = spawn(command, args, {
 			cwd: options.cwd ?? REPO_ROOT,
 			env: options.env ?? process.env,
@@ -402,32 +402,36 @@ export function runCommand(
 					? "inherit"
 					: ["ignore", descriptor, descriptor],
 		});
+		let failure: Error | undefined;
 		const timer =
 			options.timeoutMs === undefined
 				? undefined
 				: setTimeout(() => {
-						child.kill("SIGKILL");
-						reject(
-							new Error(
-								`${command} ${args.join(" ")} timed out after ${options.timeoutMs} ms`,
-							),
+						failure = new Error(
+							`${command} ${args.join(" ")} timed out after ${options.timeoutMs} ms`,
 						);
+						child.kill("SIGKILL");
 					}, options.timeoutMs);
-		child.on("error", reject);
+		child.on("error", (error) => {
+			failure ??= error;
+		});
 		child.on("close", (status) => {
 			if (timer) clearTimeout(timer);
-			resolve({
-				status,
-				output:
-					descriptor === undefined
-						? ""
-						: stripVTControlCharacters(readFileSync(log, "utf8")),
-			});
+			if (failure) reject(failure);
+			else resolve(status);
 		});
-	}).finally(() => {
-		if (descriptor !== undefined) closeSync(descriptor);
-		if (logDirectory) removeDirectory(logDirectory);
-	});
+	})
+		.then((status) => ({
+			status,
+			output:
+				descriptor === undefined
+					? ""
+					: stripVTControlCharacters(readFileSync(log, "utf8")),
+		}))
+		.finally(() => {
+			if (descriptor !== undefined) closeSync(descriptor);
+			if (logDirectory) removeDirectory(logDirectory);
+		});
 }
 
 export function runStateMachine(

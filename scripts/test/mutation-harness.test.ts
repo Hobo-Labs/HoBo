@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import {
 	assertionFailure,
 	type CommandResult,
+	runCommand,
 	runVitest,
 	vitestFailed,
 	vitestPassed,
@@ -19,6 +20,15 @@ const COLOURED = {
 	GITHUB_STEP_SUMMARY: "",
 	NO_COLOR: undefined,
 };
+
+it("reports the child timeout once and waits for log cleanup", async () => {
+	await assert.rejects(
+		runCommand(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], {
+			timeoutMs: 50,
+		}),
+		/timed out after 50 ms/u,
+	);
+});
 
 describe("verdicts on a child that prints colour, as CI makes it do", () => {
 	let directory: string;
