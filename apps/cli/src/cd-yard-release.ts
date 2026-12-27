@@ -4,6 +4,7 @@ import {
 	type CampTopology,
 	type RealizeInput,
 	type SetId,
+	SetOrigin,
 } from "@hobo/cd-core";
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
@@ -347,10 +348,10 @@ export async function publishToYard(
 		]);
 	if (observed && observed.artifactDigest !== artifactDigest) {
 		if (applied) throw drift(observed.physicalId, modified(["artifactDigest"]));
-		if (
-			pin.traffic ||
-			input.resolved.plan.resources[0]?.realizationParameters?.yardMigration
-		)
+		const parameters = input.resolved.plan.resources[0]?.realizationParameters;
+		const restoredDestination =
+			desired.origin === SetOrigin.ROLLBACK && parameters?.yardSource;
+		if (pin.traffic || (parameters?.yardMigration && !restoredDestination))
 			throw new Error(
 				"This rollout must preserve the incumbent in a separate revision.",
 			);

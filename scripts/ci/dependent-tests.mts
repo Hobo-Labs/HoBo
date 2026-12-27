@@ -785,7 +785,25 @@ const VITEST_CONFIGS = [
 	"vitest.config.js",
 	"vitest.config.mjs",
 ];
+const VITEST_CONFIG_FLAG = /\s(?:--config|-c)(?:\s+|=)(["']?)([^\s"']+)\1/gu;
 const CONDITIONS = ["import", "node", "default", "require"];
+
+function vitestConfigsOf(
+	dir: string,
+	script: string,
+	files: ReadonlySet<string>,
+): readonly string[] {
+	return script.split(/&&|\|\||;/u).flatMap((command) => {
+		if (!/(?:^|\s)vitest(?:\s|$)/u.test(command)) return [];
+		const named = [...command.matchAll(VITEST_CONFIG_FLAG)].map((match) =>
+			posix.join(dir, match[2] ?? ""),
+		);
+		const configs =
+			named.length > 0 ? named : VITEST_CONFIGS.map((name) => `${dir}/${name}`);
+		const used = configs.find((path) => files.has(path));
+		return used === undefined ? [] : [used];
+	});
+}
 
 function withoutComments(source: string): string {
 	return source
@@ -1455,6 +1473,25 @@ export function planDependentTests(
 		return { mode: "all", reason: lanes.reason };
 	const changedSet = new Set([...changed, ...(locked?.files ?? [])]);
 	const walker = createWalker(repo, [...changedSet], relocked);
+	const testScripts = new Map<string, string>();
+	for (const ws of repo.workspaces) {
+		const scripts = walker.manifestOf(ws)?.scripts;
+		if (isObject(scripts) && isString(scripts.test))
+			testScripts.set(ws.dir, scripts.test);
+	}
+	const sharedConfigs = new Set(
+		[...testScripts]
+			.filter(([dir]) => !isManualVerificationWorkspace(dir))
+			.flatMap(([dir, test]) => vitestConfigsOf(dir, test, repo.files))
+			.filter((config) => walker.ownerOf(config) === undefined),
+	);
+	const sharedMisses = new Set<string>();
+	for (const config of sharedConfigs)
+		if (walker.reaches(config, changedSet, true, sharedMisses) !== undefined)
+			return {
+				mode: "all",
+				reason: `${config}, which packages share, reaches this change`,
+			};
 	const changedPackages = new Set<string>();
 	const supportOwners = new Set<string>();
 	const isolatedOwners = new Set<string>();
@@ -1577,9 +1614,8 @@ export function planDependentTests(
 		const misses = lenient ? lenientMisses : strictMisses;
 		if (isManualVerificationWorkspace(dir)) continue;
 		const ws = repo.workspaces.find((entry) => entry.dir === dir);
-		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
-		const test = isObject(scripts) ? scripts.test : undefined;
-		if (!isString(test)) continue;
+		const test = testScripts.get(dir);
+		if (test === undefined) continue;
 		const canSelectFiles = PLAIN_VITEST.test(test.trim());
 		let runtimeTests: ReadonlySet<string> | undefined;
 		const hasRuntimeFixtures = dir === COMMANDS || dir === CODEGEN;
@@ -1592,12 +1628,11 @@ export function planDependentTests(
 			full.push(dir);
 			continue;
 		}
-		const config = VITEST_CONFIGS.map((name) => `${dir}/${name}`).find((path) =>
-			repo.files.has(path),
-		);
 		if (
-			config &&
-			walker.reaches(config, changedSet, lenient, misses) !== undefined
+			vitestConfigsOf(dir, test, repo.files).some(
+				(config) =>
+					walker.reaches(config, changedSet, lenient, misses) !== undefined,
+			)
 		) {
 			full.push(dir);
 			continue;
