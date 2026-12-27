@@ -2632,13 +2632,16 @@ runs the same check before it starts and names that resource with
 3. a cloud credential accepted by the composition → the exact-resource
    resolver plane (Cloudflare with a token and account ID, else Vercel).
 
-The committed hello-bindle upload helpers require explicit `fixtureArtifact:true`
-and are never selected by environment. Their teardown performs native deletion
-and an independent absence read; missing receipts and uncertain deletion refuse.
-Existence alone reports content drift rather than claiming verified artifact identity.
-The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
-for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
-when an operator selects it; see the
+The Cloudflare hello-bindle helper requires explicit `fixtureArtifact:true`.
+Its teardown checks a receipt, deletes the Worker and verifies absence.
+A Worker’s existence alone cannot establish which artifact is deployed.
+
+The Vercel test uses the client directly. It creates a fresh project,
+uploads the inline files as a preview by omitting `target`, and waits for
+`READY`. The upload, cleanup and absence check use the ID returned by
+creation. If creation is unconfirmed, the test leaves the project alone.
+An operator can select `test/live-hello-bindle.test.ts` to run these checks
+against real accounts. See the
 [live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
