@@ -1,6 +1,3 @@
-/**
- * Trail event family. Identity-sensitive progress reuses credential-audit posture.
- */
 export const TRAIL_EVENT_SCHEMA = "hobo.trail-events/v1" as const;
 
 export const TRAIL_EVENTS = Object.freeze({
@@ -27,7 +24,6 @@ export type TrailEvent = Readonly<{
 	time: string;
 	correlationId: string;
 	causationId: string;
-	/** Never-compact when identity-linked. */
 	retention: "standard" | "credential-audit-never-compact";
 	data: JsonObject;
 }>;
@@ -44,7 +40,6 @@ export function createTrailEvent(
 		readonly data: JsonObject;
 	},
 ): TrailEvent {
-	// Redaction-at-capture: refuse secret-looking leaves in data.
 	const blob = JSON.stringify(input.data);
 	if (
 		/(password|api[_-]?key|private[_-]?key|BEGIN (RSA |EC )?PRIVATE KEY)/i.test(

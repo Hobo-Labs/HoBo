@@ -52,11 +52,6 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
 	return value;
 }
 
-/**
- * What the Sandbox host needs of the relay's store: the lease paths, the
- * policy and in-flight reads that authorize a launch, and the proxy meters
- * settlement reads. The relay cache store serves it.
- */
 export interface SandboxCompositionStore
 	extends SandboxLeaseStore,
 		Pick<
@@ -71,7 +66,6 @@ export interface SandboxCompositionStore
 	): Promise<{ bytes: number; calls: number } | undefined>;
 }
 
-/** The port the proxy VM listens on, exposed through the Sandbox gateway. */
 const PROXY_PORT = 3000;
 
 export type SandboxProviderKind = "vercel" | "agent37";
@@ -142,8 +136,6 @@ async function launchUse(
 	return [...placed.filter(({ id }) => !finishedIds.has(id)), ...finished];
 }
 
-/** Sandbox execution is opt-in until deployment-specific platform limits and
- * identity claims are verified. No public PR is admitted without this host. */
 export function createSandboxComposition(options: {
 	env: NodeJS.ProcessEnv;
 	publicOrigin: string;
@@ -178,8 +170,6 @@ export function createSandboxComposition(options: {
 		store,
 		github,
 		reportFailure: (failure) => {
-			// The controller only supplies a validated lease ID, fixed phase and
-			// optional numeric status. Never log exception text or credentials.
 			process.stderr.write(
 				`${JSON.stringify({ event: "hobo_ci_sandbox_launch_failure", leaseId: failure.leaseId, phase: failure.phase, status: failure.status, proxyStartupReason: failure.proxyStartupReason })}\n`,
 			);
@@ -225,8 +215,6 @@ export function createSandboxComposition(options: {
 			const offer = account.offers.find((entry) => entry.id === lease.offerId);
 			if (
 				offer?.provider !== "vercel" ||
-				// Free units belong to the Vercel billing team, not an arbitrary
-				// customer-provided alias. Bind accounting to the actual runtime team.
 				offer.providerAccountId !== teamId ||
 				lease.provider !== offer.provider ||
 				lease.providerAccountId !== teamId ||
@@ -410,7 +398,6 @@ export function createSandboxComposition(options: {
 	});
 	return {
 		host,
-		/** Find a guest Sandbox by name, for rebuild; undefined when there is none. */
 		findSandbox: (name: string) =>
 			findSandbox(drivers.driver, name, { teamId, projectId }),
 		allowedDomains: () => {
@@ -420,13 +407,6 @@ export function createSandboxComposition(options: {
 	};
 }
 
-/**
- * A rebuild asks whether a sandbox exists under a name. Not found is a 404
- * from the Sandbox API (an assumption from its error shape; not checked
- * against the live API here). Any other failure is thrown: a lookup that
- * failed must never read as "nothing there", or rebuild would re-admit a
- * job that is running.
- */
 async function findSandbox(
 	driver: IsolatedSandboxDriver,
 	name: string,

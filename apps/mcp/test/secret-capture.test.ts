@@ -37,7 +37,6 @@ import {
 const APPS = { apps: true, formElicitation: false, urlElicitation: false };
 const URL_ONLY = { apps: false, formElicitation: false, urlElicitation: true };
 const NEITHER = { apps: false, formElicitation: false, urlElicitation: false };
-/** A host that renders elicitation forms (MCP 2025-06-18 `{}` or `{ form }`). */
 const FORM_ONLY = { apps: false, formElicitation: true, urlElicitation: false };
 
 const apps: SecretCaptureApp[] = [];
@@ -307,7 +306,6 @@ describe("the tool and resource surface", () => {
 		expect(submit?._meta).toEqual({
 			ui: { resourceUri: SECRET_CAPTURE_RESOURCE_URI, visibility: ["app"] },
 		});
-		// The capture tool takes no value: there is no field to put one in.
 		expect(JSON.stringify(capture?.inputSchema)).not.toMatch(/"value"/u);
 		expect(app.resources(APPS)).toEqual([
 			expect.objectContaining({
@@ -411,7 +409,6 @@ describe("the MCP App channel", () => {
 			"HOBO_CI_WEBHOOK_SECRET stored.",
 		);
 		expect(JSON.stringify(submitted)).not.toContain("secref://");
-		// It reached the store, and only the store.
 		const read = await store.runtime.access("HOBO_CI_WEBHOOK_SECRET");
 		expect(read.status === "ok" && read.material).toBe(value);
 
@@ -489,7 +486,6 @@ describe("the MCP App channel", () => {
 		expect(result(replayed).structuredContent).toMatchObject({
 			code: "SECRET_CAPTURE_SEAL_INVALID",
 		});
-		// SAFETY: test-side copy of the sealed record the form built.
 		const copy = { ...(sealed as Record<string, string>) };
 		const bytes = Buffer.from(copy.ciphertext ?? "", "base64url");
 		bytes[0] = (bytes[0] ?? 0) ^ 1;
@@ -1346,7 +1342,6 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		);
 		if (outcome.kind !== "error") throw new Error("expected -32042");
 		expect(outcome.error.code).toBe(URL_ELICITATION_REQUIRED);
-		// SAFETY: test-side read of the elicitation the app built.
 		const [elicitation] = (
 			outcome.error.data as {
 				elicitations: { mode: string; url: string; elicitationId: string }[];
@@ -1366,7 +1361,6 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		);
 		expect(page.headers["cache-control"]).toBe("no-store");
 		expect(page.headers["referrer-policy"]).toBe("no-referrer");
-		// The fragment token is never in the page.
 		expect(page.body).not.toContain(url.hash.slice(1));
 
 		const ticket = ticketInPage(page.body);
@@ -1399,7 +1393,6 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 				params: { elicitationId: ticket.ticketId },
 			},
 		]);
-		// The client's retry of the original call gets the stored capture.
 		const retried = watch.outcome(
 			await app.callTool(
 				CAPTURE_SECRET_TOOL,
@@ -1412,7 +1405,6 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 		});
 		expect(result(retried).structuredContent).not.toHaveProperty("ref");
 		expect(JSON.stringify(retried)).not.toContain("secref://");
-		// The page is closed now.
 		expect(
 			(
 				await http(`${url.origin}${url.pathname}`, {
@@ -1470,7 +1462,6 @@ describe("the fallback: URL-mode elicitation to a loopback page", () => {
 			404,
 		);
 		expect(store.runtime.names()).toEqual([]);
-		// The right page still works afterwards.
 		expect((await post({ origin: url.origin }, url.hash.slice(1))).status).toBe(
 			200,
 		);

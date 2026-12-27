@@ -79,6 +79,13 @@ function special(name: string, mutated: string): string {
 			throw new Error(`${name}: missing call site`);
 		changed = replaceOnce(changed, site, "this.restoreTenant(tenantId, blob);");
 	}
+	if (name === "live-capability-map" || name === "live-capability-verbs")
+		changed = replaceUnique(
+			changed,
+			name,
+			"Object.freeze(checkedVerbs(verbs))",
+			"checkedVerbs(verbs)",
+		);
 	return changed;
 }
 

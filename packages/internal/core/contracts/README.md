@@ -54,6 +54,51 @@ const decision = evaluateGatekeeper({
 Every decision `evaluatePolicyPack` returns, and its `policy.Decided` event,
 names the pack that decided in `evidence.pack: { id, version }`.
 
+## Precomputed gate verdicts
+
+`evaluateGatekeeper` also accepts four optional verdicts. The caller computes
+each one and passes in the result, so this package imports neither
+`@hobo/bindles`, `@hobo/identity-core` nor any geography code.
+
+| Input | Computed by |
+| --- | --- |
+| `secretlessConfig` | `evaluateSecretlessConfigGate` in `@hobo/bindles` |
+| `bindingDelivery` | `evaluateBindingDeliveryGate` in `@hobo/bindles` |
+| `canMigrate` | `evaluateCanMigrate` in `@hobo/identity-core` |
+| `residency` | `evaluateResidency` in `@hobo/core`, with the residency pack in `@hobo/policy` |
+
+Each verdict has the form `{ ok, reasons }`. The result of `evaluateResidency` has
+no `reasons`, so the caller must convert it first, as the deploy gate in
+`@hobo/cd-core` does.
+
+A verdict with `ok: false` denies the deploy, as a broken contract does. An
+omitted verdict never blocks: the Gatekeeper does not report that the check was
+skipped, so a caller that needs the check must supply it.
+
+## Resilience guarantees
+
+- **Never retried:** a policy denial, a terminal failure and a cancellation.
+  Retrying a denial would be an attempt to bypass authorization, and retrying a
+  cancellation would restart work the caller stopped. A profile cannot opt out:
+  `parseResilienceProfile` adds back any of the three that `neverRetry` omits.
+- **Failures are recognised by `failureClass`, `code` or `name`,** because a
+  transport or driver may keep only one of them. `failureClass` and `code` are
+  read only from plain objects. A thrown `Error` is matched by `name` alone, so
+  an `Error` that only carries `code: "policy-denied"` counts as terminal.
+- **Unclassified errors are terminal.** They may be a bug or a poison message,
+  so they are not retried. `deadline` failures are retried like `transient`
+  ones, and `neverRetry` does not accept either class.
+- **Delays are deterministic.** `computeDelay` depends only on the retry
+  strategy and the attempt number. Adding randomness or a clock would stop a
+  replay from reproducing the schedule in the recorded facts.
+- **Facts record trouble only.** A first-attempt success emits none. The
+  terminal fact carries the last failure's own reason.
+- **`inspectResilienceFromFacts` reads facts and never runs the operation,** so
+  a replay repeats no side effects. When a stream holds several terminal facts,
+  it reports the first, which is the one that ended the operation.
+- **Attempt numbers start at 1 and are contiguous,** so an operation can derive
+  an idempotency key from them.
+
 ## Obligation deadlines
 
 `obligationStanding(obligation, nowMs)` returns `satisfied`, `pending` or

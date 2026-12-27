@@ -1,10 +1,5 @@
 package data_models
 
-// CUE constraints for hobo.providermanifest.v1 (provider_manifest.proto), over
-// the protobuf JSON form — which is also the YAML/JSON authoring format.
-// src/parse.ts enforces the same rules at runtime, plus the cross-references
-// (a charge names a declared billable, a mapping names a declared product).
-
 #Slug:               string & =~"^[a-z0-9][a-z0-9._-]*$"
 #HttpsUrl:           string & =~"^https://"
 #Currency:           string & =~"^[A-Z]{3}$"
@@ -34,8 +29,6 @@ package data_models
 	checkedAt: #Date
 	note?:     string
 }
-
-// ---------------------------------------------------------------- auth
 
 #AuthScope: {
 	name:         string & =~"^[A-Za-z0-9:._/-]+$"
@@ -128,8 +121,6 @@ package data_models
 	tokenLifetimeSec?:   int & >0 & <=86400
 }
 
-// ---------------------------------------------------------------- capabilities
-
 #CapabilityMapping: {
 	id:              string & =~"^[a-z0-9][A-Za-z0-9._/-]*$"
 	port:            string & =~"^[A-Za-z][A-Za-z0-9-]*$"
@@ -147,8 +138,6 @@ package data_models
 	regions?: [...string & !=""]
 	mappings: [...#CapabilityMapping] & [_, ...]
 }
-
-// ---------------------------------------------------------------- billing
 
 #BillableDefinition: {
 	id:           #Slug
@@ -272,8 +261,6 @@ package data_models
 	products:        [...#BillingProduct] & [_, ...]
 }
 
-// ---------------------------------------------------------------- api
-
 #ApiSpec: {
 	id:           #Slug
 	format:       "openapi" | "asyncapi" | "graphql" | "grpc" | #ExtensionName
@@ -307,7 +294,4 @@ package data_models
 	billing?:      #BillingSection
 	api?:          #ApiSection
 	terms?:        #ProviderTerms
-	// "At least one section" is enforced by src/parse.ts only. Written here as
-	// a hidden constraint on the root definition, `cue vet -d` reported it
-	// false for every document, valid fixtures included.
 }

@@ -62,6 +62,7 @@
 		"@hobo/claims": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/contracts": "workspace:*",
+		"@hobo/manifest-contribution": "workspace:*",
 		"@hobo/manifest-declaration": "workspace:*",
 		"@hobo/manifest-plan": "workspace:*",
 		"@hobo/manifest-request": "workspace:*",

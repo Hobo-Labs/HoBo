@@ -12,14 +12,6 @@ import {
 } from "./_generated/promotion_decision_pb.js";
 import { isJsonArray, isJsonObject } from "./json.js";
 
-// The champion/challenger promotion gate (ADR-0025 / ADR-0125, IMPL-003).
-// A candidate promotes only through the same three-lens gate as any
-// generation-pipeline impl: conformance (hard contract) green AND eval
-// thresholds met over enough samples AND policy allows. The Trace lens rides
-// the event log, so it is not a flag here. Record shapes are the generated
-// protobuf types (data-models/promotion_decision.proto); this module adds the
-// decision function, its boundary parsers, and the CUE-mirrored invariants.
-
 export type {
 	ChampionChallenger,
 	EvalResult,
@@ -77,7 +69,6 @@ function freeze<T>(value: T): T {
 	return value;
 }
 
-/** Parses a live-eval / held-out / adversarial rubric score. */
 export function parseEvalResult(value: JsonValue | undefined): EvalResult {
 	const result = fromJsonOrFail<EvalResult>(
 		EvalResultSchema,
@@ -101,7 +92,6 @@ export function parseEvalResult(value: JsonValue | undefined): EvalResult {
 	return freeze(result);
 }
 
-/** Parses the metric floors and min-samples gate configuration. */
 export function parsePromotionThresholds(
 	value: JsonValue | undefined,
 ): PromotionThresholds {
@@ -118,21 +108,13 @@ export function parsePromotionThresholds(
 
 export interface PromotionGateInput {
 	readonly candidateId: string;
-	/** Conformance lens: the hard contract (PACT/conformance) is green. */
 	readonly conformance: boolean;
-	/** Policy lens: tenant/Camp policy allows the promotion. */
 	readonly policy: boolean;
 	readonly evalResult: EvalResult;
 	readonly thresholds: PromotionThresholds;
 	readonly championId?: string;
 }
 
-/**
- * The three-lens promotion decision. A challenger promotes over the champion
- * only when conformance is green, every metric floor is met over at least the
- * minimum sample count, and policy allows; otherwise it is refused with the
- * failing lenses recorded.
- */
 export function evaluatePromotionGate(
 	input: PromotionGateInput,
 ): PromotionDecision {

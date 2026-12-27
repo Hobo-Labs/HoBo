@@ -182,7 +182,6 @@ describe("Vercel HTTP entrypoint", () => {
 						expect(ready.status).toBe(503);
 						const body = await ready.json();
 						expect(body).toEqual({ ready: false, started: false, state });
-						// Names only: never the error's message or a key's value.
 						expect(JSON.stringify(body)).not.toContain("HOBO_CI_GITHUB_APP_ID");
 					},
 				);

@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { readsLiveTree } from "../lib/live-tree.mts";
 
 readsLiveTree(
+	"apps/ci/.hobo/project.json",
 	"{apps/ci,packages/internal/ci,packages/internal/fleet,packages/internal/providers/ci}/**",
 );
 

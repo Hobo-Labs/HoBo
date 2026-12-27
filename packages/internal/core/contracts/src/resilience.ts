@@ -67,7 +67,7 @@ export type ResilienceStrategy =
 	| FallbackStrategy
 	| HedgingStrategy;
 
-// domain-view: deliberate refined domain type, permanent by design.
+// domain-view:
 export interface ResilienceProfile {
 	readonly schemaVersion: typeof RESILIENCE_PROFILE_SCHEMA_VERSION;
 	readonly id: string;

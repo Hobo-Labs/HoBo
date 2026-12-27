@@ -9,7 +9,10 @@ import {
 	persistSession,
 } from "@hobo/commands";
 import { expect, it, onTestFinished } from "vitest";
+import { bootstrapDefaultProviders } from "../src/compose.js";
+import { openConsoleProviders } from "../src/console-providers.js";
 import { openHomeRuntime } from "../src/home-runtime.js";
+import { createProviderFromPorts } from "../src/local-provider.js";
 import { homeOrganization } from "./support/home-organization.js";
 
 const CLOUDFLARE = "@hobo/cloud-cloudflare";
@@ -68,4 +71,44 @@ it("plans and deploys only what the project's organization allows", async () => 
 		expect(await run("plan"), name).toContain("hobo plan ok");
 	}
 	expect(await run("up")).toContain('"provider":"@hobo/cloud-cloudflare"');
+});
+
+it("plans on HoBo's own local provider without a review", async () => {
+	const project = mkdtempSync(path.join(tmpdir(), "hobo-org-local-"));
+	onTestFinished(() => rmSync(project, { recursive: true, force: true }));
+	const home = path.join(project, "home");
+	const runtime = await openHomeRuntime(home, { env: {} });
+	const { id, catalogs } = await homeOrganization(
+		home,
+		"acme",
+		deploymentIdFor(project),
+		runtime.registry,
+	);
+	expect(runtime.registry.providers()).toContain("local");
+	for (const provider of runtime.registry.providers())
+		expect(await catalogs.rule(id, provider)).toMatchObject({
+			ruling: "allowed",
+		});
+});
+
+it("shows in the console what planning refuses for an ID that HoBo CD also uses", async () => {
+	const project = mkdtempSync(path.join(tmpdir(), "hobo-org-shared-id-"));
+	onTestFinished(() => rmSync(project, { recursive: true, force: true }));
+	const home = path.join(project, "home");
+	const runtime = await openHomeRuntime(home, { env: {} });
+	await bootstrapDefaultProviders(runtime, [
+		createProviderFromPorts("hetzner", ["search"]),
+	]);
+	const registry = openConsoleProviders(runtime.store);
+	const { id, catalogs } = await homeOrganization(
+		home,
+		"acme",
+		deploymentIdFor(project),
+		registry,
+	);
+	const { entries } = await catalogs.get(id);
+	const refused = entries
+		.filter(({ refusedInReview }) => refusedInReview)
+		.map((entry) => [entry.id, entry.provides]);
+	expect(refused).toEqual([["hetzner", ["search"]]]);
 });

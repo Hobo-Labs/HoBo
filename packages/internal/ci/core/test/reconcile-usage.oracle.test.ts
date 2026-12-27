@@ -44,7 +44,7 @@ oracleProperty({
 		statement:
 			"An uncertain reservation closes once on a verified invoice received after admission. A duplicate must still match the original amount, payer, invoice and retirement evidence.",
 		authority:
-			"docs/design/shared-budget-policy.md, reservation lifecycle and reconciliation",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, reservation lifecycle and reconciliation",
 		limits:
 			"One native provider, a claimed lease, and two independent SQLite journals. The trusted verifier accepts only the evidence for the fixture's operation.",
 	},
@@ -289,7 +289,7 @@ oracleProperty({
 		statement:
 			"Reconciliation rejects an absent or active execution, an unfunded lease, an unavailable authority or an invalid amount before either journal changes.",
 		authority:
-			"packages/internal/ci/README.md, shared-budget financial recovery",
+			"packages/internal/ci/core/README.md, shared-budget financial recovery",
 		limits:
 			"One funded pipeline and one authority. The invoice replay oracle covers valid, uncertain work.",
 	},

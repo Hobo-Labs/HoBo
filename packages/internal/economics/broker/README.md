@@ -1736,10 +1736,10 @@ pin, and uses the `local` resolver when that provider has none.
 The inventory snapshot sorts Yards by ID before it is hashed, so arrival order does
 not change their order in the hash. A `registrationSeq` of zero means absent and
 is filled from the event sequence; otherwise Yards registered without one would
-tie. The Yard layout hash is part of the generation idempotency key: a blank
-`providerId` or `runtimeId` is dropped so that it hashes like an omitted one.
-`parseCampLayout` keeps a blank Camp `id`; dropping it would change existing
-content hashes.
+tie. The Yard layout hash is part of the generation idempotency key.
+An empty string in `providerId` or `runtimeId` hashes like an omitted field.
+Whitespace-only strings are preserved. `parseCampLayout` keeps an empty
+Camp `id` to preserve existing content hashes.
 
 ## Policy semantics
 

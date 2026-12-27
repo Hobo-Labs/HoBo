@@ -309,7 +309,6 @@ describe("Trails durable data handover", () => {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
 		});
-		// SAFETY: both journals use the same JSON facts and conditional count.
 		const journal = inner as DataMigrationJournal;
 		const router = createDurableHandoverRouter({
 			journal,
@@ -458,8 +457,6 @@ describe("Trails durable data handover", () => {
 			path: join(dir, "target.db"),
 			clock: () => NOW,
 		});
-		// SAFETY: both journals use the same JSON facts and conditional count.
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
@@ -498,8 +495,6 @@ describe("Trails durable data handover", () => {
 				engine: target,
 			},
 			async revalidate(phase: string) {
-				// Authorization lapses the moment the source is fenced, before
-				// anything is compared under the fence or authority moves.
 				if (revokeUnderFence && phase === "fence-and-flip" && (await fenced()))
 					throw new Error("authorization expired");
 			},
@@ -543,7 +538,6 @@ describe("Trails durable data handover", () => {
 						fact.type === "migration.Held" && fact.data.compensated === true,
 				),
 			).toBe(false);
-			// A later authorized run resumes the fenced handover.
 			revokeUnderFence = false;
 			expect((await executeDataHandover(input())).status).toBe("held");
 			expect((await inspectDataHandover(input())).status).toBe("cutover-held");
@@ -570,7 +564,6 @@ describe("Trails durable data handover", () => {
 			path: join(dir, "target.db"),
 			clock: () => NOW,
 		});
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },
@@ -705,7 +698,6 @@ describe("Trails durable data handover", () => {
 			dataDir: join(dir, "journal"),
 			clock: createManualClock(),
 		});
-		// SAFETY: both journal ports share the same JSON facts and conditional count.
 		const journal = createEventStoreMigrationJournal(store, {
 			tenant: "acme",
 			actor: { kind: "system", id: "test" },

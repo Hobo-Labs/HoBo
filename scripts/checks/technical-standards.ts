@@ -246,7 +246,7 @@ if (lockedCompilers.size !== 1 || !lockedCompilers.has(toolchain))
 	fail(`pnpm-lock.yaml: only TypeScript ${toolchain} is allowed`);
 
 type Manifest = Record<string, Record<string, string> | undefined>;
-function checkCompiler(file: string, manifest: Manifest): void {
+function checkDependencies(file: string, manifest: Manifest): void {
 	for (const section of [
 		"dependencies",
 		"devDependencies",
@@ -254,6 +254,14 @@ function checkCompiler(file: string, manifest: Manifest): void {
 		"peerDependencies",
 	]) {
 		for (const [name, version] of Object.entries(manifest[section] ?? {})) {
+			if (
+				file === "package.json" &&
+				version.startsWith("workspace:") &&
+				name !== "@hobo/model-check"
+			)
+				fail(
+					`${file}: ${name} makes its dependency tree a global Turbo input. Map the exported entry through #hobo imports and declare its build on the consuming root task.`,
+				);
 			if (
 				(name === "typescript" && version !== toolchain) ||
 				(version.startsWith("npm:typescript@") &&
@@ -273,7 +281,7 @@ function checkCompiler(file: string, manifest: Manifest): void {
 }
 
 const packageJson: Manifest = JSON.parse(manifestText("package.json"));
-checkCompiler("package.json", packageJson);
+checkDependencies("package.json", packageJson);
 requireText(
 	"AGENTS.md",
 	/Protobuf/,
@@ -314,7 +322,7 @@ for (const file of run("git", ["ls-files", "**/package.json"])
 		duplicateDependencies.push(`${file} :: ${field} :: ${name}`);
 	try {
 		manifest = JSON.parse(text) as typeof manifest;
-		checkCompiler(file, manifest);
+		checkDependencies(file, manifest);
 	} catch {
 		continue;
 	}

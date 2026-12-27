@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { deploymentIdFor } from "@hobo/commands";
 import {
 	collectStream,
 	createManualClock,
@@ -53,10 +52,6 @@ async function freshDataDir(): Promise<string> {
 }
 
 describe("self-host-yard", () => {
-	it("derives the pinned deployment id from this project dir", () => {
-		expect(deploymentIdFor(projectDir)).toBe(SELF_HOST_DEPLOYMENT_ID);
-	});
-
 	it("describes the deployment as one Yard / one Camp / one provider from the runtime's own registry", async () => {
 		const dataDir = await freshDataDir();
 		const hosted = openSelfHostedYard({ dataDir });
@@ -175,7 +170,6 @@ describe("self-host-yard", () => {
 			interactions: {
 				response: {
 					body: {
-						deploymentId: string;
 						status: string;
 						provisioned?: string[];
 						destroyed?: string[];
@@ -192,7 +186,7 @@ describe("self-host-yard", () => {
 		const up = envelope(
 			(await hosted.cli.run(["up", "--json"], { cwd: projectDir })).stdout,
 		);
-		expect(up.data.deploymentId).toBe(upPin?.response.body.deploymentId);
+		expect(up.data.deploymentId).toBe(SELF_HOST_DEPLOYMENT_ID);
 		expect(up.status).toBe(upPin?.response.body.status);
 		const { provisioned } = up.data;
 		if (provisioned === undefined) {
@@ -203,7 +197,7 @@ describe("self-host-yard", () => {
 		const down = envelope(
 			(await hosted.cli.run(["down", "--json"], { cwd: projectDir })).stdout,
 		);
-		expect(down.data.deploymentId).toBe(downPin?.response.body.deploymentId);
+		expect(down.data.deploymentId).toBe(SELF_HOST_DEPLOYMENT_ID);
 		expect(down.status).toBe(downPin?.response.body.status);
 		const { destroyed } = down.data;
 		if (destroyed === undefined) {

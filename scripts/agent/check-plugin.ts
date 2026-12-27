@@ -5,14 +5,13 @@ import net from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-
+import { z } from "zod";
 import {
 	checkHoboOwnedSkillFrontmatter,
 	checkHoboRepoSkillsConformance,
 	HOBO_PORTABLE_PLUGIN_SYNCED_SKILLS,
 	parseSkillFrontmatter,
-} from "@hobo/agent-skills";
-import { z } from "zod";
+} from "#hobo/agent-skills";
 import { compareSemver, semver } from "#hobo/core/order";
 
 import {
