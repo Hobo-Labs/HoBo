@@ -480,7 +480,8 @@ the check says `unmeasured` and nothing is reduced.
 `shadow` only reports. `manual` asks after a regression appears. `preauthorized`
 asks when the canary reaches 5%. An approval lasts one hour. Answer as the
 declared operator, with the same Yard module. If anyone else approves, or the
-hour ends, HoBo asks again. A rejection stands for that rollout:
+hour ends, HoBo asks again. A rejection stands for that rollout. Take the
+proposal id from `status`:
 
 ```sh
 hobo cd status --yard ./hobo.yards.ts
