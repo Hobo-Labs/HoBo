@@ -46,8 +46,9 @@ reservation. Reconnect that supervisor and use the original budget ID to retry.
 
 ## Project id
 
-`hobo up` and `hobo build` give a project an id the first time they run and save it
-in `.hobo/project.json`. Commit that file. The id is random, is not a secret and
+`hobo up` saves a new project id in `.hobo/project.json` before deployment.
+A build that writes a CD delivery manifest also saves the id if it is missing.
+Commit that file. The id is random, is not a secret and
 says nothing about the folder, the machine or the person.
 
 The id is the deployment id: it keys the deployment record and, with the tenant,
@@ -61,7 +62,9 @@ it exists they use an `unsaved-…` id that no deployment can be recorded under.
 - `HOBO_PROJECT_ID_MISSING`: live resources are recorded under the folder name and
   the project has no id. `up` and `down` change nothing. Run `hobo import`
   if the resources are this project's, or rename the folder if they are not.
-  `folderNamedResources` lists them for `hobo import`.
+  Only an authorized account can see the resource names.
+- `HOBO_HOSTING_AUTHORITY_REQUIRED` means the old deployment has a hosting
+  budget. Resolve it with the owning supervisor before assigning an id.
 
 A CD grant or trusted publisher that names a project must name this id. The
 cost estimate still shows the folder name, as a label only.

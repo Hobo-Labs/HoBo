@@ -9,6 +9,7 @@ import {
 	type DeliverOptions,
 	loadSession,
 	type ProgressEvent,
+	sessionScope,
 	type YardRuntime,
 	type YardSession,
 } from "@hobo/deployment-client";
@@ -98,7 +99,7 @@ export function createUpCommand(deps: UpCommandDeps = {}): CommandModule<"up"> {
 			const folderNamed = await folderNamedRefusal(
 				runtime.store,
 				projectDir,
-				session.tenant,
+				sessionScope(session),
 				"up",
 			);
 			if (folderNamed !== undefined) return folderNamed;

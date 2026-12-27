@@ -2700,14 +2700,16 @@ cloned project keeps its id and its resources. HoBo also notes in
 | --- | --- | --- |
 | `HOBO_PROJECT_COPIED` | Another folder holds the same id: elsewhere in this git checkout, or the folder that deployed it last when that is not a clone of this repository | Delete `.hobo/project.json` in the copy; its next `hobo up` gives it an id of its own |
 | `HOBO_PROJECT_ID_LOST` | This folder was deployed, but its file is gone | Restore the file; the message names the id |
-| `HOBO_PROJECT_ID_UNCOMMITTED` | A CI checkout has no id (`up` to a Yard only; trials are exempt) | Run `hobo up` once locally and commit the file |
+| `HOBO_PROJECT_ID_UNCOMMITTED` | The CI checkout lacks the current id in HEAD (Yard deployments outside trials) | Run `hobo up` once locally and commit the file |
 | `HOBO_PROJECT_ID_MISSING` | Resources are recorded under the folder name | `hobo import` |
 
 Two folders are clones when their git `origin` is the same or, if one has no
 `origin`, when they share the first commit. The CD and CI projects that HoBo ships
 are one project in every installation.
 
-For resources recorded under the folder name, `hobo import` gives the project its
+Only the owning account can import a deployment recorded under a folder name.
+If it has a hosting budget, resolve the reservation with its Yard supervisor
+before assigning a new id. Otherwise, `hobo import` gives the project its
 id and prints the owner mark to set on each of them (`ownerMark` with `--json`). It
 changes no resource. `hobo up` refuses a resource that still has the old mark. A
 resource whose provider keeps no marks can be named in `HOBO_IMPORT_RESOURCES`. IaC state named after the folder is

@@ -36,7 +36,7 @@ import {
 	createDefaultYardRuntime,
 	createResolverBackedIacProvider,
 } from "../src/index.js";
-import { guardProjectPlace } from "../src/project-place.js";
+import { guardProjectPlace, type OwningVerb } from "../src/project-place.js";
 
 const BINDLE = {
 	schema: "hobo.manifest/v1",
@@ -184,13 +184,14 @@ describe("two projects with the same folder name in one tenant", () => {
 
 describe("a project id found in two places", () => {
 	const ran = vi.fn();
-	const guarded = (verb: "up" | "down" | "erase", unattended = false) =>
+	const guarded = (verb: OwningVerb, unattended = false) =>
 		guardProjectPlace(
 			verb,
 			{
 				run: async ({ context }) => {
 					ran();
-					if (verb === "up") saveProjectId(context.projectDir ?? context.cwd);
+					if (verb === "up" || verb === "import")
+						saveProjectId(context.projectDir ?? context.cwd);
 					return { ok: true };
 				},
 			},
@@ -198,7 +199,7 @@ describe("a project id found in two places", () => {
 		);
 	const run = async (
 		directory: string,
-		verb: "up" | "down" | "erase" = "up",
+		verb: OwningVerb = "up",
 		{ unattended = false, flags = {} } = {},
 	) =>
 		guarded(verb, unattended).run({
@@ -264,6 +265,57 @@ describe("a project id found in two places", () => {
 		expect((await run(original)).code).toBe("HOBO_PROJECT_COPIED");
 	});
 
+	it("refuses both holders even when git ignores their project files", async () => {
+		const mono = path.join(root, "mono");
+		const original = project("mono", "shop");
+		writeFileSync(path.join(mono, ".gitignore"), ".hobo/\n");
+		commitAll(mono);
+		saveProjectId(original);
+		const copy = path.join(mono, "copy");
+		cpSync(original, copy, { recursive: true });
+		expect((await run(copy, "down")).code).toBe("HOBO_PROJECT_COPIED");
+		expect((await run(original)).code).toBe("HOBO_PROJECT_COPIED");
+		expect(ran).not.toHaveBeenCalled();
+	});
+
+	it("never treats another recorded folder in this checkout as a clone", async () => {
+		const mono = path.join(root, "mono");
+		const original = project("mono", "shop");
+		commitAll(mono);
+		expect((await run(original)).ok).toBe(true);
+		const id = deploymentIdFor(original);
+		writeFileSync(
+			path.join(original, PROJECT_FILE),
+			JSON.stringify({ projectId: id }).replace("project-", "\\u0070roject-"),
+		);
+		const copy = path.join(mono, "copy");
+		cpSync(original, copy, { recursive: true });
+		expect(deploymentIdFor(copy)).toBe(id);
+		expect((await run(copy, "down")).code).toBe("HOBO_PROJECT_COPIED");
+		expect(ran).toHaveBeenCalledTimes(1);
+	});
+
+	it("keeps the last deployment location after a denied import in a clone", async () => {
+		const original = project("shop");
+		expect((await run(original)).ok).toBe(true);
+		commitAll(original);
+		const clone = path.join(root, "clone");
+		git(root, "clone", "-q", original, clone);
+		const denied = guardProjectPlace("import", {
+			run: async () => ({ ok: false, code: "HOBO_IMPORT_DENIED" }),
+		});
+		const result = await denied.run({
+			context: { cwd: clone, projectDir: clone },
+			flags: {},
+			args: [],
+			verb: "import",
+			emitProgress: () => {},
+		} as never);
+		expect(result.code).toBe("HOBO_IMPORT_DENIED");
+		rmSync(path.join(original, PROJECT_FILE));
+		expect((await run(original)).code).toBe("HOBO_PROJECT_ID_LOST");
+	});
+
 	it("names the id of a deployed folder that lost its file", async () => {
 		const directory = project("shop");
 		await run(directory);
@@ -273,6 +325,43 @@ describe("a project id found in two places", () => {
 		expect(refused.code).toBe("HOBO_PROJECT_ID_LOST");
 		expect(refused.remediation?.join(" ")).toContain(id);
 		expect(existsSync(path.join(directory, PROJECT_FILE))).toBe(false);
+	});
+
+	it("requires a newly imported id to be committed for unattended up", async () => {
+		const directory = project("mono", "shop");
+		commitAll(path.join(root, "mono"));
+		expect((await run(directory, "import")).ok).toBe(true);
+		const ci = { unattended: true };
+		expect((await run(directory, "up", ci)).code).toBe(
+			"HOBO_PROJECT_ID_UNCOMMITTED",
+		);
+		expect(ran).toHaveBeenCalledTimes(1);
+		git(directory, "add", PROJECT_FILE);
+		git(directory, "commit", "-qm", "imported id");
+		expect((await run(directory, "up", ci)).ok).toBe(true);
+	});
+
+	it("requires the actual id in HEAD before a CI trial becomes a regular deployment", async () => {
+		const directory = project("shop");
+		commitAll(directory);
+		const ci = { unattended: true };
+		const trial = await run(directory, "up", {
+			...ci,
+			flags: { temporary: true },
+		});
+		expect(trial.ok).toBe(true);
+		const required = "HOBO_PROJECT_ID_UNCOMMITTED";
+		expect((await run(directory, "up", ci)).code).toBe(required);
+		git(directory, "add", PROJECT_FILE);
+		expect((await run(directory, "up", ci)).code).toBe(required);
+		git(directory, "commit", "-qm", "project id");
+		const clone = path.join(root, "clone");
+		git(root, "clone", "-q", directory, clone);
+		expect((await run(clone, "up", ci)).ok).toBe(true);
+		rmSync(path.join(clone, PROJECT_FILE));
+		saveProjectId(clone);
+		expect((await run(clone, "up", ci)).code).toBe(required);
+		expect(ran).toHaveBeenCalledTimes(2);
 	});
 
 	it("makes up no id in CI, except for a trial", async () => {

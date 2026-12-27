@@ -3,7 +3,7 @@ import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import {
 	deploymentIdFor,
 	folderName,
-	folderNamedResources,
+	folderNamedDeployment,
 	loadProjectManifest,
 	PROJECT_FILE,
 	readProjectId,
@@ -158,12 +158,15 @@ export function createImportCommand(
 				};
 			}
 
-			const { tenant } = await projectScope(projectDir);
-			const handed = await folderNamedResources(
+			const scope = await projectScope(projectDir);
+			const { tenant } = scope;
+			const { resources: handed, refusal } = await folderNamedDeployment(
 				runtime.store,
 				projectDir,
-				tenant,
+				scope,
+				"import",
 			);
+			if (refusal) return refusal;
 
 			const adapter = selectPulumiEstateAdapter({
 				store: runtime.store,

@@ -19,6 +19,7 @@ import {
 } from "@hobo/commands";
 
 import { defaultHoboHome } from "./hobo-home.js";
+import { parseJsonObject } from "./json.js";
 
 export type OwningVerb = "up" | "down" | "erase" | "import";
 
@@ -43,15 +44,22 @@ export function guardProjectPlace<Verb extends OwningVerb>(
 			const refusal =
 				(await placeRefusal(verb, projectDir, places)) ??
 				(verb === "up" && options.unattended && !isTrial(flags)
-					? uncommittedRefusal(projectDir)
+					? await uncommittedRefusal(projectDir)
 					: undefined);
 			if (refusal !== undefined) return refusal;
 			const result = await command.run(input);
+			const placed =
+				(verb === "import" && result.ok) ||
+				(verb === "up" &&
+					(result.ok ||
+						result.code === "HOBO_UP_INCOMPLETE" ||
+						Boolean(result.data?.delivery)));
+			if (!placed) return result;
 			const projectId = readProjectId(projectDir);
-			if (projectId !== undefined && (verb === "up" || verb === "import")) {
+			if (projectId !== undefined) {
 				mkdirSync(places, { recursive: true });
 				writeFileSync(path.join(places, projectId), projectDir);
-				if ((await isUntracked(projectDir)) && !(await isBundled(projectDir)))
+				if (await isUncommitted(projectDir, projectId))
 					emitProgress(
 						`Commit ${PROJECT_FILE} (allow it first if git ignores it): a checkout without it is a new project that owns none of these resources.`,
 					);
@@ -115,12 +123,16 @@ function lostRefusal(
 	);
 }
 
-function uncommittedRefusal(projectDir: string): CommandResult | undefined {
-	if (readProjectId(projectDir) !== undefined) return undefined;
+async function uncommittedRefusal(
+	projectDir: string,
+): Promise<CommandResult | undefined> {
+	const id = readProjectId(projectDir);
+	if (id !== undefined && !(await isUncommitted(projectDir, id)))
+		return undefined;
 	return refuse(
 		"up",
 		"HOBO_PROJECT_ID_UNCOMMITTED",
-		`this checkout has no ${PROJECT_FILE}, and an id made up in CI would be lost with it: the next run would deploy a second copy.`,
+		`this checkout has no committed ${PROJECT_FILE} with this id, and an id made up in CI would be lost with it: the next run would deploy a second copy.`,
 		[
 			`Run \`hobo up\` once on your machine and commit ${PROJECT_FILE}, then run CI again.`,
 		],
@@ -154,9 +166,10 @@ async function sameCheckoutCopy(
 		"grep",
 		"-lzF",
 		"--untracked",
+		"--no-exclude-standard",
 		projectId,
 		"--",
-		`*${PROJECT_FILE}`,
+		`:(glob)**/${PROJECT_FILE}`,
 	);
 	return holders
 		?.split("\0")
@@ -184,6 +197,11 @@ async function otherPlace(
 }
 
 async function sameRepository(left: string, right: string): Promise<boolean> {
+	const [leftTop, rightTop] = await Promise.all([
+		git(left, "rev-parse", "--show-toplevel"),
+		git(right, "rev-parse", "--show-toplevel"),
+	]);
+	if (!leftTop || !rightTop || leftTop === rightTop) return false;
 	const [leftOrigin, rightOrigin] = await Promise.all([
 		originOf(left),
 		originOf(right),
@@ -211,13 +229,15 @@ async function originOf(directory: string): Promise<string | undefined> {
 const rootCommits = (directory: string) =>
 	git(directory, "rev-list", "--max-parents=0", "HEAD");
 
-async function isUntracked(projectDir: string): Promise<boolean> {
-	const inside = await git(projectDir, "rev-parse", "--show-toplevel");
-	return (
-		inside !== undefined &&
-		(await git(projectDir, "ls-files", "--error-unmatch", PROJECT_FILE)) ===
-			undefined
-	);
+async function isUncommitted(
+	projectDir: string,
+	projectId: ParsedProjectId,
+): Promise<boolean> {
+	if (!(await git(projectDir, "rev-parse", "--show-toplevel"))) return false;
+	const committed = await git(projectDir, "show", `HEAD:./${PROJECT_FILE}`);
+	if (committed && parseJsonObject(committed).projectId === projectId)
+		return false;
+	return !(await isBundled(projectDir));
 }
 
 async function isBundled(projectDir: string): Promise<boolean> {

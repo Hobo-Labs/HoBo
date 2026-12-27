@@ -5,6 +5,7 @@ import type { CliContext } from "@hobo/commands";
 import {
 	createFixtureSession,
 	folderName,
+	readProjectId,
 	saveProjectId,
 } from "@hobo/commands";
 import { collectStream, deploymentImported } from "@hobo/control-plane";
@@ -276,6 +277,77 @@ describe("createImportCommand", () => {
 				"legacy-db",
 			]);
 		}, false);
+	});
+
+	it("refuses import for a folder name with reserved hosting without resources", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const { store } = runtime;
+			const session = createFixtureSession();
+			const deploymentId = folderName(cwd);
+			const stream = `deployment:${deploymentId}`;
+			await store.append(
+				stream,
+				[
+					{
+						type: "deployment.Requested",
+						data: { deploymentId, config: { budgetId: "budget-1" } },
+					},
+					{ type: "hosting.BudgetReserved", data: { deploymentId } },
+				],
+				{
+					expectedSeq: 0,
+					actor: session.principal,
+					tenant: session.tenant,
+				},
+			);
+			const before = await collectStream(store, stream);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const result = await cli.run(["import", "--json"], { cwd });
+			const refused = envelope(result.stdout);
+			expect(refused.code).toBe("HOBO_HOSTING_AUTHORITY_REQUIRED");
+			expect(readProjectId(cwd)).toBeUndefined();
+			expect(await collectStream(store, stream)).toEqual(before);
+		});
+	});
+
+	it("refuses import for a folder name with a different holder", async () => {
+		await withProject(async (cwd) => {
+			const runtime = createDefaultYardRuntime();
+			openStores.push(runtime.store as RuntimeLocalEventStore);
+			const { store } = runtime;
+			const session = createFixtureSession();
+			const deploymentId = folderName(cwd);
+			const stream = `deployment:${deploymentId}`;
+			await store.append(
+				stream,
+				[
+					{ type: "deployment.Held", data: { deploymentId } },
+					{
+						type: "deployment.Imported",
+						data: {
+							deploymentId,
+							bindleHash: `sha256:${"0".repeat(64)}`,
+							resources: ["private-db"],
+						},
+					},
+				],
+				{
+					expectedSeq: 0,
+					actor: { kind: "user", id: "user:other" },
+					tenant: session.tenant,
+				},
+			);
+			const before = await collectStream(store, stream);
+			const cli = createComposedHoboCli({ yardRuntime: runtime });
+			const result = await cli.run(["import", "--json"], { cwd });
+			const refused = envelope(result.stdout);
+			expect(refused.status).toBe("denied");
+			expect(JSON.stringify(refused)).not.toContain("private-db");
+			expect(readProjectId(cwd)).toBeUndefined();
+			expect(await collectStream(store, stream)).toEqual(before);
+		});
 	});
 
 	it("gives a project recorded under its folder name an id and the owner mark for its resources", async () => {
