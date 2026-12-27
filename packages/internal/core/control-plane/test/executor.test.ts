@@ -4,6 +4,7 @@ import {
 	createInProcessCredentialBroker,
 	createInProcessExecutor,
 	credentialScope,
+	type ExecResult,
 	type IacProgram,
 	type IacProvider,
 	isAmbientCredentialKey,
@@ -57,6 +58,10 @@ function cred(resourceId = "api") {
 			action: "apply",
 		}),
 	});
+}
+
+function outputLine(result: ExecResult) {
+	return result.events.find(({ type }) => type === "exec.Output")?.data.line;
 }
 
 describe("Executor: sandboxed preview+apply against an injected IacProvider", () => {
@@ -197,7 +202,8 @@ describe("Executor: sandboxed preview+apply against an injected IacProvider", ()
 			"exec.Succeeded",
 		]);
 		expect(result.outputs.endpoint).toBe("api.local");
-		expect(result.sandbox.ambientCredentials).toBe(false);
+		expect(result.sandbox).not.toHaveProperty("ambientCredentials");
+		expect(outputLine(result)).toContain("ambientCredentials=unchecked");
 		expect(result.sandbox.backend).toBe("in-process");
 	});
 
@@ -225,6 +231,7 @@ describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 		expect(result.status).toBe("failed");
 		if (result.status !== "failed") return;
 		expect(result.classification).toBe("fatal");
+		expect(result.sandbox.ambientCredentials).toBe(true);
 		expect(result.reason).toContain("sandbox.ambient_credentials");
 		expect(result.reason).toContain("AWS_ACCESS_KEY_ID");
 		expect(result.reason).toContain("CLOUDFLARE_API_TOKEN");
@@ -235,6 +242,7 @@ describe("Executor sandbox hardening (S2-03b): no ambient credentials", () => {
 		const result = await executor.run(program(), cred(), { ambientEnv: {} });
 		expect(result.status).toBe("succeeded");
 		expect(result.sandbox.ambientCredentials).toBe(false);
+		expect(outputLine(result)).toContain("ambientCredentials=false");
 		expect(isAmbientCredentialKey("TEAM_HOST_ACCESS_TOKEN")).toBe(true);
 	});
 
