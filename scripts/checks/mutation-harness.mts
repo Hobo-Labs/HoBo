@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import {
 	closeSync,
 	copyFileSync,
@@ -16,6 +16,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { runModelCheck } from "@hobo/model-check";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -56,7 +57,10 @@ function checkModel(
 		options,
 	);
 	if (result.error) throw result.error;
-	return { status: result.status, output: `${result.stdout}${result.stderr}` };
+	return {
+		status: result.status,
+		output: stripVTControlCharacters(`${result.stdout}${result.stderr}`),
+	};
 }
 
 function mutantConfig(
@@ -168,14 +172,14 @@ export interface CodeMutant {
 	killed?: (output: string) => boolean;
 }
 
-export function killCodeMutants(options: {
+export async function killCodeMutants(options: {
 	pkg: string;
 	config: string;
 	cases: readonly CodeMutant[];
 	restore: readonly string[];
 	env?: (scratch: string) => Record<string, string>;
 	timeoutMs?: number;
-}): void {
+}): Promise<void> {
 	const directory = realpathSync(
 		mkdtempSync(path.join(os.tmpdir(), "hobo-code-mutants-")),
 	);
@@ -209,12 +213,9 @@ export function killCodeMutants(options: {
 			for (const [source, text] of original)
 				writeFileSync(path.join(scratch, source), text);
 		};
-		const vitest = (test: string, pattern: string) => {
-			const result = spawnSync(
-				process.execPath,
+		const vitest = (test: string, pattern: string) =>
+			runVitest(
 				[
-					path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"),
-					"run",
 					path.join(scratch, test),
 					`--root=${scratch}`,
 					`--config=${options.config}`,
@@ -222,20 +223,8 @@ export function killCodeMutants(options: {
 					"--no-file-parallelism",
 					`--testNamePattern=${pattern}`,
 				],
-				{
-					cwd: REPO_ROOT,
-					env,
-					encoding: "utf8",
-					timeout: options.timeoutMs,
-					maxBuffer: 256 * 1024 * 1024,
-				},
+				{ env, timeoutMs: options.timeoutMs },
 			);
-			if (result.error) throw result.error;
-			return {
-				status: result.status,
-				output: `${result.stdout}${result.stderr}`,
-			};
-		};
 		for (const mutant of options.cases) {
 			reset();
 			const text = original.get(mutant.source) ?? "";
@@ -243,7 +232,7 @@ export function killCodeMutants(options: {
 				path.join(scratch, mutant.source),
 				mutate(text, mutant.label, mutant.before, mutant.after),
 			);
-			const result = vitest(mutant.test, mutant.pattern);
+			const result = await vitest(mutant.test, mutant.pattern);
 			const killed =
 				mutant.killed?.(result.output) ??
 				result.output.includes(mutant.pattern);
@@ -257,7 +246,7 @@ export function killCodeMutants(options: {
 		}
 		reset();
 		for (const test of options.restore) {
-			const result = vitest(test, ".*");
+			const result = await vitest(test, ".*");
 			if (result.status !== 0)
 				throw new Error(`restored ${test} failed\n${result.output}`);
 			process.stdout.write(`Restored implementation passed: ${test}\n`);
@@ -396,7 +385,7 @@ export function runCommand(
 	options: {
 		cwd?: string;
 		env?: NodeJS.ProcessEnv;
-		timeoutMs?: number;
+		timeoutMs?: number | undefined;
 		inherit?: boolean;
 		log?: string;
 	} = {},
@@ -429,7 +418,10 @@ export function runCommand(
 			if (timer) clearTimeout(timer);
 			resolve({
 				status,
-				output: descriptor === undefined ? "" : readFileSync(log, "utf8"),
+				output:
+					descriptor === undefined
+						? ""
+						: stripVTControlCharacters(readFileSync(log, "utf8")),
 			});
 		});
 	}).finally(() => {
@@ -455,10 +447,14 @@ export function runStateMachine(
 
 export function runVitest(
 	args: readonly string[],
-	options: { env?: NodeJS.ProcessEnv; timeoutMs?: number } = {},
+	options: {
+		env?: NodeJS.ProcessEnv;
+		timeoutMs?: number | undefined;
+		log?: string;
+	} = {},
 ): Promise<CommandResult> {
 	return runCommand(
-		"node",
+		process.execPath,
 		[path.join(REPO_ROOT, "node_modules/vitest/vitest.mjs"), "run", ...args],
 		{ ...options, cwd: REPO_ROOT },
 	);

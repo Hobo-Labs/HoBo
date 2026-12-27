@@ -59,7 +59,7 @@ killModelMutants(skill("models"), [
 const source = "src/promotion/service.ts";
 const verification = "test/promotion/verification.property.test.ts";
 const binding = "test/promotion/request-binding.property.test.ts";
-killCodeMutants({
+await killCodeMutants({
 	pkg: "packages/internal/cd/core",
 	config: skill("models/vitest.config.mts"),
 	restore: [binding, verification],
