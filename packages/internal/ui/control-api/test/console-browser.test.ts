@@ -97,6 +97,7 @@ it("waits for the page an action leads to, however late it opens", async () => {
 	})`);
 	await visitor.open(`${world.origin}/console/notes`);
 	await visitor.follow("Continue with example");
+	await visitor.heading("Notes");
 	const shown = () => page.locator("main li").count();
 	const before = await shown();
 

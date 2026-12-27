@@ -45,17 +45,6 @@ export async function tabTo(page: Page, name: string) {
 	throw new Error(`Keyboard focus never reached ${name}`);
 }
 
-export type ShownPage = Pick<
-	Page,
-	| "addInitScript"
-	| "exposeFunction"
-	| "getByLabel"
-	| "getByRole"
-	| "getByText"
-	| "locator"
-	| "waitForURL"
->;
-
 export async function openVisitor(
 	browser: Browser,
 	{
@@ -83,9 +72,16 @@ export async function openVisitor(
 		]);
 	};
 	const reach = (name: string) => tabTo(page, name);
-	const shown: ShownPage = page;
 	return {
-		page: shown,
+		page: {
+			addInitScript: page.addInitScript.bind(page),
+			exposeFunction: page.exposeFunction.bind(page),
+			getByLabel: page.getByLabel.bind(page),
+			getByRole: page.getByRole.bind(page),
+			getByText: page.getByText.bind(page),
+			locator: page.locator.bind(page),
+			waitForURL: page.waitForURL.bind(page),
+		},
 		problems,
 		enter,
 		tabTo: reach,
