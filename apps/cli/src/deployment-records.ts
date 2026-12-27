@@ -164,7 +164,7 @@ export function localStanding({
 		case "unsupervised":
 			return {
 				status: "unsupervised",
-				line: `still running locally at ${primaryUrl}, but the HoBo process that checks it has stopped`,
+				line: `unsupervised. Local containers are still running, but the HoBo worker has stopped and cannot confirm that ${primaryUrl} is serving requests`,
 				attention: {
 					code: "HOBO_LOCAL_DEPLOYMENT_UNSUPERVISED",
 					remediation: [

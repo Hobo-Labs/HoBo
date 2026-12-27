@@ -145,6 +145,10 @@ describe("hobo status", () => {
 				},
 			}).run(runInput([], {}, "status"));
 			expect(result).toMatchObject({ ok, status, code });
+			if (containersRun) {
+				expect(result.message).toContain("containers are still running");
+				expect(result.message).not.toContain("running locally at");
+			}
 		},
 	);
 
