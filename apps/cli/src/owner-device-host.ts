@@ -30,6 +30,7 @@ export type DeviceOptions = {
 	privatePreview?: boolean;
 	chatgptPreview?: boolean;
 	localDesktop?: boolean;
+	browserOpenTimeoutMs?: number;
 	invite?: (url: string) => void;
 	announce: (notice: DeviceNotice) => void;
 	signal?: AbortSignal;
@@ -89,12 +90,16 @@ export async function withOwnerDevice<T>(
 		},
 	);
 	let ended = false;
+	let browserDeadline: ReturnType<typeof setTimeout> | undefined;
+	let browserUnavailable = false;
 	function close() {
+		clearTimeout(browserDeadline);
 		ended = true;
 		active?.close();
 		resolveStart(undefined);
 	}
 	function start() {
+		clearTimeout(browserDeadline);
 		if (ended || active || options.signal?.aborted || Date.now() >= limit) {
 			close();
 			throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
@@ -144,6 +149,7 @@ export async function withOwnerDevice<T>(
 						Date.now() < limit
 					) {
 						if (req.method === "GET") {
+							clearTimeout(browserDeadline);
 							res.setHeader("referrer-policy", "same-origin");
 							res.setHeader(
 								"content-security-policy",
@@ -236,9 +242,18 @@ export async function withOwnerDevice<T>(
 		server.listen(options.port, local ? "127.0.0.1" : "0.0.0.0");
 		await once(server, "listening");
 		if (ended) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
-		if (invitation) options.invite?.(site.origin + invitation);
-		else start();
+		if (invitation) {
+			if (local && options.browserOpenTimeoutMs !== undefined) {
+				browserDeadline = setTimeout(() => {
+					browserUnavailable = true;
+					close();
+				}, options.browserOpenTimeoutMs);
+			}
+			options.invite?.(site.origin + invitation);
+		} else start();
 		const device = await started;
+		if (browserUnavailable)
+			throw new OwnerDeviceFailure("HOBO_OWNER_BROWSER_UNAVAILABLE");
 		if (!device) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		const approved = await device.paired;
 		checkOwnerSignal(options.signal);
