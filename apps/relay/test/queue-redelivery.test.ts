@@ -23,12 +23,6 @@ afterEach(async () => {
 		);
 });
 
-/**
- * The installed `@vercel/queue` client against a local stand-in for the queue
- * service, which records what the client asks of it. The callback is the
- * production one in miniature: forward the wakeup to a relay that answers
- * `relay()`, with the consumer's real `retry` policy.
- */
 async function deliver(relay: () => Response, deliveryCount: number) {
 	const calls: QueueCall[] = [];
 	const server = createServer((request, response) => {
@@ -113,8 +107,6 @@ describe("queue consumer redelivery", () => {
 				}),
 			1,
 		);
-		// One request to the relay; then the lease is moved out by 45 s, and the
-		// callback itself answers 200: nothing is thrown back at the queue.
 		expect(held.forwards).toBe(1);
 		expect(held.calls).toEqual([
 			{
@@ -124,7 +116,6 @@ describe("queue consumer redelivery", () => {
 			},
 		]);
 		expect(held.status).toBe(200);
-		// The rescheduled failure is still reported, by status, without secrets.
 		const line = String(log.mock.calls[0]?.[0]);
 		expect(JSON.parse(line)).toMatchObject({
 			event: "hobo_ci_queue_handoff_deferred",

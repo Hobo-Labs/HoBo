@@ -1,8 +1,8 @@
 # `@hobo/policy/posture`
 
 Observe-phase posture rules, the pure posture evaluator and the OSCAL
-assessment-results export (ADR-0182: D25). Dependency-free, like the rest of
-`@hobo/policy`. `@hobo/cd-core`'s Station-side posture service is the only caller
+assessment-results export (ADR-0182: D25). The only package it imports is
+`@hobo/core`. `@hobo/cd-core`'s Station-side posture service is the only caller
 that turns evaluations into journal records; agents never evaluate posture.
 
 | File | Holds |
@@ -63,6 +63,9 @@ output, no clock). For each rule × matching resource:
 - any failing clause makes the finding `noncompliant`, else any unknown
   makes it `unknown`, else `compliant`;
 - a rule that matches nothing yields one `not-applicable` finding.
+
+Resource attributes must hold only declared `observeFields` and no secrets,
+because `observed` copies their values into the finding.
 
 The summary state is the worst applicable finding. `noncompliantRatio` counts
 `unknown` against compliance (fail closed).

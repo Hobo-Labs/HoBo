@@ -1,10 +1,3 @@
-/**
- * The stateless relay composed for tests: the in-memory cache engine (which a
- * test can wipe), the configuration from an `env` source, an in-memory queue
- * with the platform's idempotency and delays, a GitHub stand-in that keeps
- * one workflow run and its jobs, and Sandbox drivers that keep VMs in a map.
- * Nothing is contacted.
- */
 import {
 	createHash,
 	createHmac,
@@ -126,10 +119,8 @@ function configuration(nowMs: number, accountId: string): string {
 	);
 }
 
-/** The owner's onboarding invitation the harness's config service holds. */
 export const INVITATION = "invitation-".padEnd(43, "x");
 
-/** The relay's configuration, as the `env` config source reads it. */
 export function relayEntries(
 	nowMs: number,
 	token: string,
@@ -195,7 +186,6 @@ type QueuedMessage = {
 
 const DAY_MS = 24 * 3_600_000;
 
-/** One GitHub job as the stand-in holds it. */
 type GithubJob = {
 	id: number;
 	status: "queued" | "in_progress" | "completed";
@@ -209,7 +199,6 @@ type GithubJob = {
 
 export type StatelessHarness = Awaited<ReturnType<typeof openStatelessRelay>>;
 
-/** Compose the relay over stand-ins; the clock starts now and moves only when told. */
 export async function openStatelessRelay(
 	options: {
 		accountId?: string;
@@ -238,7 +227,6 @@ export async function openStatelessRelay(
 			nowMs += ms;
 		},
 	};
-	// The cache: an engine the test can replace, as a flushed store would be.
 	let engine =
 		options.cacheEngine ?? createMemoryRedisExecutor({ now: () => nowMs });
 	const meter = meterExecutor({
@@ -257,7 +245,6 @@ export async function openStatelessRelay(
 	};
 	const cache = { backend, meter };
 
-	// The queue: idempotency keys are kept for the dedupe window, delays held.
 	const queued: QueuedMessage[] = [];
 	const seen = new Map<string, number>();
 	const sent: { topic: RelayQueueTopic; options: RelayQueueSendOptions }[] = [];
@@ -287,7 +274,6 @@ export async function openStatelessRelay(
 		});
 	};
 
-	// GitHub: one run, its jobs, and the runners the relay registered.
 	const jobs = new Map<number, GithubJob>();
 	const runners = new Map<number, string>();
 	const requests: string[] = [];
@@ -393,13 +379,11 @@ export async function openStatelessRelay(
 			)) ?? new Response(null, { status: 404 }),
 	};
 
-	// Vercel Sandbox: VMs by name.
 	const vms = new Map<
 		string,
 		{ sessionId: string; exitCode: number | null; stopped: boolean }
 	>();
 	const quotaTokens: string[] = [];
-	/** What each proxy VM counted itself, by name: its meter (ADR-0179 §10). */
 	const proxyMeters = new Map<string, { bytes: number; calls: number }>();
 	const discoveredScopes: {
 		name: string;
@@ -413,7 +397,6 @@ export async function openStatelessRelay(
 		proxyMeters,
 		meterReads: 0,
 		discoveredScopes,
-		/** False: the proxy VM does not answer its meter (it is already gone). */
 		proxyMeterAnswers: true,
 	};
 	const usage = (vcpus: number): SandboxUsage => ({
@@ -495,7 +478,6 @@ export async function openStatelessRelay(
 			)
 				throw new Error("proxy meter unavailable");
 			const leaseId = name.slice("hobo-proxy-".length);
-			// The VM holds the lease's derived token; it answers only to it.
 			if (!constantTimeEqual(token, relay.store.sandboxProxyToken(leaseId)))
 				throw new Error("proxy meter refused");
 			sandbox.meterReads += 1;
@@ -512,8 +494,6 @@ export async function openStatelessRelay(
 		},
 	};
 
-	// GitHub's App endpoints the relay calls with its App JWT (the delivery
-	// history and redelivery) and OAuth: nothing leaves the test.
 	const deliveries: {
 		id: number;
 		guid: string;
@@ -522,7 +502,6 @@ export async function openStatelessRelay(
 		delivered_at: string;
 	}[] = [];
 	const redeliveries: number[] = [];
-	/** GitHub's App delivery history answers 500 while set. */
 	const appApi = { down: false };
 	const fetch = async (
 		input: string | URL | Request,
@@ -584,7 +563,6 @@ export async function openStatelessRelay(
 	});
 
 	let delivery = 0;
-	/** POST a signed `workflow_job` webhook, as GitHub would. */
 	async function webhook(
 		action: "queued" | "in_progress" | "completed",
 		jobId: number,
@@ -628,7 +606,6 @@ export async function openStatelessRelay(
 		key: string | undefined;
 		message: string;
 	}[] = [];
-	/** Deliver every message due by now (and any they send that is due), oldest first. */
 	async function drain(topic?: RelayQueueTopic) {
 		let delivered = 0;
 		for (;;) {
@@ -644,7 +621,6 @@ export async function openStatelessRelay(
 			try {
 				await relay.run(parseRelayQueueMessage(due.payload));
 			} catch (error) {
-				// The platform would redeliver it with back-off; the test sees it.
 				failures.push({
 					topic: due.topic,
 					key: due.key,
@@ -675,15 +651,12 @@ export async function openStatelessRelay(
 		appApi,
 		webhook,
 		drain,
-		/** Deliver a message again, as an at-least-once queue may. */
 		async redeliver(payload: JsonValue) {
 			await relay.run(parseRelayQueueMessage(payload));
 		},
-		/** Empty the cache, as a lost Upstash database or a flushed Valkey would. */
 		wipeCache() {
 			engine = createMemoryRedisExecutor({ now: () => nowMs });
 		},
-		/** Advance the clock and deliver what fell due. */
 		async after(ms: number) {
 			nowMs += ms;
 			return drain();

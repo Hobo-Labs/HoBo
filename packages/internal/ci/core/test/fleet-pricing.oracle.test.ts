@@ -20,7 +20,7 @@ oracleProperty({
 		statement:
 			"Round a nonnegative exact USD invoice up once. Reject malformed or unrepresentable bounds.",
 		authority:
-			"packages/internal/ci/README.md, Routing and budgets; packages/pricing/src/decimal.ts, decimal wire grammar",
+			"packages/internal/ci/core/README.md, Routing and budgets; packages/internal/economics/pricing/src/decimal.ts, decimal wire grammar",
 		limits: "USD decimal strings converted to safe-integer microdollars.",
 	},
 	histories: [
@@ -163,7 +163,7 @@ oracleProperty({
 		statement:
 			"The account is quoted for one job using its live rate, included minutes, opening fee and UTC billing month. Its auditable scenario identifies the measured usage, scoped grant, agreement and evidence that support the invoice.",
 		authority:
-			"docs/design/ci-fleet-balancing.md, Financial models; @hobo/pricing PricingCatalog, ProviderAgreement, GrantScope and QuoteScenario contracts",
+			"https://linear.app/quickdeploy-ai/document/ci-fleet-balancing-archived-design-7967d43651b7, Financial models; @hobo/pricing PricingCatalog, ProviderAgreement, GrantScope and QuoteScenario contracts",
 		limits:
 			"A metered account and a monthly plan, first or later use, with full, depleted or partially consumed allowances.",
 	},
@@ -445,7 +445,7 @@ oracleProperty({
 		statement:
 			"A direct quote request must have a valid clock and whole positive runtime, covered in full by a provider observation. Its pricing engine cannot issue a paid invoice otherwise.",
 		authority:
-			"packages/internal/ci/README.md, Routing and budgets; docs/design/ci-fleet-balancing.md, Placement",
+			"packages/internal/ci/core/README.md, Routing and budgets; https://linear.app/quickdeploy-ai/document/ci-fleet-balancing-archived-design-7967d43651b7, Placement",
 		limits:
 			"One-minute evidence at whole-millisecond or native nanosecond precision and malformed request clocks and durations.",
 	},

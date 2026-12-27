@@ -11,42 +11,42 @@
     {
       "name": "HostedQueueDelivery",
       "file": "queue.cue",
-      "line": 13,
+      "line": 11,
       "supported": true
     },
     {
       "name": "HostedLeaseStepJob",
       "file": "queue.cue",
-      "line": 23,
+      "line": 21,
       "supported": true
     },
     {
       "name": "HostedLeaseStep",
       "file": "queue.cue",
-      "line": 34,
+      "line": 31,
       "supported": true
     },
     {
       "name": "HostedStrandedSweep",
       "file": "queue.cue",
-      "line": 42,
+      "line": 39,
       "supported": true
     },
     {
       "name": "HostedPlanUsage",
       "file": "queue.cue",
-      "line": 46,
+      "line": 43,
       "supported": true
     },
     {
       "name": "Queue",
       "file": "queue.cue",
-      "line": 58,
+      "line": 55,
       "supported": false,
       "unsupported": [
         {
           "construct": "object-disjunction",
-          "at": "queue.cue:58:1"
+          "at": "queue.cue:55:1"
         }
       ]
     }

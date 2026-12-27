@@ -191,7 +191,8 @@
 					"kind": "DeleteOptions",
 					"preconditions": {
 						"uid": "5b7f0c2e-0000-4000-8000-000000000001"
-					}
+					},
+					"propagationPolicy": "Background"
 				}
 			},
 			"response": {
@@ -904,7 +905,8 @@
 					"kind": "DeleteOptions",
 					"preconditions": {
 						"uid": "5b7f0c2e-0000-4000-8000-000000000007"
-					}
+					},
+					"propagationPolicy": "Background"
 				}
 			},
 			"response": {

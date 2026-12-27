@@ -17,11 +17,6 @@ import {
 	synthetic,
 } from "../../test/secret-capture-support.js";
 
-// The consumer side of the secret-capture MCP App pact: an MCP Apps host (and
-// a host with URL elicitation only) against the real app. Each recorded
-// interaction is realized by the app and its recorded body is a subset of
-// what the app answers.
-
 type Interaction = {
 	description: string;
 	providerState: string;
@@ -34,7 +29,6 @@ type Pact = {
 	interactions: Interaction[];
 };
 
-// The app's answers are JSON: a round trip reads them as the recorded shape.
 const roundTrip = <T>(text: string): T => JSON.parse(text);
 
 const pact: Pact = JSON.parse(
