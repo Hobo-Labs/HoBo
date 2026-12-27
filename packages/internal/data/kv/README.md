@@ -327,6 +327,8 @@ Everything runs offline. There is no live lane: the real-server lanes start a
 local `valkey-server`/`redis-server` on a free port and are skipped when no
 binary is present.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Layout
 
 | Path | Contents |

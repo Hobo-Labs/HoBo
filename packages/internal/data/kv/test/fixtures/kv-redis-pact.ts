@@ -1,8 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect } from "vitest";
 
-import pact from "../../contracts/pacts/kv-redis-executor.pact.json" with {
-	type: "json",
-};
 import { isJsonNumber } from "../../src/json.js";
 import {
 	type CommandTemplate,
@@ -30,8 +28,18 @@ export type KvPactInteraction = {
 	};
 };
 
-export const kvPactInteractions: readonly KvPactInteraction[] =
-	pact.interactions;
+const pact: { readonly interactions: readonly KvPactInteraction[] } =
+	JSON.parse(
+		readFileSync(
+			new URL(
+				"../../contracts/pacts/kv-redis-executor.pact.json",
+				import.meta.url,
+			),
+			"utf8",
+		),
+	);
+
+export const kvPactInteractions = pact.interactions;
 
 const ARRANGEMENTS = new Map<string, readonly RedisCommand[]>([
 	["an empty store", []],
