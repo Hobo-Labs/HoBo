@@ -11,9 +11,11 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statfsSync,
+	writeFileSync,
 	writeSync,
 } from "node:fs";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
 import { buildWorkspace } from "../dev/build-workspace.mts";
@@ -785,7 +787,25 @@ const VITEST_CONFIGS = [
 	"vitest.config.js",
 	"vitest.config.mjs",
 ];
+const VITEST_CONFIG_FLAG = /\s(?:--config|-c)(?:\s+|=)(["']?)([^\s"']+)\1/gu;
 const CONDITIONS = ["import", "node", "default", "require"];
+
+function vitestConfigsOf(
+	dir: string,
+	script: string,
+	files: ReadonlySet<string>,
+): readonly string[] {
+	return script.split(/&&|\|\||;/u).flatMap((command) => {
+		if (!/(?:^|\s)vitest(?:\s|$)/u.test(command)) return [];
+		const named = [...command.matchAll(VITEST_CONFIG_FLAG)].map((match) =>
+			posix.join(dir, match[2] ?? ""),
+		);
+		const configs =
+			named.length > 0 ? named : VITEST_CONFIGS.map((name) => `${dir}/${name}`);
+		const used = configs.find((path) => files.has(path));
+		return used === undefined ? [] : [used];
+	});
+}
 
 function withoutComments(source: string): string {
 	return source
@@ -963,6 +983,14 @@ function boundaryIdentifier(
 	);
 }
 
+const sharedEdges = new WeakMap<Repo, Map<string, Edges>>();
+
+function edgesOf(repo: Repo): Map<string, Edges> {
+	const known = sharedEdges.get(repo) ?? new Map<string, Edges>();
+	sharedEdges.set(repo, known);
+	return known;
+}
+
 export function createWalker(
 	repo: Repo,
 	changes: readonly string[] = [],
@@ -978,7 +1006,7 @@ export function createWalker(
 		for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir))
 			dirs.add(dir);
 	const manifests = new Map<string, JsonObject | undefined>();
-	const edgeCache = new Map<string, Edges>();
+	const edgeCache = edgesOf(repo);
 
 	const byDir = uniqueEntries(
 		repo.workspaces,
@@ -1193,15 +1221,31 @@ export function createWalker(
 
 	const rootImports = readRootImports(repo.read("package.json"));
 
+	const onlyHelpersOf = (owner: Workspace) =>
+		changes.length > 0 &&
+		changes.every(
+			(path) =>
+				ownerOf(path) === owner &&
+				CONFORMANCE_HELPER.test(path) &&
+				isolatedTest(path),
+		);
+
+	const helperEdges = new Map<string, Edges>();
 	function edges(file: string): Edges {
-		const cached = edgeCache.get(file);
+		const owner = ownerOf(file);
+		const helperMetadata =
+			owner !== undefined &&
+			file === `${owner.dir}/src/boundaries.ts` &&
+			onlyHelpersOf(owner);
+		const known = helperMetadata ? helperEdges : edgeCache;
+		const cached = known.get(file);
 		if (cached) return cached;
-		const result = computeEdges(file);
-		edgeCache.set(file, result);
+		const result = computeEdges(file, helperMetadata);
+		known.set(file, result);
 		return result;
 	}
 
-	function computeEdges(file: string): Edges {
+	function computeEdges(file: string, helperMetadata: boolean): Edges {
 		if (!CODE.test(file)) return { files: [], dirs: [] };
 		const source = repo.read(file);
 		if (source === undefined)
@@ -1256,20 +1300,10 @@ export function createWalker(
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
-		const helperMetadata =
-			owner &&
-			file === `${owner.dir}/src/boundaries.ts` &&
-			changes.length > 0 &&
-			changes.every(
-				(path) =>
-					ownerOf(path) === owner &&
-					CONFORMANCE_HELPER.test(path) &&
-					isolatedTest(path),
-			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		const literals: { literal: string; bases: string[]; bare: boolean }[] = [];
 		for (const match of text.matchAll(PATH_LITERAL)) {
-			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
+			if (helperMetadata && owner && boundaryIdentifier(text, match, owner.dir))
 				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
@@ -1441,6 +1475,25 @@ export function planDependentTests(
 		return { mode: "all", reason: lanes.reason };
 	const changedSet = new Set([...changed, ...(locked?.files ?? [])]);
 	const walker = createWalker(repo, [...changedSet], relocked);
+	const testScripts = new Map<string, string>();
+	for (const ws of repo.workspaces) {
+		const scripts = walker.manifestOf(ws)?.scripts;
+		if (isObject(scripts) && isString(scripts.test))
+			testScripts.set(ws.dir, scripts.test);
+	}
+	const sharedConfigs = new Set(
+		[...testScripts]
+			.filter(([dir]) => !isManualVerificationWorkspace(dir))
+			.flatMap(([dir, test]) => vitestConfigsOf(dir, test, repo.files))
+			.filter((config) => walker.ownerOf(config) === undefined),
+	);
+	const sharedMisses = new Set<string>();
+	for (const config of sharedConfigs)
+		if (walker.reaches(config, changedSet, true, sharedMisses) !== undefined)
+			return {
+				mode: "all",
+				reason: `${config}, which packages share, reaches this change`,
+			};
 	const changedPackages = new Set<string>();
 	const supportOwners = new Set<string>();
 	const isolatedOwners = new Set<string>();
@@ -1563,9 +1616,8 @@ export function planDependentTests(
 		const misses = lenient ? lenientMisses : strictMisses;
 		if (isManualVerificationWorkspace(dir)) continue;
 		const ws = repo.workspaces.find((entry) => entry.dir === dir);
-		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
-		const test = isObject(scripts) ? scripts.test : undefined;
-		if (!isString(test)) continue;
+		const test = testScripts.get(dir);
+		if (test === undefined) continue;
 		const canSelectFiles = PLAIN_VITEST.test(test.trim());
 		let runtimeTests: ReadonlySet<string> | undefined;
 		const hasRuntimeFixtures = dir === COMMANDS || dir === CODEGEN;
@@ -1578,12 +1630,11 @@ export function planDependentTests(
 			full.push(dir);
 			continue;
 		}
-		const config = VITEST_CONFIGS.map((name) => `${dir}/${name}`).find((path) =>
-			repo.files.has(path),
-		);
 		if (
-			config &&
-			walker.reaches(config, changedSet, lenient, misses) !== undefined
+			vitestConfigsOf(dir, test, repo.files).some(
+				(config) =>
+					walker.reaches(config, changedSet, lenient, misses) !== undefined,
+			)
 		) {
 			full.push(dir);
 			continue;
@@ -1937,6 +1988,7 @@ const CHROMIUM_TEST_FILES = new Map([
 		[
 			"test/admin-pages.test.ts",
 			"test/application-browser.test.ts",
+			"test/audit-pages.test.ts",
 			"test/capability-pages.test.ts",
 			"test/catalog-pages.test.ts",
 			"test/console-browser.test.ts",
@@ -1945,6 +1997,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/marketplace-pages.test.ts",
 			"test/member-pages.test.ts",
 			"test/organization-pages.test.ts",
+			"test/project-pages.test.ts",
 		],
 	],
 	[
@@ -1995,18 +2048,29 @@ function runPlan(
 		const exit = installChromiumForWorkspaceTests([plan]);
 		if (exit !== 0) return exit;
 	}
+	const concurrency = process.env.HOBO_TURBO_CONCURRENCY ?? "100%";
+	const parent =
+		memoryScratchParent(concurrentTasks(concurrency)) ??
+		diskScratchParent(process.env.LANE_TMP ?? tmpdir());
+	const scratch = mkdtempSync(join(parent, SHARD_SCRATCH_PREFIX));
+	const env = { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
 	let status = 0;
-	for (const args of planCommands(
-		plan,
-		turboArgs,
-		process.env.HOBO_TURBO_CONCURRENCY ?? "100%",
-		turboTestGraph,
-		buildConcurrencyFromEnv(),
-	)) {
-		const { command, prefix } = workspaceTurbo(args);
-		console.log(`$ ${command} ${prefix.join(" ")}`);
-		const exit = spawnSync(command, prefix, { stdio: "inherit" }).status ?? 1;
-		if (exit !== 0) status = exit;
+	try {
+		for (const args of planCommands(
+			plan,
+			turboArgs,
+			concurrency,
+			turboTestGraph,
+			buildConcurrencyFromEnv(),
+		)) {
+			const { command, prefix } = workspaceTurbo(args);
+			console.log(`$ ${command} ${prefix.join(" ")}`);
+			const exit =
+				spawnSync(command, prefix, { stdio: "inherit", env }).status ?? 1;
+			if (exit !== 0) status = exit;
+		}
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
 	}
 	return status;
 }
@@ -2265,28 +2329,137 @@ function hasGitAncestor(dir: string): boolean {
 	}
 }
 
-const MAX_SHARD_SCRATCH_PATH_BYTES = 37;
+const MAX_SHARD_SCRATCH_PATH_BYTES = 27;
 const SHARD_SCRATCH_PREFIX = "hs-";
 
-function workspaceScratchParent(preferred: string): string {
-	for (const dir of new Set([tmpdir(), "/tmp", preferred, "/dev/shm"])) {
+const MEMORY_SCRATCH = "/dev/shm";
+const TMPFS_MAGIC = 0x01021994;
+const MEMORY_SCRATCH_MIB_PER_COMMAND = 512;
+const TEST_PROCESS_MIB_PER_COMMAND = 1536;
+
+export function unreclaimableCgroupMib(
+	currentBytes: string,
+	stat: string,
+): number {
+	const cached = [...stat.matchAll(/^(?:in)?active_file (\d+)$/gmu)].reduce(
+		(bytes, [, count]) => bytes + Number(count),
+		0,
+	);
+	return Math.max(0, Math.ceil((Number(currentBytes) - cached) / MIB));
+}
+
+function availableMemoryMib(): number {
+	const host = Math.floor(freemem() / MIB);
+	const limit = cgroupMemoryMaxMb();
+	if (limit === undefined) return host;
+	const read = (file: string) => readFileSync(`/sys/fs/cgroup/${file}`, "utf8");
+	return Math.min(
+		host,
+		limit - unreclaimableCgroupMib(read("memory.current"), read("memory.stat")),
+	);
+}
+
+function runsScriptsFrom(directory: string): boolean {
+	const probe = mkdtempSync(join(directory, "exec-"));
+	try {
+		const script = join(probe, "probe");
+		writeFileSync(script, "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+		return spawnSync(script, { stdio: "ignore" }).status === 0;
+	} finally {
+		rmSync(probe, { recursive: true, force: true });
+	}
+}
+
+const memoryScratchProbes = {
+	directory: MEMORY_SCRATCH,
+	fileSystem: (directory: string) => {
+		const { type, bavail, bsize } = statfsSync(directory);
+		return {
+			inMemory: type === TMPFS_MAGIC,
+			freeMib: Math.floor((bavail * bsize) / MIB),
+		};
+	},
+	runsScripts: runsScriptsFrom,
+	availableMib: availableMemoryMib,
+};
+
+export function memoryScratchRefusal(
+	{ starting, running = 0 }: Readonly<{ starting: number; running?: number }>,
+	probes: Partial<typeof memoryScratchProbes> = {},
+): string | undefined {
+	const { directory, fileSystem, runsScripts, availableMib } = {
+		...memoryScratchProbes,
+		...probes,
+	};
+	const files = (starting + running) * MEMORY_SCRATCH_MIB_PER_COMMAND;
+	const memory = files + starting * TEST_PROCESS_MIB_PER_COMMAND;
+	try {
+		const { inMemory, freeMib } = fileSystem(directory);
+		if (!inMemory) return `${directory} is not held in memory`;
+		if (freeMib < files)
+			return `${directory} has ${freeMib} MiB free of the ${files} MiB that the running commands may need`;
+		const available = availableMib();
+		if (available < memory)
+			return `the runner has ${available} MiB of memory left of the ${memory} MiB that the running commands may need`;
+		if (!runsScripts(directory)) return `${directory} cannot run a script`;
+		return undefined;
+	} catch (error) {
+		return `${directory} is unusable: ${error instanceof Error ? error.message : String(error)}`;
+	}
+}
+
+let diskNoticeShown = false;
+
+function memoryScratchParent(
+	starting: number,
+	running = 0,
+): string | undefined {
+	const refusal = memoryScratchRefusal({ starting, running });
+	if (refusal === undefined) return MEMORY_SCRATCH;
+	const command = diskNoticeShown
+		? ""
+		: "::notice title=Workspace tests keep their files on disk::";
+	diskNoticeShown = true;
+	console.log(
+		`${command}${refusal}. Every SQLite commit in tests on disk waits for it.`,
+	);
+	return undefined;
+}
+
+export function concurrentTasks(
+	concurrency: string,
+	cpus: number = availableParallelism(),
+): number {
+	const share = /^(\d+(?:\.\d+)?)%$/u.exec(concurrency)?.[1];
+	const tasks =
+		share === undefined ? Number(concurrency) : (cpus * Number(share)) / 100;
+	return Number.isFinite(tasks) ? Math.max(1, Math.floor(tasks)) : cpus;
+}
+
+export function diskScratchPath(dir: string): string | undefined {
+	const canonical = realpathSync(dir);
+	if (
+		canonical === MEMORY_SCRATCH ||
+		canonical.startsWith(`${MEMORY_SCRATCH}/`) ||
+		Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
+			MAX_SHARD_SCRATCH_PATH_BYTES
+	)
+		return undefined;
+	return canonical;
+}
+
+function diskScratchParent(preferred: string): string {
+	for (const dir of new Set([tmpdir(), "/tmp", preferred, "/var/tmp"])) {
 		if (!isAbsolute(dir)) continue;
 		try {
-			const canonical = realpathSync(dir);
-			if (
-				Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
-				MAX_SHARD_SCRATCH_PATH_BYTES
-			)
-				continue;
+			const canonical = diskScratchPath(dir);
+			if (!canonical) continue;
 			accessSync(canonical, constants.W_OK | constants.X_OK);
-			const git = spawnSync(
-				"git",
-				["-C", canonical, "rev-parse", "--git-dir"],
-				{
-					encoding: "utf8",
-					env: { ...process.env, LC_ALL: "C" },
-				},
-			);
+			const git = spawnSync("git", ["rev-parse", "--git-dir"], {
+				cwd: canonical,
+				encoding: "utf8",
+				env: { ...process.env, LC_ALL: "C" },
+			});
 			if (
 				git.status === 128 &&
 				/not a git repository/u.test(git.stderr) &&
@@ -2363,7 +2536,7 @@ async function runWorkspaceShards(
 		);
 	timing({ phase: "plan", commands: work });
 	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
-	const scratchParent = workspaceScratchParent(root);
+	let running = 0;
 	if (shared.build.length > 0) {
 		const started = performance.now();
 		const packages = shared.build
@@ -2408,7 +2581,13 @@ async function runWorkspaceShards(
 		const dir = join(root, `workspace-shard-${item.shard}`);
 		mkdirSync(dir, { recursive: true });
 		const log = join(dir, `command-${item.position}.log`);
-		const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
+		const scratch = mkdtempSync(
+			join(
+				memoryScratchParent(1, running) ?? diskScratchParent(root),
+				SHARD_SCRATCH_PREFIX,
+			),
+		);
+		running += 1;
 		const state = join(scratch, "state");
 		const config = join(scratch, "config");
 		mkdirSync(state, { mode: 0o700 });
@@ -2444,6 +2623,7 @@ async function runWorkspaceShards(
 				child.once("close", (exit) => resolve(exit ?? 1));
 			});
 		} finally {
+			running -= 1;
 			closeSync(fd);
 			rmSync(scratch, { recursive: true, force: true });
 		}

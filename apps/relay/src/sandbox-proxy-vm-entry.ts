@@ -12,20 +12,15 @@ const readyPath = "/vercel/sandbox/.hobo-ci-proxy-ready";
 type StartupStage = "marker" | "read_config" | "parse_config" | "listen";
 let stage: StartupStage = "marker";
 async function fail(failed: StartupStage) {
-	// Only a fixed stage is emitted. Config, tokens and exception text stay private.
 	await writeFile(failurePath, failed, { mode: 0o600 }).catch(() => undefined);
 	try {
 		process.stderr.write(
 			`${JSON.stringify({ event: "hobo_ci_proxy_start_failure", stage: failed })}\n`,
 		);
-	} catch {
-		// Telemetry must not change shutdown.
-	}
+	} catch {}
 	process.exitCode = 1;
 }
 try {
-	// A persistent external intent still fences launch; this guard prevents a
-	// second process from consuming a re-uploaded credential in the same VM.
 	const marker = await open(
 		"/vercel/sandbox/.hobo-ci-proxy-started",
 		"wx",
@@ -42,7 +37,6 @@ try {
 	const config = parseProxyVmConfig(JSON.parse(raw));
 	const server = createSandboxProxyVmServer(config);
 	stage = "listen";
-	// A failed listener must not continue serving a partially broken proxy.
 	installProxyFatalErrorHandler(server, () => fail("listen"));
 	server.once("listening", () => {
 		void writeFile(readyPath, nonce, { mode: 0o600 }).catch(() =>

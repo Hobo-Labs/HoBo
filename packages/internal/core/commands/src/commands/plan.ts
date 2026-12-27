@@ -29,7 +29,8 @@ import {
 	projectCostsAndQuotes,
 } from "../cloud/costs.js";
 import { withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { loadProjectManifest } from "../cloud/manifest.js";
+import { deploymentIdFor } from "../cloud/project-id.js";
 import { stubResult } from "../cloud/stub.js";
 import {
 	changeSummaryLine,

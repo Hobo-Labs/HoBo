@@ -48,8 +48,17 @@ import "strings"
 	reason!:         #Reason
 	idempotencyKey!: #RequestKey
 }
-#DeliveryAction:   #PromoteOriginAction | #ApproveAction | #RejectAction | #AbortAction | #RetryVerificationAction | #RollbackAction
-#ProposableAction: #RejectAction | #AbortAction | #RetryVerificationAction | #RollbackAction
+#CanaryTrialAction: {
+	verb!:           "canary-trial"
+	id!:             #PromotionId
+	campId!:         #CampId
+	mode!:           "manual" | "preauthorized"
+	scope!:          string & =~"^[a-f0-9]{64}$"
+	reason!:         #Reason
+	idempotencyKey!: #RequestKey
+}
+#DeliveryAction:   #PromoteOriginAction | #ApproveAction | #RejectAction | #AbortAction | #RetryVerificationAction | #RollbackAction | #CanaryTrialAction
+#ProposableAction: #RejectAction | #AbortAction | #RetryVerificationAction | #RollbackAction | #CanaryTrialAction
 
 #DeliveryActionProposed: {
 	proposalId!: #ProposalId

@@ -63,6 +63,7 @@ async function child() {
 	let deployment = false;
 	let revocations = 0;
 	const deposited: Record<string, string> = {};
+	const checkedAbsent = new Set<string>();
 	let sources: Record<string, string> = {};
 	const observed: string[] = [];
 	globalThis.fetch = async (input, init) => {
@@ -93,6 +94,7 @@ async function child() {
 			);
 			revocations++;
 			grant = false;
+			checkedAbsent.clear();
 			return Response.json({});
 		}
 		if (
@@ -102,9 +104,21 @@ async function child() {
 				"Bearer synthetic-write-token-0123456789"
 		) {
 			const name = url.pathname.split("/").at(-1);
-			assert(name && request.method === "POST");
+			assert(name && url.pathname === "/api/v4/secrets/" + name);
+			assert(!Object.hasOwn(deposited, name));
+			if (request.method === "GET") {
+				assert.equal(url.searchParams.get("viewSecretValue"), "false");
+				assert.equal(url.searchParams.get("secretPath"), "/hobo-ci-relay");
+				checkedAbsent.add(name);
+				return Response.json({}, { status: 404 });
+			}
+			assert.equal(request.method, "POST");
+			assert(checkedAbsent.delete(name));
 			const value = await request.json();
 			assert.equal(value.secretPath, "/hobo-ci-relay");
+			assert.deepEqual(value.secretMetadata, [
+				{ key: "managed-by", value: "hobo" },
+			]);
 			deposited[name] = value.secretValue;
 			if (dropReply) {
 				droppedWrites++;

@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { bundleVendorImport } from "../release/bundle-distribution.mts";
 import { distributionNames, distributions } from "../release/distributions.mts";
 import { loadNpmScopeMap } from "../release/npm-publish-scope.mts";
@@ -25,6 +26,12 @@ import {
 	stageSdkArtifactsDir,
 	verifyStagedSdkArtifacts,
 } from "../release/stage-sdk-artifacts.mts";
+
+readsLiveTree(
+	"**/package.json",
+	"packages/internal/core/patterns/**",
+	"packages/internal/core/patterns/**/.*",
+);
 
 describe("stage-sdk-artifacts", () => {
 	it("keeps the AWS Yard SDK separate from Alchemy's optional AWS peer in either order", () => {

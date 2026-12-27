@@ -1,6 +1,7 @@
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { deploymentIdFor } from "@hobo/commands";
 import {
 	placementRecommendation,
 	placementRecommendationView,
@@ -89,7 +90,10 @@ beforeEach(async () => {
 	cli = createComposedHoboCli({ yardRuntime: runtime });
 	agentCli = createComposedHoboCli({ yardRuntime: runtime, ownerAbsent: true });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(async () => {
+	vi.useRealTimers();
+	await rm(root, { recursive: true, force: true });
+});
 
 type App = typeof stateful | typeof stateless;
 
@@ -214,12 +218,12 @@ describe("CLI and MCP clients", () => {
 		const up = await cli.run(["up", "--json"], { cwd });
 		expect(up.exitCode).toBe(0);
 		const journal = () =>
-			Array.fromAsync(runtime.store.read("deployment:assistant"));
+			Array.fromAsync(runtime.store.read(`deployment:${deploymentIdFor(cwd)}`));
 		const before = await journal();
 		const { data } = await ask(cwd, "down", "--what-if");
 		expect(data).toEqual({
 			command: "down",
-			deploymentId: "assistant",
+			deploymentId: deploymentIdFor(cwd),
 			execution: { mode: "simulation", availability: "available" },
 			whatIf: true,
 			wouldDestroy: ["files", "server"],
@@ -276,7 +280,7 @@ describe("an offer decision", () => {
 	const effects = async (projectDir: string) => ({
 		decisions: await readOfferEvents({ home, projectDir }),
 		deployment: await Array.fromAsync(
-			runtime.store.read("deployment:assistant"),
+			runtime.store.read(`deployment:${deploymentIdFor(projectDir)}`),
 		),
 		requests: fetched.mock.calls.length,
 	});

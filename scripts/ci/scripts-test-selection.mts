@@ -9,7 +9,7 @@ import {
 } from "../lib/manual-verification-tests.mts";
 import { readStdin } from "../lib/read-stdin.mts";
 import { createWalker, type Repo } from "./dependent-tests.mts";
-import { readWorkspaces, type Workspace } from "./job-scope.mts";
+import { readWorkspaces } from "./job-scope.mts";
 
 export const SCRIPTS_TEST = /^scripts\/test\/[^/]+\.test\.ts$/u;
 export const SCRIPTS_TEST_SHARDS = 4;
@@ -79,6 +79,11 @@ type References = Readonly<{
 	globbed: readonly string[];
 }>;
 
+type Named = Readonly<{
+	files: ReadonlySet<string>;
+	globs: readonly string[];
+}>;
+
 type Inputs = Readonly<{
 	files: ReadonlySet<string>;
 	dirs: readonly string[];
@@ -92,6 +97,7 @@ const INTERPOLATION = /\$\{[^}]*\}/u;
 const PATH_CALL = /\b(?:join|resolve|URL)\(([^()]*)\)/gu;
 const SHELL_PATH = /(?:\.{1,2}\/)?[\w@.-]+(?:\/[\w@.*-]+)+/gu;
 const GLOB_CALL = /\bglobSync\(\s*(["'`])([^"'`$]+)\1/gu;
+const LIVE_CALL = /\breadsLiveTree\(([^()]*)\)/gu;
 const GLOB_TEXT = /^[\w@.\-/*{},]+$/u;
 const ONLY_DOTS = /^(?:\.{1,2}\/?)+$/u;
 const LINE_COMMENT = /^[ \t]*\/\/.*$/gmu;
@@ -208,7 +214,12 @@ export function createScriptsTestGraph(repo: Repo) {
 			globs: [...into.globs],
 			globbed:
 				CODE.test(file) && owner === undefined
-					? [...source.matchAll(GLOB_CALL)].map(([, , glob = ""]) => glob)
+					? [
+							...[...source.matchAll(GLOB_CALL)].map(([, , glob = ""]) => glob),
+							...[...source.matchAll(LIVE_CALL)].flatMap(([, args = ""]) =>
+								[...args.matchAll(STRING)].map(([, , glob = ""]) => glob),
+							),
+						]
 					: [],
 		};
 		cache.set(file, result);
@@ -244,7 +255,22 @@ export function createScriptsTestGraph(repo: Repo) {
 		return files;
 	}
 
-	return { inputs, imports, references };
+	const namedBy = new Map<string, Named>();
+	function named(entry: string): Named {
+		const cached = namedBy.get(entry);
+		if (cached) return cached;
+		const own = [...imports(entry)]
+			.filter((file) => walker.ownerOf(file) === undefined)
+			.map(references);
+		const result = {
+			files: new Set(own.flatMap(({ files }) => files)),
+			globs: [...new Set(own.flatMap(({ globbed }) => globbed))],
+		};
+		namedBy.set(entry, result);
+		return result;
+	}
+
+	return { inputs, imports, named, ownerOf: walker.ownerOf };
 }
 
 const graphs = new WeakMap<Repo, ReturnType<typeof createScriptsTestGraph>>();
@@ -337,7 +363,9 @@ export function selectScriptsTests(
 						inputs.globs.some((glob) => posix.matchesGlob(path, glob))
 					: path === ".github/workflows/actions.lock"
 						? inputs.files.has(path)
-						: covers(inputs, path);
+						: covers(inputs, path) ||
+							(graph.ownerOf(path) !== undefined &&
+								reachesTest(graph, test, path));
 			if (!selected) continue;
 			traced.add(path);
 			if (!reasons.has(test)) reasons.set(test, `reads ${path}`);
@@ -392,14 +420,11 @@ export function readScriptsRepo(): Repo {
 	});
 	if (listed.status !== 0)
 		throw new Error("scripts-test-selection: git ls-files failed");
-	let workspaces: Workspace[] = [];
-	try {
-		workspaces = readWorkspaces();
-	} catch {
-		workspaces = [];
-	}
+	const files = new Set(
+		listed.stdout.split("\0").filter((path) => path !== ""),
+	);
 	return {
-		files: new Set(listed.stdout.split("\0").filter((path) => path !== "")),
+		files,
 		read: (path) => {
 			try {
 				return readFileSync(path, "utf8");
@@ -407,7 +432,7 @@ export function readScriptsRepo(): Repo {
 				return undefined;
 			}
 		},
-		workspaces,
+		workspaces: files.has("pnpm-workspace.yaml") ? readWorkspaces() : [],
 	};
 }
 
@@ -418,28 +443,51 @@ export function reachedScriptsTests(
 	const changed = [
 		...new Set(changedPaths.map((path) => path.trim()).filter(Boolean)),
 	];
-	const inWorkspace = (path: string) =>
-		repo.workspaces.some(({ dir }) => path.startsWith(`${dir}/`));
-	const packaged = changed.filter(inWorkspace);
-	const shared = changed.filter((path) => !inWorkspace(path));
 	const graph = createScriptsTestGraph({
 		...repo,
 		files: new Set([...repo.files, ...changed]),
 	});
-	const names = (test: string, path: string) =>
-		[...graph.imports(test)].some((file) => {
-			if (inWorkspace(file)) return false;
-			const { files, globbed } = graph.references(file);
-			return (
-				files.includes(path) ||
-				globbed.some((glob) => posix.matchesGlob(path, glob))
-			);
-		});
-	return scriptsTests(repo).filter(
-		(test) =>
-			shared.some((path) => covers(graph.inputs(test), path)) ||
-			packaged.some((path) => names(test, path)),
+	return scriptsTests(repo).filter((test) =>
+		changed.some((path) => reachesTest(graph, test, path)),
 	);
+}
+
+function reachesTest(
+	graph: ReturnType<typeof createScriptsTestGraph>,
+	test: string,
+	path: string,
+): boolean {
+	if (graph.ownerOf(path) === undefined)
+		return covers(graph.inputs(test), path);
+	const { files, globs } = graph.named(test);
+	return files.has(path) || globs.some((glob) => posix.matchesGlob(path, glob));
+}
+
+export function unselectedReads(
+	reads: ReadonlyMap<string, ReadonlySet<string>>,
+	repo: Repo,
+): ReadonlyMap<string, readonly string[]> {
+	const graph = scriptsTestGraph(repo);
+	const packaged = [...repo.files].filter((path) => graph.ownerOf(path));
+	const tracked = new Set(packaged);
+	const below = new Map<string, readonly string[]>();
+	const filesBelow = (dir: string) => {
+		const known =
+			below.get(dir) ?? packaged.filter((file) => file.startsWith(`${dir}/`));
+		below.set(dir, known);
+		return known;
+	};
+	const found = new Map<string, readonly string[]>();
+	for (const [test, paths] of reads) {
+		const files = [...paths].flatMap((path) =>
+			tracked.has(path) ? [path] : filesBelow(path),
+		);
+		const missed = [...new Set(files)].filter(
+			(path) => !reachesTest(graph, test, path),
+		);
+		if (missed.length > 0) found.set(test, missed.sort());
+	}
+	return found;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

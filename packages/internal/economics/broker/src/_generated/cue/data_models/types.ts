@@ -56,9 +56,6 @@ repository?: string
 target: ("argo-cd" | "flux")
 }
 export interface ConnectorConfig {
-/**
- * A reference into the token broker / secret store, never a raw secret.
- */
 credential_ref?: string
 display_name: string
 enabled?: boolean

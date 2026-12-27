@@ -12,7 +12,10 @@ import { dirname, join, relative } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { isMutationRun } from "../lib/package-suite.mts";
+
+readsLiveTree("**/package.json");
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const vitest = join(root, "node_modules/vitest/vitest.mjs");

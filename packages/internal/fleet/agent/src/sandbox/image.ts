@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import {
 	existsSync,
 	lchownSync,
@@ -14,6 +14,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { PathEscapeError, resolveInside } from "@hobo/core/contained-path";
+import { inOwnDirectory } from "./agent-directory.js";
 
 export type ImageStore = Readonly<{
 	rootfs(image: string): Promise<string>;
@@ -231,6 +232,10 @@ export const RATE_LIMIT_MIRRORS = {
 	"registry-1.docker.io": "mirror.gcr.io",
 } as const satisfies Readonly<Record<string, string>>;
 
+export function imageWork(cacheDir: string): string {
+	return join(cacheDir, "work");
+}
+
 export function createRegistryImageStore(
 	options: Readonly<{
 		cacheDir: string;
@@ -359,10 +364,9 @@ export function createRegistryImageStore(
 		const root = join(rootfsDir, top.digest.slice(7));
 		if (existsSync(root)) return root;
 		mkdirSync(rootfsDir, { recursive: true, mode: 0o711 });
-		const work = `${root}.partial-${randomBytes(4).toString("hex")}`;
-		const unpacked = join(work, "rootfs");
-		mkdirSync(unpacked, { recursive: true });
-		try {
+		return inOwnDirectory(imageWork(options.cacheDir), async (work) => {
+			const unpacked = join(work, "rootfs");
+			mkdirSync(unpacked);
 			for (const [index, layer] of layers.entries()) {
 				const bytes = await get(
 					reference,
@@ -386,9 +390,7 @@ export function createRegistryImageStore(
 				if (!existsSync(root)) throw error;
 			}
 			return root;
-		} finally {
-			rmSync(work, { recursive: true, force: true });
-		}
+		});
 	}
 
 	return {

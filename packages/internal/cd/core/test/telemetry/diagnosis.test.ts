@@ -20,7 +20,7 @@ const service = {
 const deployment = {
 	stationId: "station",
 	yardId: "yard",
-	campId: "camp",
+	campId: "edge/camp",
 	provider: "aws",
 	region: "us-west-1",
 	baseline: release,

@@ -1,13 +1,11 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	bootstrapDefaultProviders,
 	createDefaultYardRuntime,
 	type DefaultYardRuntimeOptions,
-	toRegistrableProvider,
+	defaultProviders,
 } from "./compose.js";
-import { createBareMetalProvider } from "./local-provider.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
 
 export async function openHomeRuntime(
@@ -18,16 +16,17 @@ export async function openHomeRuntime(
 		options.dataDir ?? (home === undefined ? undefined : join(home, "runtime"));
 	if (dataDir !== undefined)
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+	const composed = {
+		...(home !== undefined && { hoboHome: home }),
+		...options,
+	};
 	const runtime =
 		dataDir === undefined
-			? createDefaultYardRuntime(options)
+			? createDefaultYardRuntime(composed)
 			: await withLocalStateLockQueued(
 					join(dataDir, "open-lock.sqlite"),
-					async () => createDefaultYardRuntime({ ...options, dataDir }),
+					async () => createDefaultYardRuntime({ ...composed, dataDir }),
 				);
-	await bootstrapDefaultProviders(runtime, [
-		toRegistrableProvider(createCloudflareProvider()),
-		createBareMetalProvider(),
-	]);
+	await bootstrapDefaultProviders(runtime, defaultProviders());
 	return runtime;
 }

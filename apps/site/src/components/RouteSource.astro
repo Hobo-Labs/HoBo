@@ -1,0 +1,23 @@
+---
+import type { ComponentProps } from "astro/types";
+import Icon from "./ExampleIcon.astro";
+
+interface Props {
+	icon: ComponentProps<typeof Icon>["name"];
+	name: string;
+	source: string;
+}
+const { icon, name, source } = Astro.props;
+---
+
+<button
+	type="button"
+	class="route-start"
+	data-node="source"
+	aria-label={"Switch app · " + name}
+	aria-haspopup="dialog"
+>
+	<span class="route-document"><Icon name={icon} size={38} /></span>
+	<i class="node-tool"><Icon name="switch" size={14} /></i>
+	<strong>{source}<span>Switch app</span></strong>
+</button>

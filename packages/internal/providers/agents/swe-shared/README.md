@@ -38,3 +38,7 @@ event store rather than from live agent state.
 ## Offline transcript replay
 
 Each adapter selects a session ID and an ordered recording. `createTranscriptAgent` replays updates and permission decisions with fresh observations per session. Five adapters use independent copies of the edit-and-test recording. Gemini supplies its own sequence. Callers can override either default.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

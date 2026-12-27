@@ -1,24 +1,3 @@
-/**
- * The CD project's declaration: what `hobo cd up` (or `hobo up` here)
- * converges. HoBo.CD as an app (packages/hobo/CD.md, `hobo serve cd`):
- *
- * - `cd-api`: the CD service's HTTP surface — the `/v1/cd/` read API, the
- *   agent delivery feed, `/healthz` and `/readyz`.
- * - `cd-tick`: the tick that runs the conductor's reconcile passes.
- * - `cd-journal`: a generic data resource. `cdJournal` below describes the
- *   intended PostgreSQL requirement, but is not wired into this Bindle yet.
- * - `cd-config`: the provider connections CD deploys with (the Vercel
- *   junction's references), read only.
- *
- * Continuity annotations are the policy the journal's fleet runs by (fenced
- * writes, standbys, scheduled backups); independent failure domains are the
- * placement's to establish, and are reported when unverified.
- *
- * Nothing here names a provider; Vercel is the default *connection* `hobo cd
- * up` makes, chosen where the deploy runs. Loaded by the Bindle loader, not
- * compiled by this package's `tsc`.
- */
-
 import { postgres } from "@hobo/data-postgres";
 import { bindle } from "@hobo-labs/sdk";
 

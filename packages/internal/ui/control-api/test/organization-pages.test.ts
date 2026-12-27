@@ -11,7 +11,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { organizationPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/organizations";
@@ -138,55 +138,44 @@ it.each([
 ] as const)(
 	"manages an organization by keyboard on a %s",
 	async (_device, width, height, colorScheme) => {
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		const fill = async (label: string, value: string) => {
-			await tabTo(page, label);
-			await page.keyboard.press("ControlOrMeta+A");
-			await page.keyboard.type(value);
-			await page.keyboard.press("Enter");
+		const { page } = visitor;
+		const submit = async (label: string, value: string) => {
+			await visitor.replace(label, value);
+			await visitor.enter();
 		};
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
-		await page.goto(`${world.origin}${LIST}`);
-		await follow("Continue with example");
-		await heading("Organizations");
-		await inspect(page, width);
-		await fill("Organization name", "Acme");
-		await heading("Acme");
-		await fill("New workspace name", "Staging");
+		await visitor.open(`${world.origin}${LIST}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Organizations");
+		await visitor.inspect();
+		await submit("Organization name", "Acme");
+		await visitor.heading("Acme");
+		await submit("New workspace name", "Staging");
 		await page.getByRole("link", { name: "Staging" }).waitFor();
-		await inspect(page, width);
-		await follow("Staging");
-		await heading("Staging");
-		await fill("Project ID", "shop");
+		await visitor.inspect();
+		await visitor.follow("Staging");
+		await visitor.heading("Staging");
+		await submit("Project ID", "shop");
 		await page.getByText("shop", { exact: true }).waitFor();
-		await inspect(page, width);
-		await fill("Workspace name", "Production");
-		await heading("Production");
-		await follow("Remove shop from this workspace");
+		await visitor.inspect();
+		await submit("Workspace name", "Production");
+		await visitor.heading("Production");
+		await visitor.follow("Remove shop from this workspace");
 		await page.getByText("No projects in this workspace yet.").waitFor();
-		await follow("Remove workspace");
-		await heading("Acme");
+		await visitor.follow("Remove workspace");
+		await visitor.heading("Acme");
 		await page.getByText("No workspaces yet.").waitFor();
-		await fill("Organization name", "Acme Ltd");
-		await heading("Acme Ltd");
-		expect(problems).toEqual([]);
+		await submit("Organization name", "Acme Ltd");
+		await visitor.heading("Acme Ltd");
+		expect(visitor.problems).toEqual([]);
 		expect(await open(ADA).list()).toMatchObject([
 			{ name: "Acme Ltd", workspaces: [] },
 		]);
-		await context.close();
+		await visitor.close();
 	},
 	60_000,
 );

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { deploymentIdFor, loadBindleDefinition } from "@hobo/commands";
+import { loadBindleDefinition } from "@hobo/commands";
 import {
 	type ApplicationObservation,
 	type ApplicationStatus,
@@ -21,7 +21,6 @@ import {
 	resourceCommands,
 } from "@hobo-labs/platform-sdk/operators";
 import { createRuntimeLocalEventStore } from "@hobo-labs/platform-sdk/runtimes/local";
-import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import { openLocalAccess } from "./local-access.js";
@@ -64,6 +63,7 @@ import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
 import { startWithinTrial } from "./local-trial-end.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { localDeploymentHidden } from "./project-ownership.js";
+import { systemClock } from "./system-clock.js";
 
 type Scope = ApplicationObservation["scope"];
 type Fact = Readonly<{
@@ -128,11 +128,9 @@ async function deployedDrift(
 	store: ReturnType<typeof createRuntimeLocalEventStore>,
 	run = dockerCommand,
 ) {
-	const { records } = await createDeploymentRecords({
-		...deploymentRecordSources({ store }),
-		promotions: async () => [],
-	}).read(projectDir, deploymentIdFor(projectDir));
-	const deployed = records.find((record) => record.mode === "local")?.receipt;
+	const deployed = await deploymentRecordSources({ store })
+		.local(projectDir)
+		.catch(() => undefined);
 	const snapshot =
 		deployed && isLocalDeploymentFingerprint(deployed.contentFingerprint)
 			? localDeploymentSnapshotDirectory(
@@ -220,6 +218,7 @@ export async function openLocalApplication(
 	await mkdir(records, { recursive: true, mode: 0o700 });
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(records, `${id}.operations`),
+		clock: systemClock,
 	});
 	const installer =
 		localInstallation &&
@@ -517,7 +516,7 @@ export async function openLocalApplication(
 			actions: offered,
 			...(installer && { installer }),
 			application: {
-				clock: { now: () => new Date().toISOString() },
+				clock: systemClock,
 				observe: watched,
 				history,
 				support,

@@ -542,3 +542,5 @@ The `model/certify.mts` proof uses [measured SMT dispatch](../../../../tools/mod
 
 The tape proof imports the calculator journal-block proof as
 `@hobo/economics-calculator/model/journal-blocks`.
+
+The package `typecheck` covers every file under `test/`.

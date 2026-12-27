@@ -1,23 +1,3 @@
-/**
- * The hosted relay with no database (ADR-0179, phase 4b).
- *
- * - Config and secrets: `RelayRuntimeConfig` from the config service
- *   (`relay-runtime-config.ts`: Infisical, or the environment locally), read
- *   once and refreshed at most once a minute. The relay never writes it: the
- *   control plane's configuration routes answer 410.
- * - Per-job state: `RelayCacheStore` over `EphemeralStatePort`, on the cache
- *   fleet (`cache-fleet.ts`): every cache the deployment binds is a member,
- *   the active one is read from the fleet's assignment register and chosen
- *   by budget on the repair tick (phase 4c), and every member is metered in
- *   the units it bills.
- * - Work: webhook intake and per-lease steps as Vercel Queue messages
- *   (`relay-queue.ts`); the 15-minute repair tick scans what is in flight as
- *   a backstop, restores holds a lost cache forgot, and runs the repair
- *   scanners (missed deliveries, queued jobs) on the cache (phase 5).
- * - Onboarding: OAuth sessions, App-installation state and the owner's
- *   invitation on the cache (`createStatelessAppOnboarding`); worker-health
- *   evidence on the cache (`worker-health-cache.ts`).
- */
 import { createHash, createPrivateKey } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { create } from "@bufbuild/protobuf";
@@ -145,39 +125,29 @@ import {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/**
- * Extra steps the queued-job scan may take in one repair tick: with the
- * first, ten, the App's REST budget for the scan per minute.
- */
 const QUEUED_SCAN_PASSES = 9;
 
-/** What a log line may carry: names, counts and kinds, never a value. */
 export type StatelessRelayLogValue =
 	| string
 	| number
 	| boolean
 	| readonly string[]
 	| Readonly<Record<string, number>>;
-/** A structured log line: a fixed event name, then names and counts. */
 export type StatelessRelayLogLine = Readonly<
 	{ event: string } & Record<string, StatelessRelayLogValue>
 >;
 export type StatelessRelayLog = (line: StatelessRelayLogLine) => void;
 
 export type StatelessRelayOptions = Readonly<{
-	/** The deployment's own environment: bindings and platform settings only. */
 	env: Env;
 	config: RelayRuntimeConfigLoader;
 	configService: RelayConfigSource["kind"];
-	/** The config service's last failed refresh, if the last one failed. */
 	configStaleSince?: () => number | undefined;
 	send: RelayQueueSend;
-	/** Tests inject the cache backends, GitHub, OIDC and Sandbox stand-ins. */
 	cacheBackends?: readonly OpenedCacheBackend[];
 	providerSettings?:
 		| import("@hobo/ci-gh-actions").ProviderSettingsStore
 		| undefined;
-	/** Tests shorten the fleet's clocks and waits. */
 	cacheFleet?: Pick<
 		CacheFleetOptions,
 		"assignmentTtlMs" | "sealWaitMs" | "sleep" | "flushIntervalMs"
@@ -199,23 +169,15 @@ export type StatelessRelayOptions = Readonly<{
 export type StatelessRelayReadiness = Readonly<{
 	ready: boolean;
 	configService: boolean;
-	/** The config service's last refresh failed; the last good copy is in use. */
 	configStale: boolean;
 	cache: boolean;
-	/** An execution host (the Sandbox controller) is configured. */
 	executionHost: boolean;
-	/**
-	 * Repair evidence in the cache: `starting` while there is none yet (a new
-	 * deployment, or after a cache loss), `failing` when a scanner or the
-	 * repair tick last failed or has not succeeded for 45 minutes.
-	 */
 	workers: RelayWorkerStatus;
 }>;
 
 export type StatelessRelay = Readonly<{
 	origin: string;
 	handle(request: Request): Promise<Response>;
-	/** One queue message: a delivery, a lease step, or a repair tick. */
 	run(message: RelayQueueMessage): Promise<void>;
 	readiness(): Promise<StatelessRelayReadiness>;
 	store: RelayCacheStore;
@@ -226,12 +188,9 @@ export type StatelessRelay = Readonly<{
 function defaultLog(line: StatelessRelayLogLine) {
 	try {
 		console.info(JSON.stringify(line));
-	} catch {
-		// A failed log line never changes the relay's behavior.
-	}
+	} catch {}
 }
 
-/** The public origin, as `createVercelApplication` checks it. */
 function publicOrigin(value: string): string {
 	const url = new URL(value);
 	if (
@@ -246,13 +205,11 @@ function publicOrigin(value: string): string {
 	return url.origin;
 }
 
-/** A revision for a config document: stable across instances, nonzero, uint32. */
 function documentRevision(json: string): number {
 	const digest = createHash("sha256").update(json).digest();
 	return (digest.readUInt32BE(0) >>> 1) + 1;
 }
 
-/** The cache namespace: production, preview and local runs never share keys. */
 function cacheEnvironment(env: Env): string {
 	const value = env.VERCEL_ENV;
 	return value === "production" ||
@@ -262,12 +219,6 @@ function cacheEnvironment(env: Env): string {
 		: "local";
 }
 
-/**
- * Compose the stateless relay. Fails (and the entry answers 503) only when
- * the config service cannot be read on a cold start or the configuration or
- * cache binding is invalid; a cache that is merely unreachable is reported by
- * `/readyz`, not fatal.
- */
 export async function composeStatelessRelay(
 	options: StatelessRelayOptions,
 ): Promise<StatelessRelay> {
@@ -291,8 +242,6 @@ export async function composeStatelessRelay(
 			"missing configuration: HOBO_CI_SANDBOX_PROXY_TOKEN_KEY (required with HOBO_CI_SANDBOX_ENABLED)",
 		);
 
-	// The config document and the control tokens follow the config service:
-	// each is parsed once per loaded copy.
 	let parsedFrom: RelayRuntimeConfig | undefined;
 	let snapshot: RelayConfigSnapshot | undefined;
 	let authenticator: ControlAuthenticator | undefined;
@@ -314,7 +263,6 @@ export async function composeStatelessRelay(
 					configuration,
 					updatedAt: now(),
 				}),
-				// Desired per-account policies are not in the config service yet.
 				policies: [],
 			};
 			authenticator = createControlAuthenticator(
@@ -328,8 +276,6 @@ export async function composeStatelessRelay(
 	const configured: ControlAuthenticator = async (header) =>
 		(await current()).authenticator(header);
 
-	// Cache bindings: the deployment's environment, then what the config
-	// service holds for names the environment does not set. Names only leave.
 	const bindingEnv = cacheBindingEnv(env, initial);
 	const bindings = discoverCacheBackends(bindingEnv.env);
 	const backends =
@@ -348,8 +294,6 @@ export async function composeStatelessRelay(
 		fromConfigService: [...bindingEnv.fromConfig],
 	});
 	const environment = cacheEnvironment(env);
-	// Offers are priced in the relay's catalog (`offers/`); which of them the
-	// relay uses is a logged policy decision. Only the Queue driver is built.
 	const lifecycle = chooseLifecycleDriver(now());
 	log({
 		event: "hobo_ci_offer_selection",
@@ -374,7 +318,6 @@ export async function composeStatelessRelay(
 			/[^A-Za-z0-9:._-]/gu,
 			"-",
 		),
-		// A sealed move activates on a delayed repair tick, keyed by its epoch.
 		scheduleActivation: (delaySeconds, epoch) =>
 			options.send(
 				RELAY_QUEUE_TOPICS.repair,
@@ -444,7 +387,6 @@ export async function composeStatelessRelay(
 			enqueue: (delivery) =>
 				sendDelivery(options.send, {
 					deliveryId: delivery.deliveryId,
-					// The HTTP layer accepts only these two events.
 					event:
 						delivery.event === "workflow_run" ? "workflow_run" : "workflow_job",
 					installationId: delivery.installationId,
@@ -467,8 +409,6 @@ export async function composeStatelessRelay(
 	const routeIdentity = options.routeIdentity ?? createRouteIdentity(origin);
 	const identity = options.identity ?? createGithubOidcVerifier(origin);
 
-	// GitHub onboarding on the cache: sealed sessions, single-use state, the
-	// owner's invitation. Nothing it records is configuration.
 	const invitationExpiry = initial.HOBO_CI_INVITATION_EXPIRES_AT
 		? Number(initial.HOBO_CI_INVITATION_EXPIRES_AT)
 		: undefined;
@@ -490,8 +430,6 @@ export async function composeStatelessRelay(
 			expiresAt: invitationExpiry,
 			controlToken: initial.HOBO_CI_ONBOARDING_CONTROL_TOKEN,
 		},
-		// Ids only: the operator writes the installation into the config
-		// service with `hobo ci`; until then it is usable for a day.
 		onVerified: (accountId, installationId) =>
 			log({
 				event: "hobo_ci_installation_verified",
@@ -570,7 +508,6 @@ export async function composeStatelessRelay(
 			environment,
 			now: nowMs,
 		}),
-		// A delivery the relay already took in is not redelivered.
 		isAccepted: (deliveryId) => store.hasWebhook(deliveryId),
 		fetch: options.fetch ?? fetch,
 		now: nowMs,
@@ -727,8 +664,6 @@ export async function composeStatelessRelay(
 				outcome: outcome.split(":")[0] ?? outcome,
 			});
 		} catch (error) {
-			// A body that is not JSON can never be admitted: acknowledge it and
-			// say so; GitHub can redeliver it within its three-day window.
 			if (error instanceof SyntaxError) {
 				log({
 					event: "hobo_ci_webhook_quarantined",
@@ -743,8 +678,6 @@ export async function composeStatelessRelay(
 	async function leaseStep(step: RelayQueuedStep) {
 		const lease = await store.get(step.leaseId);
 		if (!lease) {
-			// The cache lost the lease (or it lapsed after it ended): rebuild it
-			// by name. A rebuilt lease is uncertain, which starts its own chain.
 			const outcome = await rebuildLease(store, discovery, step.job, now());
 			log({
 				event: "hobo_ci_lease_rebuild",
@@ -753,10 +686,7 @@ export async function composeStatelessRelay(
 			});
 			return;
 		}
-		// Another chain owns the lease now, or it has ended.
 		if (leaseStepKind(lease.state) !== step.step) return;
-		// The next rung first: a step that dies part way is redelivered, and the
-		// next rung's send is idempotent.
 		await scheduler.next(lease, step.step, step.n);
 		await runtime.step(lease, step.step);
 	}
@@ -774,15 +704,6 @@ export async function composeStatelessRelay(
 		}
 	}
 
-	/**
-	 * The repair scanners on the cache: GitHub deliveries that never reached
-	 * the relay are redelivered, and queued jobs whose delivery was lost are
-	 * admitted (by job key, so a job admitted already is a no-op). Each
-	 * scanner's outcome is worker-health evidence. No continuation messages:
-	 * the queued scan takes up to `QUEUED_SCAN_PASSES` more steps within the
-	 * tick and resumes from its cursors on the next one, so a tick's cache
-	 * commands stay bounded (ADR-0179: work is driven by messages, not polling).
-	 */
 	async function scanners() {
 		const queuedRepair = createQueuedJobRepair({
 			store,
@@ -856,8 +777,6 @@ export async function composeStatelessRelay(
 				error instanceof Error ? error : undefined,
 			);
 		}
-		// The scanners first: a job the queued scan finds is admitted by the
-		// runtime's pass in the same tick.
 		await scanners();
 		const refreshed = providerSpend.refresh();
 		await settledWithin(refreshed, PROVIDER_SPEND_WAIT_MS);
@@ -872,13 +791,9 @@ export async function composeStatelessRelay(
 				case "lease-step":
 					return await leaseStep(message.step);
 				case "repair":
-					// Every deployment declares the schedule; only production repairs
-					// on a timer, and a preview acknowledges the run unworked.
 					if (message.platformSchedule && env.VERCEL_ENV !== "production")
 						return;
 					if (env.VERCEL_ENV === "production") await queueStrandedSweeps();
-					// The fleet first: a sealed move activates before the rebuild
-					// pass runs on the new backend.
 					await fleetTick();
 					await repair();
 					return;
@@ -903,7 +818,6 @@ export async function composeStatelessRelay(
 		codec: {
 			parse: parseRelayQueueMessage,
 			isRepairTick,
-			// A delivery's body, base64, plus its envelope.
 			maxBodyBytes: Math.ceil((MAX_DELIVERY_BODY_BYTES * 4) / 3) + 4096,
 		},
 	});
@@ -970,7 +884,6 @@ export async function composeStatelessRelay(
 					(await ownerLogin.handle(request)) ??
 					Response.json({ error: "not found" }, { status: 404 })
 				);
-			// The owner's invitation; the relay's handler routes no such path.
 			if (pathname.startsWith("/ci/app-bootstrap/"))
 				try {
 					return (

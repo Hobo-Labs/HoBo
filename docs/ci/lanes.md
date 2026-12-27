@@ -492,7 +492,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   with no mounted store installs from the registry. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
   Every job that checks out a sparse file list or cone is held to the files its
-  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts`, through
+  `requiredClosure` in `scripts/lib/required-closure.mts`, follows each
   invoked script's relative and `#hobo/...` imports (dynamic ones too, type-only
   ones not) and the root `package.json` that declares the latter, the
   files it reads beside itself and, for an entry script, the files it reads from
@@ -557,8 +558,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   checkout, preflight, store restore and install, at the 75th percentile of recent successful runs,
   and its `notes` name the runs; a lane whose old job never did its work in those runs keeps an
   estimate. A sharded lane's `seconds` is one shard's. A lane whose work alone passes the
-  budget is split rather than trimmed: `state-machine-verification` runs three shards of the sorted
-  skills, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard
+  budget is split rather than trimmed: `state-machine-verification` runs six shards of the sorted
+  skills and proof scripts, `pricing-gate` has a pricing integration shard and an Alchemy Rivet provider shard
   (the integration shard builds `@hobo/economics-broker` and its dependencies before the root
   Alchemy integration test, even when an affected-only run builds nothing else),
   and `pricing-models` two halves of its model list. Each pricing-model shard runs
@@ -745,8 +746,18 @@ touch git state or `$GITHUB_OUTPUT`/`$GITHUB_ENV`, and must keep its own scope c
 
 A pull request runs the `scripts/test` files its diff reaches. The `reached-scripts-tests` lane
 selects a test when a changed file is the test, is imported by it, or is a file it names. A changed
-file inside a workspace package counts only when the test's own scripts import it, name it or pass
-`globSync` a literal pattern that matches it, because almost every scripts test depends on some package. The lane sits in the validation job, asks for no
+file inside a workspace package counts only when the test's own scripts import it, name it, or match it
+with a literal pattern passed to `globSync` or `readsLiveTree`, because almost every scripts test depends on some package.
+
+A scripts test should state its rule on a small fixed tree. One that must read the real packages says
+which files it reads with literal patterns, for example `readsLiveTree("**/package.json")`
+(`scripts/lib/live-tree.mts`), so a pull request that changes such a file runs the test.
+`pnpm run test:scripts` records the files each test and the Node programs it starts open
+(`scripts/lib/record-reads.mts`). It fails when a test opened a package file whose change would not
+select it, or when nothing recorded the test, so a new test cannot leave its inputs unstated. The
+recorder does not see files another program such as Git reads, or a test that only checks whether a file exists or lists a directory.
+
+The lane sits in the validation job, asks for no
 job of its own, ends after eight minutes, and is skipped when no test is reached. It does not run in
 merge groups. [HoBo manual verification](../../.github/workflows/verification.yml) runs every
 scripts test each night (`scripts-tests`), the CI guard each night (`ci-guard`) and the deep tests each
@@ -1031,7 +1042,13 @@ so signal V1 reports them when they are red or have not passed lately.
 
 - `cd-mutation` runs every Stryker configuration: three shards of `pnpm run test:mutation:cd`, then `pnpm run test:mutation` for `@hobo/core` and the documentation link check. Its last shard runs the oracle check on a fixed sample of mutants in the four smaller packages that have one; `pnpm test:oracles` covers `@hobo/ci-core` too and every mutant, which takes hours.
 - `deep-tests` runs `test:deep` in every package that has it, in six shards of the sorted package list.
-- `state-machine-verification` runs `pnpm run test:domain-verification` in its first shard, after that shard's models, when every model is selected.
+- `state-machine-verification` runs the `verify-*` checks. When every one is selected, as in a dispatch, each shard then builds the workspace and runs its part of [`scripts/checks/proof-scripts.mts`](../../scripts/checks/proof-scripts.mts), and the first shard runs `pnpm run test:domain-verification`.
+
+`proof-scripts.mts` finds the proof scripts that no other job runs: every mutation suite in `.agents/skills/verify-*/mutations`
+and every `model/*.mts` or `proof/*.mts` script of a package that no other script imports, that starts work of its own, and
+that the `pricing-models` list does not name. A new script is picked up without a list to edit. The few scripts that
+are not proofs are named in `NOT_PROOFS` with the reason. `node scripts/checks/proof-scripts.mts --list` prints the scripts, and
+one or more of their paths as arguments runs just those, after `pnpm run build`.
 
 [`stage-gate-s0.yml`](../../.github/workflows/stage-gate-s0.yml) runs the whole S0 gate of
 [`@hobo/stage-gate`](../../tools/stage-gate/README.md) every day at 05:23 UTC and on dispatch, from a clean checkout with
@@ -1065,7 +1082,8 @@ statements against its floor of 87% on 23 December 2026, and 87.25% with the oth
 `scripts/checks/unreached-commands.mts` says why it is local-only. It also refuses a test command, root or
 package, that selects no test (`scripts/checks/empty-test-commands.mts`), and a committed pact that no test
 replays (`scripts/checks/replayed-pacts.mts`). It refuses tooling that no project type-checks and tooling tests
-that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`), and a generator whose committed
+that no change or schedule starts (`scripts/checks/unchecked-tooling.mts`), a new package test or model file
+that its package's `typecheck` leaves out, and a generator whose committed
 output nothing compares with it (`scripts/checks/uncompared-generators.mts`).
 
 Other local verification commands include the following.
@@ -1095,7 +1113,15 @@ candidate keeps isolated homes and SQLite setup. The development project retains
 setup. Scripts test workers share Node bytecode within each validation job.
 Workspace shard batches share one prerequisite build even with a single test worker.
 Each remaining shard runs against those build outputs with isolated scratch space
-and with Turbo test-result replay disabled. Suites that rebuild those outputs or
+and with Turbo test-result replay disabled. That space, and that of a job running
+one shard, is under `/dev/shm` when it is held in memory and can run a script. Each
+command checks this as it starts: it needs 512 MiB for its own files and for those of
+each command still running, plus 1.5 GiB of memory for its tests. A command that
+finds less keeps its files on disk, where every SQLite commit waits for its file to be
+written and a test with a hundred commits runs at the speed of the disk. That is a
+temporary directory outside the checkout, even if `TMPDIR` points back to `/dev/shm`.
+A notice titled "Workspace tests keep their files on disk" gives the reason for the
+first one that does. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
 A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
 elicitation eval is fenced with the MCP cold start and the owner ceremony.
@@ -1225,10 +1251,12 @@ outcome.
 ## CLI and tenant stores on PostgreSQL
 
 The `cli-postgres` lane runs on pull requests that change the CLI's CD store, its hosting budget authority,
-hosted tenant billing, the metered hosted host, the tenant lifecycle or the packages those build on. It starts the PostgreSQL 16 image that `data-live` pins
+hosted tenant billing, the metered hosted host, the tenant lifecycle, the CI relay's plan host client or the packages
+those build on. It starts the PostgreSQL 16 image that `data-live` pins
 and runs the CLI's four suites that need a server, and the tenant erasure and deployment quota suites of
-`tools/control-plane-integration`. Workspace shards skip them. The lane fails when a test is skipped. A merge group
-runs it only when it is validated as a refreshed pull request.
+`tools/control-plane-integration`. It also starts the Valkey image that `kv-live` pins and runs the relay's plan host
+suite against both servers: an outage before a job and as one ends, a lost cache and repeated calls. Workspace shards
+skip them. The lane fails when a test is skipped. A merge group runs it only when it is validated as a refreshed pull request.
 
 It is separate from `data-live` because the CLI's imports would select that lane on 49 of the last 60 changes
 to `main` instead of 24 (measured on 2026-12-23).

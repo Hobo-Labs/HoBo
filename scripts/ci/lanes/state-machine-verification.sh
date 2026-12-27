@@ -40,4 +40,10 @@ fi
 export FORMAL_MODEL_TIMEOUT_SEC=600
 export FORMAL_SKILL_TIMEOUT_SEC=900
 timeout 20m pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}" "${selected[@]}"
-if [ "$SHARD" = 0 ] && [ "${#selected[@]}" = 0 ]; then timeout 15m pnpm run test:domain-verification; fi
+if [ "${#selected[@]}" = 0 ]; then
+	pnpm run build
+	processors="$(nproc)"
+	timeout 30m node --no-warnings scripts/checks/proof-scripts.mts \
+		"--jobs=$((processors > 1 ? processors - 1 : 1))" "--shard=${SHARD}/${SHARD_TOTAL}"
+	if [ "$SHARD" = 0 ]; then timeout 15m pnpm run test:domain-verification; fi
+fi

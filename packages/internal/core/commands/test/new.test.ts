@@ -212,9 +212,9 @@ describe("hobo new scaffold", () => {
 			expect(
 				await readFile(path.join(projectDir, ".git", "HEAD"), "utf8"),
 			).toBe("ref: refs/heads/main\n");
-			expect(await readFile(path.join(projectDir, ".gitignore"), "utf8")).toBe(
-				"coverage/\n.hobo/\n.hobo-codegen.lock\n.hobo-codegen.lock-*\n.hobo-codegen-*\nnode_modules/\ndist/\n",
-			);
+			expect(
+				await readFile(path.join(projectDir, ".gitignore"), "utf8"),
+			).toMatch(/^coverage\/\n\.hobo\/[\s\S]*\nnode_modules\/\ndist\/\n$/u);
 
 			// SAFETY: `const envelope = JSON.parse(result.stdout) as {` is required at this I/O or test boundary.
 			const envelope: {

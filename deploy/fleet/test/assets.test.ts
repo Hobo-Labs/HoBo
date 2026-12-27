@@ -206,6 +206,23 @@ describe("Compose files", () => {
 				}
 			});
 
+			it("keeps every internal network out of reach of the Docker host", () => {
+				const networks = entries(parseYaml(read(path)), "networks").filter(
+					([, network]) => text(network, "internal") === "true",
+				);
+				expect(networks.length).toBe(path === "compose.ha.yml" ? 1 : 0);
+				for (const [name, network] of networks)
+					for (const family of ["ipv4", "ipv6"])
+						expect(
+							text(
+								network,
+								"driver_opts",
+								`com.docker.network.bridge.gateway_mode_${family}`,
+							),
+							`${name} ${family}`,
+						).toBe("isolated");
+			});
+
 			it("publishes the authority on loopback only (TLS ends in front of it)", () => {
 				for (const [name, service] of services) {
 					if (!imageOf(service).includes("hobo-fleet-authority")) continue;

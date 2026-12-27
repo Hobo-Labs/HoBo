@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { z } from "zod";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { listPackageDirs, REPO_ROOT } from "../lib/workspace-packages.mts";
+
+readsLiveTree("**/package.json");
 
 describe("workspace package names", () => {
 	it("names every workspace package so changesets and turbo can address it", () => {

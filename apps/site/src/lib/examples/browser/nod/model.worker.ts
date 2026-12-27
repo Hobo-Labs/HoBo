@@ -1,12 +1,14 @@
+import { bundledModel } from "./bundled-model.js";
 import type { ModelReply, ModelRequest } from "./messages.js";
 import type { Turn } from "./model-route.js";
 
-declare const self: DedicatedWorkerGlobalScope;
+declare const self: DedicatedWorkerGlobalScope & {
+	navigator: { deviceMemory?: number };
+};
 
 const source =
 	"https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
-const model = "HuggingFaceTB/SmolLM2-135M-Instruct";
-const revision = "12fd25f77366fa6b3b4b768ec3050bf629380bac";
+const { model, revision } = bundledModel(self.navigator.deviceMemory);
 
 declare const tokenizerBrand: unique symbol;
 declare const streamerBrand: unique symbol;

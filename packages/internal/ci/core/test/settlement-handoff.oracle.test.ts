@@ -55,7 +55,7 @@ oracleProperty({
 		statement:
 			"Completion must fall between admission and reporting. An estimate retains the hold and the reported result. Final usage records its invoice reference, preserves that result if omitted, and closes the hold exactly once after an exact parent receipt.",
 		authority:
-			"docs/design/shared-budget-policy.md, reservation lifecycle and reconciliation",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, reservation lifecycle and reconciliation",
 		limits:
 			"One claimed GitHub host backed by real, separate CI and Broker SQLite journals. Provider evidence and a corrupted return receipt are supplied at their respective public boundaries.",
 	},

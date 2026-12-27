@@ -156,6 +156,8 @@ anonymous registration changes nothing about what this package will do.
   production paths), HTTPS-only, byte-bounded, deadline-bounded, and
   cross-host redirects are refused.
 
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
+
 ## Error codes
 
 `AUTHMD_DISCOVERY_FAILED`, `AUTHMD_METADATA_INVALID`,

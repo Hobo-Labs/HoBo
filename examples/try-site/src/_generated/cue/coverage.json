@@ -1,7 +1,49 @@
 {
-  "supported": 40,
-  "total": 40,
+  "supported": 50,
+  "total": 50,
   "definitions": [
+    {
+      "name": "CalendarDate",
+      "file": "app_backends.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ReadSource",
+      "file": "app_backends.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "BackendRun",
+      "file": "app_backends.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "ProvenFeature",
+      "file": "app_backends.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "MissingFeature",
+      "file": "app_backends.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "BackendFeature",
+      "file": "app_backends.cue",
+      "line": 29,
+      "supported": true
+    },
+    {
+      "name": "Backend",
+      "file": "app_backends.cue",
+      "line": 31,
+      "supported": true
+    },
     {
       "name": "AppId",
       "file": "app_catalog.cue",
@@ -141,9 +183,27 @@
       "supported": true
     },
     {
-      "name": "AppListing",
+      "name": "ObservedEndpoint",
       "file": "app_catalog.cue",
       "line": 107,
+      "supported": true
+    },
+    {
+      "name": "Failure",
+      "file": "app_catalog.cue",
+      "line": 112,
+      "supported": true
+    },
+    {
+      "name": "DeveloperExample",
+      "file": "app_catalog.cue",
+      "line": 118,
+      "supported": true
+    },
+    {
+      "name": "AppListing",
+      "file": "app_catalog.cue",
+      "line": 127,
       "supported": true
     },
     {

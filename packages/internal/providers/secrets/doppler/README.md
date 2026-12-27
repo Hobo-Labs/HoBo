@@ -25,3 +25,7 @@ HoBo does not call the Doppler API itself; Alchemy's Doppler provider does.
 `mapStageToDopplerConfig`, which decides the Doppler config a stage reads. Each interaction's request body
 is the function's input and its response is the result or the typed rejection.
 `test/stage-config-pact.test.ts` replays every interaction against the function.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

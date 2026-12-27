@@ -1,6 +1,9 @@
 import { resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/providers/iac/alchemy/tsconfig*.json");
 
 it("builds every adapter source in one of the bounded TypeScript projects", () => {
 	const root = resolve(

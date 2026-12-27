@@ -821,6 +821,10 @@ export function createCampReconciler(d: CampReconcilerDeps): CampReconciler {
 	return Object.freeze({
 		reconcilerId: d.reconcilerId,
 		mode: d.mode,
+		held(campId: CampId) {
+			const lease = held.get(campId);
+			return lease && lease.expiresAtMs > d.now() ? lease : undefined;
+		},
 		async reconcileOnce(campId: CampId, ctx: CdContext) {
 			return pass(campId, ctx, false);
 		},

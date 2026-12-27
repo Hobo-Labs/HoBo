@@ -46,11 +46,13 @@ function check(name: string, model: string, cfg: string, invariant?: string) {
 }
 try {
 	check("HttpUiMapping", source, config);
-	for (const [index, [before, invariant]] of [
-		['/\\ (kind # "ui" \\/ operation = "none")', "UiOperationsNotMapped"],
-		["/\\ sourceAttested\n  /\\ ~replayEnabled", "MappingNeedsSource"],
-		["/\\ ~replayEnabled\n  /\\ (kind #", "MappingDisablesReplay"],
-	].entries()) {
+	for (const [index, [before, invariant]] of (
+		[
+			['/\\ (kind # "ui" \\/ operation = "none")', "UiOperationsNotMapped"],
+			["/\\ sourceAttested\n  /\\ ~replayEnabled", "MappingNeedsSource"],
+			["/\\ ~replayEnabled\n  /\\ (kind #", "MappingDisablesReplay"],
+		] as const
+	).entries()) {
 		if (source.split(before).length !== 2)
 			throw new Error("model mutation target changed");
 		const after =

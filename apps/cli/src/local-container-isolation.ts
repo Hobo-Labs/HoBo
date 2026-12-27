@@ -1,7 +1,7 @@
 import { posix } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { LocalContainerPlan } from "./local-container-plan.js";
+import { isIsolated, type LocalContainerPlan } from "./local-container-plan.js";
 
 const names = z.array(z.string()).nullish();
 const grants = z.array(z.object({})).nullish();
@@ -110,6 +110,9 @@ export type ContainerDrift = {
 	readonly commands: readonly string[];
 };
 export const recreateCommands = ["hobo down", "hobo up"];
+export function recoverySteps(commands: readonly string[]) {
+	return commands.map((command) => `Run \`${command}\``);
+}
 
 export type IsolatedContainer = {
 	readonly id: string;
@@ -352,7 +355,11 @@ export function containerDrift(
 				commands: ["hobo down", `docker volume rm ${name}`, "hobo up"],
 			};
 	}
-	for (const [key, { internal = false }] of Object.entries(plan.networks)) {
+	for (const [key, declared] of Object.entries(plan.networks)) {
+		const isolated = isIsolated(declared);
+		const required = new Map(
+			isolated ? Object.entries(declared.driver_opts) : [],
+		);
 		const approved = new Set(
 			containers
 				.filter(({ name }) => plan.services[name]?.networks?.includes(key))
@@ -374,10 +381,13 @@ export function containerDrift(
 			const foreign = network.project !== projectName;
 			if (
 				foreign ||
-				network.internal !== internal ||
+				network.internal !== isolated ||
 				network.driver !== "bridge" ||
+				Array.from(required).some(
+					([option, value]) => network.options?.[option] !== value,
+				) ||
 				Object.keys(network.options ?? {}).some(
-					(option) => !harmlessOptions.has(option),
+					(option) => !required.has(option) && !harmlessOptions.has(option),
 				)
 			)
 				return {

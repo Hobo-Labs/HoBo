@@ -1,6 +1,7 @@
 import type { DurableEventStore } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
+import { assertActive, refuseUnchecked } from "../authz/unchecked.js";
 import { canonicalJson } from "../builds/canonical.js";
 import { isJsonNumber, isJsonObject, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
@@ -93,7 +94,10 @@ const scope = (c: ReleaseCohort) =>
 		),
 	);
 const stream = (c: ReleaseCohort) => `cd-release-enable-${scope(c)}`;
-const denied = () => new Error("Release capability blocked");
+class CapabilityBlocked extends Error {}
+const denied = () => new CapabilityBlocked("Release capability blocked");
+const failed = <T>(error: T, ctx: CdContext) =>
+	error instanceof CapabilityBlocked ? blocked() : refuseUnchecked(error, ctx);
 const off: GateState = Object.freeze({ version: 0, mode: "off", changedAt: 0 });
 const modeOf = (name: string | undefined) => modes.find((m) => m === name);
 
@@ -232,8 +236,8 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 					...(input.comparison ? { comparison: input.comparison } : undefined),
 				},
 			};
-		} catch {
-			return blocked();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	async function check(
@@ -251,10 +255,10 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 		if (
 			!within(cohort, ctx) ||
 			!plan.assignments.includes(step) ||
-			!hasReviewedIdentity(plan) ||
-			ctx.signal?.aborted
+			!hasReviewedIdentity(plan)
 		)
 			throw denied();
+		assertActive(ctx);
 		const permission = await d.grant(
 			cohort,
 			plan,
@@ -283,13 +287,13 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				throw denied();
 		}
 		const { state, seq } = await read(cohort);
+		assertActive(ctx);
 		const now = ctx.now();
 		if (
 			!hasReviewedIdentity(plan) ||
 			permission.version !== state.version ||
 			compareInstants(instant(now), instant(permission.expiresAt)) >= 0 ||
-			compareInstants(instant(permission.approvedAt), instant(now)) > 0 ||
-			ctx.signal?.aborted
+			compareInstants(instant(permission.approvedAt), instant(now)) > 0
 		)
 			throw denied();
 		if (action === "simulate" && state.mode !== "shadow") throw denied();
@@ -334,8 +338,8 @@ export function createReleaseEnablement(d: ReleaseGateDeps) {
 				ok: true,
 				value: { version: state.version, decision, comparison },
 			};
-		} catch {
-			return blocked();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	function protect(

@@ -11,6 +11,7 @@ import {
 	parseApprovalSubject,
 } from "../../src/adapters/approval.js";
 import {
+	authzRefusal,
 	createReleaseAuthority,
 	RELEASE_DECIDED,
 	type ReleaseAuthorityDeps,
@@ -28,6 +29,7 @@ import {
 	type ReleasePlanInput,
 } from "../../src/promotion/release-plan.js";
 import { SAGA_FACT } from "../../src/promotion/state.js";
+import { everyFault, FAULT_SECRET } from "../faults.js";
 import {
 	FakeNotify,
 	RecordingAuthorizer,
@@ -638,6 +640,99 @@ describe("release authority", () => {
 		f.store.append = save;
 		expect(await f.restart().dispatch(f.execute, f.ctx())).toBe(false);
 	});
+	async function falseAnswers(
+		blind: (deps: ReleaseAuthorityDeps) => ReleaseAuthorityDeps = (deps) =>
+			deps,
+	) {
+		const wrong: string[] = [];
+		const scenarios = await everyFault(async (plan, fault, at) => {
+			const f = releaseAuthority();
+			await f.approve();
+			const { store, authorizer } = f;
+			store.read = plan.guard("read", store.read.bind(store));
+			store.append = plan.guard("append", store.append.bind(store));
+			authorizer.authorize = plan.guard(
+				"authorize",
+				authorizer.authorize.bind(authorizer),
+			);
+			const authority = createReleaseAuthority(
+				blind({
+					...f.deps,
+					role: plan.guard("role", f.deps.role),
+					refresh: plan.guard("refresh", f.deps.refresh),
+					evidence: plan.guard("evidence", f.deps.evidence),
+				}),
+			);
+			const decision = await authority.authorize(f.execute, {
+				...f.ctx(),
+				signal: plan.signal,
+			});
+			const retried = fault === "throw" && plan.struck() === "append";
+			if (plan.struck() === undefined || retried) {
+				expect(decision).toMatchObject({ allowed: true });
+				return;
+			}
+			const expected =
+				fault === "abort"
+					? ["CANCELLED"]
+					: ["AUTHORITY_UNAVAILABLE", "AUDIT_UNAVAILABLE"];
+			if (decision.allowed || !expected.includes(decision.reason))
+				wrong.push(`${fault}@${at}: ${decision.reason}`);
+			if (fault === "throw" && !decision.cause?.startsWith("Error: upstream"))
+				wrong.push(`${fault}@${at}: no cause`);
+			expect(
+				JSON.stringify([decision, f.store.events(RELEASE_DECIDED)]),
+			).not.toContain(FAULT_SECRET);
+		});
+		return { wrong, scenarios };
+	}
+	it("never reports a failed or cancelled check as revoked or authorized", async () => {
+		const { wrong, scenarios } = await falseAnswers();
+		expect(wrong).toEqual([]);
+		expect(scenarios).toBeGreaterThanOrEqual(20);
+	});
+	it("detects a dependency failure that is swallowed into a revocation", async () => {
+		const { wrong } = await falseAnswers((deps) => ({
+			...deps,
+			async role(...args) {
+				try {
+					return await deps.role(...args);
+				} catch {
+					return undefined;
+				}
+			},
+		}));
+		expect(wrong.some((row) => row.includes("REVOKED"))).toBe(true);
+	});
+	it.each([
+		["cd-authz-unrecorded", "AUTHORITY_UNAVAILABLE"],
+		["cd-authz-policy-error", "AUTHORITY_UNAVAILABLE"],
+		["cd-authz-denied", "REVOKED"],
+	] as const)("reads the policy refusal %s as %s", async (code, reason) => {
+		const f = releaseAuthority();
+		await f.approve();
+		f.deps.authorizer = {
+			authorize: async () => authzRefusal(code, "policy answer", "decision"),
+		};
+		expect(await f.restart().authorize(f.execute, f.ctx())).toMatchObject({
+			allowed: false,
+			reason,
+		});
+	});
+	it("does not answer a dispatch it could not check, and answers once the dependency returns", async () => {
+		const f = releaseAuthority();
+		await f.approve();
+		const { role } = f.deps;
+		f.deps.role = async () => {
+			throw new Error("directory offline");
+		};
+		await expect(f.auth.dispatch(f.execute, f.ctx())).rejects.toMatchObject({
+			reason: "AUTHORITY_UNAVAILABLE",
+			detail: "Error: directory offline",
+		});
+		f.deps.role = role;
+		expect(await f.auth.dispatch(f.execute, f.ctx())).toBe(true);
+	});
 	it("keeps overlapping tenant journals apart and refuses impersonation before any refresh", async () => {
 		const store = new MemoryEventStore();
 		const north = releaseAuthority("north", store);
@@ -735,11 +830,12 @@ describe("release authority", () => {
 		}
 		f.live.evidence = held;
 		f.store.append = async () => {
-			throw new Error("sensitive upstream failure");
+			throw new Error("journal offline");
 		};
 		expect(await f.decide(f.execute)).toMatchObject({
 			allowed: false,
 			reason: "AUDIT_UNAVAILABLE",
+			cause: "Error: journal offline",
 		});
 	});
 });

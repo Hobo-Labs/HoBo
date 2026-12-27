@@ -490,6 +490,7 @@ export interface SetResolver {
 			intent: DeltaIntent;
 			deploymentMode?: "incremental" | "complete";
 			base?: SetRecord;
+			restores?: SetRecord;
 			sourceCampId?: CampId;
 		}>,
 		ctx: CdContext,
@@ -525,6 +526,7 @@ export interface DeployGate {
 			resolved: ResolvedDeploymentSet;
 			windows: readonly string[];
 			current?: SetRecord;
+			followedContracts?: readonly string[];
 		}>,
 		ctx: CdContext,
 	): Promise<GateVerdict>;
@@ -565,6 +567,17 @@ export type PromotionTickOptions = Readonly<{
 	promotionId?: PromotionId;
 	allowDriverOnly?: boolean;
 }>;
+
+export type RollbackReview =
+	| Readonly<{ safe: true; followedContracts: readonly string[] }>
+	| Readonly<{ safe: false; safeSetId?: SetId }>;
+
+export interface RollbackReviews {
+	reviewRollback(
+		input: Readonly<{ campId: CampId; toSetId: SetId }>,
+		ctx: CdContext,
+	): Promise<RollbackReview>;
+}
 
 export interface PromotionService {
 	promote(
@@ -765,6 +778,7 @@ export interface CampReconciler {
 	readonly reconcilerId: ReconcilerId;
 	readonly mode: ReconcilerMode;
 	run(signal: AbortSignal): Promise<void>;
+	held?(campId: CampId): ReconcilerLease | undefined;
 	reconcileOnce(
 		campId: CampId,
 		ctx: CdContext,
@@ -934,7 +948,48 @@ export interface RolloutEngine {
 	get(rolloutId: RolloutId): Promise<RolloutSnapshot | undefined>;
 }
 
+export type RolloutTrialTarget = Readonly<{
+	plan: RolloutPlanRecord;
+	buildId: BuildId;
+	exposedAtMs: number;
+}>;
+
+export interface RolloutTrials {
+	target(
+		campId: CampId,
+		durationMs: number,
+	): Promise<RolloutTrialTarget | undefined>;
+	outcome(
+		rolloutId: RolloutId,
+		receipt: string,
+	): Promise<"open" | "restored" | "superseded" | "voided" | undefined>;
+	void(
+		input: Readonly<{ rolloutId: RolloutId; receipt: string }>,
+		ctx: CdContext,
+	): Promise<"open" | "restored" | "superseded" | "voided">;
+	reduce(
+		input: Readonly<{
+			rolloutId: RolloutId;
+			campId: CampId;
+			receipt: string;
+			durationMs: number;
+			deadlineAtMs: number;
+			owned: () => boolean;
+		}>,
+		ctx: CdContext,
+	): Promise<boolean>;
+	restore(
+		input: Readonly<{
+			rolloutId: RolloutId;
+			receipt: string;
+			owned: () => boolean;
+		}>,
+		ctx: CdContext,
+	): Promise<"restored" | "pending" | "superseded">;
+}
+
 export interface RolloutOrchestrator {
+	readonly trials: RolloutTrials;
 	plan(
 		input: Readonly<{
 			promotion: PromotionRecord;
@@ -1522,7 +1577,7 @@ export interface CdFactories {
 			readonly authorizer: CdAuthorizer;
 			readonly telemetry: TelemetrySink;
 		},
-	): PromotionService & PreviewEnvironments;
+	): PromotionService & PreviewEnvironments & RollbackReviews;
 	createCampReconciler(
 		d: CdBase & {
 			readonly diagnostics?: ReconcileDiagnostics;

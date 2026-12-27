@@ -10,6 +10,28 @@ import hello from "../listings/hello-world.json" with { type: "json" };
 
 const support = "# Site\n\n## Try an app in your browser\n";
 const [browser] = hello.targets;
+const source = { url: "https://example.com/docs", read: "2026-12-26" };
+const proven = {
+	status: "local",
+	how: "Runs on this computer.",
+	source,
+	run: { date: "2026-12-26", software: ["Example 1.0"] },
+};
+const missing = {
+	status: "planned",
+	how: "Offered, and not connected yet.",
+	source,
+	next: "Connect it.",
+};
+const backend = {
+	id: "example",
+	name: "Example",
+	summary: "An example backend.",
+	sql: proven,
+	authentication: missing,
+	files: { ...missing, status: "unsupported" },
+	realtime: { ...proven, status: "live" },
+};
 const build = (...listings: readonly object[]) =>
 	buildAppCatalog(
 		listings.map((listing, index) => ({
@@ -37,6 +59,10 @@ describe("app catalog", () => {
 			"packing-assistant",
 			"seat-booking",
 			"camp-checklist",
+			"issue-tracker",
+			"checkout",
+			"sql-api",
+			"leaderboard",
 		]);
 		expect(
 			apps[0]?.targets.filter(({ deploy }) => !deploy).map(({ id }) => id),
@@ -156,6 +182,74 @@ describe("app catalog", () => {
 		const found = await problems({ ...hello, ...change });
 		expect(found.length).toBeGreaterThan(0);
 		for (const at of found) expect(at).toContain(`0.json${path}`);
+	});
+
+	it("keeps what each backend can do", async () => {
+		const { apps } = await build({ ...hello, backends: [backend] });
+		expect(apps[0]?.backends).toEqual([backend]);
+	});
+
+	it.each<[string, string, readonly object[]]>([
+		[
+			"a working feature without a run",
+			"/sql",
+			[{ ...backend, sql: { ...proven, run: undefined } }],
+		],
+		[
+			"a missing feature without a next step",
+			"/files",
+			[{ ...backend, files: { ...missing, next: undefined } }],
+		],
+		[
+			"a planned feature that claims a run",
+			"/files",
+			[{ ...backend, files: { ...missing, run: proven.run } }],
+		],
+		[
+			"a source without the day it was read",
+			"/realtime",
+			[{ ...backend, realtime: { ...proven, source: { url: source.url } } }],
+		],
+		["a feature left out", "", [{ ...backend, authentication: undefined }]],
+	])("refuses %s", async (_, path, backends) => {
+		const found = await problems({ ...hello, backends });
+		expect(found.length).toBeGreaterThan(0);
+		for (const at of found) expect(at).toContain(`0.json/backends/0${path}`);
+	});
+
+	it.each(["cleanup", "endpoints", "failures"])(
+		"refuses a developer example without %s",
+		async (field) => {
+			const developer = {
+				start: ["pnpm start"],
+				cleanup: ["pnpm reset"],
+				endpoints: [{ request: "GET /", result: "200" }],
+				failures: [{ when: "It stops.", shows: "503", fix: "Start it." }],
+				cost: "Free.",
+				portability: ["Any server works."],
+			};
+			await expect(build({ ...hello, developer })).resolves.toBeDefined();
+			expect(
+				await problems({ ...hello, developer: { ...developer, [field]: [] } }),
+			).toEqual([expect.stringContaining(`0.json/developer/${field}`)]);
+		},
+	);
+
+	it("asks a working feature for its run and nothing else", async () => {
+		const sql = { ...proven, run: undefined };
+		await expect(
+			build({ ...hello, backends: [{ ...backend, sql }] }),
+		).rejects.toThrow(
+			/^0\.json#\/backends\/0\/sql must have required property 'run'$/u,
+		);
+	});
+
+	it("refuses a repeated backend", async () => {
+		await expect(
+			build({ ...hello, backends: [backend, backend] }),
+		).rejects.toThrow(
+			'0.json#/backends/1/id repeats "example" from /backends/0/id',
+		);
 	});
 
 	it("explains a missing field only for the status the listing chose", async () => {

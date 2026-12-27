@@ -19,6 +19,7 @@ import {
 	createRuntimeLocalEventStore,
 	defaultDbPath,
 } from "@hobo/runtime-local";
+import { systemClock } from "./system-clock.js";
 
 const ACCEPTED = "offer.Accepted";
 const DECLINED = "offer.Declined";
@@ -79,8 +80,6 @@ export function projectFlags({
 		? ""
 		: ` --cwd ${quoteShellString(resolve(projectDir))} --home ${quoteShellString(resolve(home))}`;
 }
-
-const systemClock = { now: () => new Date().toISOString() };
 
 function offerStoreDirectory(home: string): string {
 	return join(home, "offers");

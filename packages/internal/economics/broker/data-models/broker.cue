@@ -13,7 +13,6 @@ import (
 	id:         string & !=""
 	scope_kind: #ScopeKind
 	objective:  #PlacementObjective
-	// Dependent constraint: a pinned objective must name its provider.
 	if objective == "pinned" {
 		pinned_provider_id: string & !=""
 	}
@@ -32,8 +31,7 @@ import (
 	spend_cap_usd:       number & >=0
 	budget_unlimited:    bool | *false
 	spend_cap_unlimited: bool | *false
-	// Cross-field invariant: consumed quota never exceeds the limit.
-	quota_used: <=quota_limit
+	quota_used:          <=quota_limit
 }
 
 #DeliveryPublisher: {
@@ -45,7 +43,6 @@ import (
 	reconciler_mode: "conductor" | "agent" | "publisher"
 	sync_mode:       "auto" | "manual" | *"manual"
 	prune:           bool | *false
-	// Dependent constraint: a publisher is named exactly in publisher mode.
 	if reconciler_mode == "publisher" {
 		publisher: #DeliveryPublisher
 	}
@@ -58,11 +55,10 @@ import (
 #ConnectorKind: string & =~"^[^[:space:]]+$"
 
 #ConnectorConfig: {
-	id:           string & !=""
-	kind:         #ConnectorKind
-	display_name: string & !=""
-	settings:     {[string]: string}
-	// A reference into the token broker / secret store, never a raw secret.
+	id:              string & !=""
+	kind:            #ConnectorKind
+	display_name:    string & !=""
+	settings:        {[string]: string}
 	credential_ref?: string
 	enabled:         bool | *true
 }
@@ -126,13 +122,11 @@ import (
 	"retained" | "unknown"
 
 #GuestResolutionInput: {
-	recipe_id:       string & !=""
-	topology_digest: #Digest
-	offer_digest:    #Digest
-	consent_digest:  #Digest
-	bootstrap_class: #BootstrapClass
-	// A sponsor-backed request must name a non-zero cap; an anonymous one
-	// costs the sponsor nothing and must not carry a budget.
+	recipe_id:                    string & !=""
+	topology_digest:              #Digest
+	offer_digest:                 #Digest
+	consent_digest:               #Digest
+	bootstrap_class:              #BootstrapClass
 	sponsor_cost_cap_minor_units: int & >=0
 	max_claim_actions:            uint & <=16
 	if bootstrap_class == "sponsor-backed" {
@@ -144,20 +138,16 @@ import (
 }
 
 #GuestPlacementEvidence: {
-	resource_id:             string & !=""
-	definition_id:           string & !=""
-	realization:             #Realization
-	runtime_model:           string & !=""
-	capability_profile_refs: [...string & !=""] & [_, ...]
-	binding_profile_refs?:   [...string & !=""]
-	connectivity_ref?:       string & !=""
-	bootstrap_class:         #BootstrapClass
-	claim_mode:              string & !=""
-	// A placement whose creator authority is unknown cannot be presented as
-	// owner-controlled; the resolver must have gated on this already.
+	resource_id:                   string & !=""
+	definition_id:                 string & !=""
+	realization:                   #Realization
+	runtime_model:                 string & !=""
+	capability_profile_refs:       [...string & !=""] & [_, ...]
+	binding_profile_refs?:         [...string & !=""]
+	connectivity_ref?:             string & !=""
+	bootstrap_class:               #BootstrapClass
+	claim_mode:                    string & !=""
 	creator_authority_after_claim: #CreatorAuthorityAfterClaim
-	// Widening off native must be attributable to a binding or pack, so a
-	// bridge placement has to say what it bridges through.
 	if realization == "bridge" {
 		connectivity_ref: string & !=""
 	}
@@ -182,13 +172,10 @@ import (
 	widening_disclosures?:        [...string & !=""]
 	sponsor_cost_cap_minor_units: int & >=0
 	cleanup_policy:               #CleanupPolicy
-	// A bundle with human actions must carry a deadline; one with none must
-	// not imply a ceremony that will never arrive.
 	if claim_action_count > 0 {
 		earliest_claim_deadline: #Instant
 	}
 
-	// Single-resource atomicity describes exactly one claimable placement.
 	if claim_atomicity == "single-resource" {
 		claim_action_count: <=1
 	}
@@ -266,7 +253,6 @@ import (
 	approved_providers: [...string & !=""]
 	catalog_hash?:      string & =~"^sha256:"
 	approved:           bool | *false
-	// Dependent constraint: an approved environment records its approver.
 	if approved {
 		approved_by: string & !=""
 	}
@@ -286,7 +272,6 @@ import (
 	resource_id: string & !=""
 	direction:   #ScaleDirection
 	replicas:    int & >=0
-	// Dependent constraint: scale-to-zero means zero replicas.
 	if direction == "zero" {
 		replicas: 0
 	}

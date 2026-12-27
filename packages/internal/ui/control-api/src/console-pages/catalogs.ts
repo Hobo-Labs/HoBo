@@ -2,6 +2,7 @@ import {
 	CatalogError,
 	type CatalogErrorCode,
 	type Catalogs,
+	type EntryKind,
 	type EntryState,
 	type ListedEntry,
 	type OrganizationCatalog,
@@ -12,6 +13,7 @@ import {
 	organizationPermits,
 } from "@hobo/control-plane/organizations";
 import { CueConstraintError } from "@hobo/core/cue";
+import { appCommands, readContributedApp } from "@hobo/manifest-contribution";
 import {
 	type ConsolePage,
 	type ConsolePath,
@@ -37,10 +39,10 @@ const DECISIONS = {
 } as const satisfies Record<ListedEntry["source"], readonly EntryState[]>;
 
 const REFUSALS = {
-	"entry-not-found": [404, "There is no such provider in this catalog."],
+	"entry-not-found": [404, "There is no such provider or app in this catalog."],
 	"entry-changed": [
 		409,
-		"This provider changed after you opened it, so your decision was not saved. Review the new content and decide again.",
+		"This entry changed after you opened it, so your decision was not saved. Review the new content and decide again.",
 	],
 	"id-taken": [
 		409,
@@ -59,7 +61,11 @@ const REFUSALS = {
 	readonly [ConsoleRefusal["status"], string]
 >;
 
-async function answered<T>(work: () => Promise<T>, back: ConsolePath) {
+async function answered<T>(
+	work: () => Promise<T>,
+	back: ConsolePath,
+	kind: EntryKind = "provider",
+) {
 	try {
 		return await work();
 	} catch (error) {
@@ -71,7 +77,13 @@ async function answered<T>(work: () => Promise<T>, back: ConsolePath) {
 			);
 		if (error instanceof CatalogError && error.code !== "journal-invalid") {
 			const [status, message] = REFUSALS[error.code];
-			throw new ConsoleRefusal(status, message, back);
+			throw new ConsoleRefusal(
+				status,
+				kind === "template" && error.code === "content-invalid"
+					? `That is not a valid app listing. ${error.message}`
+					: message,
+				back,
+			);
 		}
 		if (error instanceof OrganizationError && error.code === "not-found")
 			throw new ConsoleRefusal(
@@ -93,12 +105,23 @@ const catalogPath = (organization: string): ConsolePath =>
 	`${LIST}/${encodeURIComponent(organization)}`;
 const entryPath = (
 	organization: string,
-	{ source, id }: Pick<ListedEntry, "source" | "id">,
-): ConsolePath =>
-	`${catalogPath(organization)}/entry?${new URLSearchParams({ source, id })}`;
+	{ source, kind, id }: Pick<ListedEntry, "source" | "kind" | "id">,
+): ConsolePath => {
+	const query = new URLSearchParams({ source, id });
+	if (kind === "template") query.set("kind", kind);
+	return `${catalogPath(organization)}/entry?${query}`;
+};
 
-const standing = ({ state, reason }: ListedEntry) =>
-	markup`<strong>${STATES[state]}</strong>${reason === "" ? undefined : markup`: ${reason}`}`;
+const kindFrom = (value: string | null): EntryKind =>
+	value === "template" ? "template" : "provider";
+
+const offers = ({ kind, provides }: ListedEntry) =>
+	kind === "template"
+		? "App. Not verified by HoBo"
+		: `Provides ${provides.join(", ") || "nothing"}`;
+
+const standing = ({ state, reason, refusedInReview }: ListedEntry) =>
+	markup`<strong>${STATES[state]}</strong>${reason === "" ? undefined : markup`: ${reason}`}${refusedInReview ? markup`<br>The capability review does not allow the version that was added to HoBo. Owners and operators find it under Capabilities.` : undefined}`;
 
 function rows(
 	organization: string,
@@ -108,7 +131,7 @@ function rows(
 	if (entries.length === 0) return markup`<p>${none}</p>`;
 	return markup`<ul class="list">${entries.map(
 		(entry) =>
-			markup`<li><h3><a href="${entryPath(organization, entry)}">${entry.title}</a></h3><p>${standing(entry)}</p>${entry.summary === "" ? undefined : markup`<p>${entry.summary}</p>`}<small>Provides ${entry.provides.join(", ") || "nothing"}</small></li>`,
+			markup`<li><h3><a href="${entryPath(organization, entry)}">${entry.title}</a></h3><p>${standing(entry)}</p>${entry.summary === "" ? undefined : markup`<p>${entry.summary}</p>`}<small>${offers(entry)}</small></li>`,
 	)}</ul>`;
 }
 
@@ -140,9 +163,19 @@ function catalogBody(
 			)
 		: markup`<p>Providers without a decision: <strong>${STATES[unlisted]}</strong></p>`;
 	const propose = may("configure")
-		? markup`<section aria-labelledby="propose"><h2 id="propose">Propose a private provider</h2><p>An owner must approve it before a project can use it. A manifest with an ID that is already listed replaces that provider's content, and it needs approval again.</p>${form(`${path}/entries`, markup`<label>Provider manifest (YAML)<textarea name="manifest" required maxlength="20000" rows="12" spellcheck="false"></textarea></label><p><button>Propose provider</button></p>`)}</section>`
+		? markup`<section aria-labelledby="propose"><h2 id="propose">Propose a private provider or app</h2><p>An owner must approve it first. An ID that is already listed replaces that entry's content, and it needs approval again.</p>${form(`${path}/entries`, markup`<label>What it is<select name="kind"><option value="provider">Provider, from a YAML manifest</option><option value="template">App, from a listing.json file</option></select></label><label>Manifest or listing<textarea name="manifest" required maxlength="20000" rows="12" spellcheck="false"></textarea></label><p><button>Propose entry</button></p>`)}</section>`
 		: undefined;
-	return markup`<p><a href="${LIST}">All catalogs</a></p><p>Deployments of this organization's projects can use only the providers it allows.</p><section aria-labelledby="shared"><h2 id="shared">Shared providers</h2>${rows(id, from("shared"), "No shared providers are installed.")}${rule}</section><section aria-labelledby="private"><h2 id="private">Private providers</h2><p>Only members of ${organization.name} can see these.</p>${rows(id, from("private"), "No private providers yet.")}</section>${propose}`;
+	return markup`<p><a href="${LIST}">All catalogs</a></p><p>Deployments of this organization's projects can use only the providers it allows.</p><section aria-labelledby="shared"><h2 id="shared">Shared providers</h2>${rows(id, from("shared"), "No shared providers are installed.")}${rule}</section><section aria-labelledby="private"><h2 id="private">Private providers and apps</h2><p>Only members of ${organization.name} can see these.</p>${rows(id, from("private"), "No private providers or apps yet.")}</section>${propose}`;
+}
+
+function appBody(content: string, allowed: boolean): Markup | undefined {
+	const check = readContributedApp(content);
+	if (!check.ok) return undefined;
+	const { start, remove } = appCommands(check.app, "hobo");
+	const install = allowed
+		? markup`<section aria-labelledby="install"><h2 id="install">Install</h2><p>HoBo has not run or verified this app. Read its listing first. If you already have a folder named ${check.app.id} here, remove the app and move that folder away before you install.</p><pre>${start}</pre></section>`
+		: undefined;
+	return markup`${install}<section aria-labelledby="remove"><h2 id="remove">Remove</h2><pre>${remove}</pre></section>`;
 }
 
 function entryBody(
@@ -150,7 +183,8 @@ function entryBody(
 	entry: ListedEntry,
 	{ session, form }: ConsoleRequest,
 ): Markup {
-	const { source, id, state, reason, digest, content } = entry;
+	const { source, kind, id, state, reason, digest, content } = entry;
+	const app = kind === "template";
 	const decide = organizationPermits(
 		organization,
 		session.principal,
@@ -158,15 +192,26 @@ function entryBody(
 	)
 		? markup`<section aria-labelledby="decide"><h2 id="decide">Decide</h2>${form(
 				`${catalogPath(organization.id)}/entry`,
-				markup`<input type="hidden" name="source" value="${source}"><input type="hidden" name="id" value="${id}"><input type="hidden" name="digest" value="${digest}"><label>Decision<select name="state" required>${entry.decided ? undefined : markup`<option value="">Choose a decision</option>`}${options(DECISIONS[source], entry.decided ? state : undefined)}</select></label><label>Reason, shown when a deployment is refused<input name="reason" value="${entry.decided ? reason : ""}" maxlength="240" autocomplete="off"></label><button>Save decision</button>`,
+				markup`<input type="hidden" name="source" value="${source}"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${id}"><input type="hidden" name="digest" value="${digest}"><label>Decision<select name="state" required>${entry.decided ? undefined : markup`<option value="">Choose a decision</option>`}${options(DECISIONS[source], entry.decided ? state : undefined)}</select></label><label>${app ? "Reason, shown to members" : "Reason, shown when a deployment is refused"}<input name="reason" value="${entry.decided ? reason : ""}" maxlength="240" autocomplete="off"></label><button>Save decision</button>`,
 				"row",
 			)}</section>`
 		: undefined;
-	const manifest =
-		content === undefined
+	const text =
+		content === undefined || !app
+			? content
+			: JSON.stringify(JSON.parse(content), null, 2);
+	const shown =
+		text === undefined
 			? undefined
-			: markup`<section aria-labelledby="manifest"><h2 id="manifest">Manifest</h2><pre>${content}</pre></section>`;
-	return markup`<p><a href="${catalogPath(organization.id)}">Catalog of ${organization.name}</a></p><p>${standing(entry)}</p><p>${source === "private" ? "Private provider" : "Shared provider"} · provides ${entry.provides.join(", ") || "nothing"}</p>${decide}${manifest}`;
+			: markup`<section aria-labelledby="manifest"><h2 id="manifest">${app ? "Listing" : "Manifest"}</h2><pre>${text}</pre></section>`;
+	const about = app
+		? "Private app · Not verified by HoBo"
+		: markup`${source === "private" ? "Private provider" : "Shared provider"} · provides ${entry.provides.join(", ") || "nothing"}`;
+	const commands =
+		app && content !== undefined
+			? appBody(content, state === "approved")
+			: undefined;
+	return markup`<p><a href="${catalogPath(organization.id)}">Catalog of ${organization.name}</a></p><p>${standing(entry)}</p><p>${about}</p>${decide}${commands}${shown}`;
 }
 
 export function catalogPages(
@@ -224,24 +269,31 @@ export function catalogPages(
 			maxFormBytes: 192 * 1024,
 			async post({ session, param }, form) {
 				const organization = param("organization");
+				const kind = kindFrom(form.get("kind"));
 				const id = await answered(
 					() =>
 						open(session).catalogs.propose(
 							organization,
-							form.get("manifest") ?? "",
+							(form.get("manifest") ?? "").replaceAll("\r\n", "\n"),
+							kind,
 						),
 					catalogPath(organization),
+					kind,
 				);
-				return { redirect: entryPath(organization, { source: "private", id }) };
+				return {
+					redirect: entryPath(organization, { source: "private", kind, id }),
+				};
 			},
 		},
 		{
 			path: `${one}/entry`,
 			async get(request) {
 				const catalog = await read(request);
+				const wanted = kindFrom(request.query.get("kind"));
 				const entry = catalog.entries.find(
-					({ source, id }) =>
+					({ source, kind, id }) =>
 						source === request.query.get("source") &&
+						kind === wanted &&
 						id === request.query.get("id"),
 				);
 				if (entry === undefined)
@@ -258,8 +310,9 @@ export function catalogPages(
 				const organization = param("organization");
 				const field = (name: string) => form.get(name) ?? "";
 				const source = field("source") === "private" ? "private" : "shared";
+				const kind = kindFrom(form.get("kind"));
 				const id = field("id");
-				const back = entryPath(organization, { source, id });
+				const back = entryPath(organization, { source, kind, id });
 				const { catalogs } = open(session);
 				await answered(
 					() =>
@@ -270,6 +323,7 @@ export function catalogPages(
 									field("digest"),
 									field("state"),
 									field("reason").trim(),
+									kind,
 								)
 							: catalogs.decideShared(
 									organization,

@@ -13,6 +13,8 @@ import type {
 	OtelMetricPoint,
 	TelemetrySink,
 } from "../ports.js";
+import type { CanaryTrialOptions } from "../rollout/canary-trial.js";
+import { canaryTrialLoop } from "./canary-trials.js";
 import {
 	isStoreFailure,
 	messageOf,
@@ -73,6 +75,7 @@ export type CdServiceDeps = CdBase & {
 	readonly tickIntervalMs: number;
 	readonly advanceReviewedRelease?: (ctx: CdContext) => Promise<void>;
 	readonly releaseObservation?: ReleaseObservation;
+	readonly canaryTrials?: readonly CanaryTrialOptions[];
 	readonly escalations?: Pick<Escalations, "tick">;
 	readonly principal: PrincipalRef;
 	readonly telemetry?: TelemetrySink;
@@ -150,6 +153,16 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 				stepTimeout,
 			)
 		: undefined;
+	const trials = (d.canaryTrials ?? []).map((options) =>
+		canaryTrialLoop(
+			d,
+			d.principal,
+			options,
+			{ cd: d.cd, reconcilers: d.reconcilers, telemetry: d.telemetry },
+			runAbort.signal,
+			stepTimeout,
+		),
+	);
 	const reconcilers: ReconcilerState[] = d.reconcilers.map((reconciler) => ({
 		reconciler,
 		running: false,
@@ -467,6 +480,7 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 			});
 		}
 		if (observation) checks.push(observation.health());
+		for (const trial of trials) checks.push(trial.health());
 		if (lastDrain) {
 			checks.push({
 				name: "drain",
@@ -487,6 +501,7 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 			);
 		started = true;
 		for (const r of reconcilers) superviseReconciler(r);
+		for (const trial of trials) trial.begin();
 		await tick();
 		schedule();
 	}
@@ -498,10 +513,15 @@ export function createCdService(d: CdServiceDeps): CdServiceHost {
 		loopTimer = undefined;
 		for (const r of reconcilers)
 			if (r.timer !== undefined) clearTimeout(r.timer);
+		for (const trial of trials) trial.stop();
 		runAbort.abort(new CdServiceError("not-ready", "CD service draining"));
 		const pending = new Map<string, Promise<unknown>>();
 		const reading = observation?.pending();
 		if (reading) pending.set("release-observation", reading);
+		for (const trial of trials) {
+			const running = trial.pending();
+			if (running) pending.set(trial.health().name, running);
+		}
 		if (inflight)
 			pending.set(
 				"tick",

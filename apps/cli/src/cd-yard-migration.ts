@@ -18,6 +18,7 @@ import {
 } from "@hobo/cd-core/promotion";
 import { asCamp } from "@hobo/cd-core/rollout";
 import { recordYardObservation } from "@hobo/cd-core/service";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CampDataHandoverInput,
@@ -262,6 +263,19 @@ function pin(
 	};
 }
 
+export function yardMigrationOrigin({
+	plan,
+}: Pick<ResolvedDeploymentSet, "plan">) {
+	const params = plan.resources[0]?.realizationParameters;
+	const from = cloneAsJson(params?.yardMigration && params.yardSource);
+	return isJsonObject(from)
+		? {
+				sourceSetId: name.parse(from.setId),
+				sourceCampId: name.parse(from.camp),
+			}
+		: { sourceSetId: "", sourceCampId: "" };
+}
+
 export function yardMigrationPin(
 	input: Scope & {
 		build: BuildRecord;
@@ -299,8 +313,9 @@ const receipt = z.strictObject({
 });
 type Receipt = z.infer<typeof receipt>;
 
+const migrationPrefix = "cd-yard-migration:";
 function handle(tenant: string, campId: string, build: string) {
-	return `cd-yard-migration:${digest([tenant, campId, build])}`;
+	return `${migrationPrefix}${digest([tenant, campId, build])}`;
 }
 const eventType = "cd.YardMigrationGated";
 async function read(
@@ -684,12 +699,51 @@ export async function yardMigrationStatus(
 		: "breach";
 }
 
+async function yardContractState(
+	deps: Pick<Dependencies, "store" | "tenant">,
+	scope: Scope,
+	ctx: CdContext,
+	file: string | undefined,
+	migrationId: string,
+) {
+	const record = await read(deps, migrationId);
+	if (
+		!record ||
+		record.source ||
+		ctx.tenant !== deps.tenant ||
+		scope.tenant !== deps.tenant
+	)
+		throw new Error("No active migration.");
+	const move = approved(scope, record);
+	if (record.grants !== (await grants(file, move, record.build)))
+		throw new Error("The migration grant changed.");
+	return handoverState(
+		move,
+		handoverRead(move, scope, record.sourceSetId, ctx),
+	);
+}
+
+export async function verifyYardContracts(
+	deps: Pick<Dependencies, "store" | "tenant">,
+	scope: Scope,
+	ctx: CdContext,
+	file: string | undefined,
+	followed: readonly string[],
+) {
+	for (const id of followed) {
+		if (!id.startsWith(migrationPrefix)) continue;
+		if ((await yardContractState(deps, scope, ctx, file, id)) !== "contracted")
+			throw new Error("The earlier migration no longer holds authority.");
+	}
+}
+
 export async function verifyYardRollback(
 	deps: Omit<Dependencies, "gate">,
 	scope: Scope,
 	current: SetRecord,
 	ctx: CdContext,
 	file: string | undefined,
+	followed: readonly string[],
 ) {
 	const previous = await deps.desired.resolved(current);
 	const pin = previous.plan.resources[0]?.realizationParameters?.yardMigration;
@@ -719,13 +773,43 @@ export async function verifyYardRollback(
 		approved({ ...scope, campId: move.campId }, destination) !== move
 	)
 		throw new Error("The migration has a different source or destination.");
+	const state = await handoverState(
+		move,
+		handoverRead(move, scope, destination.sourceSetId, ctx),
+	);
+	const follows =
+		!record.source &&
+		followed.includes(handle(scope.tenant, scope.campId, current.buildId));
+	if (state !== "not-contracted" && !(state === "contracted" && follows))
+		throw new Error("Rollback depends on restoring the source authority.");
+}
+
+export async function verifyYardRestore(
+	deps: Omit<Dependencies, "gate">,
+	scope: Scope,
+	build: string,
+	{ plan, planHash }: ResolvedDeploymentSet,
+	ctx: CdContext,
+	file: string | undefined,
+) {
+	const record = await read(deps, handle(scope.tenant, scope.campId, build));
 	if (
+		!record ||
+		record.source ||
+		record.plan !== planHash ||
+		record.yardMigration !==
+			plan.resources[0]?.realizationParameters?.yardMigration
+	)
+		throw new Error("The restored Set has no migration receipt.");
+	const move = approved(scope, record);
+	if (
+		record.grants !== (await grants(file, move, record.build)) ||
 		(await handoverState(
 			move,
-			handoverRead(move, scope, destination.sourceSetId, ctx),
-		)) !== "not-contracted"
+			handoverRead(move, scope, record.sourceSetId, ctx),
+		)) !== "contracted"
 	)
-		throw new Error("Rollback depends on restoring the source authority.");
+		throw new Error("The restored Set has no completed migration.");
 }
 
 export function yardTrails(
@@ -760,7 +844,14 @@ export function yardTrails(
 					await authorize(campId, build.buildId, resolved.planHash);
 				const id = await migration(build);
 				if (input.intent === "rollback" && current)
-					await verifyYardRollback(deps, scope, current, ctx, file);
+					await verifyYardRollback(
+						deps,
+						scope,
+						current,
+						ctx,
+						file,
+						input.followedContracts ?? [],
+					);
 				if (!id && !params?.yardMigration) return verdict;
 				if (
 					!id ||
@@ -771,9 +862,7 @@ export function yardTrails(
 				)
 					throw new Error("Migration requires a scoped release.");
 				const { bindle } = build.manifest;
-				const from = cloneAsJson(params?.yardSource);
-				const sourceSetId = isJsonObject(from) ? name.parse(from.setId) : "";
-				const sourceCampId = isJsonObject(from) ? name.parse(from.camp) : "";
+				const { sourceSetId, sourceCampId } = yardMigrationOrigin(resolved);
 				const { move, source, yardMigration } = pin(
 					scope,
 					id,
@@ -784,9 +873,18 @@ export function yardTrails(
 				);
 				if (
 					params?.yardMigration !== yardMigration ||
-					(!source && input.intent !== "promote")
+					(!source && !["promote", "rollback"].includes(input.intent))
 				)
 					throw new Error("Invalid migration pin.");
+				if (!source && input.intent === "rollback")
+					await verifyYardRestore(
+						deps,
+						scope,
+						build.buildId,
+						resolved,
+						ctx,
+						file,
+					);
 				if (input.intent !== "rollback")
 					await remember(deps, ctx, {
 						id,
@@ -819,22 +917,17 @@ export function yardTrails(
 			}
 		},
 	};
-	const contractState = async (
+	const contractState = (
 		{ migrationId, campId }: { migrationId: string; campId: string },
 		ctx: CdContext,
-	) => {
-		const record = await read(deps, migrationId);
-		if (!record || record.source || ctx.tenant !== tenant)
-			throw new Error("No active migration.");
-		const scope = { tenant, station, campId, routes };
-		const move = approved(scope, record);
-		if (record.grants !== (await grants(file, move, record.build)))
-			throw new Error("The migration grant changed.");
-		return handoverState(
-			move,
-			handoverRead(move, scope, record.sourceSetId, ctx),
+	) =>
+		yardContractState(
+			deps,
+			{ tenant, station, campId, routes },
+			ctx,
+			file,
+			migrationId,
 		);
-	};
 	const trails: Pick<TrailsMigrations, "migrationFor" | "run"> = {
 		async migrationFor({ build, campId }) {
 			if (!(await migration(build))) return undefined;

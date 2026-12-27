@@ -39,7 +39,7 @@ function regex(text: string, pattern: string, replacement: string): string {
 const scope = (text: string) =>
 	regex(
 		text,
-		String.raw`meta &&\s*\(meta\.scope_id !== options\.scopeId \|\|\s*\(meta\.baseline_hash !== legacyBaselineHash &&\s*meta\.baseline_hash !== baselineHash\)\)`,
+		String.raw`meta &&\s*\(meta\.scope_id !== options\.scopeId \|\|\s*meta\.baseline_hash !== baselineHash\)`,
 		"false",
 	);
 const oldUpdateGuard = (text: string) =>
@@ -72,9 +72,8 @@ const cases: readonly (readonly [
 	["tombstone", "src/yard-placement/generation-quota.ts", (text) => replace(text, "if (cancelled)\n", "if (false && cancelled)\n"), "yard-generation-quota-release.test.ts", "releases only an unclaimed reservation"],
 	["unique-claim", "src/yard-placement/generation-quota.ts", (text) => replace(text, "return Object.freeze({ kind: \"existing\" as const, claim });", "return Object.freeze({ kind: \"claimed\" as const, claim });"), "yard-generation-quota-release.test.ts", "retains a claimed slot"],
 	["cancel-identity", "src/yard-placement/generation-quota.ts", (text) => last(text, "if (!claim || !matchesRequest(claim, request))", "if (!claim)"), "yard-generation-quota-release.test.ts", "releases only an unclaimed reservation"],
-	["scope", "src/yard-placement/generation-quota.ts", scope, "yard-generation-quota-release.test.ts", "pre-upgrade pending reservation"],
-	["legacy-fence", "src/yard-placement/generation-quota.ts", (text) => replace(text, "INSERT OR IGNORE INTO generation_quota_execution(idempotency_key) SELECT idempotency_key FROM generation_quota_claims", "SELECT 1"), "yard-generation-quota-release.test.ts", "pre-upgrade pending reservation"],
-	["old-writer", "src/yard-placement/generation-quota.ts", oldUpdateGuard, "yard-generation-quota-release.test.ts", "pre-upgrade pending reservation"],
+	["scope", "src/yard-placement/generation-quota.ts", scope, "yard-generation-quota-release.test.ts", "fences direct writes"],
+	["old-writer", "src/yard-placement/generation-quota.ts", oldUpdateGuard, "yard-generation-quota-release.test.ts", "fences direct writes"],
 	["stored-execution", "src/yard-placement/deploy.ts", (text) => replace(text, "(!quotaExecutionClaimed || claim?.executionClaimed === true) &&", "true &&"), "yard-event-store-folds.test.ts", "generation-quota-fence-not-stored"],
 	["stored-tombstone", "src/yard-placement/deploy.ts", noTombstoneEvidence, "yard-event-store-folds.test.ts", "generation-quota-cancel-evidence-unavailable"],
 	["cancel-evidence", "src/yard-placement/deploy.ts", noCancelChecks, "yard-event-store-folds.test.ts", "generation-quota-cancel-not-stored"],

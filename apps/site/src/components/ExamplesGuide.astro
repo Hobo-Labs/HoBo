@@ -1,6 +1,6 @@
 ---
 import type { ComponentProps } from "astro/types";
-import { loadListings } from "../lib/examples/app-listings";
+import { type CatalogApp, COMMUNITY_STATUS, loadListings } from "../lib/examples/app-listings";
 import { describeBindle } from "../lib/examples/live/bindles";
 import { isPlace } from "../lib/examples/live/pool";
 import { SANDBOX_PROVIDERS } from "../lib/examples/live/sandbox/providers";
@@ -8,6 +8,7 @@ import { PROVIDERS } from "../lib/examples/live/types";
 import { href } from "../lib/url";
 import AppDetails from "./AppDetails.astro";
 import AppPreview from "./AppPreview.astro";
+import CommunityDetails from "./CommunityDetails.astro";
 import Destination from "./Destination.astro";
 import ExampleConnections from "./ExampleConnections.astro";
 import Icon from "./ExampleIcon.astro";
@@ -17,13 +18,14 @@ import InferenceRoute from "./InferenceRoute.astro";
 import NodDataPath from "./NodDataPath.astro";
 import NodInstall from "./NodInstall.astro";
 import RouteOrigin from "./RouteOrigin.astro";
+import RouteSource from "./RouteSource.astro";
 import RoutingRules from "./RoutingRules.astro";
 import "../styles/examples-guide.css";
 import "../styles/guide-view.css";
 import "../styles/inference-route.css";
 
 const listings = await loadListings();
-const applications = listings.map(({ anchor, app }) => ({
+const describe = <Anchor extends string>({ anchor, app }: { anchor: Anchor; app: CatalogApp }) => ({
 	id: anchor,
 	name: app.title,
 	summary: app.outcome,
@@ -31,6 +33,15 @@ const applications = listings.map(({ anchor, app }) => ({
 	title: app.page.heading,
 	intro: app.page.intro,
 	source: app.page.source,
+	app,
+});
+const applications = listings.runnable.map(describe);
+const described = listings.described.map(describe);
+const community = listings.community.map((app) => ({
+	id: app.id,
+	name: app.title,
+	summary: `${COMMUNITY_STATUS}. ${app.outcome}`,
+	icon: "box" as const,
 	app,
 }));
 const routes = [
@@ -69,11 +80,13 @@ const routes = [
 	},
 ] as const;
 const examples = [...applications, ...routes];
+const catalog = [...applications, ...described];
 const groups = [
-	{ title: "Web apps", items: applications.filter(({ app }) => app.page.group === "web") },
+	{ title: "Web apps", items: catalog.filter(({ app }) => app.page.group === "web") },
 	{ title: "CI & AI routers", items: routes },
-	{ title: "Interactive apps", items: applications.filter(({ app }) => app.page.group === "interactive") },
-];
+	{ title: "Interactive apps", items: catalog.filter(({ app }) => app.page.group === "interactive") },
+	{ title: "Community apps", items: community },
+].filter(({ items }) => items.length > 0);
 
 const liveUrl = import.meta.env.PUBLIC_HOBO_LIVE_URL;
 const companion =
@@ -298,6 +311,48 @@ const companion =
 							</section>
 						);
 					})
+				}
+				{
+					described.map((item) => (
+						<section data-story={item.id} data-described hidden aria-labelledby={`title-${item.id}`}>
+							<header>
+								<h2 tabindex="-1" id={`title-${item.id}`}>
+									{item.title}
+								</h2>
+								<p>{item.intro}</p>
+							</header>
+							<div class="destination-title">
+								<strong>HoBo can’t deploy this app yet.</strong>
+								<span>{item.app.page.startNote}</span>
+							</div>
+							<div class="route-map">
+								<RouteSource icon={item.icon} source={item.source} name={item.name} />
+							</div>
+							<AppDetails app={item.app} />
+						</section>
+					))
+				}
+				{
+					community.map(({ id, icon, name, app }) => (
+						<section data-story={id} data-described hidden aria-labelledby={`title-${id}`}>
+							<header>
+								<h2 tabindex="-1" id={`title-${id}`}>
+									{name}
+								</h2>
+								<p>{app.outcome}</p>
+							</header>
+							<div class="destination-title">
+								<strong>{COMMUNITY_STATUS}</strong>
+								<span>
+									Community app {app.version} by {app.contributor.name}
+								</span>
+							</div>
+							<div class="route-map">
+								<RouteSource icon={icon} source="Community app" name={name} />
+							</div>
+							<CommunityDetails app={app} />
+						</section>
+					))
 				}
 				<div class="guide-fields consent" data-consent hidden>
 					<p data-publish-terms hidden></p>

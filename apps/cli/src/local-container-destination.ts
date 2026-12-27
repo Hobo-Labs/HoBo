@@ -2,10 +2,12 @@ import { existsSync } from "node:fs";
 import { readFile, statfs } from "node:fs/promises";
 import { connect, createServer } from "node:net";
 import { z } from "zod";
+import { checkIsolatingDockerVersion } from "./_generated/cue/localcontainers/parse.js";
 import { parseJsonValue } from "./json.js";
 import { dockerCommand, inspectVolumes } from "./local-container-engine.js";
 import { unknownVolumeOwner } from "./local-container-isolation.js";
 import {
+	isIsolated,
 	type LocalContainerPlan,
 	publishedPort,
 } from "./local-container-plan.js";
@@ -21,6 +23,7 @@ type Destination = Pick<
 export type DestinationBlocker = {
 	readonly id:
 		| "unsupported-architecture"
+		| "unsupported-engine"
 		| "firewall-disabled"
 		| "earlier-approval"
 		| "unknown-container-owner"
@@ -317,6 +320,14 @@ export async function inspectDestination(
 			id: "unsupported-architecture",
 			instruction: `Use a ${unsupported} host. Docker Engine here runs ${platform}, but the approved images need ${unsupported}.`,
 		});
+	if (
+		Object.values(plan.networks).some(isIsolated) &&
+		!checkIsolatingDockerVersion(info.ServerVersion).ok
+	)
+		blockers.push({
+			id: "unsupported-engine",
+			instruction: `Update Docker Engine to version 28 or later. This host runs ${info.ServerVersion || "an unknown version"}, which cannot keep other accounts on this computer away from the private networks.`,
+		});
 	if (firewall === "disabled")
 		blockers.push({
 			id: "firewall-disabled",
@@ -430,7 +441,7 @@ export async function inspectDestination(
 			port: { number: port, available },
 			firewall: { state: firewall, backend: info.FirewallBackend?.Driver },
 			outboundNetworks: Object.entries(plan.networks)
-				.filter(([, { internal }]) => !internal)
+				.filter(([, network]) => !isIsolated(network))
 				.map(([key]) => `${projectName}_${key}`),
 		},
 		plan: { projectName, resources, blockers },

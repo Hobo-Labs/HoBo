@@ -54,7 +54,9 @@ import {
 } from "../adapters/planning.js";
 import {
 	type DataMigrationRun,
+	MIGRATION_LABEL,
 	TRAILS_REASON,
+	type TrailsContractState,
 	type TrailsMigrations,
 	type TrailsPhase,
 } from "../adapters/trails.js";
@@ -87,6 +89,7 @@ import type {
 	PromotionService,
 	PromotionTickOptions,
 	Refusal,
+	RollbackReviews,
 	RolloutId,
 	SetId,
 	SetResolver,
@@ -134,6 +137,7 @@ import {
 	sha256Hex,
 	toJsonValue,
 } from "./journal.js";
+import { copiesOf, followersOf, setAt } from "./lineage.js";
 import type { PlacedCamps } from "./placed.js";
 import {
 	PROMOTION_METRIC,
@@ -151,6 +155,7 @@ import {
 	type CampProgress,
 	compensatedFact,
 	completedFact,
+	copyMeta,
 	failureMeta,
 	foldPromotion,
 	handleEffect,
@@ -306,16 +311,64 @@ function isAborted(view: PromotionView): boolean {
 	return journaledFailure(view)?.reasons[0]?.code === PROMOTION_REASON.aborted;
 }
 
-function pastContract(campId: string, migrationId: string): Refusal {
-	return refuse(
-		reason(
+type ContractState = TrailsContractState | "unreadable";
+
+type CrossedContract = Readonly<{
+	campId: string;
+	targetSetId: string;
+	migrationId: string;
+	promotionId: string;
+	state: Exclude<ContractState, "not-contracted">;
+	safeSetId: string | undefined;
+	resumes: boolean;
+}>;
+
+type SettledContract = Readonly<{
+	promotionId: string;
+	state: ContractState;
+	alone: boolean;
+}>;
+
+function crossesContract(crossed: CrossedContract): Refusal {
+	const { campId, targetSetId, migrationId, promotionId, state, safeSetId } =
+		crossed;
+	const contract = `Trails contract of migration ${migrationId} in promotion ${promotionId}`;
+	const target = targetSetId === "" ? "an earlier Set" : `Set ${targetSetId}`;
+	const instead = safeSetId
+		? `Roll back to Set ${safeSetId}, the nearest one that is safe`
+		: "No recorded Set is safe to roll back to; promote a build that reads the new data shape";
+	const wording = {
+		contracted: [
 			PROMOTION_REASON.rollbackPastContract,
-			`Camp ${campId} completed Trails contract of migration ${migrationId}; the predecessor Set expects the old data shape`,
-			`Run the compensating Trails expand for migration ${migrationId} (re-add the contracted shape), then roll back.`,
-			campId,
-		),
-	);
+			`Camp ${campId} completed ${contract}; ${target} expects the old data shape`,
+			`run the compensating Trails expand for migration ${migrationId} (re-add the contracted shape) and promote the earlier build again.`,
+		],
+		"in-progress": [
+			PROMOTION_REASON.contractUncertain,
+			`Camp ${campId} started ${contract} and it has not finished; ${target} may expect the old data shape`,
+			`finish or reverse migration ${migrationId} in Trails and roll back again.`,
+		],
+		unreadable: [
+			PROMOTION_REASON.contractUncertain,
+			`Camp ${campId} started ${contract} and its result cannot be read; ${target} may expect the old data shape`,
+			`restore access to the Trails journal of migration ${migrationId} and roll back again; the result is read first.`,
+		],
+	} as const satisfies Record<
+		CrossedContract["state"],
+		readonly [string, string, string]
+	>;
+	const [code, message, otherwise] = wording[state];
+	return refuse(reason(code, message, `${instead}. Or ${otherwise}`, campId));
 }
+
+type MigrationWait = TrailsPhase | "settle";
+
+type MigrationRun = Readonly<{
+	view: PromotionView;
+	progress: CampProgress;
+	applied: string;
+	migrationId: string;
+}>;
 
 class CampClaimNeeded extends Error {}
 
@@ -328,6 +381,8 @@ const UNCLAIMED: CampClaim = {
 	run: () => Promise.reject(new CampClaimNeeded()),
 	release: () => Promise.resolve(),
 };
+
+const READ_ONLY: CampClaim = { ...UNCLAIMED, run: (read) => read() };
 
 function contended(campId: CampId, contention: CampContention): ReasonRecord {
 	return contention.state === "held"
@@ -454,7 +509,8 @@ function isDriverOnly(request: PromotionRecord): boolean {
 }
 
 type PromotionWithPreviews = PromotionService &
-	PreviewEnvironments & {
+	PreviewEnvironments &
+	RollbackReviews & {
 		readonly releasePreviews:
 			| ReturnType<typeof createReleasePreviews>
 			| undefined;
@@ -1989,7 +2045,7 @@ export function createPromotionService(
 			const migration = await d.trails.migrationFor({ build, campId });
 			return { ok: true, value: migration?.migrationId };
 		}
-		const label = build.manifest?.labels["hobo.cd/data-migration"] ?? "";
+		const label = build.manifest?.labels[MIGRATION_LABEL] ?? "";
 		if (label === "") return { ok: true, value: undefined };
 		return {
 			ok: false,
@@ -2018,23 +2074,350 @@ export function createPromotionService(
 		const soakMs = Number(node?.requiredSoakMs ?? 0n);
 		const promotedAt = progress.promotedAtMs ?? ctx.now();
 		if (ctx.now() < promotedAt + soakMs) return;
-		const contracted = await migrate(
+		const campId = asCamp(progress.campId);
+		if (migrationWaiting(view, campId, "contract", ctx)) return;
+		if (await rolledBackPast(campId, progress)) {
+			postponeMigration(view, campId, "contract", ctx, undefined);
+			return;
+		}
+		const started = progress.steps.has(STEP.contractStarted);
+		const state = started
+			? await readContract(campId, migrationId, ctx, claim)
+			: "not-contracted";
+		if (state === "unreadable") {
+			postponeMigration(
+				view,
+				campId,
+				"contract",
+				ctx,
+				PROMOTION_REASON.contractUncertain,
+			);
+			return;
+		}
+		if (state === "not-contracted" && (await laterUnfinished(view, campId))) {
+			postponeMigration(view, campId, "contract", ctx, undefined);
+			return;
+		}
+		if (!started)
+			await claim.run(() =>
+				appendStep(view, campId, STEP.contractStarted, migrationId, ctx, claim),
+			);
+		if (state !== "contracted") {
+			const ran = await migrate(
+				view,
+				campId,
+				migrationId,
+				"contract",
+				ctx,
+				claim,
+			);
+			if (ran === "waiting" || !ran.ok) return;
+		}
+		await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+	}
+
+	async function readContract(
+		campId: CampId,
+		migrationId: string,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<ContractState> {
+		return claim.run(async () => {
+			try {
+				return d.trails
+					? await d.trails.contractState({ migrationId, campId }, ctx)
+					: "unreadable";
+			} catch {
+				return "unreadable";
+			}
+		});
+	}
+
+	async function contractOutcome(
+		view: PromotionView,
+		progress: CampProgress,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<ContractState> {
+		if (progress.steps.has(STEP.contracted)) return "contracted";
+		const migrationId = progress.steps.get(STEP.contractStarted)?.handle;
+		if (!migrationId) return "not-contracted";
+		const campId = asCamp(progress.campId);
+		const state = await readContract(campId, migrationId, ctx, claim);
+		if (state === "contracted" && claim !== READ_ONLY)
+			await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+		return state;
+	}
+
+	async function settleContract(
+		view: PromotionView,
+		progress: CampProgress,
+		ctx: CdContext,
+		claim: CampClaim,
+	): Promise<ContractState | "waiting"> {
+		const state = await contractOutcome(view, progress, ctx, claim);
+		const migrationId = progress.steps.get(STEP.contractStarted)?.handle;
+		if (!migrationId || state === "contracted" || state === "not-contracted")
+			return state;
+		const campId = asCamp(progress.campId);
+		if (state === "unreadable") {
+			postponeMigration(
+				view,
+				campId,
+				"settle",
+				ctx,
+				PROMOTION_REASON.contractUncertain,
+			);
+			return "waiting";
+		}
+		const ran = await migrate(
 			view,
-			asCamp(progress.campId),
+			campId,
 			migrationId,
 			"contract",
 			ctx,
 			claim,
+			"settle",
 		);
-		if (contracted !== "waiting" && contracted.ok)
-			await appendStep(
-				view,
-				progress.campId,
-				STEP.contracted,
-				migrationId,
-				ctx,
-				claim,
+		if (ran === "waiting" || !ran.ok) return "waiting";
+		await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
+		return "contracted";
+	}
+
+	async function setsOf(campId: CampId): Promise<readonly SetRecord[]> {
+		const sets = new Map(
+			(await d.desired.history(campId)).map((set) => [set.setId, set]),
+		);
+		const newestFirst: SetRecord[] = [];
+		for (
+			let set = await d.desired.current(campId);
+			set;
+			set = sets.get(set.predecessorSetId)
+		)
+			newestFirst.push(set);
+		return newestFirst.reverse();
+	}
+
+	async function laterUnfinished(
+		view: PromotionView,
+		campId: CampId,
+	): Promise<boolean> {
+		const currentSetId = (await d.desired.current(campId))?.setId;
+		if (
+			currentSetId === view.camps.get(campId)?.steps.get(STEP.applied)?.handle
+		)
+			return false;
+		return (await views()).some((later) => {
+			const progress = later.camps.get(campId);
+			if (
+				!progress ||
+				progress.steps.get(STEP.applied)?.handle !== currentSetId ||
+				isClosed(later)
+			)
+				return false;
+			return (
+				[...later.camps.values()].some((camp) => camp.terminal === undefined) ||
+				(needsCompensation(progress) && journaledFailure(later) !== undefined)
 			);
+		});
+	}
+
+	async function rolledBackPast(
+		campId: CampId,
+		progress: CampProgress,
+	): Promise<boolean> {
+		const applied = progress.steps.get(STEP.applied)?.handle ?? "";
+		const currentSetId = (await d.desired.current(campId))?.setId ?? "";
+		if (currentSetId === applied) return false;
+		const sets = await setsOf(campId);
+		return (
+			sets.some(({ setId }) => setId === applied) &&
+			!followersOf(sets, applied, new Set(), copiesOf(await views())).surely(
+				currentSetId,
+			)
+		);
+	}
+
+	async function migrationRuns(campId: CampId, all: readonly PromotionView[]) {
+		const migrations = new Map<string, MigrationRun[]>();
+		for (const view of all) {
+			const progress = view.camps.get(campId);
+			const applied = progress?.steps.get(STEP.applied)?.handle;
+			const migrationId = progress?.steps.get(STEP.expanded)?.handle;
+			if (!progress || !applied || !migrationId) continue;
+			const build = await d.build.get(asBuild(view.request.buildId));
+			const name = build?.manifest?.labels[MIGRATION_LABEL] || migrationId;
+			const runs = migrations.get(name) ?? [];
+			migrations.set(name, [...runs, { view, progress, applied, migrationId }]);
+		}
+		return [...migrations.values()];
+	}
+
+	async function contractsOf(
+		campId: CampId,
+		all: readonly PromotionView[],
+		ctx: CdContext,
+		claim: CampClaim,
+		settled?: SettledContract,
+	) {
+		const migrations = await migrationRuns(campId, all);
+		if (migrations.length === 0) return undefined;
+		const sets = await setsOf(campId);
+		const currentSetId = sets.at(-1)?.setId ?? "";
+		const copies = copiesOf(all);
+		const contracts = [];
+		for (const runs of migrations) {
+			const carriers = new Set(runs.map(({ applied }) => applied));
+			const own = runs.find(
+				({ view }) => view.promotionId === settled?.promotionId,
+			);
+			const alone = settled?.alone && own;
+			const recorded = runs.filter(({ progress }) =>
+				progress.steps.has(STEP.contracted),
+			);
+			const asked = alone ? [own] : recorded.length > 0 ? recorded : runs;
+			const read: (MigrationRun &
+				Pick<CrossedContract, "state" | "resumes"> &
+				Readonly<{ since: string }>)[] = [];
+			for (const run of asked) {
+				const { view, progress } = run;
+				const state =
+					settled && run === own
+						? settled.state
+						: await contractOutcome(view, progress, ctx, claim);
+				const step = state === "contracted" ? STEP.contracted : undefined;
+				const { atMs } = progress.steps.get(step ?? STEP.contractStarted) ?? {};
+				const since = setAt(sets, run.applied, atMs ?? ctx.now());
+				const current = followersOf(sets, since, carriers, copies);
+				if (state === "not-contracted") continue;
+				if (state === "contracted" || alone || current.maybe(currentSetId))
+					read.push({
+						...run,
+						state,
+						since: state === "contracted" ? since : currentSetId,
+						resumes: current.surely(currentSetId),
+					});
+			}
+			const ended = read.filter(({ state }) => state === "contracted");
+			const age = ({ since }: (typeof read)[number]) =>
+				sets.findIndex(({ setId }) => setId === since);
+			const [binding] = (ended.length > 0 ? ended : read).sort(
+				(a, b) => age(a) - age(b),
+			);
+			if (binding)
+				contracts.push({
+					...binding,
+					own: binding.view.promotionId === settled?.promotionId,
+					follows: followersOf(sets, binding.since, carriers, copies).surely,
+				});
+		}
+		return { campId, sets, all, contracts, settled };
+	}
+
+	type ContractSnapshot = Awaited<ReturnType<typeof contractsOf>>;
+
+	function followedContracts(
+		known: ContractSnapshot,
+		targetSetId: string,
+	): readonly string[] {
+		if (!known) return [];
+		const { contracts } = known;
+		return contracts
+			.filter(
+				({ state, follows }) => state === "contracted" && follows(targetSetId),
+			)
+			.map(({ migrationId }) => migrationId);
+	}
+
+	async function crossedContract(
+		known: ContractSnapshot,
+		targetSetId: string,
+	): Promise<CrossedContract | undefined> {
+		if (!known) return undefined;
+		const { campId, sets, all, contracts, settled } = known;
+		const crossed = contracts
+			.filter(
+				({ follows, own }) => !follows(targetSetId) && (!settled?.alone || own),
+			)
+			.reverse();
+		const named =
+			crossed.find(({ state }) => state === "contracted") ?? crossed[0];
+		if (!named) return undefined;
+		return {
+			campId,
+			targetSetId,
+			migrationId: named.migrationId,
+			promotionId: named.view.promotionId,
+			state: named.state,
+			resumes: named.resumes,
+			safeSetId: await safeSet(
+				campId,
+				sets,
+				all,
+				contracts.map(({ follows }) => follows),
+			),
+		};
+	}
+
+	async function safeSet(
+		campId: CampId,
+		oldestFirst: readonly SetRecord[],
+		all: readonly PromotionView[],
+		follows: readonly ((setId: string) => boolean)[],
+	): Promise<string | undefined> {
+		const current = oldestFirst.at(-1);
+		const unproven = new Set(
+			all.flatMap(({ camps }) => {
+				const progress = camps.get(campId);
+				return progress &&
+					(progress.failure || progress.terminal !== "promoted")
+					? [progress.steps.get(STEP.applied)?.handle ?? ""]
+					: [];
+			}),
+		);
+		for (const { setId, origin, buildId, planHash } of oldestFirst)
+			if (
+				origin !== SetOrigin.TEARDOWN &&
+				origin !== SetOrigin.DEPARTURE &&
+				origin !== SetOrigin.ROLLBACK &&
+				!unproven.has(setId) &&
+				(buildId !== current?.buildId || planHash !== current.planHash) &&
+				follows.every((safe) => safe(setId)) &&
+				(await d.build.isUsable(asBuild(buildId))) === true
+			)
+				return setId;
+		return undefined;
+	}
+
+	function migrationWaiting(
+		view: PromotionView,
+		campId: CampId,
+		wait: MigrationWait,
+		ctx: CdContext,
+	): boolean {
+		const last = migrationWaits.get(`${view.promotionId}|${campId}|${wait}`);
+		return last !== undefined && ctx.now() < last.untilMs;
+	}
+
+	function postponeMigration(
+		view: PromotionView,
+		campId: CampId,
+		wait: MigrationWait,
+		ctx: CdContext,
+		code: string | undefined,
+	): void {
+		if (code)
+			metric(PROMOTION_METRIC.stepError, ctx.now(), {
+				camp: campId,
+				reason: code,
+			});
+		const key = `${view.promotionId}|${campId}|${wait}`;
+		const attempts = (migrationWaits.get(key)?.attempts ?? 0) + 1;
+		migrationWaits.set(key, {
+			attempts,
+			untilMs:
+				ctx.now() + CD_DEFAULTS.leaseRenewMs * 2 ** Math.min(attempts - 1, 6),
+		});
 	}
 
 	async function migrate(
@@ -2044,36 +2427,29 @@ export function createPromotionService(
 		phase: TrailsPhase,
 		ctx: CdContext,
 		claim: CampClaim,
+		wait: MigrationWait = phase,
 	): Promise<Outcome<DataMigrationRun> | "waiting"> {
 		const { trails } = d;
 		if (!trails) return { ok: false, reasons: [] };
-		const key = `${view.promotionId}|${campId}|${phase}`;
-		const last = migrationWaits.get(key);
-		if (last && ctx.now() < last.untilMs) return "waiting";
+		if (migrationWaiting(view, campId, wait, ctx)) return "waiting";
 		const ran = await claim.run(() =>
 			trails.run(
 				{ migrationId, promotionId: view.promotionId, campId, phase },
 				ctx,
 			),
 		);
-		if (ran.ok) migrationWaits.delete(key);
-		else {
-			const stopped = ran.reasons.find(
-				({ code }) =>
-					code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+		if (ran.ok) migrationWaits.delete(`${view.promotionId}|${campId}|${wait}`);
+		else
+			postponeMigration(
+				view,
+				campId,
+				wait,
+				ctx,
+				ran.reasons.find(
+					({ code }) =>
+						code === TRAILS_REASON.error || code === TRAILS_REASON.refused,
+				)?.code,
 			);
-			if (stopped)
-				metric(PROMOTION_METRIC.stepError, ctx.now(), {
-					camp: campId,
-					reason: stopped.code,
-				});
-			const attempts = (last?.attempts ?? 0) + 1;
-			migrationWaits.set(key, {
-				attempts,
-				untilMs:
-					ctx.now() + CD_DEFAULTS.leaseRenewMs * 2 ** Math.min(attempts - 1, 6),
-			});
-		}
 		return ran;
 	}
 
@@ -2089,6 +2465,7 @@ export function createPromotionService(
 			const known = view.camps.get(campId);
 			if (!known || !needsCompensation(known)) continue;
 			if (
+				migrationWaiting(view, campId, "settle", ctx) ||
 				ctx.now() < (taskWaits.get(`${promotionId}|${campId}|undo`) ?? 0) ||
 				(openTasks(known.tasks).length === 0 &&
 					(await undoReadiness(known, view, ctx)) === "waiting")
@@ -2221,9 +2598,60 @@ export function createPromotionService(
 	): Promise<boolean> {
 		const progress = view.camps.get(campId);
 		if (!progress || !needsCompensation(progress)) return true;
-		const node = await nodeOf(view);
 		const compensated = progress.steps.has(STEP.compensated);
 		const restored = compensated || progress.steps.has(STEP.restored);
+		const applied = progress.steps.get(STEP.applied)?.handle;
+		const current = await d.desired.current(campId);
+		const holdsCamp = current?.setId === applied;
+		const settle = holdsCamp ? settleContract : contractOutcome;
+		const contract =
+			restored || applied === undefined
+				? "not-contracted"
+				: await settle(view, progress, ctx, claim);
+		if (contract === "waiting") return false;
+		const all = restored || applied === undefined ? [] : await views();
+		const known =
+			restored || applied === undefined
+				? undefined
+				: await contractsOf(campId, all, ctx, claim, {
+						promotionId: view.promotionId,
+						state: contract,
+						alone: !holdsCamp,
+					});
+		const crossed = await crossedContract(
+			known,
+			holdsCamp ? (current?.predecessorSetId ?? "") : "",
+		);
+		if (holdsCamp && crossed && crossed.state !== "contracted") {
+			const { migrationId, promotionId } = crossed;
+			await appendStep(
+				view,
+				campId,
+				STEP.contractAwaited,
+				`${migrationId} in promotion ${promotionId}`,
+				ctx,
+				claim,
+			);
+			const earlier = all.find((row) => row.promotionId === promotionId);
+			const run = earlier?.camps.get(campId);
+			if (
+				earlier &&
+				run &&
+				crossed.state === "in-progress" &&
+				crossed.resumes &&
+				(await settleContract(earlier, run, ctx, claim)) !== "waiting"
+			)
+				return false;
+			postponeMigration(
+				view,
+				campId,
+				"settle",
+				ctx,
+				PROMOTION_REASON.contractUncertain,
+			);
+			return false;
+		}
+		const node = await nodeOf(view);
 		const failed = campId === failure.campId;
 		const subject = {
 			promotionId: view.promotionId,
@@ -2258,10 +2686,10 @@ export function createPromotionService(
 		)
 			await claim.run(() => d.desired.reject(asDelta(openDelta), reasons, ctx));
 		let handle = progress.steps.get(STEP.restored)?.handle ?? "unapplied";
+		let copied: JsonObject | undefined;
 		if (!restored && progress.steps.has(STEP.applied)) {
-			const contracted = progress.steps.get(STEP.contracted)?.handle;
-			const outcome = contracted
-				? pastContract(campId, contracted)
+			const outcome = crossed
+				? crossesContract(crossed)
 				: await restoreCamp(
 						view,
 						progress,
@@ -2271,6 +2699,10 @@ export function createPromotionService(
 					);
 			if (!outcome.ok) reasons.push(...outcome.reasons);
 			handle = outcome.ok ? outcome.value : RESTORE_REFUSED;
+			if (holdsCamp && current && outcome.ok && handle !== applied)
+				copied = copyMeta(handle, current.predecessorSetId);
+			if (holdsCamp && current && crossed)
+				await dropRolloutDelta(current, ctx, claim);
 		}
 		if (
 			!compensated &&
@@ -2279,14 +2711,22 @@ export function createPromotionService(
 				unknownWithoutUndo(progress.tasks, campId).length > 0 ||
 				progress.unreadableTasks.size > 0)
 		) {
-			await appendStep(view, campId, STEP.restored, handle, ctx, claim);
+			await appendStep(view, campId, STEP.restored, handle, ctx, claim, copied);
 			const undone = await undoTasks(view, progress, subject, ctx, claim);
 			if (undone === "waiting") return false;
 			const told = new Set(reasons.map(({ message }) => message));
 			reasons.push(...undone.filter(({ message }) => !told.has(message)));
 		}
 		if (!compensated && progress.steps.has(STEP.applied))
-			await appendStep(view, campId, STEP.compensated, handle, ctx, claim);
+			await appendStep(
+				view,
+				campId,
+				STEP.compensated,
+				handle,
+				ctx,
+				claim,
+				copied,
+			);
 		await appendOutcome(
 			view,
 			campId,
@@ -2450,6 +2890,15 @@ export function createPromotionService(
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
+		const known = await contractsOf(campId, await views(), ctx, claim);
+		const crossed = await crossedContract(known, target.setId);
+		if (crossed) {
+			const refusal = crossesContract(crossed);
+			await claim.run(() =>
+				d.desired.reject(asDelta(delta.deltaId), refusal.reasons, ctx),
+			);
+			return refusal;
+		}
 		const verdict = await d.gate.evaluate(
 			{
 				intent: "rollback",
@@ -2458,6 +2907,7 @@ export function createPromotionService(
 				resolved: after,
 				windows: [],
 				current,
+				followedContracts: followedContracts(known, target.setId),
 			},
 			ctx,
 		);
@@ -3249,6 +3699,20 @@ export function createPromotionService(
 			);
 		},
 
+		async reviewRollback({ campId, toSetId }, ctx) {
+			const known = await contractsOf(campId, await views(), ctx, READ_ONLY);
+			const crossed = await crossedContract(known, toSetId);
+			if (crossed)
+				return {
+					safe: false,
+					...(crossed.safeSetId && { safeSetId: asSet(crossed.safeSetId) }),
+				};
+			return {
+				safe: true,
+				followedContracts: followedContracts(known, toSetId),
+			};
+		},
+
 		async rollback(input, ctx) {
 			const request = Object.freeze({ ...input });
 			if (request.idempotencyKey === "")
@@ -3490,20 +3954,35 @@ export function createPromotionService(
 						],
 					};
 				const progress = latest?.camps.get(request.campId);
-				for (const v of all) {
-					const p = v.camps.get(request.campId);
-					const contracted = p?.steps.get(STEP.contracted)?.handle;
-					if (
-						contracted &&
-						p?.steps.get(STEP.applied)?.handle === current?.setId
-					)
-						return pastContract(request.campId, contracted);
-				}
 				let restoredBuild = current?.buildId ?? "";
 				let gateDecisionId = "";
+				let copied: JsonObject | undefined;
 				const build = latest
 					? await d.build.get(asBuild(latest.request.buildId))
 					: undefined;
+				const rail = build !== undefined && isRail(build);
+				const keepsSet =
+					request.toSetId === undefined
+						? rail
+						: request.toSetId === current?.setId;
+				const targetSetId = request.toSetId ?? current?.predecessorSetId ?? "";
+				const rollout = progress?.terminal
+					? undefined
+					: progress?.steps.get(STEP.rollout)?.handle;
+				const oldTraffic =
+					rollout && !rail ? (current?.predecessorSetId ?? "") : "";
+				const asked = keepsSet ? oldTraffic : targetSetId || oldTraffic;
+				const known =
+					asked === ""
+						? undefined
+						: await contractsOf(request.campId, all, ctx, claim);
+				const crossed = await crossedContract(known, asked);
+				if (crossed && !keepsSet) return crossesContract(crossed);
+				const keepsTraffic =
+					oldTraffic !== "" &&
+					(asked === oldTraffic
+						? crossed
+						: await crossedContract(known, oldTraffic)) !== undefined;
 				const executionToken = randomUUID();
 				const executions = (await readStream(d.store, claimStream)).filter(
 					(event) =>
@@ -3616,7 +4095,6 @@ export function createPromotionService(
 						claim,
 					);
 				};
-				const rail = build !== undefined && isRail(build);
 				if (latest && progress) {
 					if (rail && (request.toSetId === undefined || !progress.terminal)) {
 						const restored = await restoreCamp(
@@ -3633,11 +4111,10 @@ export function createPromotionService(
 						restoredBuild = latest.request.buildId;
 						await stop(latest);
 					} else if (!progress.terminal) {
-						const rolloutId = progress.steps.get(STEP.rollout)?.handle;
-						if (rolloutId)
+						if (rollout && !keepsTraffic)
 							await effects.run(() =>
 								d.rollouts.rollback(
-									{ rolloutId: asRollout(rolloutId), reason: request.reason },
+									{ rolloutId: asRollout(rollout), reason: request.reason },
 									ctx,
 								),
 							);
@@ -3660,6 +4137,8 @@ export function createPromotionService(
 						return restored;
 					}
 					restoredBuild = restored.value.buildId;
+					if (restored.value.setId !== current?.setId)
+						copied = copyMeta(restored.value.setId, targetSetId);
 					gateDecisionId = restored.value.gateDecisionId;
 				}
 				await stop(latest);
@@ -3691,7 +4170,10 @@ export function createPromotionService(
 					type: CD_EVENTS.EnvPromoteRolledBack,
 					data: body(PromotionRecordSchema, rolled),
 					idempotencyKey: "rolled-back",
-					meta: { rollbackRequestFingerprint: fingerprint },
+					meta: {
+						rollbackRequestFingerprint: fingerprint,
+						...copied,
+					},
 					fence: claim.fence,
 					tenant: d.tenant,
 					actor: ctx.principal,

@@ -8,10 +8,8 @@ import {
 import { POLICY_IR_SCHEMA_VERSION } from "../policy-ir.js";
 import { parseSemver } from "./semver.js";
 
-// public-contract: the policy-IR profile id of a posture rule pack.
 export const POSTURE_PROFILE = "hobo.posture/v1";
 
-// public-contract: the fixed posture operator set (D25). Never extended by data.
 export const POSTURE_OPERATORS = Object.freeze([
 	"eq",
 	"neq",
@@ -26,7 +24,6 @@ export const POSTURE_OPERATORS = Object.freeze([
 	"semver-gte",
 ] as const);
 
-// public-contract: posture finding severities.
 export const POSTURE_SEVERITIES = Object.freeze([
 	"info",
 	"low",
@@ -35,14 +32,12 @@ export const POSTURE_SEVERITIES = Object.freeze([
 	"critical",
 ] as const);
 
-// public-contract: remediation modes of a Rail posture binding (D25).
 export const REMEDIATION_MODES = Object.freeze([
 	"inform",
 	"inform-only",
 	"enforce",
 ] as const);
 
-// public-contract: policy-IR effects a posture rule may carry: `warn` informs, `mutate` is repairable.
 export const POSTURE_EFFECTS = Object.freeze(["warn", "mutate"] as const);
 
 export type PostureOperator = (typeof POSTURE_OPERATORS)[number];

@@ -21,7 +21,7 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	[
 		"unfenced-redeploy",
 		"src/harness.ts",
-		"await existing.closing;\n\t\t\treturn ensure(bindle);",
+		"await existing.closing.catch(() => undefined);\n\t\t\tif (existing.closeFailure !== undefined)\n\t\t\t\tthrow existing.closeFailure.cause;\n\t\t\treturn ensure(bindle);",
 		"states.delete(bindle);\n\t\t\treturn ensure(bindle);"
 	],
 	[
@@ -33,8 +33,8 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	[
 		"reuse-closed-graph",
 		"src/harness.ts",
-		"await existing.closing;\n\t\t\treturn ensure(bindle);",
-		"await existing.closing;\n\t\t\treturn existing.state;"
+		"throw existing.closeFailure.cause;\n\t\t\treturn ensure(bindle);",
+		"throw existing.closeFailure.cause;\n\t\t\treturn existing.state;"
 	],
 	[
 		"reentrant-start",
@@ -45,8 +45,8 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	[
 		"skip-startup-cleanup",
 		"src/lanes/in-process.ts",
-		"await closeServers(opened);",
-		"void opened;"
+		"const cleanupErrors = await closeResources(cleanupOrder, resources);",
+		"const cleanupErrors: unknown[] = [];"
 	],
 	[
 		"drop-startup-fence",
@@ -63,7 +63,7 @@ const cases: readonly (readonly [string, string, string, string])[] =
 	[
 		"ignore-cleanup-error",
 		"src/lanes/in-process.ts",
-		"if (failures.length > 0)",
+		"if (cleanupErrors.length > 0)",
 		"if (false)"
 	],
 	[

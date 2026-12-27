@@ -403,7 +403,9 @@ export function createSupervisedRemediation(binding: Binding, ports: Ports) {
 					while (
 						!sent.outcome.ok &&
 						sent.outcome.reasons.some(
-							(r) => r.code === PROMOTION_REASON.campHeld,
+							(r) =>
+								r.code === PROMOTION_REASON.campHeld ||
+								r.code === PROMOTION_REASON.contractUncertain,
 						)
 					) {
 						const { now } = live();

@@ -13,7 +13,6 @@ import type { InterruptedStartCleanup } from "../src/local-containers.js";
 import {
 	createLocalDeploymentDownCommand,
 	LOCAL_DEPLOYMENT_SCHEMA,
-	LocalDeploymentAccessDenied,
 	LocalDeploymentUnhealthy,
 	readLocalDeployment,
 	retainedExpiry,
@@ -22,6 +21,7 @@ import {
 } from "../src/local-deployment.js";
 import { fingerprintLocalDeployment } from "../src/local-deployment-fingerprint.js";
 import { acquireLocalDeploymentLock } from "../src/local-deployment-lock.js";
+import { LocalDeploymentAccessDenied } from "../src/project-ownership.js";
 
 it.each([
 	["rotation", { rotating: true, unchanged: false }],

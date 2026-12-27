@@ -9,6 +9,9 @@ import {
 	type TestGraph,
 	type TestPlan,
 } from "../ci/dependent-tests.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("apps/cli/package.json");
 
 const writer = "test/mcp-cold-start.test.ts";
 const ceremony = "test/evals/owner-ceremony-smoke.eval.test.ts";

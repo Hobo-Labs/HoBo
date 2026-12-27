@@ -34,12 +34,87 @@ Keep the storefront and starter on the default `local` component host. They hold
 orders, sessions and records in memory, and the `wasm` host starts each private
 API request with empty memory.
 
+## Contribute an app
+
+Anyone can offer an app for the Examples page. You write two things: the app's
+folder and one listing file. Nothing is generated.
+
+1. Clone the repository with its submodules, then build what the checks use.
+   You need Git, [Node.js 24 and pnpm 12.30.1](../docs/development/mise.md).
+
+   ```sh
+   git clone --recurse-submodules https://github.com/Hobo-Labs/HoBo.git
+   cd HoBo
+   pnpm install --frozen-lockfile
+   pnpm exec turbo run build --filter=@hobo/cli --filter=@hobo/site^...
+   ```
+
+2. Copy the starter. The folder name is your app's ID, such as `my-app`.
+
+   ```sh
+   mkdir -p examples/try-site/community
+   cp -R examples/try-site/community-starter examples/try-site/community/my-app
+   ```
+
+3. Put your app in `my-app/app`, then change every line of
+   `my-app/listing.json`. The [format](../packages/internal/manifest/contribution/README.md)
+   explains each field.
+4. Check it. Each problem names the file and the field.
+
+   ```sh
+   pnpm --filter @hobo/site examples:validate
+   ```
+
+5. Try it. HoBo prints the app's address.
+
+   ```sh
+   pnpm hobo up --cwd examples/try-site/community/my-app/app
+   ```
+
+   Do your own first steps, then remove it:
+
+   ```sh
+   pnpm hobo down --cwd examples/try-site/community/my-app/app
+   ```
+
+6. Commit your folder and open a pull request. Say what you tried and what
+   happened. The commit runs this repository's own checks on your files. They
+   refuse code comments, so put explanations in a README.
+
+These checks only read your files. They never start your app or run its scripts.
+Your app appears under **Community apps** as **Not verified by HoBo**. Nothing
+in your pull request can change that label, and the checks refuse a test run
+that you send with your app.
+
+### Review a contributed app
+
+Read the files before you start the app. Starting it runs the contributor's code.
+
+- [ ] The pull request changes only this app's folder.
+- [ ] The title, outcome and steps say what the app does. Nothing suggests that
+      HoBo made it, tested it or endorses it.
+- [ ] The app's files do only what the listing says. Look for calls to other
+      services, trackers and minified code you can't read.
+- [ ] `data` names everything the app stores or sends.
+- [ ] Every secret the app needs is in `credentials` or `generatedSecrets`.
+- [ ] `notices` names the license of the app and of everything it includes, and
+      each link opens.
+- [ ] `support` opens a page where people can get help.
+- [ ] The app starts, passes its health check and does its first steps. After
+      `hobo down`, its address stops answering and only what `keeps` lists is left.
+- [ ] A second start after that works too.
+
 ## Compare deployment recipes
 
-Use the [checkout, SQL API and leaderboard walkthroughs](try-site/README.md#compare-developer-recipes)
-to inspect routing, resource ownership and portability without a provider
-account. The checkout fixture runs requests through the gateway. The SQL API
-and leaderboard fixtures compile their deployment offers for review.
+The [checkout, SQL API and leaderboard](try-site/README.md#compare-developer-recipes)
+run on your computer without a provider account. Each one shows its expected
+answers, one failure with its fix, what it costs and how to delete what it made.
+
+| App | What you’ll see | Execution mode |
+| --- | --- | --- |
+| Checkout | Two hosts answer, then a request over budget is refused. | Local fixture |
+| SQL API | Create a record and read it back. | Local fixture, or a local database in Docker |
+| Leaderboard | Two players take turns in first place. | Local fixture, or a local store in Docker |
 
 ## Explore through tests
 

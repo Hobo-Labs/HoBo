@@ -33,7 +33,7 @@ const service = {
 const deployment = {
 	stationId: "station",
 	yardId: "yard",
-	campId: "camp",
+	campId: "edge/camp",
 	provider: "aws",
 	region: "us-west-1",
 	baseline: release,
@@ -76,7 +76,7 @@ describe("release monitor", () => {
 		});
 		expect(result.candidate).toMatchObject({
 			[R.trace]: promotionTraceId("promotion"),
-			[R.span]: promotionSpanId("promotion", "camp"),
+			[R.span]: promotionSpanId("promotion", "edge/camp"),
 			[R.revision]: "new",
 			[R.region]: "us-west-1",
 			[R.ciRun]: "42",
@@ -301,7 +301,7 @@ it("delivers sustained breach, recovery and missing alerts independently of reas
 		subject: "sre",
 		tenant: "one",
 		cwd: "/work",
-		camp: "camp",
+		camp: "edge/camp",
 		after: 0,
 		limit: 2,
 		signal: new AbortController().signal,

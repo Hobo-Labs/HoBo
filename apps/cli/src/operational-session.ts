@@ -29,6 +29,15 @@ import {
 	relayFlagOf,
 } from "./relay-owner-session.js";
 
+export function isUnattended(
+	env: Readonly<Record<string, string | undefined>>,
+): boolean {
+	return Boolean(
+		(env.CI && env.CI !== "false" && env.CI !== "0") ||
+			env.GITHUB_ACTIONS === "true",
+	);
+}
+
 export async function inferenceGrant(input: {
 	session: SessionRequest;
 	authority: SessionAuthority;
@@ -119,10 +128,7 @@ export async function operationalSession(input: {
 			request.args[1] === "token")
 	)
 		return "local";
-	const unattended = Boolean(
-		(env.CI && env.CI !== "false" && env.CI !== "0") ||
-			env.GITHUB_ACTIONS === "true",
-	);
+	const unattended = isUnattended(env);
 	if (verb === "login")
 		return unattended && !request?.flags.logout ? "denied" : "local";
 	try {

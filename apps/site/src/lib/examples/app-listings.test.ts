@@ -3,8 +3,20 @@ import {
 	readExecutionEvidence,
 } from "@hobo/core/execution-evidence-schemas";
 import type { JsonObject } from "@hobo/core/json";
+import { buildAppCatalog } from "@hobo/example-try-site/app-catalog.ts";
+import starter from "@hobo/example-try-site/community-starter/listing.json" with {
+	type: "json",
+};
 import { describe, expect, it } from "vitest";
-import { evidenceNote, runNotes } from "./app-listings.js";
+import {
+	backendFeatures,
+	communityFacts,
+	developerFacts,
+	evidenceNote,
+	loadListings,
+	runNotes,
+	splitListings,
+} from "./app-listings.js";
 
 const run = {
 	url: "https://github.com/hobo-labs/hobo/actions/runs/42",
@@ -52,9 +64,6 @@ const tested = {
 const notes = (run?: JsonObject) =>
 	runNotes({
 		id: "browser",
-		name: "This browser",
-		offer: "Try it",
-		deploy: true,
 		evidence: readExecutionEvidence({
 			mode: "browser",
 			availability: "available",
@@ -101,5 +110,135 @@ describe("runNotes", () => {
 			text: "Test: Not fully tested, 2026-12-20, revision aaaaaaaaaaaa",
 		});
 		expect(serverOnly[2]).toEqual({ text: "First use: Only the server ran." });
+	});
+});
+
+it("describes an app the page can’t run and never lists it as runnable", async () => {
+	const { runnable } = await loadListings();
+	const [first] = runnable;
+	if (!first) throw new Error("The page lists no app.");
+	const page = { ...first.app.page, anchor: "elsewhere" };
+	const deployable = { ...first.app, page };
+	const targets = deployable.targets.map((target) => ({
+		...target,
+		deploy: false,
+	}));
+	const undeployable = { ...deployable, targets };
+	expect(splitListings([first.app, undeployable])).toEqual({
+		runnable: [first],
+		described: [{ anchor: "elsewhere", app: undeployable }],
+		community: [],
+	});
+	expect(() => splitListings([deployable])).toThrow("#elsewhere");
+	const reserved = { ...undeployable, page: { ...page, anchor: "sandbox" } };
+	expect(() => splitListings([reserved])).toThrow("#sandbox");
+});
+
+const directory = "examples/try-site/community/my-app";
+const { community } = await buildAppCatalog(
+	[],
+	async () => undefined,
+	{ runs: [], digestSource: async () => "b".repeat(64) },
+	[
+		{
+			directory,
+			files: [`${directory}/listing.json`, `${directory}/app/index.html`],
+			refused: [],
+			text: JSON.stringify(starter),
+		},
+	],
+);
+const [contributed] = community;
+if (!contributed) throw new Error("The catalog dropped the starter.");
+
+it("tells people how to install and remove a community app", () => {
+	const facts = new Map(communityFacts(contributed));
+	expect(facts.get("Install it")).toEqual([
+		"pnpm hobo up --cwd 'examples/try-site/community/my-app/app'",
+	]);
+	expect(facts.get("Remove it")).toEqual([
+		"pnpm hobo down --cwd 'examples/try-site/community/my-app/app'",
+	]);
+	expect(facts.get("Health check")).toEqual(["This computer: / answers 200"]);
+	expect(facts.get("Where it runs")).toContainEqual({
+		text: "Test: Never run",
+	});
+});
+
+it("keeps community apps apart from HoBo's own", () => {
+	expect(splitListings([], [contributed])).toEqual({
+		runnable: [],
+		described: [],
+		community: [contributed],
+	});
+	expect(() => splitListings([], [{ ...contributed, id: "gateway" }])).toThrow(
+		"#gateway",
+	);
+});
+
+it("gives a working feature its run and a missing one its next step", () => {
+	const source = { url: "https://example.com/docs", read: "2026-12-26" };
+	const software: [string, ...string[]] = ["Example 1.0", "Other 2.0"];
+	const works = {
+		status: "local",
+		how: "Rows in a database.",
+		source,
+		run: { date: "2026-12-25", software },
+	} as const;
+	const lacks = {
+		status: "planned",
+		how: "Offered, but not connected.",
+		source,
+		next: "Connect it.",
+	} as const;
+	const features = backendFeatures({
+		id: "example",
+		name: "Example",
+		summary: "An example.",
+		sql: works,
+		authentication: { ...works, status: "live" },
+		files: lacks,
+		realtime: { ...lacks, status: "unsupported" },
+	});
+	expect(
+		features.map(({ name, label, detail }) => [name, label, detail]),
+	).toEqual([
+		[
+			"SQL",
+			"works on your computer",
+			"Checked on 2026-12-25 with Example 1.0, Other 2.0.",
+		],
+		[
+			"Sign-in",
+			"works on the hosted service",
+			"Checked on 2026-12-25 with Example 1.0, Other 2.0.",
+		],
+		["Files", "planned", "Next step: Connect it."],
+		["Realtime", "not supported", "Next step: Connect it."],
+	]);
+});
+
+describe("developerFacts", () => {
+	it("adds nothing to an app without a developer section", async () => {
+		const { runnable } = await loadListings();
+		expect(runnable.flatMap(({ app }) => developerFacts(app))).toEqual([]);
+	});
+
+	it("shows answers, fixes and each provider’s claim deadline", async () => {
+		const { described } = await loadListings();
+		const sql = described.find(({ app }) => app.id === "sql-api")?.app;
+		if (!sql?.developer) throw new Error("The SQL API has no listing.");
+		const facts = new Map(developerFacts(sql));
+		const [endpoint] = sql.developer.endpoints;
+		const [failure] = sql.developer.failures;
+		expect(facts.get("Answers to expect")?.[0]).toBe(
+			`${endpoint.request} → ${endpoint.result}`,
+		);
+		expect(facts.get("If it fails")?.[0]).toContain(failure.fix);
+		expect(facts.get("If you use the hosted recipe")).toEqual([
+			"Cloudflare: claim it within 60 minutes. If you don’t, Cloudflare deletes it.",
+			"Neon: claim it within 24 hours. If you don’t, it stays until Neon deletes it.",
+		]);
+		expect(facts.get("Clean up")).toEqual(sql.developer.cleanup);
 	});
 });

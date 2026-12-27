@@ -1,6 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-/** Cron only wakes the private queue; the consumer performs and records repair. */
 export function createScheduledRepairHandler(options: {
 	secret: string;
 	enqueue(): Promise<void>;

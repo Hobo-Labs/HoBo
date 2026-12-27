@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
+import {
+	chmod,
+	mkdir,
+	mkdtemp,
+	readdir,
+	rename,
+	rm,
+	stat,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -6,10 +15,14 @@ import {
 	createFixtureSession,
 	deploymentIdFor,
 	persistSession,
+	saveProjectId,
 	type YardRuntime,
 } from "@hobo/commands";
 import { collectStream, holdDeployment } from "@hobo/control-plane";
-import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
+import {
+	createRuntimeLocalEventStore,
+	type RuntimeLocalEventStore,
+} from "@hobo/runtime-local";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createComposedHoboCli,
@@ -58,7 +71,11 @@ async function project(shared?: YardRuntime) {
 			}),
 		run: async (...args: string[]) => {
 			const { stdout } = await cli.run([...args, "--json"], { cwd });
-			return JSON.parse(stdout.replaceAll(cwd, "<project>"));
+			return JSON.parse(
+				stdout
+					.replaceAll(cwd, "<project>")
+					.replaceAll(deploymentIdFor(cwd), "<deployment>"),
+			);
 		},
 		recorded: async () =>
 			(await collectStream(runtime.store, `deployment:${deploymentIdFor(cwd)}`))
@@ -208,6 +225,41 @@ describe("a deployment another account owns", () => {
 		expect(await localDeploymentHidden(p.cwd)).toBe(false);
 	});
 
+	it("refuses cloud teardown of a folder-named deployment without disclosing its resources to another account", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		const scope = await projectScope(p.cwd);
+		const stream = "deployment:shop";
+		const { store } = p.runtime;
+		expect(await holdDeployment(store, "shop", scope)).toBe("held");
+		await store.append(
+			stream,
+			[
+				{
+					type: "deployment.Imported",
+					data: {
+						deploymentId: "shop",
+						bindleHash: `sha256:${"0".repeat(64)}`,
+						resources: ["sessions"],
+					},
+				},
+			],
+			{ expectedSeq: 1, tenant: scope.tenant, actor: scope.actor },
+		);
+		const before = await collectStream(store, stream);
+		expect(await p.run("down")).toMatchObject({
+			ok: false,
+			code: "HOBO_PROJECT_ID_MISSING",
+			data: { recordedAs: "shop", resources: ["sessions"] },
+		});
+		await p.signIn("bob");
+		const refused = await p.run("down");
+		expect(refused.ok).toBe(false);
+		expect(JSON.stringify(refused)).not.toContain("sessions");
+		expect(await collectStream(store, stream)).toEqual(before);
+		expect(await p.recorded()).toBe(0);
+	});
+
 	it("gives a budgeted `hobo down` the same warning for a hidden and an absent deployment", async () => {
 		const owned = await project();
 		await owned.signIn("alice");
@@ -229,7 +281,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await down(owned)).toContain("needs-human");
 		expect(await down(owned)).toBe(await down(absent));
@@ -265,7 +320,10 @@ describe("a deployment another account owns", () => {
 				verb: "down",
 				emitProgress: () => {},
 			});
-			return JSON.stringify(result);
+			return JSON.stringify(result).replaceAll(
+				deploymentIdFor(p.cwd),
+				"<deployment>",
+			);
 		};
 		expect(await deletion(owned)).toContain("HOBO_LOCAL_DELETE_UNAVAILABLE");
 		expect(await deletion(owned)).toBe(await deletion(absent));
@@ -345,6 +403,47 @@ describe("an account whose sign-in names its issuer", () => {
 		await p.signInFrom("https://other.example.test");
 		expect(await localDeploymentHidden(p.cwd)).toBe(true);
 	});
+});
+
+describe.runIf(process.platform !== "win32")("the local project state", () => {
+	it("closes an existing installation to other accounts on this computer", async () => {
+		const p = await project();
+		const state = path.join(p.cwd, ".hobo");
+		const events = path.join(state, "local-deployment-events");
+		const earlier = createRuntimeLocalEventStore({ dataDir: events });
+		cleanups.push(() => earlier.close());
+		await chmod(state, 0o755);
+		await chmod(events, 0o755);
+		const names = await readdir(events);
+		expect(names).toHaveLength(3);
+		const files = names.map((name) => path.join(events, name));
+		for (const file of files) await chmod(file, 0o644);
+
+		openLocalDeploymentEvents(p.cwd).close();
+
+		for (const entry of [state, events, ...files])
+			expect((await stat(entry)).mode & 0o077, entry).toBe(0);
+	});
+
+	it.runIf(process.getuid?.() !== 0)(
+		"names the deploying account to an account that cannot open it",
+		async () => {
+			const p = await project();
+			saveProjectId(p.cwd);
+			openLocalDeploymentEvents(p.cwd).close();
+			const state = path.join(p.cwd, ".hobo");
+			await chmod(state, 0);
+			try {
+				for (const command of [["status"], ["up"], ["down"], ["claim", "acme"]])
+					expect(await p.run(...command), command[0]).toMatchObject({
+						ok: false,
+						code: "HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+					});
+			} finally {
+				await chmod(state, 0o700);
+			}
+		},
+	);
 });
 
 describe("who holds a local deployment", () => {

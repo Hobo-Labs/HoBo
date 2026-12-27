@@ -60,3 +60,7 @@ lowers the engine verdict onto that flow.
 The adapter parses the authorization response at its HTTP boundary. Only
 Cedar's explicit `Allow` decision grants access. Policy IDs come from string
 entries in the diagnostics reason list.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

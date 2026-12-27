@@ -51,10 +51,12 @@ function virtualClock() {
 function vercel(script: readonly ("pending" | "slow_down" | "denied")[] = []) {
 	let approved = false;
 	let polls = 0;
+	let starts = 0;
 	const code = "WXYZ-1234";
 	const fetchImpl = async (input: string | URL | Request) => {
 		const url = String(input);
-		if (url === VERCEL_DEVICE_AUTHORIZATION_URL)
+		if (url === VERCEL_DEVICE_AUTHORIZATION_URL) {
+			starts += 1;
 			return Response.json({
 				device_code: "device-code",
 				user_code: code,
@@ -63,6 +65,7 @@ function vercel(script: readonly ("pending" | "slow_down" | "denied")[] = []) {
 				expires_in: 600,
 				interval: 5,
 			});
+		}
 		if (url === VERCEL_DEVICE_TOKEN_URL) {
 			const scripted = script[polls];
 			polls += 1;
@@ -83,6 +86,7 @@ function vercel(script: readonly ("pending" | "slow_down" | "denied")[] = []) {
 	};
 	return {
 		fetch: fetchImpl as typeof fetch,
+		starts: () => starts,
 		approve: () => {
 			approved = true;
 		},
@@ -416,6 +420,26 @@ describe("SPEC cd up through MCP: Vercel's device grant off the request path", (
 		provider.approve();
 		await h.jobs.settled();
 		expect(h.clock.waits.slice(0, 2)).toEqual([5000, 10000]);
+	});
+
+	it("renews an expired grant on the next hand-off and stores only the approved connection", async () => {
+		const provider = vercel();
+		const h = harness(provider);
+		await h.run();
+		await h.jobs.settled();
+		expect(provider.starts()).toBe(1);
+		expect(await h.port.access("HOBO_CD_VERCEL_TOKEN")).toMatchObject({
+			status: "denied",
+		});
+		const renewed = await h.run();
+		expect(renewed).toMatchObject({
+			result: { code: "HOBO_CD_VERCEL_AWAITING_APPROVAL" },
+		});
+		expect(provider.starts()).toBe(2);
+		provider.approve();
+		await h.jobs.settled();
+		expect((await h.run()).kind).toBe("ready");
+		expect(provider.starts()).toBe(2);
 	});
 
 	it("a denied grant is reported on the next call, and the call after starts a fresh one", async () => {

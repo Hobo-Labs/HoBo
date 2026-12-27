@@ -40,7 +40,16 @@ original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base. An edit to an existing
+PR check still examines the full diff against its base.
+[`scripts/checks/comment-free-packages.json`](../../scripts/checks/comment-free-packages.json)
+lists the packages that hold no explanatory comments. A changed file in a listed
+package is checked whole, so an existing comment there is refused too, and a
+change to the list checks every file of every listed package. In a listed
+package, state a constraint that the code does not show in a name, a type, a CUE
+rule or a test, or in the package README. Add a package to the list once its
+comments are gone, and update its entry when it moves.
+
+An edit to an existing
 planning or design document passes when it only removes lines or repoints
 existing links, with their text unchanged, to Linear or to a commit-pinned
 `https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
@@ -93,6 +102,9 @@ each check; one listed skill found the right check in 85% of eval runs against
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
 its inductive cap, aligned with truthful overrun recording at confirmation.
+A check that tests a scratch copy of root scripts takes the files to copy from
+`requiredClosure` in `scripts/lib/required-closure.mts`, which follows the
+imports, so a new import needs no list edited in the check.
 
 The `verify-broker-budget-authority` check's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
 
@@ -304,7 +316,7 @@ Local selection follows imports through workspace `src/bin/*.ts` entrypoints. A 
 - its `test` script is not a plain `vitest run`;
 - it has a `posttest` script, or a `pretest` script other than ensure-built, because a subset run would skip them.
 
-A test whose own imports Sovra cannot resolve (a dynamic template-literal `import()`, or a module that is not installed) runs whenever its package changes. A root or document change selects the root tests (`scripts/`, `test/`) that name the file: by its path for a document inside a package, by its file name otherwise. Repository-wide inputs (lockfile, root configs, `test/setup/`) affect every workspace. They run `turbo run test --affected` only when `HOBO_ALLOW_BROAD_TESTS=1` or `CI` is set; otherwise only the changed workspaces' suites run. A platform without a Sovra binding falls back the same way. `--explain` prints the plan without running it and `--json` prints it as JSON. `pnpm run agent:check` uses the same selection for workspace tests, and runs it when a workspace's source, tests, manifest, `tsconfig`, or `vitest.config.ts` / `vite.config.ts` changes. `pnpm run test:watch` starts one `vitest watch` per selected package, plus `turbo watch build` for the packages whose `dist/` the selection crosses, so later edits rerun through Vitest's own module graph.
+A test whose own imports Sovra cannot resolve (a dynamic template-literal `import()`, or a module that is not installed) runs whenever its package changes. A root or document change selects the root tests (`scripts/`, `test/`) that name the file: by its path for a document inside a package, by its file name otherwise. Repository-wide inputs (lockfile, root configs, `test/setup/`) affect every workspace. They run `turbo run test --affected` only when `HOBO_ALLOW_BROAD_TESTS=1` or `CI` is set; otherwise only the changed workspaces' suites run. A platform without a Sovra binding falls back the same way. `--explain` prints the plan without running it and `--json` prints it as JSON. When `pnpm-lock.yaml` is newer than the Vitest module cache in `node_modules/.vitest-cache`, the command clears that cache once before it starts the runs. Vitest otherwise clears it from the first run that notices the change, while the others are reading it. `pnpm run agent:check` uses the same selection for workspace tests, and runs it when a workspace's source, tests, manifest, `tsconfig`, or `vitest.config.ts` / `vite.config.ts` changes. `pnpm run test:watch` starts one `vitest watch` per selected package, plus `turbo watch build` for the packages whose `dist/` the selection crosses, so later edits rerun through Vitest's own module graph.
 
 ## The tools
 
@@ -502,7 +514,8 @@ attach the server. Report which client worked and which connection or private
 session step remains unverified; do not infer the cause of a missing host tool
 without evidence.
 
-Connecting an agent includes connecting the owner's secret store: call
+Tool discovery does not require a store. When the owner asks to connect
+a store or the operation requires one, start the store workflow by calling
 **`choose_secret_store`** with the target project directory as `cwd` (no store
 settings in its arguments). It reuses an established owner store session, or
 asks the owner privately: through MCP form elicitation (a store picker, then
@@ -873,6 +886,11 @@ Pre-commit checks now route through `check:relevant:staged`, which discovers sta
 
 Without `--staged`, `agent:check` also runs every `check:integration` check that reads a changed file, as declared in `scripts/dev/whole-repo-checks.mts`; see [Checks that read the whole repository](../ci/lanes.md#checks-that-read-the-whole-repository).
 
+Without `--staged` or `--promotion`, `agent:check` also runs the formal proofs that read a changed file
+(`scripts/checks/changed-proofs.mts`), because no pull request job runs them. The selection is the one the
+`state-machine-verification` lane uses. All 94 took 122 s with three at a time on four CPUs. After 180 s it starts no more and
+prints `NOT RUN`, the names left and the command that runs them. A change no proof reads runs none.
+
 Checks that can build workspace packages (tests, type checks and Turbo tasks) run one at a time in `agent:check`; the others run beside them. Two builds writing one `dist/` at once can leave an empty file in it, and Turbo then caches that broken build for every later run.
 
 On Windows, `scripts/dev/run-relevant-checks.ts` invokes nested pnpm commands through `cmd.exe /d /c pnpm.cmd`.
@@ -897,7 +915,7 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 
 `standards:check` also refuses a test that runs only when a variable is set, unless one CI command both sets that variable and runs that file (`scripts/checks/gated-tests.mts`). A lane that sets the variable for another file does not count, nor does a workflow or lane that only a person starts: it needs a pull request, a merge group, a push to `main` or a schedule. When CI must not have what the test needs, say so in `GATE_DECLARATIONS`: `needs` names an owner account, a prepared cluster or a tool HoBo does not install; `alternativeTo` names a variable that CI provides for the same file; `providedBy` names the script that provides it, which must mention the file. Each entry carries a reason, and an entry whose tests a lane now covers is reported as a warning, so a pull request that adds a lane cannot fail the ones queued behind it. A name ending in `_*` covers one account's variables. The rule reads `skipIf`, `runIf`, a `skip` option, a choice between a test function and its `.skip`, and an `if` around a `.skip()` call. The same check refuses a test file that its package's `test` script leaves out, by `--exclude` or by naming other paths, unless such a lane runs it or every variable that gates it is declared with `needs`. It does not see a test that returns early without skipping, a file that a Vitest configuration leaves out, or a test skipped because a program is missing from `PATH`.
 
-`standards:check` also refuses a TypeScript file outside `packages/`, `apps/`, `examples/` and `external/` that no type-checked project includes, and a test file there that runs only when a person starts it (`scripts/checks/unchecked-tooling.mts`). The projects are the ones named by the root `typecheck` commands that CI reaches and by each tool's `typecheck` script. A test counts as run when the root tests, its tool's own `test` script, or a lane or suite started by a change or a schedule selects it; a suite that only `workflow_dispatch` starts does not count. Include the file in the root `tsconfig.json` or its tool's project, add its test to a lane, or give the reason in `UNCHECKED_TOOLING`. A reason that no longer covers anything unchecked is reported as a warning. The rule reads command text, so it does not see whether a test skips itself. `scripts/test/unchecked-tooling.test.ts` plants a file that nothing reaches and drops the nightly suite as its negative controls.
+`standards:check` also refuses a TypeScript file outside `packages/`, `apps/`, `examples/` and `external/` that no type-checked project includes, and a test file there that runs only when a person starts it (`scripts/checks/unchecked-tooling.mts`). The projects are the ones named by the root `typecheck` commands that CI reaches and by each tool's `typecheck` script. A test counts as run when the root tests, its tool's own `test` script, or a lane or suite started by a change or a schedule selects it; a suite that only `workflow_dispatch` starts does not count. Include the file in the root `tsconfig.json` or its tool's project, add its test to a lane, or give the reason in `UNCHECKED_TOOLING`. A reason that no longer covers anything unchecked is reported as a warning. In `packages/`, `apps/` and `examples/` it refuses each added `*.test` or `*.spec` file, and each added TypeScript file under a `model/` directory, that no project named by its package's `typecheck` script includes. It has no exemption list. Files that were already outside when the rule was added are not reported, so a package can include one new file without fixing its older tests. The rule reads command text, so it does not see whether a test skips itself. `scripts/test/unchecked-tooling.test.ts` plants a file that nothing reaches and drops the nightly suite as its negative controls.
 
 `standards:check` also refuses a script that writes files and has a `--check` mode when no change or schedule compares its output (`scripts/checks/uncompared-generators.mts`). A generator counts as compared when a CI lane, a root command that CI reaches or a package's own `test` script starts it with `--check`. Only a command in which `node` runs the script itself, followed by an exact `--check`, counts. Otherwise name the test that compares its output in `COMPARED_GENERATORS`; the rule checks that CI runs that test, but it cannot tell what the test asserts. A script that writes no committed file gives that as its reason. If nothing uses the output, delete it with its generator. The rule cannot see a generator without a `--check` mode, so give a new one that mode. `scripts/test/uncompared-generators.test.ts` plants a generator that nothing compares and one whose test only a person starts.
 

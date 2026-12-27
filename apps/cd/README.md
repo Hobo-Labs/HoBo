@@ -41,8 +41,42 @@ connection:
    `POST /v2/oauth/access_token` with the integration's client secret, which is
    **read from the store** (`HOBO_CD_VERCEL_CLIENT_SECRET`, kept there once by
    the integration's owner), never from the environment. It verifies the token
-   with `GET /v2/user`, then deposits the token, the team and the installation
-   id into the store. The page sees references only.
+   with `GET /v2/user`, which must answer with the user the exchange named, then
+   deposits the token, the team and the installation id into the store. The page
+   sees references only.
+
+### Handed-off runs connect Vercel with a device code
+
+`hobo cd up --hand-off` uses the OAuth 2.0 Device Authorization Grant
+(RFC 8628, `src/vercel-device.ts`). Nothing is served on the machine and nothing
+redirects to it, so an owner who cannot reach a remote box can approve on
+vercel.com from any device. The endpoints come from Vercel's
+[OpenID configuration](https://vercel.com/.well-known/openid-configuration). The
+client is public and has no secret. The default is the client that `vercel login`
+uses; name your own with `HOBO_CD_VERCEL_DEVICE_CLIENT_ID`.
+
+Vercel does not push the approval, so HoBo polls. It waits the interval Vercel
+gives, and five seconds longer after each `slow_down`. The connection deploys to
+the team in `HOBO_CD_VERCEL_TEAM_ID`, or to the account's only team. With several
+teams and none named, the run refuses and lists them.
+
+A run in a terminal prints a `HOBO_OWNER_DEVICE` line and waits. Through the HoBo
+MCP server the grant runs as a background job, because a tool call must not
+depend on when a person answers:
+
+- A host that shows forms gives the owner the link in one. After the owner
+  submits it, the same call reports the grant's outcome. Closing the form leaves
+  the grant pending, and the next call shows the same link and code.
+- Without a form, the call returns the link and code, and a later call finds the
+  connection in the store.
+- When calls race, only the grant the job accepted is shown and polled. The other
+  call uses that job's link and code.
+- A finished job does not prove the connection. HoBo reads it from the store and
+  refuses if another run replaced it before use.
+
+Progress lines do not reach the owner through the MCP server. If the store does
+not open there and has no hand-off sign-in, the run refuses with
+`HOBO_CD_STORE_UNAVAILABLE` instead of waiting.
 
 ### The Vercel provider junction
 
@@ -106,7 +140,8 @@ the owner's own sign-ins and the providers' APIs. Nobody creates it by hand
 2. It creates an Infisical identity `hobo-cd` with Viewer access to the
    owner's project. Its OIDC Auth trusts that project's production tokens:
    issuer `https://oidc.vercel.com/<team>`, subject
-   `owner:<team>:project:hobo-cd:environment:production`, and the claims
+   `owner:<team>:project:hobo-cd:environment:production` (the hosted CD opens the
+   journal only in that environment), and the claims
    `owner_id` and `project_id`. On a first run the project does not exist yet,
    so only `owner_id` is pinned; the next `hobo cd up` adds `project_id`.
    The identity's id is kept in the store (`HOBO_CD_WORKLOAD_IDENTITY_ID`).
@@ -146,7 +181,21 @@ the run's trusted vault, in memory). A handed-off run on a remote box shows
 no page: it takes an Infisical access token, a 1Password Connect token or a
 Bitwarden personal API key from HoBo's own secret capture (a
 `HOBO_OWNER_CAPTURE` line through the HoBo MCP server), never from the agent's
-session or environment, and holds it in memory only. Whatever `hobo cd up` is missing is asked
+session or environment, and holds it in memory only. The exception is a
+Bitwarden sign-in already in the environment (a Secrets Manager access token or a
+personal API key). When the run reads its store settings from the
+environment, HoBo moves it into the run's vault and removes it from the
+environment. When the store is chosen in the MCP session instead, the run does
+not use that sign-in. It moves the access token or the API key out of the server's
+environment into the server's memory, so the processes started later do not inherit
+it. The next `hobo cd up` that reads its store settings from the environment takes
+it from there. `hobo ci up` does not: sign in again, or restart the server. The
+sign-in stays in the environment from the server's start until its first
+`hobo cd up`.
+An OAuth sign-in to the store opens this machine's browser,
+so handed-off runs never use it. When the setup page collects a Bitwarden personal API key, HoBo
+provisions its own access from it, with one login request the owner approves,
+before the store opens. Whatever `hobo cd up` is missing is asked
 for and kept **in the secret store** as `HOBO_CD_SETTINGS` (the Integration's
 slug and client id). The client secret is its own store entry, and the Vercel
 token reaches the deploy through the vault, never an environment variable.
@@ -155,7 +204,8 @@ passes the vault to convergence, which clears it when the run ends. A late
 setup callback cannot refill a cleared run's vault. JavaScript string copies
 cannot be reliably erased.
 `HOBO_CD_VERCEL_REDIRECT_URI` (non-secret) may still name the Redirect URL the
-page listens on.
+page listens on. It is a setting of the run and not a store entry, because the
+page must listen before the store is open.
 
 ## Continuity: what CD keeps, and how hard
 
@@ -217,7 +267,11 @@ that keeps what the data is for:
 | `cd-config`  | `rebuildable` | References into the secret store, which keeps its own replicas; `hobo cd up` rebuilds them idempotently. |
 
 `hobo cd up` plans that fleet (`src/journal-fleet.ts`): a writer, the policy's
-standbys and a witness, each a Claimable Neon database by default.
+standbys and a witness, each a Claimable Neon database by default. The witness
+holds the register's majority vote and the scheduled backups. With several
+provisioners, members are assigned to them in turn to spread vendors. A run keeps
+the entries the store already holds, so it creates only what an interrupted run
+did not.
 Creating a missing Neon member requires a durable, owner-scoped store with an
 atomic create-if-absent operation; Neon cannot deduplicate a create across
 processes or after a crash. Every owner store offers one: Infisical through its
@@ -311,3 +365,10 @@ owner's store session `hobo cd up` stops with
 The device-flow spec takes the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account`, a declared dependency, never
 through a relative path into another package.
+
+## Project id
+
+`.hobo/project.json` holds this project's fixed id. HoBo ships the project inside
+every installation, so all installations of one tenant must name the same
+deployment. Changing the id gives up ownership of what is already deployed. It
+is not a secret.

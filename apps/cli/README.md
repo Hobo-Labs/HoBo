@@ -286,10 +286,11 @@ owns its listener and home settings. Mounts cannot override them.
 ### Hosted console
 
 `hobo serve console --config <file>` serves the console where signed-in people
-manage their organizations, members and workspaces, and see the recorded status and
-topology of the projects in them. It listens on `127.0.0.1:8792` unless you pass
-`--host` and `--port`. Put a TLS proxy that keeps the `Host` header in front of
-it. It serves none of the routes of `hobo serve control`.
+manage their organizations, members, workspaces, projects and provider catalogs.
+They can review provider capabilities and see the recorded status and topology
+of their projects. It listens on `127.0.0.1:8792` unless you pass `--host` and
+`--port`. Put a TLS proxy that keeps the `Host` header in front of it. It serves
+none of the routes of `hobo serve control`.
 
 ```json
 {
@@ -342,6 +343,11 @@ it. It serves none of the routes of `hobo serve control`.
 - The Deployments pages show a deployment only while the person who holds it is a
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
+- Under "Capabilities", an owner or operator requests a provider by its manifest
+  and an owner who did not request it approves or refuses that version. A
+  provider that is already added is listed with a button that requests a review
+  of the installed version. [Capability reviews](#capability-reviews) says where
+  a decision applies.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -361,11 +367,51 @@ Add `marketplace` to let people browse a registry's entries:
   gives its fields. Nothing the registry sends can change it.
 - A private publisher names one tenant and one organization ID, the last part of
   that organization's address in the console. Only its members see the entries.
+- An entry's page also says, for each of the reader's organizations, whether its
+  catalog allows the provider that the entry runs on, and the owner's reason. A
+  catalog decides on providers, so it never decides on the entry itself. The same
+  decision applies to both names of a provider, such as `cloudflare` and
+  `@hobo/cloud-cloudflare`. An answer that cannot be
+  given is shown as such, never as allowed.
 - The pages only show entries. They install nothing.
 
 Without `marketplace` the console has no marketplace pages.
 
-Organizations are kept in `$HOBO_HOME/console`, beside the recorded deployments.
+An owner decides under Catalogs which providers the organization's projects may
+use: those installed in this HoBo home and those that HoBo can deliver to.
+[Organization catalogs](#organization-catalogs) says where a decision applies.
+A provider with a package name and a short name, such as `@hobo/cloud-cloudflare`
+and `cloudflare`, is listed once, and the decision applies to both names.
+CI runner hosts and providers of your own Yards are not listed, so the rule for
+providers without a decision applies to them.
+
+The Audit page shows an owner who did what, when and to which resource in an
+organization and its projects. It shows what happened to a deployment while the
+person who held it was a member, and what whoever added the project did before
+they first joined. What a person did between leaving and rejoining stays hidden.
+After the deployment passes to someone else, or its holder leaves, only requests
+to erase a person still appear. Keep an old provider in `signIn` for as long as
+you need the history of its accounts.
+
+A person has one name in an organization, such as `login.example.com/ada`, and
+another in a deployment, `user:ada`. Search for the part they share, `ada`.
+Erasing one name does not erase the other.
+
+To delete a project, its owner in the organization must also hold its deployment.
+The console asks how to recover each resource that holds data, then runs the same
+teardown checks as `hobo down`. It destroys resources itself only when the command
+was composed with a runtime that needs nothing from the project, such as
+`createComposedHoboCli({ yardRuntime })`. Otherwise the deletion fails and says to
+run `hobo down` in the project. Continue the deletion in the console afterwards.
+A project that HoBo CD delivers can be deleted only from a console composed with that
+CD runtime.
+A project with budgeted hosting cannot be deleted in the console, because its
+shutdown is not recorded where the console can check it. Run `hobo down` in the
+project, then archive it in the console. A deployment that HoBo did not record in this home,
+such as one started with a local `hobo up`, is not listed and keeps running.
+
+Organizations, project settings, catalog decisions and capability reviews are
+kept in `$HOBO_HOME/console`, beside the recorded deployments.
 `--home` cannot name another home. Sessions are in memory, so a restart
 signs everyone out. Run one instance for each home.
 
@@ -504,8 +550,7 @@ also gone when the command stops. HoBo sends it to nobody.
 Resume from the page before you run `hobo up` on a paused deployment, or run
 `hobo down` first. After `hobo down` no container is left, so the page offers only
 the deletion of the volumes that remain. Run `hobo up` to start again with the same volumes. While a deployment
-is paused, `hobo status` still reports it as running, because its local worker
-keeps running. Check the page instead. Restore and renewal
+is paused, `hobo status` reports it as not serving. Restore and renewal
 are not available here.
 
 Configure `composeHoboMcp({ operations, ... })` with
@@ -1181,9 +1226,30 @@ A local `container` declaration alone grants no Docker access.
 Declare each service with `b.container`, declare its dependencies with
 `.dependsOn`, and expose one HTTP endpoint. Provide `local.compose.json`
 with the same services, images and dependencies, a health check for every
-service and one matching port on 127.0.0.1. All private networks must be
-internal or disabled. Review the full project, including all image sources,
-before preparing an approval on a dedicated local host.
+service and one matching port on 127.0.0.1. Every private network must be
+disabled, or internal and isolated from the host:
+
+```json
+"backend": {
+  "internal": true,
+  "driver_opts": {
+    "com.docker.network.bridge.gateway_mode_ipv4": "isolated",
+    "com.docker.network.bridge.gateway_mode_ipv6": "isolated"
+  }
+}
+```
+
+An internal network without these options still gives the host an address on it,
+so every account on the computer can open every port of its containers. HoBo
+refuses such a plan and names the network. The options need Docker Engine 28 or
+later. Review the full project, including all image sources, before preparing
+an approval on a dedicated local host.
+
+To move an installation that was approved without the options, run `hobo down`,
+add them to `local.compose.json` or update the Bindle to a version that has
+them, approve the new file, and run `hobo up`. Docker cannot change the options
+of an existing network, so HoBo removes the networks and creates them again. The
+volumes, their data and the owner entries stay.
 
 Keep the owner-only approval under
 `$HOBO_HOME/local-containers/<sha256-of-canonical-project-path>.json`
@@ -1210,6 +1276,7 @@ approved image is missing or the approval does not match the Bindle,
 | Blocker | Cause |
 | --- | --- |
 | `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `unsupported-engine` | The plan has private networks and Docker Engine is older than version 28 or reports no version. An older engine would ignore their isolation. |
 | `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
 | `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
 | `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
@@ -1366,7 +1433,8 @@ container user and container protections. It also checks for outside containers
 that join an approved network or namespace or use the same volumes. Each
 container runs in a private cgroup namespace. If anything differs, the
 deployment is quarantined. `hobo up` names the service, network or volume and
-refuses to continue, and HoBo starts, replaces and removes nothing. The
+refuses to continue with `HOBO_LOCAL_CONTAINERS_QUARANTINED`, `hobo status`
+reports the same difference and commands, and HoBo starts, replaces and removes nothing. The
 containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
@@ -1377,7 +1445,17 @@ disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
 For any other account, `hobo down` changes nothing and answers as if nothing
 were deployed. If file permissions stop that account from reading the
-deployment, it returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`.
+deployment, `hobo status`, `hobo up`, `hobo claim` and `hobo down` return
+`HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`. HoBo keeps the project's `.hobo` folder
+open only to the account that deployed, and closes the folder of an earlier
+installation the next time that account runs one of these commands. An account
+that can already open the project folder can still see that a deployment exists.
+
+`hobo status` asks the local worker, which checks the containers. Besides
+running and stopped, it can report `quarantined`, `unhealthy` when the services
+are paused, stopped or not ready, and `unsupervised` when the worker is gone but
+containers still run, for example after a restart of the computer. It then
+fails with the command to run next.
 
 #### Trying a container Bindle for a limited time
 
@@ -1677,6 +1755,30 @@ Review the named plan and resolve its blockers before any cutover. The
 assessment reads a local inventory. The source account, data transfer and
 route changes remain owner-managed.
 
+## Organization catalogs
+
+`hobo plan` and `hobo up` for a cloud target, `hobo ci up` and CD promotions read the organization catalogs that `hobo serve console` keeps in the same HoBo home. A provider that the organization does not allow is refused before anything changes, with the owner's reason. A home without organizations is not governed.
+
+- A CD Camp routed to a Yard is judged by the Yard's provider, and by `hobo-application`, which delivers the application.
+- CD reads the organizations of its own tenant. Set `HOBO_TENANT` to the tenant that the console configuration gives your people. With another tenant, CD applies no catalog.
+- For a project that no organization holds, the catalog applies only if the signed-in account has the same ID as the organization member. An anonymous or temporary deployment plans as the fixture account.
+- Without a cloud target or remote broker, `hobo plan` and `hobo up` use only your own computer, so no catalog applies. With a remote broker, `hobo plan` reads the catalog but `hobo up` does not.
+- A refused promotion stays refused after an owner changes the catalog. Promote again with a new key: `hobo cd promote <build> --camp <camp> --idempotency-key <key>`.
+- A refused `hobo ci up` stays refused for its commit. Deliver a new commit.
+- Approving a private provider lets plans select it. Deploying to it also needs an installed implementation. A manifest alone cannot provision anything.
+
+## Capability reviews
+
+Wherever an [organization catalog](#organization-catalogs) applies, the organization's reviews apply too. Both must allow a provider.
+
+- A provider added with `hobo add` or `hobo registry add` is refused until the organization approves exactly the installed version. Installing a changed manifest needs a new review. The refusal names the version and, after a decision, the owner's reason.
+- The providers that HoBo sets up itself, `@hobo/cloud-cloudflare` and `local`, need no review. The catalog decides about them.
+- HoBo CD and Yards know a provider only by its ID. They refuse one that an owner refused in every version decided on.
+- Nobody can approve their own request, so an organization needs a second owner to use an added provider.
+- If the reviews cannot be read, planning stops. `hobo down` does not read them, so a running deployment can still be removed.
+
+The limits listed for catalogs hold here too: with a remote broker, `hobo up` reads neither.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
@@ -1864,18 +1966,7 @@ contacting the provider or deploying. The [CD guide](./CD.md#delivery-as-code)
 describes archive fallback, the synthetic emulator's aggregate limit, and the
 authorization still required before production dispatch.
 
-The Vercel fixture helper (`src/vercel-deploy-provider.ts`,
-`createVercelDeployProvider({ fixtureArtifact: true, token })`, which
-`selectIacProvider` never picks) deploys first, with one
-`POST /v13/deployments`. Only when Vercel refuses that because the project
-does not exist (404 `not_found`, "Project not found") does it create the project
-with `POST /v9/projects` and deploy once more. A 409 there whose `error.code` is
-`conflict` means it was made meanwhile, and a refusal of the deployment after it
-names that 409's reason (the reason cut at 200 characters, the note kept whole,
-and the refusal's own text cut to leave it room); any other 409 is a refusal
-like any other. So its first deploy from an account that has never seen the
-project deploys instead of failing, and a deploy to an existing project is one
-request. Any other refusal, or a second one, is a `VercelApiError` carrying
+A Vercel request that is refused throws a `VercelApiError` carrying
 Vercel's status, `error.code` and `error.message`. A response body can echo the
 request, and the executor keeps an error's message, so the error's `message` and
 `apiMessage` have the token, and anything bearer- or credential-shaped, replaced
@@ -1908,16 +1999,11 @@ body that is not JSON is named by a fixed reason, `response body was not JSON`,
 and nothing of the body is quoted (a runtime's JSON error quotes its start, cut
 short). A token that holds whitespace, or a control, format or other default-ignorable
 character (CR, LF and NUL among them), is refused when the client is made,
-before any request, by an error that does not quote it. A credential binding's
-scope needs `POST` on `/v13/deployments`, and `POST` on `/v9/projects` for that
-first deploy; it needs no `GET` on the project.
+before any request, by an error that does not quote it.
 
-The project is created in the scope `teamId` names, or in the token's own scope
-when there is no `teamId`. Vercel answers "Project not found" for a project that
-lives only in another scope, so a missing `teamId`, or a wrong one the token can
-still deploy to, does not fail: it creates a second project of that name there
-and deploys to it. Set `teamId` (`createVercelClient({ token, teamId })`, or the
-helper's `teamId`) for a project that lives in a team. `selectIacProvider`, and
+Set `teamId` (`createVercelClient({ token, teamId })`) for a project that lives
+in a team: without it a request is in the token's own scope, and Vercel answers
+"Project not found" for a project that lives only in another scope. `selectIacProvider`, and
 so `hobo up`'s Vercel resolver plane, reads it from `VERCEL_TEAM_ID`, beside
 `VERCEL_TOKEN`, else from `VERCEL_ORG_ID`, the Vercel CLI's name for
 it, when that is a team id. The CLI writes a personal account's id
@@ -1929,19 +2015,14 @@ team. A bare `team_`, with nothing after it, names neither, and is refused
 before anything is sent, with an error that names `VERCEL_ORG_ID`. So is a
 `VERCEL_TEAM_ID` that is not a canonical `team_…` id — a slug or a name: the
 resolvers compare it with the canonical `accountId` Vercel returns, so a slug
-would read as a different team on every later read, after a create succeeded. Every entry
-point (`createVercelClient` and `createVercelDeployProvider` too) takes a team
+would read as a different team on every later read, after a create succeeded. `createVercelClient` takes a team
 id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
 come from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`) keeps them too: the
 relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
-not credentials, are on that allowlist. The helper's outputs say what happened:
-`projectCreated` is `"true"` when this deployment created the project and
-`"false"` otherwise, and `scope` is the `teamId`, or `"token-default"` when
-there is none: the scope Vercel gives a request with no `teamId`, which for a
-team's token need not be a personal account.
+not credentials, are on that allowlist.
 
 **Non-secret project configuration.** `createVercelClient().setProjectEnv`
 sets a name-to-value map on a project for one environment: one
@@ -2563,6 +2644,11 @@ durable `deployment.Planned` fact**, never fabricated: the plan node's
 `productId` keys the resolver lookup (ADR-0157) and its `realizationParameters`
 become `ResolveRequest.desired`.
 
+The registry must hand out core's `RegisteredResolver`, as
+`createResolverRegistry` does. HoBo then stops a change or deletion that a
+resolver sends without proof that it owns the resource. The owner travels only in
+`ResolveRequest.owner`, never among the desired properties.
+
 The Pulumi bridge hands the engine one resource at a time. Before the first one
 is previewed or applied it checks every resource in the app's plan, so a Worker
 the engine will not deploy stops the app before its stores are created. `hobo up`
@@ -2578,13 +2664,16 @@ runs the same check before it starts and names that resource with
 3. a cloud credential accepted by the composition → the exact-resource
    resolver plane (Cloudflare with a token and account ID, else Vercel).
 
-The committed hello-bindle upload helpers require explicit `fixtureArtifact:true`
-and are never selected by environment. Their teardown performs native deletion
-and an independent absence read; missing receipts and uncertain deletion refuse.
-Existence alone reports content drift rather than claiming verified artifact identity.
-The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
-for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
-when an operator selects it; see the
+The Cloudflare hello-bindle helper requires explicit `fixtureArtifact:true`.
+Its teardown checks a receipt, deletes the Worker and verifies absence.
+A Worker’s existence alone cannot establish which artifact is deployed.
+
+The Vercel test uses the client directly. It creates a fresh project,
+uploads the inline files as a preview by omitting `target`, and waits for
+`READY`. The upload, cleanup and absence check use the ID returned by
+creation. If creation is unconfirmed, the test leaves the project alone.
+An operator can select `test/live-hello-bindle.test.ts` to run these checks
+against real accounts. See the
 [live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
@@ -2613,6 +2702,36 @@ metadata lands under a reserved `hobo.resolver.` namespace:
 `…productId`, `…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
+
+### One project, one id
+
+`hobo up` saves a project id in `.hobo/project.json`; commit it. A moved, renamed or
+cloned project keeps its id and its resources. HoBo also notes in
+`<HoBo home>/projects/<id>` which folder on this machine deployed an id last, and
+`up`, `down`, `erase` and `import` refuse, without changing anything, when:
+
+| Code | What HoBo found | What to do |
+| --- | --- | --- |
+| `HOBO_PROJECT_COPIED` | Another folder holds the same id: elsewhere in this git checkout, or the folder that deployed it last when that is not a clone of this repository | Delete `.hobo/project.json` in the copy; its next `hobo up` gives it an id of its own |
+| `HOBO_PROJECT_ID_LOST` | This folder was deployed, but its file is gone | Restore the file; the message names the id |
+| `HOBO_PROJECT_ID_UNCOMMITTED` | The CI checkout lacks the current id in HEAD (Yard deployments outside trials) | Run `hobo up` once locally and commit the file |
+| `HOBO_PROJECT_ID_MISSING` | Resources are recorded under the folder name | `hobo import` |
+
+Two folders are clones when their git `origin` is the same or, if one has no
+`origin`, when they share the first commit. The CD and CI projects that HoBo ships
+are one project in every installation.
+
+Only the owning account can import a deployment recorded under a folder name.
+If it has a hosting budget, resolve the reservation with its Yard supervisor
+before assigning a new id. Otherwise, `hobo import` gives the project its
+id and prints the owner mark to set on each of them (`ownerMark` with `--json`). It
+changes no resource. `hobo up` refuses a resource that still has the old mark. A
+resource whose provider keeps no marks can be named in `HOBO_IMPORT_RESOURCES`. IaC state named after the folder is
+refused with `HOBO_IMPORT_FOLDER_NAMED_ESTATE`.
+
+HoBo cannot tell a copied repository from a clone when both keep the id and the
+copy is deployed from a machine that never deployed the original, under the same
+tenant. Delete the file when you start a project from a copy.
 
 ### HONEST SCOPE (resolver deploy lane)
 
@@ -2648,11 +2767,15 @@ refused rather than shadowed.
   write on what they create and require back before a change or delete. It also
   carries the `physicalId` of the last recorded apply of the same product, until
   a recorded destroy clears it. An id the resolver reported as `unproven` is kept
-  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
-  two projects with the same folder name under one tenant share an owner.
+  under `hobo.resolver.unproven` and never pinned. The deployment id is the project id in
+  `.hobo/project.json` ("Project id" in the
+  [commands README](../../packages/internal/core/commands/README.md#project-id)),
+  so two projects never share an owner, whatever their folders are called.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.
+  Tests read a project's deployment id with `deploymentIdFor`; they never spell
+  out the folder name.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed
@@ -3004,8 +3127,9 @@ project read-only under the `sre` monitoring profile. The Camp defaults to
 `local`. It lists `cd` (status and logs only) and the first three sources
 below. `--signals <absolute registration file>` adds the others for one
 service. A source the registration does not configure is not listed.
-The monitoring server can list incidents without loading deployment commands.
-MCP loads the CI argument parser and the access command on demand.
+The monitoring server loads what these three sources read before it serves,
+so a slow start never uses up a read's 3 seconds. The full server loads the
+CI argument parser and the access command on demand.
 
 | Source | Rows |
 |---|---|
@@ -3033,8 +3157,10 @@ they agree on what is running. Inspect and graph also list every record in
 CD promotions and `hobo down` in random order and checks the views agree
 after each step.
 
-A journal that cannot be opened makes the read fail. It never answers as
-an empty page. Other tools are not served, so register this server beside
+`monitoring-health` reads only the local lease. It does not open the Yard
+event log or the CD journal. Release and incident queries still check all
+three sources. If a required source cannot be read, the query fails instead
+of returning an empty page. Other tools are not served, so register this server beside
 the full `hobo-mcp` rather than in place of it. The HoBo Claude app reads
 from it as `hobo-monitor`.
 
@@ -3118,6 +3244,55 @@ Prometheus gets two requests a minute plus two for each metric.
 **Roll back.** Remove `--signals` and restart the server. Health, releases
 and incidents stay, and HoBo CD's own checks, alerts and rollbacks never
 depend on this host.
+
+### Governance observation
+
+`hobo-mcp --monitor <absolute project dir> --camp <yard/camp> --govern
+"<accountable owner>"` serves one Camp of the CD journal under the
+`governance-observer` profile and records what needs a person's attention.
+It is off unless you pass `--govern`. Declare the Camp in the owner's
+topology or `HOBO_CD_TOPOLOGY`. `--listen` works as above. `--signals` needs
+its own server, because the two profiles grant different sources.
+
+| Source | Read from the CD journal | Proposed when |
+|---|---|---|
+| `governance-drift` | The Camp's latest reconcile observation. `unknown` when that pass has not inspected the Camp | A resource differs from its Set |
+| `governance-health` | The Camp's readiness, reachability, lease, credential and claim conditions | Any of them is false |
+| `governance-violations` | The Camp's latest enforced compliance result. `unknown` when it could not be evaluated | It is noncompliant |
+| `governance-approvals` | The promotions waiting for approval in this Camp | One has waited 12 hours, half of the approval window |
+
+`governance-budget` is not served: HoBo keeps no local budget state, so a
+call to it is refused.
+
+The host scans when it starts and every five minutes after that. A new
+finding appends one proposal to the CD journal and writes one line to
+standard error. `hobo cd camp show <yard/camp>` lists the proposals. HoBo
+sends them to nobody and acts on none of them.
+
+A finding that lasts keeps its ID, so another scan, a restart or a second
+server records nothing, also when that server has another project directory
+or `HOBO_MCP_TENANT`. It is proposed again after it clears and returns, or
+when the Set, the drifted resources, the violated rules or the failing
+conditions change. Changing the owner does not propose it again.
+
+The sources report what the CD journal holds, as `hobo cd camp show` and the
+CD read API do:
+
+- The CD service evaluates health and compliance. While it is stopped, the last
+  result stays, and so does the last violation after a Rail loses its posture.
+- An approval for a later stage of a running rollout is not included.
+
+The server reads a topology module once. Restart it after you change that
+file. A JSON topology is read again on every scan.
+
+A Camp the journal does not have, or a journal that cannot be opened or does
+not answer in a minute, is reported once on standard error until it works
+again. Meanwhile the tools stay listed and their reads are refused. Each authorization decision of a scan is one line in
+`governance-audit.jsonl` in the HoBo home, readable only by its owner. HoBo
+does not rotate that file.
+
+**Roll back.** Restart without `--govern`. Recorded proposals stay in the
+journal.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside
@@ -3421,3 +3596,45 @@ build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
 
 The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.
+
+## Reuse connections from an agent host
+
+An embedding host can pass `providerHost` to `serveHoboMcpOn` from
+`@hobo/cli/owner-host`. Use `registeredProviders(relayDirectory, registrations)`
+to scope offers to a canonical project directory, Yard provider, project,
+repository and environment. Each registration contains a `target` and an
+`offer`. Standard MCP does not expose a list of sibling servers. The host
+maps its trusted clients to these ports. Tool arguments cannot register a
+connection. Unmodified hosts keep the native flow.
+
+For relay `can-deploy`, `ci deploy` and the preview delivery in `ci up`,
+HoBo asks the owner which available connection it may inspect. The host's
+`discover` must only list metadata. Its `probe` must use read-only checks
+to verify the account, repository, environment, immutable project and team
+IDs and operation permissions. Return no identity on a mismatch. Use a
+non-secret revision that changes on reconnect or permission changes.
+The second form confirms that identity and the effects of this call.
+A preview may update production settings. A production delivery may
+switch traffic to the build and roll back if verification fails.
+A host registered for another directory or with no matching offers
+leaves native repository and project overrides in place.
+Only then may `bind` supply the approved operation. Honor the abort signal
+and scope each operation to that identity. Use public labels and sanitized
+errors. Never include credentials in labels, forms, logs or tool results.
+
+- A store offer supplies the existing runtime binding operations. Register
+  deployment credentials separately, even if they use the same store.
+- A GitHub offer checks the repository and installation with the selected
+  account. It cannot mint the App's private key or satisfy runtime signing.
+- A Vercel deployment offer supplies a scoped client and build and provisioning
+  runners. Read-only project access alone cannot deliver a release.
+  Alternatively, `vercelCredentialOffer` adapts a trusted credential resolver
+  with an explicit account, team, project ID and revision callback. HoBo
+  checks the project through that credential. It never scans the environment
+  for tokens.
+
+Choose `native` independently for each role to use the existing owner
+session. A decline, changed identity or failed target check ends this attempt
+without switching credentials. Retry with a different connection. If a write
+might already have succeeded, reconcile the delivery journal first.
+Other Bindles do not acquire a Vercel requirement.

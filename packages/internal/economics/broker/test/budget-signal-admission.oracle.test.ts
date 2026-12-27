@@ -239,7 +239,7 @@ oracleProperty({
 		statement:
 			"A threshold transition may change budget eligibility only when its scope, amounts, cycle, key and evidence agree.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Signals, observations and replay",
 		limits:
 			"One threshold transition; journal ordering and policy limits have separate Oracle laws.",
 	},

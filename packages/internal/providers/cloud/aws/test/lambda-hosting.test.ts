@@ -215,6 +215,31 @@ describe("Lambda container-image hosting resolver", () => {
 			expect(fake.calls).toHaveLength(0);
 		}
 	});
+	it.each([false, true])(
+		"rejects desired.ownershipRef before resolving credentials (budgeted: %s)",
+		async (budgeted) => {
+			const input = request({ ownershipRef: owner });
+			const { ref, desired, credentialRef } = input;
+			const target = budgeted ? input : { ref, desired, credentialRef };
+			const lambda = awsResolverRegistry({
+				region,
+				nowMs: 0,
+				resolveCredential: async () => {
+					throw new Error("unexpected credential lookup");
+				},
+			}).get(AWS_LAMBDA_PRODUCT_ID);
+			if (!lambda) throw new Error("missing Lambda hosting resolver");
+			const fake = hosting(HOSTING);
+			for (const operation of ["read", "reconcile", "delete"] as const)
+				await expect(
+					lambda[operation]?.(target, fake.transport),
+				).rejects.toMatchObject({
+					code: "RESOLVER_PRODUCT_UNSUPPORTED",
+					message: expect.stringContaining("desired.ownershipRef"),
+				});
+			expect(fake.calls).toHaveLength(0);
+		},
+	);
 	it("rejects a wrongly typed Lambda setting before resolving credentials", async () => {
 		let credentialCalls = 0;
 		const lambda = awsResolverRegistry({

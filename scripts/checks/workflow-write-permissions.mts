@@ -8,16 +8,18 @@ import {
 	type JsonValue,
 } from "../ci/attestation.mts";
 import type { GithubWriteTarget } from "../ci/ci-health.mts";
+import {
+	gitRepo,
+	requiredClosure,
+	type SparseRepo,
+	shellReferences,
+} from "../lib/required-closure.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import {
 	ACTION_PATH,
 	actionDirectory,
 	actionSteps,
-	gitRepo,
 	LOCAL_ACTION,
-	requiredClosure,
-	type SparseRepo,
-	shellReferences,
 } from "./sparse-checkout-closure.mts";
 
 const PERMISSIONS = {

@@ -9,7 +9,6 @@ import {
 	createRelaySetupMcp,
 	isRelayMcpPath,
 	type RelaySetupGaps,
-	type RelaySetupMcp,
 	reportRelayFailure,
 	setRelayFailureEvents,
 } from "@hobo/ci-gh-actions";
@@ -44,11 +43,7 @@ import {
 	type RelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
 } from "./relay-runtime-config.js";
-import {
-	acceptRelaySetupValue,
-	createInfisicalRelaySetupWriter,
-	RELAY_SETUP_ENTRIES,
-} from "./relay-setup.js";
+import { createInfisicalRelaySetupWriter } from "./relay-setup.js";
 import { streamsBody } from "./relay-streams.js";
 import {
 	composeStatelessRelay,
@@ -56,13 +51,10 @@ import {
 } from "./stateless-composition.js";
 import { keepPlanUsage } from "./tenant-plan.js";
 
-// Keep Vercel's default deployment pinning: the callback hands each message
-// to the current production relay before acknowledging its original delivery.
 const queue = new QueueClient();
 const send: RelayQueueSend = async (topic, payload, options) => {
 	await queue.send(topic, payload, options);
 };
-// With HOBO_CI_EVENTS_URL set, each relay failure is also a CloudEvent.
 setRelayFailureEvents(
 	createCiEventEmitter({
 		source: relayEventSource(process.env, randomBytes(4).toString("hex")),
@@ -83,7 +75,6 @@ export function relayEventSource(
 	};
 }
 
-/** When the config service last failed a refresh; cleared by the next success. */
 let configStaleSince: number | undefined;
 let loader:
 	| {
@@ -93,11 +84,6 @@ let loader:
 			config: RelayRuntimeConfigLoader;
 	  }
 	| undefined;
-/**
- * The relay's configuration and secrets, from the config service the
- * deployment names (`HOBO_CI_CONFIG_SERVICE`: `infisical`, or `env`). One
- * loader per instance, shared by the HTTP entry and the queue consumer.
- */
 function configLoader() {
 	if (loader) return loader;
 	const source = relayConfigSourceFromEnv(process.env);
@@ -128,15 +114,10 @@ function configLoader() {
 	return loader;
 }
 
-// public-contract: why `/readyz` says the relay did not start (its `state`).
 export const RELAY_START_STATES = Object.freeze({
-	/** The config service holds no valid relay configuration (yet). */
 	notConfigured: "not-configured",
-	/** The config service refused the relay's identity (OIDC trust). */
 	configServiceDenied: "config-service-denied",
-	/** The config service did not answer. */
 	configServiceUnavailable: "config-service-unavailable",
-	/** Anything else; the log names it. */
 	startFailed: "start-failed",
 } as const);
 export type RelayStartState =
@@ -149,7 +130,6 @@ const DENIED_CODES: ReadonlySet<string> = new Set([
 	"forbidden",
 ]);
 
-/** The relay could not start; `state` is what `/readyz` reports. */
 export class RelayStartError extends Error {
 	readonly state: RelayStartState;
 	readonly gaps: RelayConfigGaps | undefined;
@@ -167,7 +147,6 @@ export function relayStartGaps(error: Error): RelayConfigGaps | undefined {
 	return undefined;
 }
 
-/** The typed reason a startup failure gives at `/readyz`: a name, never a value. */
 export function relayStartState(error: Error): RelayStartState {
 	if (error instanceof ProjectionError)
 		return error.denied
@@ -179,8 +158,6 @@ export function relayStartState(error: Error): RelayStartState {
 	if (error instanceof InfisicalError) {
 		if (DENIED_CODES.has(error.code))
 			return RELAY_START_STATES.configServiceDenied;
-		// A binding that fails its parser, or a folder that is not there, is
-		// configuration not yet in place, not an outage.
 		return error.code === "invalid-input" || error.code === "not-found"
 			? RELAY_START_STATES.notConfigured
 			: RELAY_START_STATES.configServiceUnavailable;
@@ -312,37 +289,19 @@ export function relaySetupOrigin(
 	return `https://${host}`;
 }
 
-let setupMcp: RelaySetupMcp | undefined;
 function relaySetup(): RelaySetupHost | undefined {
 	const origin = relaySetupOrigin(process.env);
 	if (origin === undefined) return undefined;
-	if (setupMcp === undefined) {
-		let binding: RelayConfigSource["binding"];
-		try {
-			binding = configLoader().binding;
-		} catch {
-			binding = undefined;
-		}
-		setupMcp = createRelaySetupMcp({
-			publicOrigin: origin,
-			gaps: () => relaySetupGaps(() => withRelay(async () => undefined)),
-			entries: RELAY_SETUP_ENTRIES,
-			accept: acceptRelaySetupValue,
-			write:
-				binding === undefined
-					? undefined
-					: createInfisicalRelaySetupWriter(binding),
-		});
-	}
-	return { origin, handle: setupMcp.handle };
+	const { handle } = createRelaySetupMcp({
+		publicOrigin: origin,
+		gaps: () => relaySetupGaps(() => withRelay(async () => undefined)),
+		entries: [],
+		accept: () => undefined,
+		write: undefined,
+	});
+	return { origin, handle };
 }
 
-/**
- * Vercel Node Function HTTP entrypoint. `/healthz` answers 200 whatever the
- * relay's state (the process is up) and names the build's commit; everything
- * else waits for the relay, and answers 503 while it cannot start (`/readyz`
- * says so in its body, with a `state` from `RELAY_START_STATES`).
- */
 export function createHttpEntry(
 	load: () => Promise<{
 		origin: string;
@@ -412,9 +371,6 @@ export function createHttpEntry(
 				response.end(
 					JSON.stringify({
 						ready: false,
-						// The relay could not start: `state` says whether the
-						// config service holds no configuration, refused the
-						// relay's identity, or did not answer.
 						started: false,
 						state:
 							error instanceof Error
@@ -443,8 +399,6 @@ export const http = createHttpEntry(heldApplication, {
 });
 
 let queueBindingReported = false;
-/** Emit bounded routing metadata once per instance; message payloads and
- * receipt handles stay private. A failed logger never changes queue behavior. */
 export function reportQueueBinding(metadata: MessageMetadata) {
 	if (
 		queueBindingReported ||
@@ -461,20 +415,9 @@ export function reportQueueBinding(metadata: MessageMetadata) {
 			}),
 		);
 		queueBindingReported = true;
-	} catch {
-		// Logging must not alter acknowledgement or retry behavior.
-	}
+	} catch {}
 }
 
-/**
- * What the queue does with a message this callback failed to hand over.
- *
- * A relay that answered 503 gets the message again after a delay the queue
- * itself holds (`redeliverRefusedWakeup`). Thrown straight back, production
- * redelivered each message about every 15 s for as long as the relay was
- * down. The queue client reports nothing for a rescheduled message, so the
- * one line that names the status is written here.
- */
 export const retryQueueWakeup: RetryHandler = (error, metadata) => {
 	const directive = redeliverRefusedWakeup(error, metadata);
 	if (directive && "afterSeconds" in directive)
@@ -523,10 +466,6 @@ async function queueCallback(
 	});
 }
 
-/**
- * Register the queue callback on `client` together with its redelivery
- * policy. A function of the client so a test can see what is registered.
- */
 export function registerQueueConsumer(
 	client: Pick<QueueClient, "handleNodeCallback">,
 	resend: RelayQueueSend = send,
@@ -537,5 +476,4 @@ export function registerQueueConsumer(
 	);
 }
 
-/** Private Vercel queue trigger, one function per topic (`vercel.json`). */
 export const consume = registerQueueConsumer(queue);

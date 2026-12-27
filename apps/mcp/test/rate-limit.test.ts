@@ -15,10 +15,6 @@ import {
 
 afterEach(() => closeStores());
 
-// S3-06 — per-principal / per-tenant rate limits + quotas with typed
-// backpressure at the tool-call boundary (NFR-019). Time is injected, so every
-// decision is deterministic.
-
 const flooder = { kind: "agent", id: "flooder" };
 const control = { kind: "agent", id: "control" };
 
@@ -52,7 +48,6 @@ describe("token-bucket + quota limiter (pure, injected clock)", () => {
 		expect(
 			limiter.check({ tenant: "acme", principal: flooder, now: 0 }).allowed,
 		).toBe(false);
-		// One interval later, a token has refilled.
 		expect(
 			limiter.check({ tenant: "acme", principal: flooder, now: 1000 }).allowed,
 		).toBe(true);
@@ -73,7 +68,6 @@ describe("token-bucket + quota limiter (pure, injected clock)", () => {
 		const quotaHit = at(0);
 		expect(quotaHit.allowed).toBe(false);
 		expect(quotaHit.reason).toBe("quota");
-		// The window rolls after windowMs.
 		expect(at(60_000).allowed).toBe(true);
 	});
 
@@ -89,11 +83,9 @@ describe("token-bucket + quota limiter (pure, injected clock)", () => {
 		expect(
 			limiter.check({ tenant: "acme", principal: flooder, now: 0 }).allowed,
 		).toBe(false);
-		// The control principal has its own untouched bucket.
 		expect(
 			limiter.check({ tenant: "acme", principal: control, now: 0 }).allowed,
 		).toBe(true);
-		// Same principal id under a different tenant is also a distinct key.
 		expect(rateLimitKey("acme", flooder)).not.toBe(
 			rateLimitKey("beta", flooder),
 		);
@@ -122,7 +114,6 @@ describe("token-bucket + quota limiter (pure, injected clock)", () => {
 describe("server applies backpressure BEFORE dispatch", () => {
 	it("throttles a flooding principal with a typed error while a control principal is unaffected", async () => {
 		await withProject(HELLO_BINDLE, async (cwd) => {
-			// Frozen clock: no refill, so capacity is the whole burst budget.
 			const server = createHoboMcpServer({
 				cli: makeWiredCli(),
 				rateLimit: { capacity: 2, refillTokens: 1, refillIntervalMs: 1000 },
@@ -131,7 +122,6 @@ describe("server applies backpressure BEFORE dispatch", () => {
 			const flooderAuth = authGranting(["plan"], { subject: "flooder" });
 			const controlAuth = authGranting(["plan"], { subject: "control" });
 
-			// The flooder gets its capacity, then is throttled.
 			expect((await server.callTool("plan", { cwd }, flooderAuth)).ok).toBe(
 				true,
 			);
@@ -143,15 +133,12 @@ describe("server applies backpressure BEFORE dispatch", () => {
 			expect(throttled.status).toBe("throttled");
 			expect(throttled.code).toBe("MCP_RATE_LIMITED");
 			expect(throttled.error?.code).toBe("MCP_RATE_LIMITED");
-			// Fail-closed: no dispatch ran, output is inert null, no scope decision.
 			expect(throttled.output).toBeNull();
 			expect(throttled.decision).toBeUndefined();
 
-			// The control principal, in the same window, is unaffected.
 			const controlResult = await server.callTool("plan", { cwd }, controlAuth);
 			expect(controlResult.ok).toBe(true);
 
-			// The throttle is an audited, never-compact credential fact.
 			const events = server.getRateLimitEvents();
 			expect(events).toHaveLength(1);
 			expect(events[0]?.type).toBe("mcp.ToolCallThrottled");

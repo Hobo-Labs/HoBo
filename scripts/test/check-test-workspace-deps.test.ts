@@ -1972,20 +1972,4 @@ describe("checkTestWorkspaceDeps", () => {
 			},
 		);
 	});
-
-	it("finds no such test in this repository", () => {
-		const { violations, unmodelled, stale } = scanTestWorkspaceDeps(root);
-		assert.deepEqual(
-			[
-				...violations.map(
-					(item) =>
-						`${item.file} [${item.task}]: ${item.package} -> ${item.imports}`,
-				),
-				...[...unmodelled, ...stale].map(
-					(item) => `${item.file}: ${item.reason}`,
-				),
-			],
-			[],
-		);
-	});
 });

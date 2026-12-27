@@ -11,7 +11,7 @@ import {
 	placementSections,
 	placementStatement,
 } from "@hobo/economics-pricing/placement-statement";
-import { deploymentIdFor } from "./manifest.js";
+import { folderName } from "./project-id.js";
 
 export const COST_BOOK_FILE = "hobo.costs.json";
 const DAY = 86_400_000;
@@ -52,7 +52,7 @@ export async function projectCostsAndQuotes(
 		quotes: { ...parsed.quotes, region: region ?? parsed.quotes.region },
 	};
 	const inventory = {
-		workload: deploymentIdFor(projectDir),
+		workload: folderName(projectDir),
 		startDay: Math.floor(now / DAY),
 		resources: Object.entries(bindle.value.resources).map(
 			([name, { type }]) => ({ name, service: type !== "data.v1" }),

@@ -20,7 +20,10 @@ function bind(section: string, code: string) {
 		if (ts.isPropertyAssignment(node) && node.name.getText() === section) {
 			ok(ts.isObjectLiteralExpression(node.initializer));
 			for (const property of node.initializer.properties) {
-				if (property.name?.getText() === pattern.name.getText()) {
+				if (
+					!ts.isSpreadAssignment(property) &&
+					property.name.getText() === pattern.name.getText()
+				) {
 					match(pattern, property);
 					found++;
 				}

@@ -1,6 +1,6 @@
 {
-  "supported": 56,
-  "total": 60,
+  "supported": 57,
+  "total": 61,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -235,15 +235,21 @@
       "supported": true
     },
     {
-      "name": "GraphProposal",
+      "name": "GraphProposalVerb",
       "file": "pipeline_graph.cue",
       "line": 102,
       "supported": true
     },
     {
+      "name": "GraphProposal",
+      "file": "pipeline_graph.cue",
+      "line": 103,
+      "supported": true
+    },
+    {
       "name": "PipelineGraph",
       "file": "pipeline_graph.cue",
-      "line": 110,
+      "line": 111,
       "supported": true
     },
     {
@@ -255,152 +261,152 @@
     {
       "name": "ObservationBatch",
       "file": "observation_page.cue",
-      "line": 23,
+      "line": 24,
       "supported": true
     },
     {
       "name": "ObservationCursor",
       "file": "observation_page.cue",
-      "line": 27,
+      "line": 28,
       "supported": true
     },
     {
       "name": "ObservationQuery",
       "file": "observation_page.cue",
-      "line": 28,
+      "line": 29,
       "supported": true
     },
     {
       "name": "ObservationSource",
       "file": "observation_page.cue",
-      "line": 31,
+      "line": 32,
       "supported": true
     },
     {
       "name": "ObservationPage",
       "file": "observation_page.cue",
-      "line": 32,
+      "line": 33,
       "supported": true
     },
     {
       "name": "Name",
       "file": "secret_capture.cue",
-      "line": 9,
+      "line": 5,
       "supported": true
     },
     {
       "name": "Target",
       "file": "secret_capture.cue",
-      "line": 10,
+      "line": 6,
       "supported": true
     },
     {
       "name": "Channel",
       "file": "secret_capture.cue",
-      "line": 11,
+      "line": 7,
       "supported": true
     },
     {
       "name": "State",
       "file": "secret_capture.cue",
-      "line": 12,
+      "line": 8,
       "supported": true
     },
     {
       "name": "Ticket",
       "file": "secret_capture.cue",
-      "line": 13,
+      "line": 9,
       "supported": true
     },
     {
       "name": "Time",
       "file": "secret_capture.cue",
-      "line": 14,
+      "line": 10,
       "supported": true
     },
     {
       "name": "B64u",
       "file": "secret_capture.cue",
-      "line": 15,
+      "line": 11,
       "supported": true
     },
     {
       "name": "SecretCaptureSpec",
       "file": "secret_capture.cue",
-      "line": 17,
+      "line": 13,
       "supported": false,
       "unsupported": [
         {
           "construct": "bound-nonliteral",
-          "at": "secret_capture.cue:23:18"
+          "at": "secret_capture.cue:19:18"
         }
       ]
     },
     {
       "name": "SecretCaptureKey",
       "file": "secret_capture.cue",
-      "line": 28,
+      "line": 24,
       "supported": true
     },
     {
       "name": "SecretCaptureTicket",
       "file": "secret_capture.cue",
-      "line": 35,
+      "line": 31,
       "supported": true
     },
     {
       "name": "SecretCaptureSealed",
       "file": "secret_capture.cue",
-      "line": 49,
+      "line": 45,
       "supported": true
     },
     {
       "name": "SecretCaptureReceipt",
       "file": "secret_capture.cue",
-      "line": 56,
+      "line": 52,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:61:2"
+          "at": "secret_capture.cue:57:2"
         },
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:62:2"
+          "at": "secret_capture.cue:58:2"
         }
       ]
     },
     {
       "name": "SecretCaptureRefusal",
       "file": "secret_capture.cue",
-      "line": 65,
+      "line": 61,
       "supported": true
     },
     {
       "name": "SecretCaptureEvent",
       "file": "secret_capture.cue",
-      "line": 72,
+      "line": 68,
       "supported": true
     },
     {
       "name": "SecretCapture",
       "file": "secret_capture.cue",
-      "line": 86,
+      "line": 80,
       "supported": false,
       "unsupported": [
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:61:2",
+          "at": "secret_capture.cue:57:2",
           "via": "#SecretCaptureReceipt"
         },
         {
           "construct": "if-comprehension",
-          "at": "secret_capture.cue:62:2",
+          "at": "secret_capture.cue:58:2",
           "via": "#SecretCaptureReceipt"
         },
         {
           "construct": "bound-nonliteral",
-          "at": "secret_capture.cue:23:18",
+          "at": "secret_capture.cue:19:18",
           "via": "#SecretCaptureSpec"
         }
       ]

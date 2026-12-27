@@ -13,23 +13,15 @@ export const file_secret_capture: GenFile = /*@__PURE__*/
   fileDesc("ChRzZWNyZXRfY2FwdHVyZS5wcm90bxIXaG9iby5tY3Auc2VjcmV0X2NhcHR1cmUimQEKEVNlY3JldENhcHR1cmVTcGVjEgwKBG5hbWUYASABKAkSDgoGdGFyZ2V0GAIgASgJEg0KBWxhYmVsGAMgASgJEg8KB3B1cnBvc2UYBCABKAkSEQoJbWluX2J5dGVzGAUgASgNEhEKCW1heF9ieXRlcxgGIAEoDRIPCgdjaGFyc2V0GAcgASgJEg8KB3BhdHRlcm4YCCABKAkiQgoQU2VjcmV0Q2FwdHVyZUtleRILCgNrdHkYASABKAkSCwoDY3J2GAIgASgJEgkKAXgYAyABKAkSCQoBeRgEIAEoCSLnAQoTU2VjcmV0Q2FwdHVyZVRpY2tldBIRCgl0aWNrZXRfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZ0YXJnZXQYAyABKAkSDwoHY2hhbm5lbBgEIAEoCRINCgVzdGF0ZRgFIAEoCRIRCglvcGVuZWRfYXQYBiABKAkSEgoKZXhwaXJlc19hdBgHIAEoCRINCgVsYWJlbBgLIAEoCRIPCgdwdXJwb3NlGAwgASgJEg8KB2NoYXJzZXQYDSABKAkSEQoJbWF4X2J5dGVzGA4gASgNSgQICRAKSgQIChALUgN1cmxSA2tleSKAAQoTU2VjcmV0Q2FwdHVyZVNlYWxlZBIRCgl0aWNrZXRfaWQYASABKAkSNgoDZXBrGAIgASgLMikuaG9iby5tY3Auc2VjcmV0X2NhcHR1cmUuU2VjcmV0Q2FwdHVyZUtleRIKCgJpdhgDIAEoCRISCgpjaXBoZXJ0ZXh0GAQgASgJIlcKFFNlY3JldENhcHR1cmVSZWNlaXB0EhEKCXRpY2tldF9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBnN0b3JlZBgDIAEoCBIOCgZzdGF0dXMYBSABKAkiVgoUU2VjcmV0Q2FwdHVyZVJlZnVzYWwSDAoEY29kZRgBIAEoCRIPCgdtZXNzYWdlGAIgASgJEhEKCW5leHRfc3RlcBgDIAEoCRIMCgRuYW1lGAQgASgJIqUBChJTZWNyZXRDYXB0dXJlRXZlbnQSFgoOc2NoZW1hX3ZlcnNpb24YASABKAkSDAoEdHlwZRgCIAEoCRILCgNzZXEYAyABKAQSDAoEdGltZRgEIAEoCRIRCgl0aWNrZXRfaWQYBSABKAkSDAoEbmFtZRgGIAEoCRIOCgZ0YXJnZXQYByABKAkSDwoHY2hhbm5lbBgIIAEoCRIMCgRjb2RlGAogASgJYgZwcm90bzM");
 
 /**
- * What one capturable secret is, as the composition declares it.
- *
  * @generated from message hobo.mcp.secret_capture.SecretCaptureSpec
  */
 export type SecretCaptureSpec = Message<"hobo.mcp.secret_capture.SecretCaptureSpec"> & {
   /**
-   * The store's entry name, e.g. HOBO_CI_WEBHOOK_SECRET.
-   *
    * @generated from field: string name = 1;
    */
   name: string;
 
   /**
-   * "runtime" (the relay's folder), "deploy" (the deploy credential's
-   * project) or "writer" (the one-use credential that authorizes writes;
-   * consumed by the MCP server, never stored).
-   *
    * @generated from field: string target = 2;
    */
   target: string;
@@ -55,16 +47,11 @@ export type SecretCaptureSpec = Message<"hobo.mcp.secret_capture.SecretCaptureSp
   maxBytes: number;
 
   /**
-   * "printable-line" (ASCII 0x20-0x7E) or "printable-multiline" (the same,
-   * plus CR and LF, e.g. a PEM key).
-   *
    * @generated from field: string charset = 7;
    */
   charset: string;
 
   /**
-   * An optional anchored ECMAScript pattern the value must match too.
-   *
    * @generated from field: string pattern = 8;
    */
   pattern: string;
@@ -78,8 +65,6 @@ export const SecretCaptureSpecSchema: GenMessage<SecretCaptureSpec> = /*@__PURE_
   messageDesc(file_secret_capture, 0);
 
 /**
- * The public half of a P-256 key, as a JWK (kty, crv, x, y only).
- *
  * @generated from message hobo.mcp.secret_capture.SecretCaptureKey
  */
 export type SecretCaptureKey = Message<"hobo.mcp.secret_capture.SecretCaptureKey"> & {
@@ -112,8 +97,6 @@ export const SecretCaptureKeySchema: GenMessage<SecretCaptureKey> = /*@__PURE__*
   messageDesc(file_secret_capture, 1);
 
 /**
- * A capture as the agent sees it: a ticket, never a value.
- *
  * @generated from message hobo.mcp.secret_capture.SecretCaptureTicket
  */
 export type SecretCaptureTicket = Message<"hobo.mcp.secret_capture.SecretCaptureTicket"> & {
@@ -133,15 +116,11 @@ export type SecretCaptureTicket = Message<"hobo.mcp.secret_capture.SecretCapture
   target: string;
 
   /**
-   * "mcp-app", "url-elicitation" or "loopback-page".
-   *
    * @generated from field: string channel = 4;
    */
   channel: string;
 
   /**
-   * "awaiting-owner", "stored", "authorized", "expired" or "closed".
-   *
    * @generated from field: string state = 5;
    */
   state: string;
@@ -167,8 +146,6 @@ export type SecretCaptureTicket = Message<"hobo.mcp.secret_capture.SecretCapture
   purpose: string;
 
   /**
-   * How the form presents the field: one line (masked) or several (a PEM).
-   *
    * @generated from field: string charset = 13;
    */
   charset: string;
@@ -187,10 +164,6 @@ export const SecretCaptureTicketSchema: GenMessage<SecretCaptureTicket> = /*@__P
   messageDesc(file_secret_capture, 2);
 
 /**
- * What the form sends: the value sealed (ECDH-ES P-256, HKDF-SHA256,
- * AES-256-GCM) to the ticket's key, with the ticket id and name as
- * associated data.
- *
  * @generated from message hobo.mcp.secret_capture.SecretCaptureSealed
  */
 export type SecretCaptureSealed = Message<"hobo.mcp.secret_capture.SecretCaptureSealed"> & {
@@ -242,8 +215,6 @@ export type SecretCaptureReceipt = Message<"hobo.mcp.secret_capture.SecretCaptur
   stored: boolean;
 
   /**
-   * "stored" or "authorized".
-   *
    * @generated from field: string status = 5;
    */
   status: string;
@@ -257,8 +228,6 @@ export const SecretCaptureReceiptSchema: GenMessage<SecretCaptureReceipt> = /*@_
   messageDesc(file_secret_capture, 4);
 
 /**
- * A refusal: a code, a fixed message and the next step. Never a value.
- *
  * @generated from message hobo.mcp.secret_capture.SecretCaptureRefusal
  */
 export type SecretCaptureRefusal = Message<"hobo.mcp.secret_capture.SecretCaptureRefusal"> & {

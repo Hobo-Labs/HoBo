@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { wholeRepoCheckFindings } from "../dev/whole-repo-checks.mts";
 import { GIT_OUTPUT_MAX_BUFFER } from "../lib/git-output.ts";
+import { readWorkspaceInventory } from "../lib/workspace-packages.mts";
 import { duplicateManifestKeys } from "./duplicate-manifest-keys.mts";
 import { trackedEmptyTestCommandFindings } from "./empty-test-commands.mts";
 import { trackedGatedTestFindings } from "./gated-tests.mts";
@@ -14,7 +15,10 @@ import { trackedUnpinnedNodeFindings } from "./pinned-node-entrypoints.mts";
 import { releaseAgeSettingFindings } from "./release-age-settings.mts";
 import { PACT_LEDGER, trackedPactReplayFindings } from "./replayed-pacts.mts";
 import { trackedTsxFindings } from "./tsx-runner.mts";
-import { trackedUncheckedToolingFindings } from "./unchecked-tooling.mts";
+import {
+	newUncheckedFindings,
+	trackedUncheckedToolingFindings,
+} from "./unchecked-tooling.mts";
 import { trackedUncomparedGeneratorFindings } from "./uncompared-generators.mts";
 import { ciCallers, unreachedCommandFindings } from "./unreached-commands.mts";
 import { trackedUnreadCliOptions } from "./unread-cli-options.mts";
@@ -51,6 +55,8 @@ Enforces HoBo's compile-time-first technical standards on changed files:
   or declares why it is local-only.
 - Every declared test command, root or package, selects at least one test, and
   none passes an empty selection.
+- A new test or formal-model file in a package is in a project that the
+  package's typecheck script checks.
 - pnpm-workspace.yaml keeps the seven-day wait on new dependency versions.
 - A test replays every committed *.pact.json, or ${PACT_LEDGER} lists it.`);
 		process.exit(0);
@@ -246,7 +252,7 @@ if (lockedCompilers.size !== 1 || !lockedCompilers.has(toolchain))
 	fail(`pnpm-lock.yaml: only TypeScript ${toolchain} is allowed`);
 
 type Manifest = Record<string, Record<string, string> | undefined>;
-function checkCompiler(file: string, manifest: Manifest): void {
+function checkDependencies(file: string, manifest: Manifest): void {
 	for (const section of [
 		"dependencies",
 		"devDependencies",
@@ -254,6 +260,14 @@ function checkCompiler(file: string, manifest: Manifest): void {
 		"peerDependencies",
 	]) {
 		for (const [name, version] of Object.entries(manifest[section] ?? {})) {
+			if (
+				file === "package.json" &&
+				version.startsWith("workspace:") &&
+				name !== "@hobo/model-check"
+			)
+				fail(
+					`${file}: ${name} makes its dependency tree a global Turbo input. Map the exported entry through #hobo imports and declare its build on the consuming root task.`,
+				);
 			if (
 				(name === "typescript" && version !== toolchain) ||
 				(version.startsWith("npm:typescript@") &&
@@ -273,7 +287,7 @@ function checkCompiler(file: string, manifest: Manifest): void {
 }
 
 const packageJson: Manifest = JSON.parse(manifestText("package.json"));
-checkCompiler("package.json", packageJson);
+checkDependencies("package.json", packageJson);
 requireText(
 	"AGENTS.md",
 	/Protobuf/,
@@ -314,7 +328,7 @@ for (const file of run("git", ["ls-files", "**/package.json"])
 		duplicateDependencies.push(`${file} :: ${field} :: ${name}`);
 	try {
 		manifest = JSON.parse(text) as typeof manifest;
-		checkCompiler(file, manifest);
+		checkDependencies(file, manifest);
 	} catch {
 		continue;
 	}
@@ -467,6 +481,18 @@ if (uncheckedFindings.refused.length > 0) {
 		[
 			"Repository tooling that nothing type-checks or tests breaks unnoticed. Include the file in the root tsconfig.json or its tool's own project, run its test in a lane that a change or a schedule starts (scripts/ci/lanes), or give the reason in UNCHECKED_TOOLING (scripts/checks/unchecked-tooling.mts):",
 			...uncheckedFindings.refused.map((finding) => `- ${finding}`),
+		].join("\n"),
+	);
+}
+
+const newUnchecked = rootScripts
+	? newUncheckedFindings(changedFiles(), readWorkspaceInventory())
+	: [];
+if (newUnchecked.length > 0) {
+	fail(
+		[
+			"A new test or model file that its package does not type-check breaks unnoticed when an export it uses changes. Include it in a tsconfig that the package's typecheck script names, for example a tsconfig.test.json that extends tsconfig.json with noEmit:",
+			...newUnchecked.map((finding) => `- ${finding}`),
 		].join("\n"),
 	);
 }

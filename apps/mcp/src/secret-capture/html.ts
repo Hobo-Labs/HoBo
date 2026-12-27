@@ -20,7 +20,6 @@ export const SECRET_CAPTURE_TOKEN_VALUES: ReadonlySet<string> = new Set([
 export type SecretCapturePageTicket = Readonly<{
 	ticketId: string;
 	name: string;
-	/** Where the value goes: a store, or (`handoff`) only the run waiting for it. */
 	target: string;
 	label: string;
 	purpose: string;

@@ -1,0 +1,126 @@
+{
+  "supported": 20,
+  "total": 20,
+  "definitions": [
+    {
+      "name": "AppId",
+      "file": "contributed_app.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "Name",
+      "file": "contributed_app.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "Line",
+      "file": "contributed_app.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "PublicName",
+      "file": "contributed_app.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "Version",
+      "file": "contributed_app.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "WebLink",
+      "file": "contributed_app.cue",
+      "line": 13,
+      "supported": true
+    },
+    {
+      "name": "Reference",
+      "file": "contributed_app.cue",
+      "line": 14,
+      "supported": true
+    },
+    {
+      "name": "Folder",
+      "file": "contributed_app.cue",
+      "line": 15,
+      "supported": true
+    },
+    {
+      "name": "Contributor",
+      "file": "contributed_app.cue",
+      "line": 17,
+      "supported": true
+    },
+    {
+      "name": "Source",
+      "file": "contributed_app.cue",
+      "line": 22,
+      "supported": true
+    },
+    {
+      "name": "DataFlow",
+      "file": "contributed_app.cue",
+      "line": 27,
+      "supported": true
+    },
+    {
+      "name": "Setting",
+      "file": "contributed_app.cue",
+      "line": 32,
+      "supported": true
+    },
+    {
+      "name": "Credential",
+      "file": "contributed_app.cue",
+      "line": 38,
+      "supported": true
+    },
+    {
+      "name": "Output",
+      "file": "contributed_app.cue",
+      "line": 44,
+      "supported": true
+    },
+    {
+      "name": "HealthProbe",
+      "file": "contributed_app.cue",
+      "line": 50,
+      "supported": true
+    },
+    {
+      "name": "Teardown",
+      "file": "contributed_app.cue",
+      "line": 56,
+      "supported": true
+    },
+    {
+      "name": "Notice",
+      "file": "contributed_app.cue",
+      "line": 61,
+      "supported": true
+    },
+    {
+      "name": "Evidence",
+      "file": "contributed_app.cue",
+      "line": 67,
+      "supported": true
+    },
+    {
+      "name": "Target",
+      "file": "contributed_app.cue",
+      "line": 69,
+      "supported": true
+    },
+    {
+      "name": "ContributedApp",
+      "file": "contributed_app.cue",
+      "line": 76,
+      "supported": true
+    }
+  ]
+}

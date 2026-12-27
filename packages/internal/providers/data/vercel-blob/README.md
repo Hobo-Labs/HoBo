@@ -250,6 +250,8 @@ binding treats any refusal it cannot classify as "read and decide", so a
 different answer costs a read rather than a wrong result, but it has not been
 observed. Nor are the billed figures measured.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Gates
 
 - **TypeScript:** `pnpm --filter @hobo/data-vercel-blob run build`; the

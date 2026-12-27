@@ -277,7 +277,7 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   them, directly or through others, so an export change that breaks a caller those type-checks read cannot
   merge. It runs `typecheck` and the builds it needs, without lint or tests. It sees only the files each
   package's own `typecheck` includes. On 2026-12-26 about 3,400 test files in 191 packages were outside
-  it, so a break in one of those still gets through. `scripts/ci/typecheck-dependents.mts`
+  it, so a break in one of those still gets through. `standards:check` refuses a new one. `scripts/ci/typecheck-dependents.mts`
   selects the packages from the workspace dependencies and the extra build edges in `turbo.json`:
   - A change limited to files that `turbo.json` excludes from `build`, such as tests, selects its own
     package only, unless the package exports one of those files. Markdown selects nothing.
@@ -609,12 +609,13 @@ How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows
   merge group when `pr-fabric-green` is `true`; `pr-gate` accepts a skipped run only in those two
   cases. A skipped plan (a signed local run) leaves the output empty, so the job runs. The job is not
   an attestation-covered job: a local run would need Java and TLC. Its build step uses
-  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It no longer builds `@hobo/cli`: since the skill runners leave package tests to workspace-tests, only those runners (in mutation runs, where they build it themselves) read the CLI. On an unbuilt worktree all 79 skills passed with no build except nine, and those nine passed once the six remaining packages were built. Without `@hobo/cli` the step is 55 Turbo tasks instead of 141; built cold (`--force --no-cache`, median of three on a 4-vCPU container) that is 34.5 s of wall and 33.9 s of CPU instead of 102.7 s and 95.9 s, and with a warm cache it restores 86 fewer task outputs. The lane has three shards. Each builds and
+  `--concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%}`. It no longer builds `@hobo/cli`: since the skill runners leave package tests to workspace-tests, only those runners (in mutation runs, where they build it themselves) read the CLI. On an unbuilt worktree all 79 skills passed with no build except nine, and those nine passed once the six remaining packages were built. Without `@hobo/cli` the step is 55 Turbo tasks instead of 141; built cold (`--force --no-cache`, median of three on a 4-vCPU container) that is 34.5 s of wall and 33.9 s of CPU instead of 102.7 s and 95.9 s, and with a warm cache it restores 86 fewer task outputs. The lane has six shards. Each builds and
   runs `pnpm run verify:state-machines -- "--jobs=$(nproc)" "--shard=${SHARD}/${SHARD_TOTAL}"` from
-  `LANE_SHARD` and `LANE_SHARDS`, which checks every third skill of the sorted list, up to that many at
+  `LANE_SHARD` and `LANE_SHARDS`, which checks every sixth skill of the sorted list, up to that many at
   a time, each in its own scratch and Java temporary directory, and reports them in sorted order. As one
   job the 79 skills took 628 seconds at the median and 822 at p90, past the 480-second lane budget; in
-  three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), takes about 407.
+  three shards the slowest, which holds `verify-ci-pool-routing` (386 seconds alone), took about 407.
+  The lane moved to six shards when it began to run the proof scripts no other job runs.
   The scope script also writes the selected skills: the sorted skills whose own files or walk (without
   the six built packages) reach a changed path. It selects `all` when the diff is empty, touches a
   driver, a workflow or root input, an all-lane input, or a path no single skill accounts for. With a
@@ -698,9 +699,10 @@ re-importing the `@hobo/*` graph; `restoreMocks: true` undoes a spy a test leave
 `test/setup/no-leaked-handles.ts` fails a file that leaves a timer, server, socket or child process
 running in the shared worker. `isolated` keeps per-file isolation for the files that load Docker, Pact
 or Dagger tooling, which could not be run in a shared worker where this was measured. A globalSetup
-(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) moves the tests' `TMPDIR` to
-`/dev/shm` when it has at least 512 MiB free and can run a file from there, because every SQLite store
-the tests open waits on an fsync per commit; `HOBO_CI_TEST_TMPFS=0` keeps the disk.
+(`test/setup/tmpfs-tmpdir.ts`, declared once at the root, so it runs once) gives the run its own
+`TMPDIR` inside the current one and removes it at the end. In CI that is the shard's scratch space,
+which the workspace test lane keeps in memory (see [lanes](lanes.md)), because every SQLite store the
+tests open waits on an fsync per commit.
 
 The suite also no longer runs pnpm (the `project` script is checked statically and its built CLI
 started once), no longer starts a Postgres container only for `SELECT 1` (`ci-store-contract.test.ts`
@@ -811,6 +813,14 @@ relative path without depending on it, as the CI routing test did from `@hobo/st
 package used to skip that test. That test now lives at `packages/internal/ci/core/test/ci-routing.test.ts`, and
 a `budget-signals.ts` change still plans it there. Only a concrete reach counts there.
 
+A package's Vitest config is the one its `test` script loads: the file `--config` or `-c` names, else the
+package's own `vitest.config.*`. 148 packages name the root config that way and have no config of their
+own, so a root config change used to run 51 suites and miss the rest. A change that a config shared from
+outside the packages reaches now runs the whole workspace, the same plan as a `tsconfig.base.json` change:
+selecting each user would have run 198 of the 230 suites, 92% of the recorded test time. The root config
+reaches its setup files, `scripts/ci/vitest-max-workers.mts` and a few files of `@hobo/runtime-wasm`
+and `@hobo/core`, which every suite's global setup loads. Replaying the last 600 commits of `main` on 2026-12-27, 7 changed to the whole workspace.
+
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
 `entry.startsWith("./")` in `packages/internal/core/kernel/src/plugin-manifest.ts` read as reaching every file of
 `@hobo/core`, so any core change ran 53 whole suites and 53 subsets; a change to
@@ -823,14 +833,10 @@ edge back, `plugin-manifest.ts` and `index.ts` do, and the failure names them), 
 runs whole, and that `packages/internal/economics/broker`, `packages/internal/core/contracts` and `packages/internal/data/events`, which import
 `@hobo/core` and name nothing wider, are skipped. Adding a package changes none of that.
 
-The root-config cases in `scripts/test/dependent-tests.test.ts` check which suites run in full
-when the shared Vitest config or its home setup changes. Both `packages/internal/providers/cd/argocd`
-and `packages/internal/providers/cd/gitops` import `builtWorkspaceModule` from that config.
-The list also covers `apps/cli`, `packages/internal/core/commands`, `packages/internal/providers/iac/alchemy-rivet`
-and the two workspaces that took over the Alchemy provider tests,
-`packages/internal/providers/cloud/aws-yard` and `packages/internal/providers/cloud/cloudflare-yard`.
-List each workspace once in the test's `merging` array. A duplicate fails the comparison because
-the planner selects each suite once.
+The root-config cases in `scripts/test/dependent-tests.test.ts` check, on a small fixed tree, which
+suites run in full when the shared Vitest config or a file it names changes. A new workspace package
+needs no edit there. The cases that read the real packages are in `scripts/test/dependent-tests-live.test.ts`,
+which any change to a TypeScript or JSON file of a package runs.
 
 The [reached scripts tests](lanes.md) lane runs this file when a pull request reaches it.
 To check a planner change locally, run
@@ -1236,7 +1242,7 @@ Two script tests were wrong about the tree they guard:
   spawn git against a fresh repository (no remote, no network), and such cases passed the 10 s default
   on a loaded runner.
 
-The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`.
+The shared single-process package config is the root `vitest.core.config.ts`, and the root `vitest.config.ts` re-exports `capVitestWorkers` and `vitestWorkerLimit`. A package Vitest config imports either one by a relative path, which `anti-slop-hobo/no-cross-package-relative-import` allows only between Vitest config files. No package config imports a Vitest setting from `scripts/`. A change to the root config, or to a file it names or imports, runs whole every suite whose own config reaches that file, by import or by naming it. `scripts/test/dependent-tests.test.ts` checks that on a small fixed tree, so a package can start or stop importing the root config without editing a list there.
 
 ## Running the scripts tests
 

@@ -1,6 +1,6 @@
 {
-  "supported": 127,
-  "total": 136,
+  "supported": 134,
+  "total": 143,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -204,6 +204,30 @@
       "name": "MachineEnrollment",
       "file": "cd_machine_enrollment.cue",
       "line": 5,
+      "supported": true
+    },
+    {
+      "name": "GovernanceDigest",
+      "file": "cd_governance.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "GovernanceOwner",
+      "file": "cd_governance.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "GovernedCamp",
+      "file": "cd_governance.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "CdGovernanceProposal",
+      "file": "cd_governance.cue",
+      "line": 9,
       "supported": true
     },
     {
@@ -887,6 +911,24 @@
       "name": "VercelGitDeploymentPlan",
       "file": "vercel_git_deployment.cue",
       "line": 77,
+      "supported": true
+    },
+    {
+      "name": "IsolatedLocalNetwork",
+      "file": "isolated_local_network.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "PublishedLocalNetwork",
+      "file": "isolated_local_network.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "IsolatingDockerVersion",
+      "file": "isolating_docker_version.cue",
+      "line": 3,
       "supported": true
     },
     {

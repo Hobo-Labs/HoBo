@@ -9,7 +9,6 @@ import { placementYard } from "./support/placement-yard.js";
 
 const SCHEMA = "hobo.bindle-deployment-request/v1";
 
-// SAFETY: this fixture intentionally uses the parser's untyped boundary input.
 const resources = [
 	{ resourceId: "api", port: "api", features: ["http"] },
 ] as never;
@@ -37,7 +36,6 @@ const request = (overrides: RequestOverrides = {}) => ({
 	...overrides,
 });
 
-// SAFETY: this fixture intentionally uses the builder's untyped boundary input.
 const build = (
 	overrides: Partial<
 		Parameters<typeof buildDeploymentRequestFromParts>[0]
@@ -88,7 +86,6 @@ describe("the provider-selection refusal", () => {
 			try {
 				parseBindleDeploymentRequest(request({ provider: "aws" }));
 			} catch (err) {
-				// SAFETY: the parser throws the structured refusal error for this input.
 				return err as { code?: string };
 			}
 			return null;
@@ -258,7 +255,6 @@ describe("what the parse fills in", () => {
 	});
 
 	it("omits a region a resource did not state", () => {
-		// An empty region string would be matched against, and match nothing.
 		const parsed = parseBindleDeploymentRequest(request());
 		expect(parsed.resources[0]).not.toHaveProperty("region");
 	});
@@ -391,7 +387,6 @@ describe("buildDeploymentRequestFromParts", () => {
 	});
 
 	it("puts the provider on the yard shape, not on the bindle", () => {
-		// SAFETY: the builder result is the deployment request assembled above.
 		const built = build({ yard: placementYard("cloud", "aws", []) }) as {
 			yard: object;
 		};
@@ -411,27 +406,21 @@ describe("buildDeploymentRequestFromParts", () => {
 	});
 
 	it("defaults the objective to minimum cost", () => {
-		// SAFETY: the builder result is the deployment request assembled above.
 		expect((build() as { objective?: string }).objective).toBe("min-cost");
 	});
 
 	it("honours a stated objective", () => {
 		expect(
-			// SAFETY: the builder result is the deployment request assembled above.
 			(build({ objective: "min-latency" }) as { objective?: string }).objective,
 		).toBe("min-latency");
 	});
 
 	it("defaults the owner tenant to local", () => {
-		expect(
-			// SAFETY: the builder result is the deployment request assembled above.
-			(build() as { ownerTenantId?: string }).ownerTenantId,
-		).toBe("local");
+		expect((build() as { ownerTenantId?: string }).ownerTenantId).toBe("local");
 	});
 
 	it("honours a stated owner tenant", () => {
 		expect(
-			// SAFETY: the builder result is the deployment request assembled above.
 			(
 				build({ ownerTenantId: "acme" }) as {
 					ownerTenantId?: string;

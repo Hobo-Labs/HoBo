@@ -28,6 +28,9 @@ import {
 } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
 import { DuplicateKeyConflict } from "../lib/input-schemas.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/turbo.json");
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));
@@ -289,7 +292,12 @@ test("scopes installation to the selected site test, its codegen tools and depen
 		);
 		assert.deepEqual(
 			new Set(gate),
-			new Set([".", "./apps/cli", "./tools/agent-skills"]),
+			new Set([
+				".",
+				"./apps/cli",
+				"./tools/agent-skills",
+				"./tools/schema-tools",
+			]),
 		);
 		const gateScope = (from: string) =>
 			JSON.parse(
@@ -400,6 +408,7 @@ test("installs only the live data engines and their dependencies for the data-li
 		"@hobo/economics-billing",
 		"@hobo/economics-broker",
 		"@hobo/ci-core",
+		"@hobo/fleet-network",
 		"@hobo/data-eventstore-postgres",
 		"@hobo/control-plane-integration",
 	])
@@ -416,6 +425,7 @@ test("installs the CLI, the tenant suites and not the site for the cli-postgres 
 	);
 	assert.ok(dirs);
 	assert.ok(dirs.includes("./apps/cli"));
+	assert.ok(dirs.includes("./apps/relay"));
 	assert.ok(dirs.includes("./tools/control-plane-integration"));
 	assert.ok(!dirs.includes("./apps/site"));
 });

@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
+import { createPrivateKey, createPublicKey } from "node:crypto";
 
 const BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const PKCS8_ED25519 = Buffer.from("302e020100300506032b657004220420", "hex");
@@ -117,8 +117,4 @@ export function publicOfSeed(text: string): string | undefined {
 	return decoded === undefined
 		? undefined
 		: encodePublic(decoded.role, decoded.seed);
-}
-
-export function freshCurveSeed(): string {
-	return encodeSeed("curve", new Uint8Array(randomBytes(32)));
 }

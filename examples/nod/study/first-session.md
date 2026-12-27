@@ -18,6 +18,9 @@ app is needed.
   host shape then suits both editions. It must hold no Nod images, volumes,
   checkout or earlier owner credentials. Preparing it is not part of the run.
   Count any tool installed after `landing` begins.
+- Check that containers on the host reach the internet directly. Upstream's
+  image build fails behind a proxy that re-signs HTTPS traffic, because the
+  images do not trust its certificate.
 - For the manual baseline, follow the upstream
   [self-hosting guide](https://nod.n8n.io/docs/deploy/self-host/) and take its
   source build in all three runs. Upstream's prebuilt bundles expire after 14
@@ -110,9 +113,10 @@ sheet.
 
 ## Manual baseline
 
-The baseline needs three clean runs of the upstream instructions. None has been
-run, so every measurement below is empty. Earlier local HoBo installs do not
-count here, because they did not follow the upstream instructions.
+The baseline needs three clean runs of the upstream instructions. None is
+complete, so there is no baseline to compare against yet. Earlier local HoBo
+installs do not count here, because they did not follow the upstream
+instructions.
 
 | Run | Status | Date | Source commit | Last step passed | Terminal commands | Credential handling | Configuration edits | Infrastructure time | Model sign-in | Model wait | Errors | Blocker |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -123,6 +127,24 @@ count here, because they did not follow the upstream instructions.
 For an incomplete run, set the status to `incomplete`, fill in the blocker and
 leave the unreached fields empty. Never replace a missing value with zero, an
 estimate or a target. Publish a median only when all three runs are complete.
+
+### Attempts that do not count
+
+An attempt on a host that breaks the conditions above goes here and does not
+use up a run. When a complete run replaces an incomplete one in the table
+above, move the incomplete one here too.
+
+| Date | Source commit | Last step passed | Terminal commands | Credential handling | Configuration edits | Errors | Blocker |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-27 | `a15c6cf4` | `review` | 4 | 0 | 0 | 1 | `server`: the image build stopped with `SELF_SIGNED_CERT_IN_CHAIN`, because the host's HTTPS proxy re-signs traffic. |
+
+A coding agent made this attempt in its own cloud container, with 4 CPUs and
+15 GB of memory. The container also held a second upstream checkout, so it was
+not clean. The build failed 14 seconds after the first command, before any Nod
+container started. No model was connected and no challenge was sent. Afterwards
+the checkouts, generated keys, images and build cache were removed. Trusting
+the proxy would have meant changing upstream's build files, which measures
+different instructions.
 
 ## Sources
 

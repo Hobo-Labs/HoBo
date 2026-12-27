@@ -21,6 +21,8 @@ import { createSimulatedRealizer } from "@hobo/cd-core/compose";
 import { APPLICATION_DECLARATION_HASH } from "@hobo/cd-core/ingest";
 import { STATIC_SITE_TREE_CONTRACT } from "@hobo/cloud-github";
 import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
+import { saveProjectId } from "@hobo/commands";
+import { createRegistryFromProviders } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
 	canonicalManifestHash,
@@ -43,6 +45,7 @@ import { createDefaultYardRuntime } from "../src/compose.js";
 import { CATALOG_REALIZER_LABELS as L } from "../src/provider-hosting-catalog.js";
 import { runInput } from "./support/cd-fakes.js";
 import { releaseFixture } from "./support/cd-release-inputs.js";
+import { homeOrganization } from "./support/home-organization.js";
 import { netlifyPreview } from "./support/netlify-preview.js";
 
 describe("composed @hobo/cd-core through the hobo host", () => {
@@ -148,6 +151,7 @@ describe("composed @hobo/cd-core through the hobo host", () => {
 		const store = base.store as RuntimeLocalEventStore;
 		try {
 			await mkdir(join(home, ".hobo"));
+			saveProjectId(home);
 			await writeFile(
 				join(home, "hobo.bindle.json"),
 				JSON.stringify({
@@ -492,6 +496,38 @@ it("keeps application delivery isolated from a journaled static preview through 
 	} finally {
 		await rm(home, { recursive: true, force: true });
 	}
+});
+
+it("promotes only what the organization in the HoBo home allows", async () => {
+	const home = await mkdtemp(join(tmpdir(), "cd-catalog-"));
+	onTestFinished(() => rm(home, { recursive: true, force: true }));
+	const releaseHome = join(home, "shared");
+	const runtime = await mixedCamps(home, {
+		releaseHome,
+		http: netlifyPreview(page).http,
+	});
+	onTestFinished(() => runtime.close());
+	const { alias } = await recordSite(runtime);
+	const { id, catalogs } = await homeOrganization(
+		releaseHome,
+		runtime.ctx.tenant,
+		"web",
+		createRegistryFromProviders([]),
+	);
+	const promoted = async (request: string) =>
+		JSON.stringify(
+			await runCdDeploySubcommand(runtime.host, ["promote", alias], {
+				camp: site,
+				format: "json",
+				"idempotency-key": request,
+			}),
+		);
+	await catalogs.setUnlisted(id, "blocked");
+	const refused = await promoted("blocked");
+	expect(refused).toContain("PROMOTION_STATE_REJECTED");
+	expect(refused).toContain("Acme has not approved netlify");
+	await catalogs.setUnlisted(id, "approved");
+	expect(await promoted("approved")).not.toContain("REJECTED");
 });
 
 it.each([false, true])(

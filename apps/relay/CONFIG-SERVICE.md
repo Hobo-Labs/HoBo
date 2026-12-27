@@ -68,7 +68,10 @@ OIDC Auth login (`POST /api/v1/auth/oidc-auth/login`, `{identityId, jwt}`) and
 gets a short-lived access token, which it keeps in memory until shortly before
 `expiresIn`. With it, one `GET /api/v4/secrets` lists the relay's folder: the
 config document and every secret in one request. The loader keeps the parsed
-result for a minute; a failed refresh keeps the last good copy.
+result for a minute; a failed refresh keeps the last good copy. It then waits
+another minute before it asks again. Vercel delivers the OIDC token with each request
+and says not to cache it, so the relay can read its configuration only while it
+handles a request.
 
 Vercel's token claims, for team issuer mode
 ([Vercel OIDC reference](https://vercel.com/docs/oidc/reference)):
@@ -136,6 +139,16 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   GitHub OIDC); the cache's
   default member is Vercel Blob over OIDC. The amendment's table lists every
   secret, what it became and the vendor evidence.
+- **Rotating the App private key rotates every derived key.** Each is HKDF-SHA256
+  of the key's PKCS#8 DER with a fixed salt (`RELAY_DERIVED_KEY_SALT`) and the
+  entry's name as info. Changing the salt also rotates them all. The queue
+  consumer reads `CRON_SECRET` from the refreshed configuration, but a composed relay
+  keeps the keys it started with, so redeploy straight after a rotation. Then sealed
+  sessions no longer open and owners sign in again. The proxy tokens of running
+  Sandbox leases stop verifying, so let running jobs finish first. The relay refuses
+  a queue handoff that carries the other `CRON_SECRET`, and the queue redelivers it
+  until both sides use the same key or the message expires. To keep an existing key,
+  store it under its entry's name first: a stored value wins until it is deleted.
 - **Coordinates only in the owner's store.** The store coordinates (project
   and deploy project ids, the relay, writer and reader identity ids, the Vercel
   team id, the OIDC subjects and the claim bundle id) are the owner's private
@@ -472,20 +485,21 @@ calls, and a `route` job that picks its runner.
 ### Recovering an unconfigured relay
 
 Use [BOOTSTRAP.md](BOOTSTRAP.md) for the supported deployment commands.
-A successful MCP initialization may reach the setup server. Its
-`relay_setup_status` tool reports which configuration entries are missing
-and whether this deployment can accept a private setup form.
+When the public endpoint reports `hobo-ci-relay-setup`, call
+`relay_setup_status` to identify missing or invalid configuration by name.
+Public setup always returns `writable: false` and `providable: []`. These
+fields describe the public endpoint. They cannot establish whether an owner
+session can read or update the store.
 
-- If `writable` is false, the setup tool cannot write. Verify the prebuilt
-  binding and the runtime identity through the owner workflow. A list of
-  missing entries alone does not identify where the binding failed.
-- If `writable` is true, use the private owner form offered by the setup
-  server. Keep the writer credential and all settings out of messages, PRs
-  and logs.
-- If the owner store session is missing, use a HoBo MCP host with private
-  owner forms and start with `choose_secret_store` in `apps/relay`. If the
-  session has no deployment credential, follow the `hobo cd up` recovery
-  instructions in [the relay guide](README.md#deploying-the-relay-with-hobo).
+1. Reuse the owner's store session for `apps/relay`. If a store connection
+   is needed, begin with `choose_secret_store` on a HoBo host that supports
+   a private owner handoff. Keep credentials out of standard MCP forms.
+2. Verify the prebuilt binding, workload identity and configuration in that
+   store. A missing entry on the relay can also indicate a binding mismatch.
+   If the deployment credential is missing, follow the
+   [deployment recovery instructions](README.md#deploying-the-relay-with-hobo).
+3. Qualify the intended revision in preview and promote the same build
+   using the same delivery journal.
 
 Do not copy the missing names into Vercel as environment secrets, link
 the project to Git, or adopt an unrelated deployment. Verify production
@@ -551,13 +565,10 @@ A folder the relay reads but cannot use is named at `/readyz`: `state:
 "not-configured"` with `missing` (required entries that are absent) and
 `invalid` (entries their parser refuses), names only.
 
-While the folder is incomplete the relay serves its
-[setup mode](README.md#setup-mode) at `/mcp`: the owner reads the same names
-with `relay_setup_status` and fills them with `relay_setup_provide`, which
-writes as `hobo-secret-writer` with a one-use client secret the owner enters
-in the form, never through a workflow input or an Actions secret. The writer's
-tests replay its Universal Auth login (and its refusal), the write and the
-token revoke from
+The public [setup endpoint](README.md#setup-mode) reports the same names
+through `relay_setup_status`. Repair the entries in the
+[owner workflow](#recovering-an-unconfigured-relay). The private writer's
+tests replay authentication, refusal, writes and revocation from
 [`infisical-api.pact.json`](../../packages/internal/providers/secrets/infisical/contracts/pacts/infisical-api.pact.json).
 
 One entry per key, named as the relay's environment variable; the loader

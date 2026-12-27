@@ -6,9 +6,8 @@ import { examplesWorkspaceRoot } from "./yard-deploy-source.js";
 
 const root = examplesWorkspaceRoot();
 const site = path.join(root, "apps/site");
-const listings = new Map(
-	(await loadListings(root)).map(({ app }) => [app.id, app]),
-);
+const { runnable } = await loadListings(root);
+const listings = new Map(runnable.map(({ app }) => [app.id, app]));
 
 async function bundledFiles(entry: string): Promise<string[]> {
 	const { metafile } = await build({

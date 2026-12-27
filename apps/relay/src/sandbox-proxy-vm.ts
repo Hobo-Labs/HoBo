@@ -21,7 +21,6 @@ import {
 import { ensureSandboxWorkdir } from "./sandbox-workdir.js";
 
 const QUOTA_MIN_BLOCK_BYTES = 64 * 1024;
-// Match the durable quota endpoint's maximum for one reservation.
 const QUOTA_MAX_BLOCK_BYTES = 4 * 1024 * 1024;
 const MAX_REQUESTS = 10_000;
 const MAX_ACTIVE = 8;
@@ -92,20 +91,13 @@ export function parseProxyVmConfig(
 	return config;
 }
 
-/** What the proxy VM itself counted: bytes reserved (every attempted block,
- * granted or lost) and quota calls made. It is the authority settlement
- * reads back (ADR-0179 §10), so a relay that lost its cache can still settle. */
 export type ProxyMeter = Readonly<{ bytes: number; calls: number }>;
 export type ProxyQuotaLedger = SandboxEgressLedger & { meter(): ProxyMeter };
 
-/** Reserve blocks up front; loss of a quota response never refunds or retries.
- * Shared blocks serialize concurrent streams and cap external invocations. */
 export function createProxyQuotaLedger(
 	config: ProxyVmConfig,
 	send: typeof fetch = fetch,
 ): ProxyQuotaLedger {
-	// Large transfers need fewer durable control calls. Bound the block relative
-	// to the lease quota and start small again after an idle credit expires.
 	const maxBlockBytes = Math.max(
 		QUOTA_MIN_BLOCK_BYTES,
 		Math.min(
@@ -171,7 +163,6 @@ export function createProxyQuotaLedger(
 								signal: AbortSignal.timeout(5000),
 							},
 						);
-						// Every attempted reservation is consumed locally even if its result is lost.
 						committed += reserve;
 						if (response.status !== 204) return false;
 						boundSandboxId = sandboxId;
@@ -206,7 +197,6 @@ function authorizedBearer(
 	return timingSafeEqual(expected, actual);
 }
 
-/** Only fixed categories are logged: SDK exceptions can contain request data. */
 function proxyVerificationFailure(error: Error): string {
 	if (error.message === "Missing required proxy headers") return "headers";
 	if (error.message === "Invalid proxied request URL") return "forwarded_url";
@@ -241,8 +231,6 @@ const UnverifiedToken = z.object({
 	project_id: z.string(),
 	sandbox_id: z.string(),
 });
-/** This is only a cheap rejection filter. The SDK verifies the signature,
- * issuer, audience and expiry before using any token claim. */
 function plausibleToken(token: string | null, config: ProxyVmConfig): boolean {
 	if (!token || token.length > MAX_TOKEN_BYTES) return false;
 	const parts = token.split(".");
@@ -257,15 +245,9 @@ function plausibleToken(token: string | null, config: ProxyVmConfig): boolean {
 		const claim = parsed.data;
 		const audience = `${origin(config.proxyOrigin)}/sandbox/egress`;
 		return (
-			// Vercel can issue tokens under either the configured team slug or
-			// its immutable team ID. Both remain bound to the exact team claim;
-			// the SDK still verifies issuer, audience, signature and lifetime.
 			(claim.iss === config.expectedIssuer ||
 				claim.iss === `https://oidc.vercel.com/${config.teamId}` ||
 				claim.iss === "https://oidc.vercel.com") &&
-			// The SDK validates exp when present but does not require it.
-			// Apply its documented 60-second clock tolerance before verification;
-			// the SDK subsequently verifies the signed claim and its lifetime.
 			claim.exp > Math.floor(Date.now() / 1000) - 60 &&
 			claim.team_id === config.teamId &&
 			claim.project_id === config.projectId &&
@@ -279,7 +261,6 @@ function plausibleToken(token: string | null, config: ProxyVmConfig): boolean {
 	}
 }
 
-/** Limit allocation before parsing even when a caller omits Content-Length. */
 async function readBindBody(request: Request): Promise<string | undefined> {
 	if (!request.body) return undefined;
 	const reader = request.body.getReader();
@@ -302,13 +283,10 @@ async function readBindBody(request: Request): Promise<string | undefined> {
 	}
 }
 
-/** A private-process handler, exposed through the Sandbox port gateway. It
- * limits anonymous requests before authentication and never reads their body. */
 export function createSandboxProxyVmHandler(
 	config: ProxyVmConfig,
 	options: {
 		ledger?: SandboxEgressLedger;
-		/** The VM's own meter; the default ledger's when none is given. */
 		meter?: () => ProxyMeter;
 		proxy?: (request: Request) => Promise<Response>;
 		wrapProxy?: (
@@ -346,16 +324,13 @@ export function createSandboxProxyVmHandler(
 			? options.wrapProxy(verifiedHandler)
 			: defineSandboxProxy(verifiedHandler, (_request, error) => {
 					const stage = proxyVerificationFailure(error);
-					// At most one message per fixed category, even for hostile traffic.
 					if (!reportedFailures.has(stage)) {
 						reportedFailures.add(stage);
 						try {
 							console.error(
 								JSON.stringify({ event: "hobo_ci_proxy_denied", stage }),
 							);
-						} catch {
-							// Telemetry must not affect the denial response.
-						}
+						} catch {}
 					}
 					return new Response("Forbidden", { status: 403 });
 				}));
@@ -377,8 +352,6 @@ export function createSandboxProxyVmHandler(
 		if (url.pathname === "/healthz" && request.method === "GET")
 			return new Response(null, { status: 204 });
 		if (url.pathname === "/internal/meter" && request.method === "GET") {
-			// The relay reads the VM's own counts before it stops the VM, with
-			// the lease's derived token: the same credential the VM holds.
 			if (
 				!authorizedBearer(request.headers.get("authorization"), config) ||
 				!readMeter
@@ -565,7 +538,6 @@ export function createSandboxProxyVmServer(
 	return server;
 }
 
-/** The limited session operations needed to bootstrap a proxy. */
 export interface SandboxProxyBootstrapPort {
 	readonly sessionId: string;
 	readonly status: string;
@@ -586,8 +558,6 @@ export interface SandboxProxyBootstrapPort {
 	}): Promise<{ cmdId: string }>;
 }
 
-/** The VM has no repository credentials. Its fixed command reads and unlinks
- * the mode-0600 config; the quota token is absent from argv and environment. */
 export async function launchSandboxProxyVm(
 	session: SandboxProxyBootstrapPort,
 	bundle: Uint8Array,
@@ -633,9 +603,6 @@ export type ProxyStartupFailure =
 	| "timeout"
 	| "process_exit";
 
-/** Bounded in-VM readiness loop: a detached Node process may not be listening
- * when the sandbox command API first returns. Only fixed failure stages leave
- * the sandbox; the marker never contains configuration or exception text. */
 export function proxyReadinessScript(
 	port: number,
 	nonce: string,
@@ -695,7 +662,6 @@ export function proxyCommandExited(code: number | null | undefined): boolean {
 	return z.number().int().safeParse(code).success;
 }
 
-/** A proxy error is fatal even after the listener has begun accepting traffic. */
 export function installProxyFatalErrorHandler(
 	server: ReturnType<typeof createServer>,
 	report: () => Promise<void>,
@@ -736,8 +702,6 @@ export async function probeSandboxProxyVm(
 		const command = await session.getCommand(commandId);
 		if (proxyCommandExited(command.exitCode))
 			return { ready: false, reason: "process_exit" };
-	} catch {
-		// Missing process metadata does not prove that a process stopped.
-	}
+	} catch {}
 	return { ready: false, reason: "timeout" };
 }

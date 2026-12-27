@@ -26,7 +26,7 @@ const options = {
 	metric: "errors",
 	deployment: {
 		stationId: "station",
-		campId: "camp",
+		campId: "edge/camp",
 		yardId: "yard",
 		provider: "test",
 		region: "west",

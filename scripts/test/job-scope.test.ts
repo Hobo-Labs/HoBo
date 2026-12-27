@@ -9,7 +9,10 @@ import {
 	readWorkspaces,
 	type Tree,
 } from "../ci/job-scope.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts}", "**/*.json");
 
 const { describe, it } = await testRunner();
 
@@ -355,6 +358,7 @@ describe("job-scope", () => {
 				"packages/internal/ci/core/test/shared-budget-liability.test.ts",
 				"packages/internal/ci/core/test/shared-budget-billing.test.ts",
 				"packages/internal/ci/core/test/plan-endpoint-billing.test.ts",
+				"packages/internal/fleet/network/test/secretless-postgres-live.test.ts",
 				"packages/internal/data/eventstore-postgres/test/fleet.test.ts",
 				"packages/internal/data/eventstore-postgres/test/tenant-keys.test.ts",
 				"tools/control-plane-integration/test/tenant-lifecycle-live.test.ts",

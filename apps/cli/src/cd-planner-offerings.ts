@@ -9,9 +9,11 @@ export type PortOffer = Readonly<{
 	pinsProduct?: boolean;
 }>;
 
-export function portPlannerProviders(
-	camps: readonly CampTopology[],
-	offerOf: (camp: CampTopology) => PortOffer | undefined,
+export function portPlannerProviders<
+	Camp extends Pick<CampTopology, "regions">,
+>(
+	camps: readonly Camp[],
+	offerOf: (camp: Camp) => PortOffer | undefined,
 ): RegistrableProvider[] {
 	const offers = new Map<string, PortOffer & { regions: Set<string> }>();
 	for (const camp of camps) {

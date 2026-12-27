@@ -14,4 +14,17 @@ export function composeHoboMcp(
 	});
 }
 
+export type {
+	ProviderBinding,
+	ProviderHost,
+	ProviderIdentity,
+	ProviderOffer,
+	ProviderTarget,
+} from "./mcp-provider-host.js";
+export {
+	type ProviderRegistration,
+	registeredProviders,
+	vercelCredentialOffer,
+} from "./mcp-provider-registry.js";
+export { serveHoboMcpOn } from "./mcp-serve.js";
 export { startOwnerService } from "./owner-service.js";
