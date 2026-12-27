@@ -342,3 +342,7 @@ so a run can be saved and attached.
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Type checking
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
