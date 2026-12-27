@@ -9,3 +9,7 @@ Store adapters can hand ownership to the deployer through `secretStoreClaimBundl
 `sealOwnedClaimAction` stores that material in an `@hobo/claims` owned one-time action store, bound to the owner principal that sealed it, so only that owner's current principal redeems it.
 
 `sealOwnedClaimAction`, `secretStoreClaimItem` and `secretStoreBundleId` take their clock, expiry and deadline as `EpochMs` from `@hobo/core/measure`. Parse a clock or provider expiry with `epochMs`, `epochMsAfter` or `epochMsFromUtc` first; a `NaN`, infinite or fractional time does not compile.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

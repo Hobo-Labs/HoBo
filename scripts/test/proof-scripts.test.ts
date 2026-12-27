@@ -16,8 +16,12 @@ import {
 import { readsLiveTree } from "../lib/live-tree.mts";
 
 readsLiveTree(
-	"packages/**/model/*.mts",
-	"packages/**/proof/*.mts",
+	"**/package.json",
+	"packages/**/{model,proof}/**",
+	"packages/**/contracts/pacts/*.{json,mts}",
+	"packages/internal/economics/{calculator,backend-routing}/data-models/*.cue",
+	"packages/internal/economics/calculator/src/_generated/cue/data_models/types.ts",
+	"packages/internal/core/sdk/src/grant-window.ts",
 	".agents/skills/verify-*/**",
 );
 
@@ -71,6 +75,20 @@ describe("the proof scripts no other job runs", () => {
 		);
 	});
 
+	it("runs a proof driver once without separately running its solver inputs", () => {
+		const helper = `${OWNER}/proof/claim.mts`;
+		const driver = `${OWNER}/proof/check.mts`;
+		const tree = withFiles({
+			[driver]:
+				'const proof = join(import.meta.dirname, "claim.mts"); await checkProofs([{ proof }]);',
+			[helper]: "export default async function proof() {}",
+		});
+		assert.deepEqual(
+			packageProofs(tree).filter((path) => path.startsWith(OWNER)),
+			[driver],
+		);
+	});
+
 	it("leaves the models the pricing lane lists to that lane", () => {
 		const listed = "packages/internal/kind/owner/model/check-listed.mts";
 		const lane = "scripts/ci/lanes/pricing-models.sh";
@@ -121,19 +139,50 @@ describe("the proof scripts no other job runs", () => {
 		]);
 	});
 
+	it("selects all proofs when the runner or its preload changes", () => {
+		const tree = withFiles({ [PROOF]: "", [SUITE]: "" });
+		for (const input of [
+			"scripts/checks/proof-scripts.mts",
+			"scripts/lib/ts-loader.mts",
+			"test/setup/install-sqlite-provider.ts",
+		]) {
+			const selected = proofSelection([input], tree);
+			assert.equal(selected.skills, "all", input);
+			assert.ok(selected.scripts.includes(PROOF), input);
+			assert.ok(selected.scripts.includes(SUITE), input);
+		}
+	});
+
+	const list = (...args: readonly string[]) =>
+		spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(new URL("../checks/proof-scripts.mts", import.meta.url)),
+				"--list",
+				...args,
+			],
+			{ encoding: "utf8" },
+		);
+
+	it("rejects invalid shards and worker counts before selecting scripts", () => {
+		for (const option of [
+			"--shard=0.5/6",
+			"--shard=0/2.5",
+			"--shard=0/2/3",
+			"--shard=/3",
+			"--shard=2/2",
+			"--shard=0/0",
+			"--jobs=0",
+			"--jobs=1.5",
+			"--jobs=9007199254740992",
+		]) {
+			const result = list(option);
+			assert.notEqual(result.status, 0, option);
+			assert.match(result.stderr, /use --shard=INDEX\/COUNT and --jobs=COUNT/u);
+		}
+	});
+
 	it("splits every script over the shards once and refuses a name it does not know", () => {
-		const list = (...args: readonly string[]) =>
-			spawnSync(
-				process.execPath,
-				[
-					fileURLToPath(
-						new URL("../checks/proof-scripts.mts", import.meta.url),
-					),
-					"--list",
-					...args,
-				],
-				{ encoding: "utf8" },
-			);
 		const lines = (...args: readonly string[]) =>
 			list(...args)
 				.stdout.trim()

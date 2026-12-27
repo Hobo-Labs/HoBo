@@ -1,5 +1,11 @@
 import { spawn } from "node:child_process";
-import { createWriteStream, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+	closeSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+} from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { parseArgs } from "node:util";
@@ -49,7 +55,14 @@ export type ProofSelection = StateMachineSelection &
 
 function importsOf(tree: SkillTree, file: string): readonly string[] {
 	const rootImports = readRootImports(tree.read("package.json"));
-	return literalSpecifiers(tree.read(file) ?? "").map((written) =>
+	const source = tree.read(file) ?? "";
+	const specifiers = literalSpecifiers(source);
+	for (const [, name] of source.matchAll(
+		/\bjoin\(\s*import\.meta\.dirname,\s*["']([\w.-]+\.mts)["']\s*\)/gu,
+	)) {
+		if (name) specifiers.push(`./${name}`);
+	}
+	return specifiers.map((written) =>
 		relativeSpecifier(rootImports, file, written),
 	);
 }
@@ -133,7 +146,17 @@ export function proofSelection(
 	changed: readonly string[],
 	tree: SkillTree = diskSkillTree(),
 ): ProofSelection {
-	const selection = stateMachineSelection(changed, tree);
+	const shared = changed.find((path) =>
+		[
+			"scripts/checks/proof-scripts.mts",
+			"scripts/lib/ts-loader.mts",
+			"test/setup/install-sqlite-provider.ts",
+			MODEL_LANE,
+		].includes(path),
+	);
+	const selection: StateMachineSelection = shared
+		? { needed: true, reason: `shared input changed: ${shared}`, skills: "all" }
+		: stateMachineSelection(changed, tree);
 	const proofs = packageProofs(tree);
 	if (selection.skills === "all")
 		return { ...selection, scripts: [...mutationSuites(tree), ...proofs] };
@@ -158,9 +181,8 @@ function runScript(script: string, log: string): Promise<number> {
 	const owner = script.replace(/\/(?:model|proof)\/[^/]+$/u, "");
 	const root = process.cwd();
 	return new Promise((resolve, reject) => {
-		const output = createWriteStream(log);
-		output.once("error", reject);
-		output.once("open", () => {
+		const output = openSync(log, "w");
+		try {
 			const child = spawn(
 				process.execPath,
 				[
@@ -177,7 +199,9 @@ function runScript(script: string, log: string): Promise<number> {
 			);
 			child.once("error", reject);
 			child.once("close", (status) => resolve(status ?? 1));
-		});
+		} finally {
+			closeSync(output);
+		}
 	});
 }
 
@@ -202,7 +226,8 @@ export async function runScripts(
 		}
 	};
 	try {
-		await Promise.all(Array.from({ length: jobs }, worker));
+		const length = Math.min(jobs, scripts.length);
+		await Promise.all(Array.from({ length }, worker));
 	} finally {
 		rmSync(logs, { recursive: true, force: true });
 	}
@@ -218,11 +243,17 @@ if (import.meta.main) {
 			list: { type: "boolean", default: false },
 		},
 	});
-	const [index = Number.NaN, count = Number.NaN] = values.shard
-		.split("/")
-		.map(Number);
+	const shard = /^(0|[1-9][0-9]*)\/([1-9][0-9]*)$/u.exec(values.shard);
+	const index = Number(shard?.[1]);
+	const count = Number(shard?.[2]);
 	const jobs = Number(values.jobs);
-	if (!(index >= 0 && index < count && jobs >= 1))
+	if (
+		!Number.isSafeInteger(index) ||
+		!Number.isSafeInteger(count) ||
+		index >= count ||
+		!/^[1-9][0-9]*$/u.test(values.jobs) ||
+		!Number.isSafeInteger(jobs)
+	)
 		throw new Error("use --shard=INDEX/COUNT and --jobs=COUNT");
 	const tree = diskSkillTree();
 	const known = [...mutationSuites(tree), ...packageProofs(tree)];
