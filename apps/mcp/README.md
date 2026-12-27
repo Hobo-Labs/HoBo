@@ -88,7 +88,7 @@ latest decision selected and the Camps that qualified. Each node's `delivery`
 lists soaking builds with the time left, lineage exemptions apart from
 promotions awaiting approval, promotions moving and recently finished with
 their reasons, and verification runs. `proposals` lists the actions that wait
-for a person.
+for a person, including a `canary-trial` that this server cannot request.
 
 The caller needs the `cd` tool grant and
 `cdPipelineGraphCapability(pipeline)`. That grant covers every Camp in the

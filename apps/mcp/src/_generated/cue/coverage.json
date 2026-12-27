@@ -1,6 +1,6 @@
 {
-  "supported": 56,
-  "total": 60,
+  "supported": 57,
+  "total": 61,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -235,15 +235,21 @@
       "supported": true
     },
     {
-      "name": "GraphProposal",
+      "name": "GraphProposalVerb",
       "file": "pipeline_graph.cue",
       "line": 102,
       "supported": true
     },
     {
+      "name": "GraphProposal",
+      "file": "pipeline_graph.cue",
+      "line": 103,
+      "supported": true
+    },
+    {
       "name": "PipelineGraph",
       "file": "pipeline_graph.cue",
-      "line": 110,
+      "line": 111,
       "supported": true
     },
     {
