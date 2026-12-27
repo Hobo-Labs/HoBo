@@ -2728,6 +2728,8 @@ refused rather than shadowed.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.
+  Tests read a project's deployment id with `deploymentIdFor`; they never spell
+  out the folder name.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed
