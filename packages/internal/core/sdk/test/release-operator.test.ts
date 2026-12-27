@@ -1,7 +1,29 @@
+import { create } from "@bufbuild/protobuf";
 import {
+	CampConditionType,
+	CampStatusRecordSchema,
+	ComplianceRecordSchema,
+	ComplianceState,
+	ConditionStatus,
+	PromotionRecordSchema,
+	PromotionState,
+	ReconcileObservationRecordSchema,
+	ReconcileStatus,
+	SetRecordSchema,
+	SignalSource,
+} from "@hobo/cd-core";
+import { observedDrift } from "@hobo/cd-core/reconcile";
+import {
+	PROMOTIONS_MAX_LIMIT,
+	parseReadRequest,
 	RELEASE_ACTION_REASONS,
+	recordJson,
 	SERVICE_FAILURES,
+	type ServiceFailureCode,
+	serviceRefusal,
+	statusOf,
 } from "@hobo/cd-core/service";
+import type { JsonObject, JsonValue } from "@hobo/core";
 import { describe, expect, it, vi } from "vitest";
 import {
 	type ReleaseCommand,
@@ -857,6 +879,448 @@ describe("release evidence", () => {
 	])("refuses %s", async (_case, change) => {
 		expect(await read({ ...full, ...change })).toMatchObject({
 			ok: false,
+			reason: "INVALID_RESPONSE",
+		});
+	});
+});
+
+describe("Camp governance", () => {
+	const campId = "production";
+	const at = "2026-12-20T10:00:00Z";
+	const later = "2026-12-21T10:00:00Z";
+	const railDigest = evidenceDigest;
+	const condition = (
+		type: CampConditionType,
+		status = ConditionStatus.TRUE,
+	) => ({ type, status, source: SignalSource.STATION, since: at });
+	const inventory = (
+		conditions = [condition(CampConditionType.REACHABLE)],
+		camp = campId,
+	) =>
+		recordJson(
+			CampStatusRecordSchema,
+			create(CampStatusRecordSchema, {
+				campId: camp,
+				conditions,
+				updatedAt: at,
+			}),
+		);
+	const observation = create(ReconcileObservationRecordSchema, {
+		campId,
+		setId: "set-1",
+		fenceToken: "7",
+		observedAt: at,
+		status: ReconcileStatus.CONVERGING,
+		resources: [
+			{ resource: "api", driftKind: "modified:image", kind: "container" },
+			{ resource: "web", healthy: true, kind: "web" },
+		],
+	});
+	const observationJson = recordJson(
+		ReconcileObservationRecordSchema,
+		observation,
+	);
+	const evaluation = (
+		state: ComplianceState,
+		evaluatedAt: string,
+		candidate = false,
+	) =>
+		recordJson(
+			ComplianceRecordSchema,
+			create(ComplianceRecordSchema, {
+				campId,
+				railDigest,
+				candidate,
+				state,
+				observationPosition: "12",
+				evaluatedAt,
+				findings: [
+					{
+						rule: "baseline/encryption",
+						resource: "bucket",
+						state,
+						severity: "high",
+						controls: ["SC-28"],
+					},
+				],
+			}),
+		);
+	const promotion = (
+		promotionId: string,
+		state: PromotionState,
+		targetCampIds = [campId],
+	) =>
+		recordJson(
+			PromotionRecordSchema,
+			create(PromotionRecordSchema, {
+				promotionId,
+				targetCampIds,
+				state,
+				requestedAt: at,
+			}),
+		);
+	const status: JsonObject = {
+		campId,
+		current: recordJson(
+			SetRecordSchema,
+			create(SetRecordSchema, { campId, setId: "set-1" }),
+		),
+		drift: JSON.parse(JSON.stringify(observedDrift(observation))),
+		observation: observationJson,
+		inventory: inventory(),
+	};
+	const { observation: _observation, ...unobserved } = {
+		...status,
+		drift: { resources: [], proposedDiff: [] },
+	};
+	const { inventory: _inventory, ...withoutInventory } = status;
+	const answers = {
+		campStatus: status,
+		compliance: {
+			compliance: [
+				evaluation(ComplianceState.COMPLIANT, at),
+				evaluation(ComplianceState.NONCOMPLIANT, later),
+				evaluation(ComplianceState.COMPLIANT, later, true),
+			],
+		},
+		promotions: {
+			promotions: [
+				promotion("prm-2", PromotionState.AWAITING_APPROVAL),
+				promotion("prm-1", PromotionState.PROMOTED),
+			],
+		},
+	};
+	type Answers = Record<keyof typeof answers, JsonObject>;
+	const refuse = (refusal: ReturnType<typeof serviceRefusal>) =>
+		Response.json(
+			{
+				ok: false,
+				reasons: refusal.reasons.map(
+					({ code, message, remediation, subject }) => ({
+						code,
+						message,
+						remediation,
+						subject,
+					}),
+				),
+			},
+			{ status: statusOf(refusal) },
+		);
+	const service = (
+		change: Partial<Answers> = {},
+		refused: Partial<Record<keyof Answers, ServiceFailureCode>> = {},
+	) =>
+		vi.fn(async (path: string, init: RequestInit) => {
+			const parsed = parseReadRequest({
+				method: init.method ?? "GET",
+				path,
+				headers: {},
+			});
+			if (!parsed.ok) return refuse(parsed);
+			if (parsed.value.kind !== "read") throw new Error("Unexpected route");
+			const { kind } = parsed.value.route;
+			if (
+				kind !== "campStatus" &&
+				kind !== "compliance" &&
+				kind !== "promotions"
+			)
+				throw new Error("Unexpected route");
+			const code = refused[kind];
+			return code
+				? refuse(serviceRefusal(code, "refused", kind))
+				: Response.json({ ok: true, value: { ...answers, ...change }[kind] });
+		});
+	const read = (change?: Partial<Answers>) =>
+		fixture(service(change)).governance(campId);
+
+	it("reads drift, health, enforced compliance and pending approvals, and reports budget as unsupported", async () => {
+		const transport = service();
+		const reachable = {
+			type: "reachable",
+			status: "true",
+			source: "station",
+			reason: "",
+			since: at,
+		};
+		expect(
+			await fixture(transport, {
+				minimumAssurance: "identical-bytes",
+			}).governance(campId),
+		).toEqual({
+			ok: true,
+			status: 200,
+			value: {
+				campId,
+				drift: {
+					state: "observed",
+					observedAt: at,
+					resources: [
+						{
+							resource: "api",
+							driftClass: "modified",
+							fields: ["image"],
+							kind: "container",
+							classification: "",
+							outputsHash: "",
+						},
+					],
+				},
+				health: { state: "healthy", conditions: [reachable], failing: [] },
+				compliance: {
+					state: "noncompliant",
+					evaluatedAt: later,
+					findings: [
+						{
+							rule: "baseline/encryption",
+							resource: "bucket",
+							state: "noncompliant",
+							severity: "high",
+							controls: ["SC-28"],
+							observed: "",
+							ownershipConflict: false,
+						},
+					],
+				},
+				pendingApprovals: {
+					complete: true,
+					promotions: [
+						{ promotionId: "prm-2", requestedAt: at, targetCampIds: [campId] },
+					],
+				},
+				budget: { state: "unsupported" },
+			},
+		});
+		expect(transport.mock.calls.map(([path]) => path)).toEqual([
+			"/v1/cd/camps/production/status",
+			"/v1/cd/compliance?camp=production",
+			`/v1/cd/promotions?camp=production&limit=${PROMOTIONS_MAX_LIMIT}`,
+		]);
+	});
+
+	it("tells a Camp nobody observed or evaluated from a converged and compliant one", async () => {
+		expect(
+			await read({
+				campStatus: { ...unobserved, inventory: inventory([]) },
+				compliance: {
+					compliance: [evaluation(ComplianceState.COMPLIANT, at, true)],
+				},
+				promotions: { promotions: [] },
+			}),
+		).toMatchObject({
+			ok: true,
+			value: {
+				drift: { state: "unobserved" },
+				health: { state: "unknown", failing: [] },
+				compliance: { state: "unevaluated" },
+				pendingApprovals: { complete: true, promotions: [] },
+				budget: { state: "unsupported" },
+			},
+		});
+	});
+
+	it.each([
+		ReconcileStatus.UNSPECIFIED,
+		ReconcileStatus.CONVERGING,
+		ReconcileStatus.BLOCKED,
+	])(
+		"does not call a pass that inspected nothing (status %i) free of drift",
+		async (passStatus) => {
+			const pass = create(ReconcileObservationRecordSchema, {
+				campId,
+				status: passStatus,
+				observedAt: at,
+			});
+			expect(
+				await read({
+					campStatus: {
+						...unobserved,
+						observation: recordJson(ReconcileObservationRecordSchema, pass),
+					},
+				}),
+			).toMatchObject({ value: { drift: { state: "unobserved" } } });
+		},
+	);
+
+	it("says when a pending approval may be missing", async () => {
+		const complete = async (...promotions: JsonValue[]) => {
+			const result = await read({ promotions: { promotions } });
+			return result.ok && result.value.pendingApprovals.complete;
+		};
+		const both = [campId, "eu"];
+		const { AWAITING_WINDOW, PROMOTED } = PromotionState;
+		expect(await complete(promotion("a", AWAITING_WINDOW))).toBe(true);
+		expect(await complete(promotion("a", PROMOTED, both))).toBe(true);
+		expect(await complete(promotion("a", AWAITING_WINDOW, both))).toBe(false);
+		expect(
+			await complete(
+				...Array(PROMOTIONS_MAX_LIMIT).fill(promotion("a", PROMOTED)),
+			),
+		).toBe(false);
+	});
+
+	it("names each failing condition and leaves posture to compliance", async () => {
+		const health = async (...failing: CampConditionType[]) => {
+			const result = await read({
+				campStatus: {
+					...status,
+					inventory: inventory([
+						condition(CampConditionType.REACHABLE),
+						...failing.map((type) => condition(type, ConditionStatus.FALSE)),
+					]),
+				},
+			});
+			return result.ok && result.value.health;
+		};
+		expect(await health(CampConditionType.POSTURE_COMPLIANT)).toMatchObject({
+			state: "healthy",
+			failing: [],
+		});
+		expect(
+			await health(
+				CampConditionType.POSTURE_COMPLIANT,
+				CampConditionType.LEASED,
+			),
+		).toMatchObject({
+			state: "unhealthy",
+			failing: [{ type: "leased", status: "false", source: "station" }],
+		});
+	});
+
+	it("encodes the slash of a Camp id and keeps the refusal of the CD read API", async () => {
+		const transport = service();
+		expect(await fixture(transport).governance("yard/camp")).toEqual({
+			ok: false,
+			status: 400,
+			reason: "query-invalid",
+			remediation: SERVICE_FAILURES["query-invalid"].remediation,
+		});
+		expect(transport.mock.calls.map(([path]) => path)).toEqual([
+			"/v1/cd/camps/yard%2Fcamp/status",
+			"/v1/cd/compliance?camp=yard%2Fcamp",
+			`/v1/cd/promotions?camp=yard%2Fcamp&limit=${PROMOTIONS_MAX_LIMIT}`,
+		]);
+	});
+
+	it.each(["", "../other", "a%2Fb", "a b"])(
+		"sends nothing for the Camp id %j",
+		async (id) => {
+			const transport = service();
+			expect(await fixture(transport).governance(id)).toMatchObject({
+				ok: false,
+				reason: "INVALID_REQUEST",
+			});
+			expect(transport).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		["campStatus", "not-found"],
+		["compliance", "store-unavailable"],
+		["promotions", "view-failed"],
+	] as const)("fails the whole read when %s answers %s", async (kind, code) => {
+		expect(
+			await fixture(service({}, { [kind]: code })).governance(campId),
+		).toEqual({
+			ok: false,
+			status: SERVICE_FAILURES[code].status,
+			reason: code,
+			remediation: SERVICE_FAILURES[code].remediation,
+		});
+	});
+
+	it.each<[string, Partial<Answers>]>([
+		["a Camp without inventory", { campStatus: withoutInventory }],
+	])("refuses %s", async (_case, change) => {
+		expect(await read(change)).toEqual({
+			ok: false,
+			status: 200,
+			reason: "INSUFFICIENT_EVIDENCE",
+		});
+	});
+
+	it.each<[string, Partial<Answers>]>([
+		["the status of another Camp", { campStatus: { ...status, campId: "b" } }],
+		[
+			"the inventory of another Camp",
+			{ campStatus: { ...status, inventory: inventory([], "b") } },
+		],
+		[
+			"a status without drift",
+			{ campStatus: { campId, inventory: inventory() } },
+		],
+		[
+			"an unknown drift class",
+			{
+				campStatus: {
+					...status,
+					drift: {
+						resources: [
+							{
+								resource: "api",
+								driftClass: "moved",
+								fields: [],
+								kind: "",
+								classification: "",
+								outputsHash: "",
+							},
+						],
+						proposedDiff: [],
+					},
+				},
+			},
+		],
+		[
+			"drift nobody observed",
+			{ campStatus: { ...unobserved, drift: status.drift ?? {} } },
+		],
+		[
+			"a condition without a status",
+			{
+				campStatus: {
+					...status,
+					inventory: inventory([
+						condition(CampConditionType.LEASED, ConditionStatus.UNSPECIFIED),
+					]),
+				},
+			},
+		],
+		["a private field", { campStatus: { ...status, token: "private" } }],
+		["no compliance list", { compliance: {} }],
+		[
+			"a compliance record without a state",
+			{
+				compliance: {
+					compliance: [evaluation(ComplianceState.UNSPECIFIED, at)],
+				},
+			},
+		],
+		[
+			"a promotion without a request time",
+			{
+				promotions: {
+					promotions: [
+						{
+							promotionId: "prm-1",
+							state: "PROMOTION_STATE_AWAITING_APPROVAL",
+						},
+					],
+				},
+			},
+		],
+		[
+			"an unknown promotion state",
+			{
+				promotions: {
+					promotions: [
+						{ promotionId: "prm-1", state: "STALLED", requestedAt: at },
+					],
+				},
+			},
+		],
+	])("refuses %s as malformed", async (_case, change) => {
+		expect(await read(change)).toEqual({
+			ok: false,
+			status: 200,
 			reason: "INVALID_RESPONSE",
 		});
 	});

@@ -409,3 +409,29 @@ on a step that ended as `UNKNOWN_OUTCOME` and names the Set its Camp still
 holds. Responses over 4 MiB are refused. An `UNKNOWN_OUTCOME` reply to an
 `action` means the service may have received the request. Reconcile the
 original request with the operation history before retrying.
+
+`governance(campId)` reads the state of one Camp: drift, health, compliance
+and the promotions that wait for approval.
+
+- `drift` is `unobserved` when the service has no record yet, or when the
+  latest pass has not inspected the Camp.
+- `health` is `unhealthy` when a condition other than posture is false, and
+  `healthy` when none is and the Camp is reachable. `failing` lists the false
+  ones and `conditions` all of them. A condition can be `unknown` in a healthy
+  Camp, for example a lease that was never taken.
+- `compliance` is the latest enforced evaluation and ignores candidate Rails.
+  It is `unevaluated` without one. A finding with an empty `resource` comes
+  from a rule that matched no resource.
+- `pendingApprovals.promotions` can name a promotion that waits on another of
+  its `targetCampIds`. `requestedAt` is when the promotion was requested.
+  `complete` is false when an approval may be missing: the service lists at
+  most 1,000 promotions, and it reports a promotion to several Camps by the
+  one that is least advanced.
+- `budget.state` is always `unsupported` because the CD read API has no budget
+  route.
+
+The three underlying requests are not one snapshot. If any of them is refused,
+malformed or over 4 MiB, the whole read fails. The service returns the Camp's
+whole compliance history, so a long one can reach that limit. A Camp without
+inventory returns `INSUFFICIENT_EVIDENCE`. The CD read API refuses a Camp id
+that contains `/` with `query-invalid`, and `governance` returns that refusal.
