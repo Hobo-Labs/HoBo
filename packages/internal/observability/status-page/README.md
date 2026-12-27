@@ -176,3 +176,5 @@ Active incidents list newest opened first, recent incidents newest closed first 
 the shared SQLite provider setup (`test/setup/install-sqlite-provider.ts`)
 through `repoPath` from `@hobo/repo-root`, so the path holds wherever the
 package sits in the workspace.
+
+The package `typecheck` covers every file under `test/`.
