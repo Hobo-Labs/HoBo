@@ -34,8 +34,8 @@ function toEnvelope(spec: EventSpec): EventEnvelope {
 		streamId: STREAM,
 		seq: spec.seq,
 		ts: spec.ts,
+		...(spec.project === undefined ? undefined : { project: spec.project }),
 	};
-	if (spec.project !== undefined) options.project = spec.project;
 	return statusEnvelope(spec.type ?? "slo.Measured", data, options);
 }
 
