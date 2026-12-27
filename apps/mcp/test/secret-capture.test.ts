@@ -1699,6 +1699,7 @@ describe("the fallback: a host with neither", () => {
 		expect(answer.isError).toBe(true);
 		expect(answer.structuredContent).toMatchObject({
 			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+			nextStep: expect.stringContaining("private HoBo owner workflow"),
 		});
 		expect(app.events().map((event) => event.type)).toEqual([
 			"secret.CaptureOpened",
@@ -1827,6 +1828,7 @@ describe("the fallback: a host with neither", () => {
 		);
 		expect(answer.structuredContent).toMatchObject({
 			code: "SECRET_CAPTURE_NO_OWNER_FORM",
+			nextStep: expect.stringContaining("private HoBo owner workflow"),
 		});
 		expect(browser.pages).toEqual([]);
 	});
