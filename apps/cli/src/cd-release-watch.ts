@@ -186,7 +186,7 @@ export function guardWatchApprovals(
 				);
 				if (
 					view &&
-					!view.settled &&
+					!view.decided &&
 					view.proposal.proposedBy === `${AGENT.kind}:${AGENT.id}` &&
 					view.proposal.action.verb === "abort" &&
 					!(await liveAbort(cd, view.proposal.action.id, watches))
