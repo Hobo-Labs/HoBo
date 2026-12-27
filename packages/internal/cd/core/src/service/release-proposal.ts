@@ -41,7 +41,8 @@ export async function readProposal(
 	ctx: CdContext,
 ) {
 	if (!ports) return refuseProposal("INSUFFICIENT_EVIDENCE");
-	if (ctx.signal?.aborted || (await ports.mayRead(subject, ctx)) !== true)
+	if (ctx.signal?.aborted) return refuseProposal("CANCELLED");
+	if ((await ports.mayRead(subject, ctx)) !== true)
 		return refuseProposal("DENIED");
 	if (subject.state !== "ready") return refuseProposal("CONFLICT");
 	const snapshot = structuredClone(await ports.snapshot(subject, ctx));
@@ -100,7 +101,8 @@ export async function readProposal(
 	if (proof.buildRequired !== false) return refuseProposal("BUILD_REQUIRED");
 	if (proof.trusted !== true) return refuseProposal("UNTRUSTED_PUBLISHER");
 	if (proof.compatible !== true) return refuseProposal("INCOMPATIBLE");
-	if (ctx.signal?.aborted || (await ports.mayRead(subject, ctx)) !== true)
+	if (ctx.signal?.aborted) return refuseProposal("CANCELLED");
+	if ((await ports.mayRead(subject, ctx)) !== true)
 		return refuseProposal("REVOKED");
 	const now = ctx.now();
 	if (

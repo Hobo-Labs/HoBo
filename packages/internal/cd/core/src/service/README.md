@@ -336,6 +336,14 @@ writes the release again and runs its own health checks. If the entry has no
 `currentSetId`, propose the new plan without a rollback: the step never started,
 the Camp has no Set, or a later promotion or rollback already changed the Camp.
 
+A release whose authority could not be checked, or whose check was cancelled,
+stays `running` while nothing was sent. The host records no stop, reports the
+redacted cause on its `promotions` step, and checks again on the next pass. If
+the plan expires first, the operation ends as `cancelled` with `STALE_PLAN`. A
+direct action answers `AUTHORITY_UNAVAILABLE` or `CANCELLED` with status 503:
+inspect the release, then submit the action again. Only `REVOKED` needs renewed
+authority.
+
 A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
 anything, and the journal proves it: no step has a result, and no Camp was
 claimed. The operation is `cancelled` with the reason `STALE_PLAN`. The host does
