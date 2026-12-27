@@ -1,8 +1,8 @@
 import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
 import { loadRelayYard } from "./ci-relay-yard.js";
 import {
-	currentProviderHost,
 	type ProviderTarget,
+	providerHostFor,
 	selectProviders,
 } from "./mcp-provider-host.js";
 
@@ -11,29 +11,31 @@ export async function relayProviders(
 	environment: string,
 	overrides: Partial<ProviderTarget> = {},
 ) {
-	if (!currentProviderHost()) return selectNative();
+	if (!providerHostFor(cwd)) return selectNative();
 	const yard = await loadRelayYard(cwd);
 	if (!yard || !relayServiceOf(yard)) return selectNative();
 	const project = yard.properties.project;
 	const repository = yard.properties.repository;
-	if (
-		typeof project !== "string" ||
-		typeof repository !== "string" ||
-		(overrides.project && project !== overrides.project) ||
-		(overrides.repository && repository !== overrides.repository)
-	)
+	if (typeof project !== "string" || typeof repository !== "string")
 		return {
 			code: "HOBO_PROVIDER_TARGET_MISMATCH",
-			message: "The requested target does not match the relay Yard.",
+			message: "The relay Yard must identify its project and repository.",
 		};
-	return selectProviders(cwd, {
-		...overrides,
-		provider: "vercel",
-		project,
-		repository,
-		environment,
-		operation: overrides.revisionId ? "deploy" : "check",
-	});
+	const matchesYard =
+		(overrides.project === undefined || project === overrides.project) &&
+		(overrides.repository === undefined || repository === overrides.repository);
+	return selectProviders(
+		cwd,
+		{
+			...overrides,
+			provider: "vercel",
+			project,
+			repository,
+			environment,
+			operation: overrides.revisionId ? "deploy" : "check",
+		},
+		{ matchesYard },
+	);
 }
 function selectNative(): Awaited<ReturnType<typeof selectProviders>> {
 	return {};

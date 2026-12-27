@@ -21,6 +21,7 @@ import {
 	type Release,
 	retainedYard,
 	roles,
+	shipPastContract,
 	station,
 	tenant,
 	yardOperator,
@@ -133,6 +134,7 @@ const secureFetch =
 export async function killableYard(
 	{ expect, onTestFinished }: TestContext,
 	hosts = 3,
+	migrating = false,
 ) {
 	const home = await mkdtemp(join(tmpdir(), "yard-kill-"));
 	onTestFinished(() => rm(home, { recursive: true, force: true }));
@@ -146,7 +148,7 @@ export async function killableYard(
 			},
 		};
 	};
-	const fixture = await retainedYard(home, () => time.now);
+	const fixture = await retainedYard(home, () => time.now, migrating);
 	const operator = yardOperator(fixture, time);
 	onTestFinished(() => operator.runtime.close());
 	let port = 0;
@@ -154,7 +156,7 @@ export async function killableYard(
 	const tls = selfSigned(home);
 	const session = (actor: string) => `${actor}-session-`.padEnd(48, "x");
 
-	function start(args: readonly string[]) {
+	function start(args: readonly string[], env: NodeJS.ProcessEnv = {}) {
 		const child = spawn(process.execPath, args, {
 			cwd: home,
 			env: {
@@ -166,6 +168,7 @@ export async function killableYard(
 				HOBO_CD_TICK_MS: "200",
 				NODE_COMPILE_CACHE: join(home, "compiled"),
 				NODE_NO_WARNINGS: "1",
+				...env,
 			},
 			stdio: "pipe",
 		});
@@ -341,6 +344,7 @@ export async function killableYard(
 	return {
 		...fixture,
 		operator,
+		shipPastContract: () => shipPastContract(fixture, operator, time),
 		claimExpires: () => expire(claimExpiredMs),
 		host,
 		submit,
@@ -410,26 +414,29 @@ export async function killableYard(
 			const imported = stopped
 				? `import { stopAfterCommit } from ${JSON.stringify(stopModule)}; stopAfterCommit(${JSON.stringify(stopped.point)}); ${setup}`
 				: setup;
-			const running = start([
-				"--import",
-				`data:text/javascript,${encodeURIComponent(imported)}`,
-				hobo,
-				"cd",
-				"rollback",
-				"--camp",
-				live,
-				"--to",
-				setId,
-				"--yard",
-				join(home, "release-yard.mjs"),
-				"--reason",
-				"Process stop trial",
-				"--idempotency-key",
-				key,
-				"--cwd",
-				home,
-				"--json",
-			]);
+			const running = start(
+				[
+					"--import",
+					`data:text/javascript,${encodeURIComponent(imported)}`,
+					hobo,
+					"cd",
+					"rollback",
+					"--camp",
+					live,
+					"--to",
+					setId,
+					"--yard",
+					join(home, "release-yard.mjs"),
+					"--reason",
+					"Process stop trial",
+					"--idempotency-key",
+					key,
+					"--cwd",
+					home,
+					"--json",
+				],
+				migrating ? { HOBO_CD_APPLICATION_TARGETS: fixture.grantPath } : {},
+			);
 			if (stopped) {
 				await running.until(stopped.hit);
 				await running.kill();

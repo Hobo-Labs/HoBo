@@ -3533,6 +3533,10 @@ to verify the account, repository, environment, immutable project and team
 IDs and operation permissions. Return no identity on a mismatch. Use a
 non-secret revision that changes on reconnect or permission changes.
 The second form confirms that identity and the effects of this call.
+A preview may update production settings. A production delivery may
+switch traffic to the build and roll back if verification fails.
+A host registered for another directory or with no matching offers
+leaves native repository and project overrides in place.
 Only then may `bind` supply the approved operation. Honor the abort signal
 and scope each operation to that identity. Use public labels and sanitized
 errors. Never include credentials in labels, forms, logs or tool results.

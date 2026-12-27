@@ -1450,3 +1450,120 @@ it("delivers preview through three approved host ports without reading an owner 
 	expect(choices).toEqual([]);
 	expect(ran.stdout).not.toContain(TOKEN);
 });
+
+describe("relay provider prompts", () => {
+	it.each(["other project", "no registrations"])(
+		"preserves native repository overrides for %s",
+		async (scope) => {
+			const { withProviderHost } = await import("../src/mcp-provider-host.js");
+			const { relayProviders } = await import("../src/mcp-relay-providers.js");
+			const discover = vi.fn(async () => []);
+			const request = vi.fn(async () => undefined);
+			const projectDir =
+				scope === "other project" ? OWNER_STORE : relayFixtureDir;
+			const result = await withProviderHost(
+				{ projectDir, discover },
+				request,
+				undefined,
+				() =>
+					relayProviders(relayFixtureDir, "preview", {
+						repository: "example/hobo",
+						revisionId: SHA,
+					}),
+			);
+			expect(result).toEqual({});
+			if (scope === "other project") expect(discover).not.toHaveBeenCalled();
+			expect(request).not.toHaveBeenCalled();
+		},
+	);
+
+	it("refuses a conflicting Yard override before inspecting any offered connection", async () => {
+		const { withProviderHost } = await import("../src/mcp-provider-host.js");
+		const { relayProviders } = await import("../src/mcp-relay-providers.js");
+		const request = vi.fn(async () => undefined);
+		const probe = vi.fn(async () => undefined);
+		const result = await withProviderHost(
+			{
+				projectDir: relayFixtureDir,
+				discover: async () => [
+					{
+						kind: "github",
+						name: "repo",
+						source: "mcp",
+						probe,
+						bind: async () => {
+							throw Error("No connection selected");
+						},
+					},
+				],
+			},
+			request,
+			undefined,
+			() =>
+				relayProviders(relayFixtureDir, "preview", {
+					repository: "example/hobo",
+					revisionId: SHA,
+				}),
+		);
+		expect(result).toMatchObject({ code: "HOBO_PROVIDER_TARGET_MISMATCH" });
+		expect(request).not.toHaveBeenCalled();
+		expect(probe).not.toHaveBeenCalled();
+	});
+
+	it("rejects production without --wait before discovering connections", async () => {
+		const { withProviderHost } = await import("../src/mcp-provider-host.js");
+		const discover = vi.fn(async () => []);
+		const ran = await withProviderHost(
+			{ projectDir: relayFixtureDir, discover },
+			async () => undefined,
+			undefined,
+			() =>
+				deploy(["--ref", "main", "--sha", SHA, "--target", "production"], {}),
+		);
+		expect(ran.stdout).toContain("--wait");
+		expect(discover).not.toHaveBeenCalled();
+	});
+
+	it("names production traffic promotion before approval", async () => {
+		const { withProviderHost } = await import("../src/mcp-provider-host.js");
+		const messages: string[] = [];
+		const ran = await withProviderHost(
+			{
+				projectDir: relayFixtureDir,
+				discover: async (target) => [
+					{
+						kind: "github",
+						name: "repo",
+						source: "mcp",
+						probe: async () => ({
+							...target,
+							account: "owner",
+							revision: "one",
+							team: TEAM,
+							projectId: "prj_relay",
+						}),
+						bind: async () => {
+							throw Error("No approval");
+						},
+					},
+				],
+			},
+			async (_, params) => {
+				messages.push(String(params.message));
+				return {
+					action: "accept",
+					content: { choice: messages.length === 1 ? "repo" : "cancel" },
+				};
+			},
+			undefined,
+			() =>
+				deploy(
+					["--ref", "main", "--sha", SHA, "--target", "production", "--wait"],
+					{},
+				),
+		);
+		expect(ran.envelope.code).toBe("HOBO_PROVIDER_DECLINED");
+		expect(messages[1]).toContain("production traffic");
+		expect(messages[1]).not.toMatch(/update production settings/iu);
+	});
+});
