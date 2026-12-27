@@ -27,11 +27,6 @@ import {
 import { withForeignEntries } from "./support/foreign-entries.js";
 import { fakeWorkload } from "./support/workload.js";
 
-// `hobo cd up`'s Vercel connection and the Vercel provider junction: the
-// integration's code exchanged with a client secret read from the store, the
-// token verified and deposited, idempotent on re-run, and the junction joining
-// the CD Yard to the Vercel Yard with the credential for one run only.
-
 interface PactInteraction {
 	readonly request: { readonly method: string; readonly path: string };
 	readonly response: { readonly status: number; readonly body: object };
@@ -135,7 +130,6 @@ describe("createVercelConnectFlow", () => {
 		expect(done?.step.kind).toBe("connected");
 		expect(flow.outcome()).toBe("created");
 		expect(vercel.calls).toEqual(PACT_CALLS);
-		// The client secret came from the store, and went only to the exchange.
 		expect(vercel.bodies[0]).toContain(
 			"client_secret=integration-client-secret",
 		);
@@ -300,7 +294,6 @@ describe("the Vercel provider junction", () => {
 		const vault = createTrustedVault();
 		const resolved = await resolveVercelJunction(store, vault);
 		expect(resolved).toMatchObject({ ok: true, teamId: "team_test" });
-		// Into the run's vault, in memory: never a result or an environment.
 		expect(vault.reveal("VERCEL_TOKEN")).toBe(TOKEN);
 		expect(JSON.stringify(resolved)).not.toContain(TOKEN);
 	});
@@ -325,10 +318,8 @@ describe("the Vercel provider junction", () => {
 function prepareInput(whatIf = false): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 		emitProgress: () => undefined,
-		// SAFETY: the preparation fixture reads only these two output flags.
 		flags: { json: false, quiet: false } as CommandRunInput["flags"],
 	};
-	// SAFETY: prepareVercelConnection reads only progress and these output flags.
 	return {
 		action: "up",
 		projectDir: "/tmp/hobo-cd",
@@ -342,21 +333,18 @@ async function freePort(): Promise<number> {
 	return new Promise((resolve) => {
 		const server = createServer();
 		server.listen(0, "127.0.0.1", () => {
-			// SAFETY: listen() on a TCP host and port reports an AddressInfo.
 			const { port } = server.address() as AddressInfo;
 			server.close(() => resolve(port));
 		});
 	});
 }
 
-/** A store set up to sign in with a token typed on the setup page. */
 const LOCATOR = {
 	HOBO_SECRET_STORE: "infisical",
 	INFISICAL_PROJECT_ID: "proj",
 	INFISICAL_SIGN_IN: "typed",
 };
 
-/** A run whose vault already holds the store's sign-in. */
 function signedInVault() {
 	const vault = createTrustedVault();
 	vault.put("INFISICAL_TOKEN", "session-token");
@@ -1391,13 +1379,10 @@ describe("prepareVercelConnection", () => {
 		]);
 		if (outcome.kind === "ready")
 			expect(outcome.credentials?.reveal("VERCEL_TOKEN")).toBe(TOKEN);
-		// The client secret went to the store and was used for the exchange.
 		expect(names()).toContain(VERCEL_CLIENT_SECRET_KEY);
 		expect(vercel.bodies[0]).toContain(
 			"client_secret=integration-client-secret",
 		);
-		// The Integration's ids are kept in the store, for the next devbox;
-		// the client secret only as its own store entry.
 		const kept = await store.port.access("HOBO_CD_SETTINGS");
 		expect(kept.status === "ok" && JSON.parse(kept.material ?? "{}")).toEqual({
 			HOBO_CD_VERCEL_INTEGRATION: "hobo-cd",

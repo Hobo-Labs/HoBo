@@ -14,10 +14,8 @@ import { prepareVercelConnection } from "../src/index.js";
 function handOff(): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 		emitProgress: () => undefined,
-		// SAFETY: the preparation reads only progress and these output flags.
 		flags: { json: false, quiet: false } as CommandRunInput["flags"],
 	};
-	// SAFETY: the preparation reads only progress and these output flags.
 	return {
 		action: "up",
 		projectDir: "/box/project",

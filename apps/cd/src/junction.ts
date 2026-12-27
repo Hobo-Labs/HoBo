@@ -13,18 +13,6 @@ import { yard as yardCatalog } from "@hobo-labs/sdk/primitives/yards";
 import { cdConfigYard } from "./placement.js";
 import { readVercelConnection, type StoredVercelConnection } from "./vercel.js";
 
-// The Vercel provider junction (docs/design/control-plane.md "Yard scope &
-// multi-Yard (the Junction)").
-//
-// Domain and provider boundaries: a Yard holds only what is internal to its
-// provider. The CD project's Yard runs CD itself; Vercel's projects,
-// deployments and functions are internal to a Yard of their own, whose
-// provider is Vercel. Nothing in either is marked external. The junction is
-// how the CD Yard reaches the Vercel Yard, and the connection `hobo cd up`
-// made (the integration's token in the owner's secret store) is what it
-// carries: resolved from the store for one convergence, held in memory,
-// never written to a file, an environment file or a result.
-
 export const cdYard: AlchemyProviderYard = configureYard(
 	yardCatalog("hobo-cd", {
 		provider: "local",
@@ -53,11 +41,6 @@ export type JunctionCredentials =
 	  }
 	| { readonly ok: false; readonly message: string };
 
-/**
- * Resolve the Vercel junction's credential from the owner's store into the
- * run's trusted vault (`VERCEL_TOKEN`, `VERCEL_TEAM_ID`): memory only, for the
- * deploy this run makes.
- */
 export async function resolveVercelJunction(
 	store: OpenedSecretStore,
 	vault: TrustedVault,
