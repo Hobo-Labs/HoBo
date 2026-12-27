@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { describe, expect, it, vi } from "vitest";
 import { SetOrigin, SetRecordSchema } from "../../src/_generated/cd_pb.js";
 import { parseDigest, sha256Digest } from "../../src/artifacts/digest.js";
+import { refuse } from "../../src/builds/reasons.js";
 import { CD_EVENTS, CD_STREAMS, SET_SCHEMA } from "../../src/events.js";
 import type { ReleaseContentRequest } from "../../src/feed/release-content.js";
 import { promotionIdFor } from "../../src/promotion/ids.js";
@@ -1003,17 +1004,129 @@ describe("reviewed release submission", () => {
 		await q.controller().tick(q.ctx);
 		expect(q.h.calls).toEqual(["dispatch"]);
 	});
-	it.each(["revoked", "drift", "reload", "budget", "unknown", "crash"])(
+	const checks = ["restore", "role", "current", "authorize"] as const;
+	async function interruptedCheck(
+		check: (typeof checks)[number],
+		fail: () => void,
+	) {
+		const q = await queued();
+		const receipt = await q.submit().dispatch(q.input, q.issuer);
+		const { ports } = q;
+		const faulty: ReleaseActionPorts = {
+			...ports,
+			async role(...args) {
+				if (check === "role") fail();
+				return ports.role(...args);
+			},
+			async current(...args) {
+				if (check === "current") fail();
+				return ports.current(...args);
+			},
+			async authorize(...args) {
+				if (check === "authorize") fail();
+				return ports.authorize(...args);
+			},
+		};
+		const { tenant, app } = q.subject;
+		const worker = createReleaseContinuation({
+			tenant,
+			app,
+			store: q.store,
+			ports: faulty,
+			holderId: "interrupted",
+			async restore() {
+				if (check === "restore") fail();
+				return q.issuer.principal;
+			},
+		});
+		return { q, receipt, worker };
+	}
+	it.each(checks)(
+		"rechecks a release whose %s check failed instead of revoking it",
+		async (check) => {
+			const { q, receipt, worker } = await interruptedCheck(check, () => {
+				throw Error("directory offline");
+			});
+			await expect(worker.tick(q.ctx)).rejects.toMatchObject({
+				reason: "AUTHORITY_UNAVAILABLE",
+				detail: "Error: directory offline",
+			});
+			expect((await q.read(receipt.operationId)).value).toMatchObject({
+				state: "running",
+				reasons: [],
+			});
+			expect(q.h.calls).toEqual([]);
+			await q.controller().tick(q.ctx);
+			expect(q.h.calls).toEqual(["dispatch"]);
+		},
+	);
+	it.each(checks)(
+		"resumes a release cancelled during its %s check",
+		async (check) => {
+			const stop = new AbortController();
+			const { q, receipt, worker } = await interruptedCheck(check, () =>
+				stop.abort(),
+			);
+			await worker.tick({ ...q.ctx, signal: stop.signal });
+			expect((await q.read(receipt.operationId)).value).toMatchObject({
+				state: "running",
+				reasons: [],
+			});
+			expect(q.h.calls).toEqual([]);
+			await q.controller().tick(q.ctx);
+			expect(q.h.calls).toEqual(["dispatch"]);
+		},
+	);
+	it("resumes a release cancelled after its run was claimed", async () => {
+		const q = await queued();
+		await q.submit().dispatch(q.input, q.issuer);
+		const stop = new AbortController();
+		q.store.beforeAppend = (_, events) => {
+			if (events[0]?.type === "release.ObservationRunning") stop.abort();
+		};
+		await q.controller().tick({ ...q.ctx, signal: stop.signal });
+		expect(q.h.calls).toEqual([]);
+		q.store.beforeAppend = undefined;
+		await q.controller().tick(q.ctx);
+		expect(q.h.calls).toEqual(["dispatch"]);
+	});
+	it("stops a release that could not be checked before its plan expired", async () => {
+		const { q, receipt, worker } = await interruptedCheck("current", () => {
+			throw Error("private plan");
+		});
+		q.clock.advance(q.subject.expiresAt - q.ctx.now());
+		await worker.tick(q.ctx);
+		const view = await q.read(receipt.operationId);
+		expect(view.value).toMatchObject({
+			state: "cancelled",
+			reasons: ["STALE_PLAN"],
+		});
+		expect(JSON.stringify(view)).not.toContain("private plan");
+		expect(q.h.calls).toEqual([]);
+	});
+	it.each(["AUTHORITY_UNAVAILABLE", "CANCELLED"] as const)(
+		"continues after a dispatch that ended as %s before it sent anything",
+		async (reason) => {
+			const q = await queued();
+			await q.submit().dispatch(q.input, q.issuer);
+			const { dispatch } = q.ports.controller;
+			q.ports.controller.dispatch = async () =>
+				refuse(reason, "Not checked", "Submit again");
+			const tick = q.controller().tick(q.ctx);
+			if (reason === "CANCELLED") await tick;
+			else await expect(tick).rejects.toMatchObject({ reason });
+			q.ports.controller.dispatch = dispatch;
+			await q.controller().tick(q.ctx);
+			expect(q.h.calls).toEqual(["dispatch"]);
+		},
+	);
+	it.each(["revoked", "drift", "budget", "unknown", "crash"])(
 		"projects terminal %s and never resends the write",
 		async (mode) => {
 			const q = await queued();
 			const { controller, ctx, submit, store, read, h } = q;
 			const receipt = await submit().dispatch(q.input, q.issuer);
 			if (mode === "drift") q.subject.generation++;
-			if (mode === "reload")
-				q.ports.current = async () => {
-					throw Error("private plan");
-				};
 			if (mode === "budget")
 				q.ports.authorize = async () => ({ allowed: false, reason: "REVOKED" });
 			if (mode === "unknown")
@@ -1044,7 +1157,7 @@ describe("reviewed release submission", () => {
 				reasons: [
 					uncertain
 						? "UNKNOWN_OUTCOME"
-						: mode === "drift" || mode === "reload"
+						: mode === "drift"
 							? "STALE_PLAN"
 							: "REVOKED",
 				],

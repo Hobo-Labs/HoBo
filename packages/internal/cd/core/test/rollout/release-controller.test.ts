@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createReleaseController } from "../../src/rollout/release-controller.js";
 import { createReleaseSignals } from "../../src/telemetry/release-signals.js";
+import { everyFault } from "../faults.js";
 import { releaseFixture as fixture } from "./release-fixture.js";
 
 describe("reviewed release graph", () => {
@@ -170,6 +171,32 @@ describe("reviewed release graph", () => {
 			reasons: [{ code: "STALE_PLAN" }],
 		});
 		expect(f.sent).toEqual([]);
+	});
+	it("reports a failed or cancelled check without a revocation, then finishes without a second send", async () => {
+		const scenarios = await everyFault(async (faults, fault, at) => {
+			const f = await fixture();
+			const result = await createReleaseController({
+				...f.ports,
+				current: faults.guard("current", f.ports.current),
+				dispatch: faults.guard("dispatch", f.ports.dispatch),
+				inspect: faults.guard("inspect", f.ports.inspect),
+				lease: faults.guard("lease", f.ports.lease),
+				holds: faults.guard("holds", f.ports.holds),
+			}).advance(f.plan, f.policies, { ...f.ctx, signal: faults.signal });
+			const outcome = result.ok
+				? result.value.steps.map((step) => step.status)
+				: result.reasons.map((reason) => reason.code);
+			expect(outcome, `${fault}@${at}`).not.toContain("REVOKED");
+			if (faults.struck() === undefined) return;
+			if (!result.ok)
+				expect(outcome).toEqual([
+					fault === "abort" ? "CANCELLED" : "AUTHORITY_UNAVAILABLE",
+				]);
+			else expect(outcome).toContain("UNKNOWN_OUTCOME");
+			await f.run();
+			expect(new Set(f.sent).size, `${fault}@${at}`).toBe(f.sent.length);
+		});
+		expect(scenarios).toBeGreaterThan(20);
 	});
 	it("rejects a reordered graph, unsupported units, revoked permission and expired approval before send", async () => {
 		const f = await fixture(true);
