@@ -26,7 +26,7 @@ run(
 	"bash",
 	[
 		"scripts/checks/all-state-machines.sh",
-		`--jobs=${Math.max(1, availableParallelism() - 1)}`,
+		`--jobs=${Math.min(99, Math.max(1, availableParallelism() - 1))}`,
 		`--start-seconds=${START_SECONDS}`,
 		...process.argv.slice(2),
 	],
