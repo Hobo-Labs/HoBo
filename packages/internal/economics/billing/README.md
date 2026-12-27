@@ -88,3 +88,5 @@ bill. `uncosted` lists usage the cost book does not cover.
 The store tests need a disposable PostgreSQL 16 or later in
 `HOBO_TEST_POSTGRES_URL`. The `data-live` CI lane runs them. The invoice pact
 in `contracts/` runs without one. Plans and prices in the tests are fixtures.
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
