@@ -7,6 +7,7 @@ import {
 	AuthorityUnchecked,
 	assertActive,
 	checked,
+	lapsedLease,
 	refuseUnchecked,
 	unchecked,
 	uncheckedRefusal,
@@ -406,11 +407,10 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 					};
 					const operations = createReleaseOperations(d.store, {
 						tenant: d.tenant,
-						holds: async (l) =>
-							(await d.holds(l, step, ctx)) &&
-							intact() &&
-							step.policyVersion === releaseStepPolicyDigest(policy),
+						holds: async (l) => d.holds(l, step, ctx),
 						authorize: async () =>
+							intact() &&
+							step.policyVersion === releaseStepPolicyDigest(policy) &&
 							(await safe()) &&
 							(await authorized(plan, step, "execute", ctx)) &&
 							(await active()),
@@ -444,8 +444,8 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 							lease,
 							ctx,
 						);
-						if (!(await active()) || !(await d.holds(lease, step, ctx)))
-							return "REVOKED";
+						if (!(await active())) return "REVOKED";
+						if (!(await d.holds(lease, step, ctx))) throw lapsedLease();
 						if (convergence === "verified") return "READY";
 						if (convergence === "breach") return "HEALTH_BREACH";
 						if (convergence !== "probe") return "PENDING";

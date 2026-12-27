@@ -5,7 +5,11 @@ import {
 	EMBEDDED_ACCESS_CREDENTIAL,
 } from "@hobo/secrets-locators/credential-patterns";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
-import { assertActive, refuseUnchecked } from "../authz/unchecked.js";
+import {
+	assertActive,
+	lapsedLease,
+	refuseUnchecked,
+} from "../authz/unchecked.js";
 import { canonicalJson } from "../builds/canonical.js";
 import { isJsonObject, isJsonString, stringAt } from "../builds/json.js";
 import { refuse } from "../builds/reasons.js";
@@ -216,16 +220,27 @@ export function createReleaseOperations(
 		let attempted = false;
 		const valid = async () => {
 			assertActive(ctx);
-			const permitted =
-				(await authority.authorize(request, decision, ctx, resolution)) &&
-				(await authority.holds(lease, request, ctx));
-			assertActive(ctx);
-			return (
-				permitted &&
-				compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) < 0 &&
-				(decision === "resolve-uncertain" ||
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0)
+			const permitted = await authority.authorize(
+				request,
+				decision,
+				ctx,
+				resolution,
 			);
+			assertActive(ctx);
+			if (
+				!permitted ||
+				(decision !== "resolve-uncertain" &&
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0)
+			)
+				return false;
+			const held = await authority.holds(lease, request, ctx);
+			assertActive(ctx);
+			if (
+				!held ||
+				compareInstants(instant(ctx.now()), instant(lease.expiresAtMs)) >= 0
+			)
+				throw lapsedLease();
+			return true;
 		};
 		const options = (expectedSeq: number) => ({
 			expectedSeq,
@@ -284,7 +299,8 @@ export function createReleaseOperations(
 			const value = await history(operationId);
 			if (!value) return unavailable();
 			if (value.requestDigest !== requestDigest) return conflict();
-			if (value.fence > lease.fence || !(await valid())) return blocked();
+			if (value.fence > lease.fence) throw lapsedLease();
+			if (!(await valid())) return blocked();
 			return { ok: true, value };
 		};
 		try {
@@ -309,7 +325,7 @@ export function createReleaseOperations(
 			attempted = previous !== undefined && !terminal(previous);
 			if (previous) {
 				if (previous.requestDigest !== requestDigest) return conflict();
-				if (previous.fence > lease.fence) return blocked();
+				if (previous.fence > lease.fence) throw lapsedLease();
 				if (terminal(previous)) return result();
 				let observed: OperationEvidence = { status: "unknown" };
 				if (resolution) {

@@ -4,6 +4,7 @@
   "include": [
     "src",
     "src/**/*.json",
+    "test/compose/release-cutover.test.ts",
     "test/rollout/canary-trial.test.ts",
     "test/service/canary-trials.test.ts"
   ]

@@ -204,6 +204,24 @@ describe("reviewed release graph", () => {
 			expect(scenarios).toBeGreaterThan(10);
 		},
 	);
+	it("reports a lost Camp lease without a revocation or a duplicate send", async () => {
+		let at = 0;
+		for (let calls = 0; calls >= at; at++) {
+			calls = 0;
+			const f = await fixture(true);
+			const result = await createReleaseController({
+				...f.ports,
+				holds: async (...held) => calls++ !== at && f.ports.holds(...held),
+			}).advance(f.plan, f.policies, f.ctx);
+			const outcome = result.ok
+				? result.value.steps.map((step) => step.status)
+				: result.reasons.map((reason) => reason.code);
+			expect(outcome, `lost@${at}`).not.toContain("REVOKED");
+			await f.run();
+			expect(new Set(f.sent).size, `lost@${at}`).toBe(f.sent.length);
+		}
+		expect(at).toBeGreaterThan(5);
+	});
 	it("rejects a reordered graph, unsupported units, revoked permission and expired approval before send", async () => {
 		const f = await fixture(true);
 		const controller = createReleaseController(f.ports);

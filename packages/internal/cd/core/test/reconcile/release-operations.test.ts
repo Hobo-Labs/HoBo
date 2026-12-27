@@ -263,7 +263,10 @@ describe("fenced release operations", () => {
 			},
 			ctx,
 		);
-		expect(out).toMatchObject({ ok: false, reasons: [{ code: "REVOKED" }] });
+		expect(out).toMatchObject({
+			ok: false,
+			reasons: [{ code: "UNKNOWN_OUTCOME" }],
+		});
 		expect(
 			(
 				await operations().perform(
@@ -278,6 +281,23 @@ describe("fenced release operations", () => {
 		).toBe(false);
 		expect(stats.calls).toBe(1);
 		expect(store.log.length).toBe(3);
+	});
+	it("tells a lapsed lease from a refused authority before anything is sent", async () => {
+		const { ctx, clock, operations, provider, lease, request, stats } =
+			await fixture();
+		stats.granted = false;
+		expect(
+			await operations().perform(request, lease, provider, ctx),
+		).toMatchObject({ ok: false, reasons: [{ code: "REVOKED" }] });
+		stats.granted = true;
+		clock.advance(101);
+		expect(
+			await operations().perform(request, lease, provider, ctx),
+		).toMatchObject({
+			ok: false,
+			reasons: [{ code: "AUTHORITY_UNAVAILABLE" }],
+		});
+		expect(stats.calls).toBe(0);
 	});
 	it("replays a remote acceptance when the journal fails just before acknowledgement", async () => {
 		const { store, ctx, operations, provider, lease, request, stats } =
