@@ -455,7 +455,7 @@ export const canaryTrials = [
     errors: {
       endpoint: "https://metrics.example.com",
       credential: "owner://METRICS_TOKEN",
-      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{build="$build"}[1m])), 1e-12)',
       requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
       limit: 0.05,
       minRequests: 100,
@@ -521,7 +521,7 @@ export const releaseWatches = [
     errors: {
       endpoint: "https://metrics.example.com",
       credential: "owner://METRICS_TOKEN",
-      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / sum(rate(http_requests_total{build="$build"}[1m]))',
+      rate: '(sum(rate(http_errors_total{build="$build"}[1m])) or vector(0)) / clamp_min(sum(rate(http_requests_total{build="$build"}[1m])), 1e-12)',
       requests: 'sum(increase(http_requests_total{build="$build"}[1m]))',
       limit: 0.05,
       minRequests: 100,
@@ -567,8 +567,10 @@ than a minute during a canary reports `telemetry-gap`, because nothing measured
 availability in that time.
 
 `supervised` asks for `abort` only when the new version's error rate is above
-`limit` and the old version's is not. Nothing happens until someone approves. If
-the incident ends first, HoBo withdraws the request.
+`limit` and the old version's is not. The promotion must target only the watched
+staging Camp. An operator must approve the request while the same canary
+still splits traffic. If the incident ends first, HoBo withdraws the request.
+A watch still reports incidents for promotions with several targets.
 
 #### Run the staging recovery trial
 

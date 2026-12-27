@@ -1,8 +1,11 @@
+import { create } from "@bufbuild/protobuf";
 import {
 	CampManagement,
 	type CampTopology,
 	type CredentialResolver,
 	type NotificationPort,
+	ReasonRecordSchema,
+	type Refusal,
 	type SetId,
 } from "@hobo/cd-core";
 import type { ComposedContinuousDelivery } from "@hobo/cd-core/compose";
@@ -126,6 +129,79 @@ function report(
 	);
 }
 
+function unavailableAbort(): Refusal {
+	return {
+		ok: false,
+		reasons: [
+			create(ReasonRecordSchema, {
+				code: "release-watch-abort-unavailable",
+				message: "A release watch can only stop its own live staging canary.",
+				remediation:
+					"Check the current traffic split and all targets of the promotion before intervening.",
+			}),
+		],
+	};
+}
+
+async function liveAbort(
+	cd: ComposedContinuousDelivery,
+	id: string,
+	watches: readonly DeclaredReleaseWatch[],
+) {
+	const promotion = await cd.promotions.get(
+		id as Parameters<typeof cd.promotions.get>[0],
+	);
+	if (promotion?.targetCampIds.length !== 1) return false;
+	const [camp] = promotion.targetCampIds;
+	if (
+		!camp ||
+		!watches.some(
+			(watch) => watch.camp === camp && watch.response === "supervised",
+		)
+	)
+		return false;
+	const campId = asCamp(camp);
+	const [target, set] = await Promise.all([
+		cd.rollouts.trials.live(campId),
+		cd.desired.current(campId),
+	]);
+	return (
+		target?.plan.promotionId === id &&
+		target.buildId === promotion.buildId &&
+		set?.buildId === target.buildId
+	);
+}
+
+export function guardWatchApprovals(
+	cd: ComposedContinuousDelivery,
+	watches: readonly DeclaredReleaseWatch[],
+): ComposedContinuousDelivery {
+	const actions = cd.deliveryActions;
+	const deliveryActions: ComposedContinuousDelivery["deliveryActions"] = {
+		...actions,
+		async dispatch(action, ctx, scope) {
+			if (action.verb === "approve" && action.id.startsWith("proposal_")) {
+				const view = (await actions.proposals()).find(
+					({ proposal }) => proposal.proposalId === action.id,
+				);
+				if (
+					view &&
+					!view.settled &&
+					view.proposal.proposedBy === `${AGENT.kind}:${AGENT.id}` &&
+					view.proposal.action.verb === "abort" &&
+					!(await liveAbort(cd, view.proposal.action.id, watches))
+				)
+					return unavailableAbort();
+			}
+			return actions.dispatch(action, ctx, scope);
+		},
+	};
+	return Object.freeze({
+		...cd,
+		deliveryActions: Object.freeze(deliveryActions),
+	});
+}
+
 export function releaseWatchOptions(
 	declared: DeclaredReleaseWatch,
 	host: Readonly<{
@@ -181,7 +257,18 @@ export function releaseWatchOptions(
 					ctx,
 				);
 		},
-		actions: cd.deliveryActions,
+		actions: {
+			proposals: cd.deliveryActions.proposals,
+			withdraw: cd.deliveryActions.withdraw,
+			async propose(action, ctx) {
+				if (
+					action.verb !== "abort" ||
+					!(await liveAbort(cd, action.id, [declared]))
+				)
+					return unavailableAbort();
+				return cd.deliveryActions.propose(action, ctx);
+			},
+		},
 		onOutcome({ incident, signal, result, detectedAtMs, endedAtMs }) {
 			report("hobo_cd_release_incident_ended", {
 				camp,

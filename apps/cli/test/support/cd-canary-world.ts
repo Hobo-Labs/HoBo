@@ -421,12 +421,13 @@ export async function canaryWorld(
 		await runtime.close();
 	}
 
-	const children: ChildProcess[] = [];
+	const children = new Map<ChildProcess, Promise<void>>();
 	const logs: (() => string)[] = [];
 	onTestFinished(async ({ task }) => {
 		if (task.result?.state === "fail")
 			for (const text of logs) console.log(text());
-		for (const child of children) child.kill("SIGKILL");
+		for (const child of children.keys()) child.kill("SIGKILL");
+		await Promise.all(children.values());
 		metrics.closeAllConnections();
 		metrics.close();
 		await probe.close();
@@ -451,7 +452,10 @@ export async function canaryWorld(
 			},
 			stdio: ["ignore", "pipe", "pipe"],
 		});
-		children.push(child);
+		const closed = new Promise<void>((resolve) =>
+			child.once("close", () => resolve()),
+		);
+		children.set(child, closed);
 		const output = { text: "" };
 		logs.push(() => output.text);
 		const collect = (chunk: Buffer) => {
@@ -459,13 +463,13 @@ export async function canaryWorld(
 		};
 		child.stdout.on("data", collect);
 		child.stderr.on("data", collect);
-		return { child, output };
+		return { child, output, closed };
 	};
 	async function serve() {
 		const reservation = createServer();
 		const free = await listen(reservation);
 		await new Promise((resolve) => reservation.close(resolve));
-		const { child, output } = run([
+		const { child, output, closed } = run([
 			"serve",
 			"cd",
 			"--port",
@@ -491,6 +495,7 @@ export async function canaryWorld(
 		return {
 			child,
 			output,
+			closed,
 			trial: () => check("canary-trial"),
 			watch: () => check("release-watch"),
 		};

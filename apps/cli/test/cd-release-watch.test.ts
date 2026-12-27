@@ -58,6 +58,7 @@ it("takes a staging canary from incident through an approved abort to recovery, 
 		expect(await first.watch()).toMatch(/^recovering/u);
 	}, within(6));
 	first.child.kill("SIGKILL");
+	await first.closed;
 	const second = await w.serve();
 	await vi.waitFor(async () => {
 		expect(await second.watch()).toMatch(/^recovered/u);

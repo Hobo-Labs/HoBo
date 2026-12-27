@@ -223,3 +223,61 @@ it("refuses a release watch that is not declared fully", () => {
 			"releaseWatches[0]",
 		);
 });
+
+it("keeps a release watch from stopping another Camp or a completed split", async ({
+	onTestFinished,
+}) => {
+	const w = await canaryWorld("manual", onTestFinished, {
+		response: "supervised",
+	});
+	const host = await w.open(w.clock);
+	const { cd, ctx } = host;
+	const [watch] = host.releaseWatches ?? [];
+	if (!watch?.actions) throw new Error("No supervised watch.");
+	const { promotionId } = await trialSubject(host);
+	const promotion = await cd.promotions.get(promotionId);
+	if (!promotion) throw new Error("No promotion.");
+	const proposal = {
+		verb: "abort",
+		id: promotionId,
+		reason: "Release watch incident in staging",
+	} as const;
+	const requester = { ...ctx, principal: watch.agent };
+	const get = vi.spyOn(cd.promotions, "get");
+	try {
+		get.mockResolvedValueOnce({
+			...promotion,
+			targetCampIds: [campId, "edge/production"],
+		});
+		expect(await watch.actions.propose(proposal, requester)).toMatchObject({
+			ok: false,
+		});
+	} finally {
+		get.mockRestore();
+	}
+	expect(await cd.deliveryActions.proposals()).toEqual([]);
+	const result = await watch.actions.propose(proposal, requester);
+	if (!result.ok) throw new Error(JSON.stringify(result.reasons));
+	const live = vi.spyOn(cd.rollouts.trials, "live");
+	try {
+		live.mockResolvedValue(undefined);
+		expect(
+			await cd.deliveryActions.dispatch(
+				{ verb: "approve", id: result.value.id },
+				ctx,
+			),
+		).toMatchObject({ ok: false });
+		expect(await cd.deliveryActions.proposals()).toMatchObject([
+			{ state: "awaiting-approval" },
+		]);
+		expect(
+			await watch.actions.propose(
+				{ ...proposal, reason: "No traffic split" },
+				requester,
+			),
+		).toMatchObject({ ok: false });
+	} finally {
+		live.mockRestore();
+	}
+	expect(await cd.deliveryActions.proposals()).toHaveLength(1);
+}, 60_000);

@@ -115,6 +115,7 @@ const suites = [
 	"apps/cli/vitest.release-integration.config.ts",
 	"apps/cli/test/support/release-integration-test-files.ts",
 	"apps/cli/test/cd-canary-trial.test.ts",
+	"apps/cli/test/cd-release-watch.test.ts",
 	"apps/cli/test/cd-proof-sources-release.test.ts",
 	"apps/cli/test/release-integration-lane.test.ts",
 	"apps/cli/test/vercel-project.test.ts",
@@ -398,6 +399,7 @@ describe("release integration pull-request and merge-queue lane", () => {
 		});
 		for (const changed of [
 			"apps/cli/test/cd-canary-trial.test.ts",
+			"apps/cli/test/cd-release-watch.test.ts",
 			"apps/cli/test/vercel-project.test.ts",
 			"apps/cli/test/support/release-integration-test-files.ts",
 			`${LANE}.sh`,

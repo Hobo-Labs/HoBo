@@ -212,6 +212,7 @@ import {
 	stageReleaseApplication,
 } from "./cd-release-sources.js";
 import {
+	guardWatchApprovals,
 	releaseWatchOptions,
 	releaseWatchRefusal,
 	unpagedWatch,
@@ -1111,7 +1112,7 @@ async function openComposedCdRuntime(
 	let page: OnCall["notify"] | undefined;
 	const composeOnCall = onCall.value;
 	let verifySuites: VerifyPort = unconfiguredSuites();
-	const cd: ComposedContinuousDelivery = composeContinuousDelivery({
+	const composed = composeContinuousDelivery({
 		...(options.releaseContent
 			? { releaseContent: options.releaseContent }
 			: undefined),
@@ -1240,6 +1241,7 @@ async function openComposedCdRuntime(
 			? { telemetryEndpoint: config.telemetryEndpoint }
 			: { telemetry: DISABLED_TELEMETRY }),
 	});
+	const cd = guardWatchApprovals(composed, releaseWatches);
 	const ctx: CdContext = { tenant: config.tenant, principal, now };
 	const conductor = (
 		campIds: readonly CampId[],
