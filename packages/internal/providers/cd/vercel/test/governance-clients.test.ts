@@ -210,6 +210,7 @@ const environment = () => ({
 	HOME: home,
 	HOBO_HOME: home,
 	HOBO_CD_TOPOLOGY: topology,
+	NODE_COMPILE_CACHE: join(home, "compile-cache"),
 });
 
 function start(...args: string[]) {
@@ -404,22 +405,39 @@ const sdkOf =
 		}
 	};
 
-const cli: Client = async (camp, question) => {
-	const commands = {
+const cliCommand = (camp: string, question: Question) =>
+	({
 		drift: ["camp", "show", camp],
 		health: ["camp", "show", camp],
 		violations: ["compliance", "show", camp],
 		approvals: ["status", "--camp", camp],
 		budget: ["budget", "show", camp],
-	};
-	const text = await new Promise<string>((resolve) =>
+	})[question];
+const runCli = (command: readonly string[]) =>
+	new Promise<string>((resolve) =>
 		execFile(
 			process.execPath,
-			[HOBO, "cd", ...commands[question], "--format", "json"],
+			[HOBO, "cd", ...command, "--format", "json"],
 			{ cwd: home, env: environment() },
 			(_error, stdout) => resolve(stdout),
 		),
 	);
+function cli(): Client {
+	const outputs = new Map<string, Promise<string>>();
+	const outputOf = (camp: string, question: Question) => {
+		const command = cliCommand(camp, question);
+		const key = command.join(" ");
+		const output = outputs.get(key) ?? runCli(command);
+		outputs.set(key, output);
+		return output;
+	};
+	for (const question of QUESTIONS) outputOf(FLEET, question);
+	outputOf(DECLARED, "drift");
+	return async (camp, question) =>
+		readCli(question, await outputOf(camp, question));
+}
+
+function readCli(question: Question, text: string): Reading {
 	const { ok, data } = z
 		.object({ ok: z.boolean(), data: z.json() })
 		.parse(JSON.parse(text));
@@ -444,7 +462,7 @@ const cli: Client = async (camp, question) => {
 				? drift.resources.length
 				: healthOf(status.conditions),
 	};
-};
+}
 
 const dashboardOf =
 	(origin: string): Client =>
@@ -520,7 +538,7 @@ it("gives every client the same governance state or an explicit refusal, as the 
 		["API: `hobo serve cd`", apiOf(origin)],
 		["API: hosted CD mount, default", apiOf(denying)],
 		["SDK: `releaseOperator().governance()`", sdkOf(origin)],
-		["CLI: `hobo cd`", cli],
+		["CLI: `hobo cd`", cli()],
 		["Dashboard, operator reads allowed", dashboardOf(allowing)],
 		["Dashboard, default", dashboardOf(denying)],
 	];
