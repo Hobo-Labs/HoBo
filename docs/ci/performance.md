@@ -811,6 +811,14 @@ relative path without depending on it, as the CI routing test did from `@hobo/st
 package used to skip that test. That test now lives at `packages/internal/ci/core/test/ci-routing.test.ts`, and
 a `budget-signals.ts` change still plans it there. Only a concrete reach counts there.
 
+A package's Vitest config is the one its `test` script loads: the file `--config` or `-c` names, else the
+package's own `vitest.config.*`. 148 packages name the root config that way and have no config of their
+own, so a root config change used to run 51 suites and miss the rest. A change that a config shared from
+outside the packages reaches now runs the whole workspace, the same plan as a `tsconfig.base.json` change:
+selecting each user would have run 198 of the 230 suites, 92% of the recorded test time. The root config
+reaches its setup files, `scripts/ci/vitest-max-workers.mts` and a few files of `@hobo/runtime-wasm`
+and `@hobo/core`, which every suite's global setup loads. Replaying the last 600 commits of `main` on 2026-12-27, 7 changed to the whole workspace.
+
 A bare `"./"` or `"../"` string literal is an edge to its directory only where it can be a path.
 `entry.startsWith("./")` in `packages/internal/core/kernel/src/plugin-manifest.ts` read as reaching every file of
 `@hobo/core`, so any core change ran 53 whole suites and 53 subsets; a change to

@@ -178,7 +178,7 @@
     },
     "//#verify:root-tests": {
       "env": ["CI", "GITHUB_ACTIONS", "HOBO_*", "NODE_ENV", "NODE_OPTIONS", "TZ", "LANG"],
-      "inputs": ["$TURBO_DEFAULT$", "pnpm-lock.yaml", "package.json", "vitest.config.ts", "test/**", "scripts/**", "docs/**", "packages/**", "apps/**", "tools/**", "examples/**", "!**/node_modules/**", "!**/dist/**", "!**/.turbo/**", "!**/.astro/**", "!**/coverage/**", "!apps/site/public/examples/browser/**"],
+      "inputs": ["$TURBO_DEFAULT$", "pnpm-lock.yaml", "package.json", "vitest.config.ts", "test/**", "scripts/**", "docs/**", "packages/**", "apps/**", "!apps/agent-plugin/fixtures/**", "!apps/agent-plugin/bin/hobo-mcp.mjs", "tools/**", "examples/**", "!**/node_modules/**", "!**/dist/**", "!**/.turbo/**", "!**/.astro/**", "!**/coverage/**", "!apps/site/public/examples/browser/**"],
       "outputs": []
     },
     "//#typecheck:root": {
@@ -240,6 +240,7 @@
         "apps/site/package.json",
         "packages/**/package.json",
         "apps/**/package.json",
+        "!apps/agent-plugin/fixtures/**",
         "tools/**/package.json",
         "packages/internal/runtime/wasm/src/**",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
@@ -323,6 +324,7 @@
         "packages/internal/observability/status-page/src/tokens.ts",
         "examples/**/package.json",
         "apps/**/package.json",
+        "!apps/agent-plugin/fixtures/**",
         "packages/internal/providers/ci/gh-actions/templates/**",
         "packages/internal/runtime/wasm/src/**",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"
@@ -354,6 +356,9 @@
         "CLAUDE.md",
         "packages/**",
         "apps/**",
+        "!apps/agent-plugin/fixtures/**",
+        "!apps/agent-plugin/bin/hobo-mcp.mjs",
+        "!apps/site/public/examples/browser/**",
         "tools/**",
         "packages/internal/runtime/wasm/src/**",
         "packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"

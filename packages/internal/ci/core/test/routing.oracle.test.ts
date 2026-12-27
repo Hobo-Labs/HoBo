@@ -25,7 +25,7 @@ const nowMs = Date.UTC(2026, 9, 26, 12);
 const timestamp = (offset: number) => new Date(nowMs + offset).toISOString();
 const now = timestamp(0);
 const ciReadme =
-	"packages/internal/ci/README.md, Routing and Apply routing and budgets";
+	"packages/internal/ci/core/README.md, Routing and Apply routing and budgets";
 
 function offer(
 	id: string,
@@ -440,7 +440,7 @@ const balance = fc.record({
 admissionLaw(
 	"reservation-ceilings",
 	"For every affordable host reservation, all applicable ceilings include the exact projected total after spend and outstanding commitments.",
-	"docs/design/shared-budget-policy.md, Extensible constraints",
+	"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Extensible constraints",
 	"Covers monetary caps for a single native payer.",
 	balance,
 	{
@@ -507,7 +507,7 @@ const snapshot = fc.record({
 admissionLaw(
 	"settlement-watermark",
 	"For every completed lease, charge its free and paid usage until a strictly newer snapshot covers the completion.",
-	"packages/internal/ci/test/routing.test.ts, same clock tick",
+	"packages/internal/ci/core/test/routing.test.ts, same clock tick",
 	"Usage and account snapshots here have the same observation time.",
 	snapshot,
 	{
@@ -569,7 +569,7 @@ const funding = fc.record({
 admissionLaw(
 	"funded-plan-and-admission",
 	"For every funded interval, strict planning marks the outstanding native bound and admission without that bound refuses.",
-	"docs/design/shared-budget-policy.md, Enforcement",
+	"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Enforcement",
 	"Checks conservative host liability at the plan/admit boundary.",
 	funding,
 	{ phase: "plan", strict: true, total: 2, fundedOffset: 0, price: 0 },
@@ -609,7 +609,7 @@ const payer = fc.record({
 admissionLaw(
 	"payer-isolation",
 	"For every targeted provider ceiling, only that provider and native account contribute its exposure, including its proposed reservation.",
-	"docs/design/shared-budget-policy.md, provider.cost",
+	"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, provider.cost",
 	"Inactive offers still contribute measurements to conjunctive constraints.",
 	payer,
 	{
@@ -713,7 +713,7 @@ oracleProperty({
 		statement:
 			"Only a complete, unique payer inventory can fund a placement, regardless of offer order or eligibility.",
 		authority:
-			"packages/internal/ci/README.md, Routing: each provider account entitlement has one account/offer owner",
+			"packages/internal/ci/core/README.md, Routing: each provider account entitlement has one account/offer owner",
 		limits:
 			"The native account ID may contain colons and may match the ID of an account at another provider.",
 	},
@@ -830,7 +830,8 @@ oracleProperty({
 	law: {
 		statement:
 			"For every applicable constraint, admission requires an available measurement in its unit, at or below its ceiling; otherwise the refusal identifies the failed offer and metric.",
-		authority: "docs/design/shared-budget-policy.md, Extensible constraints",
+		authority:
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Extensible constraints",
 		limits: "One constraint at a time, with one funded offer.",
 	},
 	histories: {
@@ -968,7 +969,7 @@ oracleProperty({
 		statement:
 			"For every sandbox reservation, trusted pricing and a funded window cover both VMs; only uncommitted resource credits offset the full quote, and the audit reports its cost per runner minute.",
 		authority:
-			"packages/internal/ci/README.md, sandbox evidence; packages/internal/ci/test/sandbox-pricing.test.ts",
+			"packages/internal/ci/core/README.md, sandbox evidence; packages/internal/ci/core/test/sandbox-pricing.test.ts",
 		limits:
 			"Varies creation credits with positive unit prices and a two-minute host.",
 	},
@@ -1187,7 +1188,7 @@ const scope = fc.record({
 admissionLaw(
 	"financial-scope",
 	"For every reservation, provider headroom belongs to the native payer, while shared money belongs to the tenant, budget and period; completed charges count against each side until its own snapshot covers them.",
-	"docs/design/shared-budget-policy.md, Account and payer identities",
+	"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Account and payer identities",
 	"Each ceiling fits the new charge exactly unless it also owes the previous one.",
 	scope,
 	{
@@ -1262,7 +1263,7 @@ oracleProperty({
 		statement:
 			"For every pair of quotes, admission and repricing treat any usable host or sandbox allocation as credit, then compare the objective's remaining criteria.",
 		authority:
-			"docs/design/shared-budget-policy.md, 'The same objective reaches ranking and the relays’ pre-dispatch repricing.'",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, 'The same objective reaches ranking and the relays’ pre-dispatch repricing.'",
 		limits:
 			"This comparator returns ordering only, prior to final dispatcher tie-breaking.",
 	},
@@ -1349,7 +1350,7 @@ oracleProperty({
 		statement:
 			"For every uncertifiable admission, the router refuses with the applicable reason code, a description and the offer for offer-specific refusals.",
 		authority:
-			"packages/internal/ci/test/routing.test.ts and docs/design/shared-budget-policy.md, Extensible constraints",
+			"packages/internal/ci/core/test/routing.test.ts and https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Extensible constraints",
 		limits: "Only refusal classes with a structured diagnostic are asserted.",
 	},
 	histories: { enumerated: refusals.map(([fault]) => fault) },
@@ -1847,7 +1848,7 @@ oracleProperty({
 		statement:
 			"For every routed lease, looking up its pinned offer returns that configured offer at the commercial rate of the reservation. Terms that cannot price the reservation leave the configured price. Removing the offer or changing its payer refuses the lookup.",
 		authority:
-			"packages/internal/ci/README.md, 'A job stays on its selected machine until it finishes'; packages/ci-gh-actions/src/hosted-relay.ts",
+			"packages/internal/ci/core/README.md, 'A job stays on its selected machine until it finishes'; packages/internal/providers/ci/gh-actions/src/hosted-relay.ts",
 		limits:
 			"Configuration can change after reservation. Lookup checks both the offer ID and its original payer.",
 	},

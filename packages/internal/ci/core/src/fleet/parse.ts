@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- fleet v2 parse boundary; zod + protobuf refine untrusted input */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 import { fromJsonString, toJsonString } from "@bufbuild/protobuf";
 import type { GenMessage } from "@bufbuild/protobuf/codegenv2";
 import { z } from "zod";
@@ -158,7 +158,6 @@ function deepFreeze<T>(value: T): T {
 }
 
 function branded<T>(value: T): ParsedFleetRecord<T> {
-	// SAFETY: every caller has completed the record-specific invariant checks above.
 	return deepFreeze(value) as ParsedFleetRecord<T>;
 }
 

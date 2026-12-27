@@ -1,7 +1,3 @@
-// The pure posture evaluator (ADR-0182 D25). Same rules and observation in,
-// same findings out, in any input order. No clock, RNG, network or model:
-// the Station-side posture service in @hobo/cd calls this; agents never do.
-
 import {
 	allowed,
 	conjunction,
@@ -19,7 +15,6 @@ import type {
 } from "./rules.js";
 import { parseSemver } from "./semver.js";
 
-// public-contract: posture finding and compliance states.
 export const POSTURE_STATES = Object.freeze([
 	"compliant",
 	"noncompliant",
@@ -28,7 +23,6 @@ export const POSTURE_STATES = Object.freeze([
 ] as const);
 export type PostureState = (typeof POSTURE_STATES)[number];
 
-/** One observed resource as the reconciler reports it: only declared observe_fields, secret-free. */
 export type PostureResource = Readonly<{
 	resource: string;
 	kind: string;
@@ -52,19 +46,16 @@ export type ClauseResult = Readonly<{
 export type PostureFinding = Readonly<{
 	rule: string;
 	pack: string;
-	/** Empty for a rule no observed resource matched (state not-applicable). */
 	resource: string;
 	state: PostureState;
 	severity: PostureRule["severity"];
 	controls: readonly string[];
-	/** Secret-free `field=value` summary of the attributes the rule read, at most 256 characters. */
 	observed: string;
 	clauses: readonly ClauseResult[];
 }>;
 
 export type PostureEvaluation = Readonly<{
 	state: PostureState;
-	/** (noncompliant + unknown) / applicable findings; 0 when nothing applies. Unknown counts against (fail closed). */
 	noncompliantRatio: number;
 	findings: readonly PostureFinding[];
 }>;
@@ -78,11 +69,6 @@ function numeric(value: string): number | undefined {
 	return Number.isFinite(n) ? n : undefined;
 }
 
-/**
- * One clause against a resource's attributes: true when the assertion holds,
- * false when it does not, undefined when it cannot be decided (the attribute
- * was not reported, or does not parse for the operator).
- */
 export function evaluateClause(
 	clause: PostureClause,
 	attributes: Readonly<Record<string, string>>,
@@ -214,7 +200,6 @@ function byKey(a: PostureFinding, b: PostureFinding): number {
 	return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/** Evaluate posture rules against one Camp observation: per-rule, per-resource findings plus a summary. */
 export function evaluatePosture(
 	rules: readonly PostureRule[],
 	observation: PostureObservation,
@@ -269,11 +254,6 @@ const CONSERVATIVE = {
 	enforce: 0,
 } as const satisfies Record<RemediationMode, number>;
 
-/**
- * The remediation a rule actually gets. The Rail binding (the parent) is the
- * only source of `enforce`; a pack or rule pinned `inform-only` can never be
- * raised by it, and `warn` rules only ever inform.
- */
 export function effectiveRemediation(
 	input: Readonly<{
 		binding: RemediationMode;
@@ -292,7 +272,6 @@ export function effectiveRemediation(
 	return "inform";
 }
 
-/** Merge a Rail's posture bindings: a pack bound more than once gets its most conservative mode. */
 export function resolvePostureBindings(
 	bindings: readonly Readonly<{ pack: string; remediation: RemediationMode }>[],
 ): ReadonlyMap<string, RemediationMode> {

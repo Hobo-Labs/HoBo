@@ -52,6 +52,7 @@ type Held = {
 };
 
 export type LiveSession = Readonly<{
+	held: object;
 	session: ConsoleSession;
 	tenants: readonly string[];
 	csrf: string;
@@ -207,6 +208,7 @@ export function createConsoleSessions(
 			}
 			held.idleAt = at + IDLE_MS;
 			return {
+				held,
 				session: Object.freeze({
 					tenant: held.tenant,
 					principal: held.principal.id,

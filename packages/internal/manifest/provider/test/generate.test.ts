@@ -44,7 +44,6 @@ type Seen = {
 	body: string;
 };
 
-// A stand-in for the provider's API: records what it was sent.
 const seen: Seen[] = [];
 let api: Server;
 let baseUrl = "";
@@ -77,7 +76,6 @@ beforeAll(async () => {
 		});
 	});
 	await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
-	// SAFETY: a listening TCP server's address is an AddressInfo.
 	baseUrl = `http://127.0.0.1:${(api.address() as AddressInfo).port}/v1`;
 });
 
@@ -94,7 +92,6 @@ describe("parseOpenApi", () => {
 			"api.listPets({ limit?, tag? })",
 			"api.createPet({ body })",
 			"api.getPet({ petId, X-Trace-Id? })",
-			// No operationId: named from the method and path.
 			"api.deletePetsPetId({ petId, X-Trace-Id? })",
 		]);
 	});
@@ -220,7 +217,6 @@ describe("generateApiClient", () => {
 		for (const petId of ["..", "."]) {
 			expect(() => client.getPet({ petId })).toThrow("dot segment");
 		}
-		// Slashes are encoded, so they stay inside one segment.
 		await client.getPet({ petId: "../admin" });
 		expect(seen.map((request) => request.url)).toEqual(["/v1/pets/..%2Fadmin"]);
 	});
@@ -230,7 +226,6 @@ describe("generateApiClient", () => {
 	});
 });
 
-// Drive the generated server exactly as an MCP client would: over stdio.
 describe("generateCodeModeServer", () => {
 	let server: ChildProcess;
 	type RpcReply = {
@@ -282,7 +277,6 @@ describe("generateCodeModeServer", () => {
 		});
 		if (server.stdout === null) throw new Error("server has no stdout");
 		createInterface({ input: server.stdout }).on("line", (line) => {
-			// SAFETY: the server under test writes one JSON-RPC reply per line.
 			const message = JSON.parse(line) as RpcReply;
 			replies.get(message.id)?.(message);
 		});
@@ -362,8 +356,6 @@ describe("generateCodeModeServer", () => {
 
 	it("sends one header per name whatever the case, and its own credential wins", async () => {
 		seen.length = 0;
-		// The spec declares an X-Trace-Id header; model code cannot smuggle a
-		// second Authorization either way.
 		const { isError } = await execute(
 			"return api.getPet({ petId: '1', 'X-Trace-Id': 't' })",
 		);
@@ -397,8 +389,6 @@ describe("generateMcpClientConfig", () => {
 	});
 });
 
-// The credential only leaves over https, or to this machine; a spec chooses its
-// own server URL, so it must not be able to pick a plaintext remote one.
 describe("generated server: where the credential may go", () => {
 	function startServer(env: Record<string, string>, source: string) {
 		const dir = mkdtempSync(join(tmpdir(), "provider-manifest-mcp-"));
@@ -463,8 +453,6 @@ describe("generated server: where the credential may go", () => {
 		);
 		if (!withAuthParam.ok) throw new Error("spec did not parse");
 		seen.length = 0;
-		// The server's own header name is spelled differently from the spec's. With
-		// two keys that differ only in case, fetch joins them into one value.
 		const child = startServer(
 			{
 				API_BASE_URL: baseUrl,

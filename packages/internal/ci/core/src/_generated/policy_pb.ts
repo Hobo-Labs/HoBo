@@ -206,8 +206,6 @@ export const CiProviderWorkerPoolSchema: GenMessage<CiProviderWorkerPool> = /*@_
   messageDesc(file_policy, 5);
 
 /**
- * Authored intent only. Financial observations and leases live in separate records.
- *
  * @generated from message hobo.ci.CiPolicyProvider
  */
 export type CiPolicyProvider = Message<"hobo.ci.CiPolicyProvider"> & {
@@ -430,8 +428,6 @@ export type DesiredCiPolicy = Message<"hobo.ci.DesiredCiPolicy"> & {
   thresholds: CiPolicyThreshold[];
 
   /**
-   * Shared hobo.budget-policy/v1 authoring JSON, parsed by @hobo/core.
-   *
    * @generated from field: google.protobuf.Struct budget_policy = 8;
    */
   budgetPolicy?: JsonObject | undefined;

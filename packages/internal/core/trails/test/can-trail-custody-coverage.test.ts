@@ -1,4 +1,3 @@
-// can-trail and custody coverage. A verdict judges the path it was given; when
 import assert from "node:assert/strict";
 import {
 	CUSTODY_ROLES,

@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
@@ -24,6 +25,7 @@ export type ConsoleRequest = Readonly<{
 
 export type ConsoleView = Readonly<{ title: string; body: Markup }>;
 export type ConsoleRedirect = Readonly<{ redirect: ConsolePath }>;
+type ConsoleAnswer = ConsoleRedirect | ConsoleView;
 
 export type ConsolePage = Readonly<{
 	path: ConsolePath;
@@ -31,10 +33,7 @@ export type ConsolePage = Readonly<{
 	tenant?: string;
 	maxFormBytes?: number;
 	get?(request: ConsoleRequest): Promise<ConsoleView>;
-	post?(
-		request: ConsoleRequest,
-		form: URLSearchParams,
-	): Promise<ConsoleRedirect | ConsoleView>;
+	post?(request: ConsoleRequest, form: URLSearchParams): Promise<ConsoleAnswer>;
 }>;
 
 export type ConsoleMount = Readonly<{
@@ -67,6 +66,7 @@ const PARAMETER = new RegExp(
 	"u",
 );
 const CSRF_FIELD = "_csrf";
+const SUBMISSION_FIELD = "_submission";
 const HOME = "/console";
 const SIGN_IN = "/console/sign-in";
 const CALLBACK = "/console/sign-in/callback";
@@ -139,6 +139,34 @@ function redirect(
 		.end();
 }
 
+function createSubmissions() {
+	const latest = new WeakMap<
+		object,
+		Readonly<{ digest: string; answer: Promise<ConsoleAnswer> }>
+	>();
+	return {
+		answerOnce(
+			{ held }: LiveSession,
+			url: URL,
+			body: Uint8Array,
+			act: () => Promise<ConsoleAnswer>,
+		): Promise<ConsoleAnswer> {
+			const digest = createHash("sha256")
+				.update(`${url.pathname}${url.search}\n`)
+				.update(body)
+				.digest("base64url");
+			const last = latest.get(held);
+			if (last?.digest === digest) return last.answer;
+			const submission = { digest, answer: act() };
+			latest.set(held, submission);
+			submission.answer.catch(() => {
+				if (latest.get(held) === submission) latest.delete(held);
+			});
+			return submission.answer;
+		},
+	};
+}
+
 export function createConsoleListener(
 	mount: ConsoleMount,
 	read: (
@@ -153,6 +181,7 @@ export function createConsoleListener(
 		`${origin}${CALLBACK}`,
 		mount.now ?? Date.now,
 	);
+	const submissions = createSubmissions();
 	const precedence = ({ path }: ConsolePage) =>
 		path
 			.split("/")
@@ -196,6 +225,15 @@ export function createConsoleListener(
 		(csrf: string): ConsoleRequest["form"] =>
 		(action, fields, className) =>
 			markup`<form method="post" action="${action}" class="${className}"><input type="hidden" name="${CSRF_FIELD}" value="${csrf}">${fields}</form>`;
+
+	const numberedForm =
+		(csrf: string): ConsoleRequest["form"] =>
+		(action, fields, className) =>
+			form(csrf)(
+				action,
+				markup`<input type="hidden" name="${SUBMISSION_FIELD}" value="${randomBytes(16).toString("base64url")}">${fields}`,
+				className,
+			);
 
 	function frame(live: LiveSession, path: string) {
 		const { session, tenants, csrf } = live;
@@ -280,7 +318,7 @@ export function createConsoleListener(
 					return value;
 				},
 				query: url.searchParams,
-				form: form(csrf),
+				form: numberedForm(csrf),
 			};
 			return { page, request };
 		}
@@ -323,9 +361,15 @@ export function createConsoleListener(
 			return redirect(res, HOME);
 		}
 		const { page, request } = find(url, live);
-		if (page.post === undefined)
+		const { post } = page;
+		if (post === undefined)
 			throw new ConsoleRefusal(405, "This page accepts no changes.");
-		const answer = await page.post(request, fields);
+		const numbered = fields.has(SUBMISSION_FIELD);
+		fields.delete(SUBMISSION_FIELD);
+		const act = () => post(request, fields);
+		const answer = await (numbered
+			? submissions.answerOnce(live, url, body, act)
+			: act());
 		if (!("redirect" in answer))
 			return send(res, 200, { ...frame(live, url.pathname), ...answer });
 		const next = new URL(answer.redirect, origin);

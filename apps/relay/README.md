@@ -226,11 +226,12 @@ bundles them into the production build as
 coordinate is ever a Vercel variable. `hobo ci deploy` stages with the
 production Camp's bindings, because preview qualifies the build production
 serves. The `preview` Camp itself does not choose the config service: the
-relay's Infisical identity trusts production tokens only. The rows the Camps do not choose
-are the catalog: to move the cache to Valkey, a Camp requires `kv.valkey/v1`
-instead (the relay's config loader must then accept `VALKEY_URL`, which it does
-not yet). No row holds a credential: the Marketplace integrations write their
-own connection variables, and the config service holds the relay's secrets.
+relay's Infisical identity trusts production tokens only.
+The catalog also lists rows the Camps do not use. To switch the cache to
+Valkey, a Camp requires `kv.valkey/v1` and the config service can supply
+`VALKEY_URL`. No row holds a credential. The Marketplace integrations write
+their own connection variables, and the config service holds the relay's
+secrets.
 
 A Yard holds only what its own provider runs, including the caches Vercel
 provisions through its Marketplace. The Infisical config service, Aiven Valkey

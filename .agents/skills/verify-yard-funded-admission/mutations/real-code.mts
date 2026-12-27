@@ -44,10 +44,10 @@ function first(text: string, before: string, after: string): string {
 function selection(text: string): string {
 	const [changed, found] = replacePattern(
 		text,
-		/const quote = quotes\.find\([\s\S]*?\n\s*\);/,
-		"const quote = quotes[0];",
+		/= quotes\.filter\([\s\S]*?\n\s*\);/,
+		"= quotes.slice(0, 1);",
 	);
-	if (found !== 2) throw new Error(`quote selectors found ${found}`);
+	if (found !== 3) throw new Error(`quote selectors found ${found}`);
 	return changed;
 }
 
@@ -94,11 +94,10 @@ function claim(text: string): string {
 function workBinding(text: string): string {
 	const [changed, found] = replacePattern(
 		text,
-		/if \(quote.workDigest !== workDigest\)\s*throw new Error\(\s*"hosting quote does not bind selected work and generation plan",\s*\);/,
-		"",
-		1,
+		/row\.workDigest === (?:work\.)?workDigest/,
+		"true",
 	);
-	if (found !== 1) throw new Error("work binding guard not found");
+	if (found !== 3) throw new Error(`work binding guards found ${found}`);
 	return changed;
 }
 
@@ -179,21 +178,25 @@ await withScratchPackage(
 				],
 				90_000,
 			);
-		const control = await run(
-			"yard-funded-quote-race.test.ts",
-			"changed provider while policy",
-		);
-		if (!vitestPassed(control))
-			throw new Error(
-				`unmodified control failed:\n${tail(control.output, 2200)}`,
-			);
-		say("Unmodified control passed");
 		const selected = process.env.MUTATION_CASE;
+		if (selected && !cases.some(([name]) => name === selected))
+			throw new Error(`Unknown MUTATION_CASE: ${selected}`);
 		for (const [name, mutate, test, pattern] of cases) {
 			if (selected && selected !== name) continue;
+			writeFileSync(target, readFileSync(original, "utf8"));
+			const control = await run(test, pattern);
+			if (!vitestPassed(control))
+				throw new Error(
+					`${name} control failed:\n${tail(control.output, 2200)}`,
+				);
+			say(`Control passed: ${name}`);
 			writeFileSync(target, mutate(readFileSync(original, "utf8")));
 			const result = await run(test, pattern);
-			if (!vitestFailed(result, `test/${test}`))
+			const expected = name === "signals"
+				? vitestFailed(result, `test/${test}`) &&
+					/^Error: signals unavailable$/m.test(result.output)
+				: vitestFailed(result, `test/${test}`, { assertion: true });
+			if (!expected)
 				throw new Error(
 					`${name} did not fail the expected running test (${result.status}):\n${tail(result.output, 2200)}`,
 				);

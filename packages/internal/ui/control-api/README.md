@@ -454,7 +454,7 @@ export const notePages = (notes: NoteReader): ConsolePage[] => [
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
-- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires. When a person submits the same form twice, for example with a double click, `post` runs once and both requests get its answer. The console keeps the last answer of each session in memory for this. A refused form can be sent again.
 - A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 - List a test that opens a browser under this package in `CHROMIUM_TEST_FILES` in `scripts/ci/dependent-tests.mts`. CI gives a browser only to the tests named there.
@@ -659,7 +659,7 @@ The second argument adds a "Your organizations" section to each entry that is no
 
 ### Catalog pages
 
-`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
+`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers and apps of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
 
 ```ts
 import { openCatalogs } from "@hobo/control-plane/catalogs";
@@ -674,5 +674,7 @@ const pages = catalogPages((member) => ({
 `organizationsOf` opens the organizations as for the organization pages. `registry` must hold the providers that deployments plan with. The pages only record decisions. Pass `openCatalogAuthority({ store })` to the gateway that plans, or the decisions have no effect.
 
 The private provider proposal form accepts up to 192 KiB so a browser can send a 20,000-character YAML manifest after URL encoding. Other forms keep their own limits.
+
+The same form takes an app listing in the [contributed app format](../../manifest/contribution/README.md). A refused listing is answered with the field to fix. An app always shows "Not verified by HoBo", also after an owner allows it. Its page then shows the command that installs it. The command that removes it is always there, also after an owner refuses the app. The pages never run either. A decision on an app tells members what the owner decided. It doesn't stop anyone from running the commands.
 
 An owner decides on providers, an operator can only propose a private one, and a viewer only reads. Everyone else gets "not found". A decision on a private provider applies to the content that the page showed. If the content changed since then, the page refuses it and asks for a new review.

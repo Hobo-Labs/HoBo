@@ -1,10 +1,5 @@
 syntax = "proto3";
 
-// The provider manifest: one serialized document (YAML or JSON) in which a
-// provider or community author declares auth flows, capability mappings, and
-// billing models as data. The JSON form of ProviderManifest IS the authoring
-// format; closed vocabularies are plain strings pinned in provider_manifest.cue
-// (a proto3 enum would add an UNSPECIFIED zero an unset field decodes to).
 package hobo.providermanifest;
 
 message ProviderManifest {
@@ -29,14 +24,11 @@ message ProviderIdentity {
   string description = 4;
 }
 
-// Where a transcribed third-party fact came from and the date a human checked it.
 message SourceRef {
   string url = 1;
   string checked_at = 2;
   string note = 3;
 }
-
-// ---------------------------------------------------------------- auth
 
 message AuthSection {
   string issuer = 1;
@@ -75,8 +67,6 @@ message OAuth2Flow {
   string registration_endpoint = 9;
 }
 
-// auth.md agent registration: the protected resource whose OAuth Protected
-// Resource Metadata and auth.md document an agent discovers.
 message AuthMdFlow {
   string resource = 1;
   string document_url = 2;
@@ -95,20 +85,16 @@ message ApiKeyFlow {
   string rotation = 3;
 }
 
-// A flow type this schema does not model. Parsed and published, never brokered.
 message ExtensionAuthFlow {
   string type = 1;
   map<string, string> params = 2;
 }
-
-// ---------------------------------------------------------------- capabilities
 
 message CapabilitySection {
   repeated string regions = 1;
   repeated CapabilityMapping mappings = 2;
 }
 
-// One HoBo port/resource class and the provider service that realizes it.
 message CapabilityMapping {
   string id = 1;
   string port = 2;
@@ -122,8 +108,6 @@ message CapabilityMapping {
   repeated string products = 10;
 }
 
-// ---------------------------------------------------------------- billing
-
 message BillingSection {
   string currency = 1;
   string version = 2;
@@ -134,8 +118,6 @@ message BillingSection {
   repeated BillingProduct products = 7;
 }
 
-// A billable thing, defined by the author: GPU time, input tokens, workloads,
-// seats, kilograms of filament. Category and unit are open vocabularies.
 message BillableDefinition {
   string id = 1;
   string category = 2;
@@ -173,7 +155,6 @@ message Charge {
   }
 }
 
-// A flat fee per interval (monthly, yearly, once ...), optionally per seat/node.
 message RecurringCharge {
   string interval = 1;
   string amount = 2;
@@ -181,8 +162,6 @@ message RecurringCharge {
   string per = 4;
 }
 
-// Usage of one billable times a rate: per unit, per package of N units
-// (e.g. per 1,000,000 tokens), or tiered.
 message MeteredCharge {
   string billable = 1;
   string timing = 2;
@@ -194,8 +173,6 @@ message MeteredCharge {
   }
 }
 
-// `amount` per `per` units. Pro-rata by default ("3.00 per 1000000 tokens");
-// `whole` sells indivisible packages and rounds partial usage up.
 message PackageRate {
   string per = 1;
   string amount = 2;
@@ -212,8 +189,6 @@ message RateTier {
   string flat_fee = 3;
 }
 
-// A pricing model the rating kernel cannot execute. Declared for humans and
-// agents; a plan carrying one is reported as unrated, never priced as zero.
 message ExternalCharge {
   string model = 1;
   map<string, string> params = 2;
@@ -225,17 +200,11 @@ message IncludedUsage {
   string reset = 3;
 }
 
-// ---------------------------------------------------------------- api
-
-// API descriptions clients are generated from, and MCP servers the provider
-// already runs. A provider with a spec but no MCP server gets a generated
-// code-mode MCP server.
 message ApiSection {
   repeated ApiSpec specs = 1;
   repeated McpServer mcp_servers = 2;
 }
 
-// Exactly one of `url` (published location) or `path` (file beside the manifest).
 message ApiSpec {
   string id = 1;
   string format = 2;

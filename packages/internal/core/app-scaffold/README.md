@@ -36,3 +36,7 @@ The request and result shapes are modelled in `data-models/scaffold.proto` and
 
 Its Vitest configs import the shared settings from the root `vitest.config.ts`
 or `vitest.core.config.ts`, never from the repository's `scripts/` through `../`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
