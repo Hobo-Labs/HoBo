@@ -7,6 +7,12 @@ import {
 	type ReconcilerLease,
 } from "@hobo/cd-core";
 import { parseDigest } from "@hobo/cd-core/artifacts";
+import {
+	AuthorityUnchecked,
+	assertActive,
+	refuseUnchecked,
+	type UncheckedReason,
+} from "@hobo/cd-core/authz";
 import { planIdentity, type ReviewedPlan } from "@hobo/cd-core/promotion";
 import {
 	type OperationProvider,
@@ -38,7 +44,8 @@ export type NativeReason =
 	| "UNKNOWN_OUTCOME"
 	| "REVOKED"
 	| "THROTTLED"
-	| "RECOVERY_UNAVAILABLE";
+	| "RECOVERY_UNAVAILABLE"
+	| UncheckedReason;
 export class NativeRefusal extends Error {
 	constructor(readonly reason: NativeReason) {
 		super(reason);
@@ -164,15 +171,15 @@ export async function runNativeRelease(
 	)
 		return failure("STALE_PLAN");
 	const { planDigest, ...snapshot } = plan;
-	if (
-		plan.tenant !== ctx.tenant ||
-		authority.tenant !== ctx.tenant ||
-		ctx.signal?.aborted
-	)
+	if (plan.tenant !== ctx.tenant || authority.tenant !== ctx.tenant)
 		return failure("REVOKED");
 	if (planIdentity(snapshot) !== planDigest) return failure("STALE_PLAN");
-	if (!(await authority.current(plan, ctx).catch(() => false)))
-		return failure("REVOKED");
+	try {
+		assertActive(ctx);
+		if (!(await authority.current(plan, ctx))) return failure("REVOKED");
+	} catch (error) {
+		return refuseUnchecked(error, ctx);
+	}
 	const prepared = new Map<string, NativeOperation>();
 	const leases = new Map<string, ReconcilerLease>();
 	const conditions = new Map<string, NativeReason>();
@@ -188,7 +195,9 @@ export async function runNativeRelease(
 	function remember(step: NativeStep, e: Error) {
 		conditions.set(
 			step.stepId,
-			e instanceof NativeRefusal ? e.reason : "UNKNOWN_OUTCOME",
+			e instanceof NativeRefusal || e instanceof AuthorityUnchecked
+				? e.reason
+				: "UNKNOWN_OUTCOME",
 		);
 	}
 	async function inspect(step: NativeStep) {
@@ -196,7 +205,7 @@ export async function runNativeRelease(
 		if (!live.windowOpen || hostedIds.has(step.stepId)) return live;
 		if (!prepared.has(step.stepId)) {
 			try {
-				ctx.signal?.throwIfAborted();
+				assertActive(ctx);
 				prepared.set(step.stepId, await bind(step, plan, ctx));
 			} catch (error) {
 				remember(
@@ -214,7 +223,7 @@ export async function runNativeRelease(
 		const policy = policies.get(step.stepId);
 		const operationId = key(step);
 		try {
-			ctx.signal?.throwIfAborted();
+			assertActive(ctx);
 			const result = await prepared.get(step.stepId)?.read(operationId, ctx);
 			if (!result) return;
 			if (
@@ -253,6 +262,7 @@ export async function runNativeRelease(
 					: { status: "unknown" };
 			},
 			async send(ref) {
+				assertActive(ctx);
 				const lease = leases.get(step.stepId);
 				const adapter = prepared.get(step.stepId);
 				if (
@@ -260,8 +270,7 @@ export async function runNativeRelease(
 					!adapter ||
 					ref.fence !== lease.fence ||
 					ref.requestDigest !== step.configDigest ||
-					ref.operationId !== key(step) ||
-					ctx.signal?.aborted
+					ref.operationId !== key(step)
 				)
 					throw new NativeRefusal("REVOKED");
 				try {

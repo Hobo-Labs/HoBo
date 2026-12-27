@@ -6,6 +6,7 @@ import type {
 	FeedResponse,
 } from "@hobo/cd-core";
 import { digestHex, parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
+import { assertActive } from "@hobo/cd-core/authz";
 import { verifyWebhookSignature } from "@hobo/cd-core/boundary";
 import {
 	createReleasePreviews,
@@ -148,8 +149,8 @@ export function createRepositoryPreviews(
 	a: PreviewAuthority,
 ): RepositoryPreviews {
 	async function current(head: PreviewHead, ctx: CdContext) {
-		if (ctx.tenant !== d.tenant || !d.tenant || ctx.signal?.aborted)
-			return denied();
+		assertActive(ctx);
+		if (ctx.tenant !== d.tenant || !d.tenant) return denied();
 		const live = await a.current(head.repository, head.pr, ctx);
 		if (
 			!live ||
