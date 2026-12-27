@@ -11,6 +11,7 @@ import { HETZNER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hetzner";
 import { HOSTINGER_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-hostinger";
 import { KUBERNETES_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-kubernetes";
 import { VERCEL_RESOLVED_PRODUCT_IDS } from "@hobo/cloud-vercel";
+import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -144,6 +145,39 @@ describe("providerParity()", () => {
 				readPackageFile("README.md"),
 			);
 		expect(block?.[1]).toBe(rows.map(formatParityClaim).join("\n"));
+	});
+});
+
+describe("the live provider matrix", () => {
+	const matrix = readFileSync(
+		repoPath(import.meta.url, "docs/reference/live-provider-matrix.md"),
+		"utf8",
+	);
+
+	it("explains every catalog product that stays plan-only", () => {
+		const table =
+			/<!-- plan-only:begin -->([\s\S]*?)<!-- plan-only:end -->/u.exec(
+				matrix,
+			)?.[1] ?? "";
+		const explained = [...table.matchAll(/^\| `([^`]+)` \| \S.+ \|$/gmu)].map(
+			([, productId]) => productId,
+		);
+		const planOnly = providerParity().flatMap((row) =>
+			row.catalogProductIds.filter(
+				(productId) => !row.resolvedProductIds.includes(productId),
+			),
+		);
+		expect(explained).toEqual(planOnly);
+	});
+
+	it("gives a reason on every row that is IR only", () => {
+		const rows = matrix
+			.split("\n")
+			.filter((line) => line.startsWith("| `") && line.includes("IR only"));
+		expect(rows.length).toBeGreaterThan(0);
+		expect(
+			rows.filter((row) => !/IR only: [^.|]*\bbecause\b/u.test(row)),
+		).toEqual([]);
 	});
 });
 
