@@ -23,6 +23,18 @@ recovery. During
 soak, choose `hold`, `rollback` or `finalize`. Only finalization retires the
 source.
 
+The host's `revalidate` must reauthorize the exact producer and consumer
+bindings, the Junctions and the Broker hold. It cannot recall a call that was
+already dispatched. The engine's own fence and the conditional route commit
+reject that stale writer. When authorization lapses under the fence, Trails does
+not compensate: a delayed compensation could reach a newer Camp owner, and a
+local check cannot stop it.
+
+The guard around each engine port is a Proxy over an empty object, not over the
+port. A Proxy over a frozen port throws when it returns a wrapped method. The
+schema and scope are copied before the first asynchronous call, so a caller
+cannot change them after the migration id is computed.
+
 ## Quick start
 
 ```ts
@@ -102,7 +114,7 @@ runner. `test/trails-boundary.pact.test.ts` replays it.
 2. App Trails = versioned schema/data/junction steps composed with platform recipes.
 3. Progressive ramp via existing Harness `FeatureFlagStore`.
 4. Fail-closed dual oracles + compensation; history is durable and idempotent.
-5. A step already in history is skipped only while its checksum matches. A changed step fails the run with `trail history checksum mismatch for <trail>/<step>`; `TrailHistoryStore.repair()` is the approved way past it.
+5. A step already in history is skipped only while its checksum matches. A changed step fails the run with `trail history checksum mismatch for <trail>/<step>`; `TrailHistoryStore.repair()` is the approved way past it. A repaired step runs again, because its new content has not been applied.
 
 ## Data migrations (ADR-0177)
 
@@ -133,10 +145,15 @@ Trails composes data migrations; it does not implement a storage engine.
   exactly when the phase is in effect) and records the phase as applied or
   applies it; with no probe it holds with `PHASE_OUTCOME_UNKNOWN`, and a
   re-applied phase that fails holds with `PHASE_REAPPLY_FAILED`. Neither is
-  ever answered by a restore.
+  ever answered by a restore. `PhaseApplied` carries `recovered: true` when the
+  probe found the phase in effect and this run did not run its statements.
+  `Held` carries `failedPhase` when the port reported that phase's statements
+  as failed.
 - **Evidence, not rows.** A dual-run port that offers `evidence()` is judged on
   counts and digests; no row leaves the store. `snapshot()` remains for the
-  simulated-fixture oracle.
+  simulated-fixture oracle and for ports without `evidence()`. A `dataDual` port
+  replaces `dataFixture`. The runner reads it again at every data step, so the
+  oracle judges the stores as they are then.
 - **A computed gate.** `evaluateCanTrail` accepts a `policyVerdict` computed by
   `@hobo/data-core` over the migration's custody path. A dump file, a relaying
   runner, or a rollback snapshot in the wrong place blocks the trail and is
@@ -150,7 +167,8 @@ Trails composes data migrations; it does not implement a storage engine.
   throws nor passes. Each reason code appears once, with every cause in its
   message.
 - **Patterns.** A data step may name the migration pattern it realizes
-  (`data.pattern`), from the closed catalog in `@hobo/data-core`.
+  (`data.pattern`), from the closed catalog in `@hobo/data-core`. The field stays
+  absent when it is not set, so definitions without it keep their content hash.
 
 ```ts
 import { evaluateCustodyPath, parseCustodyPath } from "@hobo/data-core";

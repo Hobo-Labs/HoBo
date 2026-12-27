@@ -22,23 +22,7 @@ import {
 	type PolicyPack,
 } from "./policy-pack.js";
 
-// The unified Gatekeeper (contracts-policy-flags.md §unified Gatekeeper). It sits
-// in front of every deploy and composes five gates into ONE explainable,
-// machine-readable decision (FR-050/051/052, NFR-017):
-//   (a) the can-deploy contract-compatibility check,
-//   (b) the @hobo/policy policy-pack decision (imported and RUN, not reinvented),
-//   (c) an obligation check (allowed-but-must-do effects must be satisfiable),
-//   (d) a cost/quota check,
-//   (e) optional secretless-config schema ranking gate (ADR-0027) — caller supplies
-//       the precomputed verdict from evaluateSecretlessConfigGate so contracts stays
-//       free of a bindles dependency.
-// Every evaluation records a `policy.Decided` fact even when it allows; a seeded
-// unsafe change (breaking contract OR deny policy OR quota-exceeded OR config ranking)
-// is denied with a precise reason.
-
-// public-contract: Gatekeeper decision schema version consumers pin against.
 export const GATEKEEPER_SCHEMA_VERSION = "hobo.gatekeeper/v1";
-// public-contract: event type for composed gatekeeper.Decided facts.
 export const GATEKEEPER_DECIDED_EVENT = "gatekeeper.Decided";
 
 export type GatekeeperEffect =
@@ -47,7 +31,7 @@ export type GatekeeperEffect =
 	| "deny"
 	| "require-approval";
 
-// domain-view: composed gate reason; wire form is MachineReadableReason in data-models/contracts.proto.
+// domain-view:
 export interface MachineReadableReason {
 	gate:
 		| "contracts"
@@ -62,7 +46,7 @@ export interface MachineReadableReason {
 	details?: JsonObject;
 }
 
-// domain-view: allowed-but-must-do effect; wire form is ObligationRecord in data-models/contracts.proto.
+// domain-view:
 export interface ObligationRecord {
 	id: string;
 	kind: string;
@@ -70,7 +54,7 @@ export interface ObligationRecord {
 	deadline?: string;
 }
 
-// domain-view: quota check input/verdict; wire form is CostQuotaRecord in data-models/contracts.proto.
+// domain-view:
 export interface CostQuotaRecord {
 	quota: string;
 	used: number;
@@ -87,7 +71,7 @@ export interface CostQuotaInput {
 	requested?: number;
 }
 
-// domain-view: single composed Gatekeeper verdict; wire form is GatekeeperDecision in data-models/contracts.proto.
+// domain-view:
 export interface GatekeeperDecision {
 	schemaVersion: typeof GATEKEEPER_SCHEMA_VERSION;
 	decision: GatekeeperEffect;
@@ -97,7 +81,6 @@ export interface GatekeeperDecision {
 	canDeploy: CanDeployResult;
 	costQuota: CostQuotaRecord;
 	events: Array<JsonObject>;
-	/** Visible effects/resiliency summaries for CLI/MCP/external consumers (ADR-0136). */
 	effectSummaries: EffectSummary[];
 }
 
@@ -116,7 +99,6 @@ export interface EffectSummary {
 	readonly neverRetry?: readonly string[];
 }
 
-/** Precomputed ADR-0027 secretless-config can-deploy dimension (from @hobo/bindles). */
 export interface SecretlessConfigGateVerdict {
 	ok: boolean;
 	reasons: ReadonlyArray<{
@@ -126,11 +108,6 @@ export interface SecretlessConfigGateVerdict {
 	}>;
 }
 
-/**
- * Precomputed can-migrate dimension (from @hobo/identity evaluateCanMigrate).
- * Compatible with upgrade-migration dry-run shape; offline-capable.
- * Continuous dual path is the default — no Bindle fields required.
- */
 export interface CanMigrateGateVerdict {
 	ok: boolean;
 	summary?: string;
@@ -148,32 +125,12 @@ export interface GatekeeperInput {
 	policyPack?: PolicyPack;
 	obligations?: ObligationRecord[];
 	costQuota: CostQuotaInput;
-	/** Optional secretless-first config schema ranking gate (ADR-0027). */
 	secretlessConfig?: SecretlessConfigGateVerdict;
-	/**
-	 * Optional binding-delivery gate (ADR-0141): forbid secret-shaped env
-	 * (ConnectionStrings__*, password bags) — links only.
-	 */
 	bindingDelivery?: BindingDeliveryGateVerdict;
-	/**
-	 * Optional can-migrate dimension for identity adapter / spectrum cutovers.
-	 * When omitted, Gatekeeper does not block on migration readiness (deploy
-	 * path remains available; continuous migration is still Matching-driven).
-	 */
 	canMigrate?: CanMigrateGateVerdict;
-	/**
-	 * Optional residency dimension (ADR-0146). When omitted, Gatekeeper does
-	 * not block on residency (the caller had no constraint to evaluate).
-	 */
 	residency?: ResidencyGateVerdict;
 }
 
-/**
- * Precomputed residency dimension (ADR-0146): callers compute the geographic
- * verdict with @hobo/core evaluateResidency (+ the @hobo/policy residency
- * pack) and hand Gatekeeper the result — contracts stays free of core/policy
- * geography imports, matching the other precomputed dimensions.
- */
 export interface ResidencyGateVerdict {
 	ok: boolean;
 	reasons: ReadonlyArray<{
@@ -184,7 +141,6 @@ export interface ResidencyGateVerdict {
 	}>;
 }
 
-/** Precomputed binding-delivery dimension (from @hobo/bindles evaluateBindingDeliveryGate). */
 export interface BindingDeliveryGateVerdict {
 	ok: boolean;
 	reasons: ReadonlyArray<{
@@ -198,7 +154,6 @@ export interface BindingDeliveryGateVerdict {
 export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 	const reasons: MachineReadableReason[] = [];
 
-	// (a) contract compatibility.
 	const canDeploy = evaluateCanDeploy({
 		target: input.request.context?.target
 			? String(input.request.context.target)
@@ -222,12 +177,10 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		}
 	}
 
-	// (b) policy decision — RUN @hobo/policy.
 	const policy = evaluatePolicyPack({
 		request: input.request,
 		pack: input.policyPack ?? createPermissiveDefaultPack(),
 	});
-	// SAFETY: assertion required at this I/O or test boundary.
 	const policyEffect = policy.decision.effect as PolicyEffect;
 	if (policyEffect === "deny") {
 		reasons.push({
@@ -241,8 +194,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		});
 	}
 
-	// (c) obligations — an allowed-but-must-do effect must be satisfiable. Policy
-	// obligations that are not yet satisfied gate the deploy to require-approval.
 	const obligations = collectObligations(
 		input.obligations,
 		policy.decision.obligations,
@@ -261,7 +212,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		});
 	}
 
-	// (d) cost / quota.
 	const costQuota = evaluateCostQuota(input.costQuota);
 	if (!costQuota.ok) {
 		reasons.push({
@@ -272,7 +222,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		});
 	}
 
-	// (e) secretless-config ranking (ADR-0027) — optional precomputed dimension.
 	let secretlessConfigOk = true;
 	if (input.secretlessConfig) {
 		secretlessConfigOk = input.secretlessConfig.ok;
@@ -290,7 +239,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		}
 	}
 
-	// (e2) binding-delivery (ADR-0141) — optional precomputed dimension.
 	let bindingDeliveryOk = true;
 	if (input.bindingDelivery) {
 		bindingDeliveryOk = input.bindingDelivery.ok;
@@ -308,9 +256,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		}
 	}
 
-	// (f) can-migrate identity dual-path readiness — optional precomputed dimension.
-	// Continuous migration is Matching-driven; this gate only blocks when a caller
-	// supplies a dry-run verdict (adapter change / spectrum cutover evidence).
 	let canMigrateOk = true;
 	let canMigrateSummary: string | undefined;
 	if (input.canMigrate) {
@@ -331,9 +276,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		}
 	}
 
-	// (g) residency (ADR-0146) — optional precomputed dimension. A residency
-	// conflict is a hard geographic fact: it denies like a broken contract,
-	// with the machine-readable evaluator output carried in the reason.
 	let residencyOk = true;
 	if (input.residency) {
 		residencyOk = input.residency.ok;
@@ -368,7 +310,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		quotaOk: costQuota.ok,
 	});
 
-	// Effects + resiliency visibility (ADR-0136) — secondary metadata on the decision.
 	const effectSummaries = summarizeCandidateEffects(input.candidate);
 	for (const summary of effectSummaries) {
 		if (summary.isPure) {
@@ -407,7 +348,6 @@ export function evaluateGatekeeper(input: GatekeeperInput): GatekeeperDecision {
 		decision,
 		reasons,
 		obligations,
-		// policy.Decided is recorded on EVERY evaluation, allow included.
 		policyDecided,
 		canDeploy,
 		costQuota,
@@ -453,7 +393,6 @@ function summarizeCandidateEffects(
 					: undefined),
 			};
 		} catch {
-			// SAFETY: assertion required at this I/O or test boundary.
 			const c = raw as { id?: string; edge?: { channel?: string } };
 			return {
 				contractId: c.id ?? "unknown",
@@ -471,7 +410,6 @@ function composeEffect(input: {
 	pendingObligations: boolean;
 	quotaOk: boolean;
 }): GatekeeperEffect {
-	// Any hard-deny gate denies the whole decision.
 	if (!input.contractOk || input.policyEffect === "deny" || !input.quotaOk) {
 		return "deny";
 	}
@@ -521,5 +459,4 @@ function evaluateCostQuota(input: CostQuotaInput): CostQuotaRecord {
 	};
 }
 
-// Re-exported so callers can rank gate effects consistently with policy.
 export { EFFECT_RANK };

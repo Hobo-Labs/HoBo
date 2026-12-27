@@ -2,8 +2,6 @@ syntax = "proto3";
 
 package hobo.trails;
 
-// Trail definition + run contracts (architecture-guard evidence).
-
 message TrailStepRecord {
   string id = 1;
   string kind = 2;

@@ -3,6 +3,7 @@ import {
 	closeSync,
 	copyFileSync,
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	openSync,
@@ -307,12 +308,22 @@ export function copyTree(
 	});
 }
 
+const WORKSPACE_ROOT_ENTRIES = ["pnpm-workspace.yaml", "scripts"];
+
+function linkWorkspaceRoot(directory: string): void {
+	for (const entry of WORKSPACE_ROOT_ENTRIES) {
+		const link = path.join(directory, entry);
+		if (!existsSync(link)) symlinkSync(repoPath(entry), link);
+	}
+}
+
 export function copyPackage(
 	source: string,
 	scratch: string,
 	options: { unlinkTsconfig?: boolean } = {},
 ): string {
 	copyTree(source, scratch, SCRATCH_IGNORES);
+	linkWorkspaceRoot(path.dirname(scratch));
 	symlinkSync(
 		path.join(source, "node_modules"),
 		path.join(scratch, "node_modules"),

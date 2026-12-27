@@ -6,16 +6,16 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "@hobo/core";
-import {
-	foldBudgetSignals,
-	scopedBudgetSignalUpdate,
-} from "@hobo/economics-broker";
-import { decideCandidateDispatch } from "@hobo/economics-dispatcher";
+} from "#hobo/core";
 import {
 	BudgetRouterError,
 	selectBudgetTarget,
 } from "#hobo/economics-backend-routing/budget-target";
+import {
+	foldBudgetSignals,
+	scopedBudgetSignalUpdate,
+} from "#hobo/economics-broker";
+import { decideCandidateDispatch } from "#hobo/economics-dispatcher";
 import {
 	checkoutRevision,
 	checkoutRevisionHeader,
