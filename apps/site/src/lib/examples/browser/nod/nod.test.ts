@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 import { finishSetup, type NodMachine, signedIn, stopNod } from "./guest.js";
 import { downstreamHeaders, upstreamHeaders } from "./ingress.mjs";
@@ -8,7 +9,12 @@ import {
 	toRequest,
 } from "./model-net.js";
 import { answerModelRequest, conversation, type Turn } from "./model-route.js";
-import { forwardPath, injectShim, locationInApp } from "./paths.js";
+import {
+	forwardPath,
+	injectShim,
+	keepPageStill,
+	locationInApp,
+} from "./paths.js";
 
 const encoder = new TextEncoder();
 const prefix = "/HoBo/examples/nod-app/";
@@ -281,5 +287,25 @@ describe("Nod pages under the examples site", () => {
 		expect(page.indexOf("history.replaceState")).toBeLessThan(
 			page.indexOf("/app.js"),
 		);
+	});
+
+	it("keeps the page around Nod where the visitor left it when Nod scrolls a message into view", () => {
+		const page = { scrollX: 0, scrollY: 536, scrollTo: vi.fn() };
+		class FakeElement {
+			scrollIntoView(_options?: ScrollIntoViewOptions) {
+				page.scrollY = 123;
+			}
+		}
+		runInNewContext(keepPageStill, {
+			parent: page,
+			window: {},
+			Element: FakeElement,
+		});
+		new FakeElement().scrollIntoView({ block: "end" });
+		expect(page.scrollTo).toHaveBeenCalledWith({
+			left: 0,
+			top: 536,
+			behavior: "instant",
+		});
 	});
 });
