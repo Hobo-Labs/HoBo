@@ -259,6 +259,46 @@ describe("reviewed release graph", () => {
 		expect((await f.run()).state).toBe("succeeded");
 		expect(f.sent).toEqual(["first", "second", "last"]);
 	});
+	it("reports a plan that expires during a step as stale, never as revoked", async () => {
+		let at = 0;
+		for (let calls = 0; calls >= at; at++) {
+			const f = await fixture(true);
+			calls = 0;
+			let elapsedMs = 0;
+			const expiresNow = () => {
+				if (calls++ === at) elapsedMs = 10_000;
+			};
+			const result = await createReleaseController({
+				...f.ports,
+				holds: async () => {
+					expiresNow();
+					return true;
+				},
+				observe: async (...args) => {
+					const samples = await f.ports.observe(...args);
+					expiresNow();
+					return samples;
+				},
+			}).advance(f.plan, f.policies, {
+				...f.ctx,
+				now: () => f.ctx.now() + elapsedMs,
+			});
+			const outcomes = result.ok
+				? result.value.steps.map((step) => step.status)
+				: result.reasons.map((reason) => reason.code);
+			expect(outcomes, `check ${at}`).not.toContain("REVOKED");
+			if (elapsedMs)
+				expect(
+					outcomes.some(
+						(outcome) =>
+							outcome === "STALE_PLAN" || outcome === "UNKNOWN_OUTCOME",
+					),
+					`check ${at}`,
+				).toBe(true);
+			expect(new Set(f.sent).size).toBe(f.sent.length);
+		}
+		expect(at).toBeGreaterThan(5);
+	});
 	it("reports a lost Camp lease without a revocation or a duplicate send", async () => {
 		let at = 0;
 		for (let calls = 0; calls >= at; at++) {

@@ -331,13 +331,11 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 		const reviewed = plan.planDigest;
 		const intact = () =>
 			plan.planDigest === reviewed && hasReviewedIdentity(plan);
+		const expired = () =>
+			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0;
 		if (!intact()) return invalid();
 		const order = schedule(plan, policies);
-		if (
-			!order ||
-			plan.projectedMinor > plan.ceilingMinor ||
-			compareInstants(instant(plan.expiresAt), instant(ctx.now())) <= 0
-		)
+		if (!order || plan.projectedMinor > plan.ceilingMinor || expired())
 			return invalid();
 		try {
 			const current = await read(plan);
@@ -346,9 +344,7 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 			let stopped = false;
 			const active = async () => {
 				assertActive(ctx);
-				const live =
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
-					(await d.current(plan, ctx));
+				const live = !expired() && (await d.current(plan, ctx));
 				assertActive(ctx);
 				if (!live) return false;
 				const latest = await read(plan);
@@ -415,10 +411,7 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 						const now = instant(ctx.now());
 						if (!held || compareInstants(now, instant(lease.expiresAtMs)) >= 0)
 							throw lapsedLease();
-						return (
-							compareInstants(now, instant(plan.expiresAt)) < 0 &&
-							reviewedStep()
-						);
+						return !expired() && reviewedStep();
 					};
 					const request = {
 						plan,
@@ -492,7 +485,8 @@ export function createReleaseController(ports: ReleaseControllerPorts) {
 							: "PENDING";
 				}
 				const status = await execute();
-				if (!reviewedStep()) return invalid();
+				if (!reviewedStep() || (status === "REVOKED" && expired()))
+					return invalid();
 				if (status === "READY") done.add(id);
 				else if (policy.required) stopped = true;
 				if (
