@@ -97,7 +97,7 @@ function fail(code: string, message: string): never {
 	throw new ResourceReconciliationError(code, message);
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- Recovery inputs cross an untrusted runtime boundary. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 function name(value: string): boolean {
 	return (
 		typeof value === "string" &&
@@ -196,7 +196,7 @@ function copyClaim(
 		let size = 0;
 		for (const key of keys) {
 			const descriptor = descriptors[key];
-			/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: verified infrastructure outputs cross a runtime boundary. */
+			/* oxlint-disable anti-slop/no-runtime-typeof */
 			if (
 				!name(key) ||
 				descriptor === undefined ||

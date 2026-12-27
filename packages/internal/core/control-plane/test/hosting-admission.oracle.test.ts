@@ -219,7 +219,7 @@ oracleProperty({
 		statement:
 			"A planning pass refuses incomplete or ambiguous financial evidence with the documented planning error. Native usage and credits may be fractional; money and financial timestamps must be whole, safe integers.",
 		authority:
-			"docs/design/hosting-budget-transitions.md, Money and periods; packages/cloud/data-models/hosting_planning.proto",
+			"https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Money and periods; packages/internal/core/control-plane/data-models/hosting_planning.proto",
 		limits:
 			"One contract snapshot, two funded payers, one metered resource, and isolated changes to its authority or receipt identities.",
 	},
@@ -335,7 +335,7 @@ oracleProperty({
 		statement:
 			"The complete planning horizon must be funded by the matching parent policy. Only a hosting or all-workload payer ceiling may shorten a receipt before the first placement.",
 		authority:
-			"docs/design/shared-budget-policy.md, Measurements and fixed-window budgets; packages/cloud/README.md, Budget-aware hosting placement",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Extensible constraints (measurements) and Authored language (fixed-window budgets); packages/internal/core/control-plane/README.md, Budget-aware hosting placement",
 		limits:
 			"USD policy, two providers and two workloads, equal and one-millisecond window edges, and conflicting controls on a single payer.",
 	},
@@ -405,7 +405,7 @@ oracleProperty({
 		statement:
 			"An absent protobuf collection or scalar gets its wire default. A supplied charge's payer, credit and classes remain in the pinned evidence, isolated from changes to the caller's data.",
 		authority:
-			"packages/cloud/data-models/hosting_planning.proto; docs/design/hosting-budget-transitions.md, Plan evidence",
+			"packages/internal/core/control-plane/data-models/hosting_planning.proto; https://linear.app/quickdeploy-ai/document/hosting-budget-transitions-archived-design-a374713c12e0, Decision and authority: plan evidence",
 		limits:
 			"One itemized fee and one credit on the provided golden evidence, covering omission, explicit defaults and post-construction mutation.",
 	},

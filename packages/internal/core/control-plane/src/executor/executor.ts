@@ -4,10 +4,7 @@ import { isJsonString } from "@hobo/core/json";
 import type { ResourcePlan } from "../plan-types.js";
 import { isAmbientCredentialKey } from "./ambient-credential.js";
 
-// Parse, don't validate: the domain-view types below narrow the protobuf wire
-// records in data-models/cloud.proto (IacProgram, ScopedCredential, Exec*).
-
-// domain-view: parsed IacProgram; wire form is IacProgram in data-models/cloud.proto.
+// domain-view:
 export interface IacProgram {
 	programId: string;
 	deploymentId: string;
@@ -17,13 +14,12 @@ export interface IacProgram {
 	action: "preview" | "apply" | "destroy";
 	stackName: string;
 	operationGeneration?: string;
-	/** The declaration the provider must realize, when supplied by the orchestrator. */
 	resource?: ResourcePlan;
 }
 
 export type IacOutputs = Record<string, string>;
 
-// domain-view: parsed ScopedCredential; wire form is ScopedCredential in data-models/cloud.proto.
+// domain-view:
 export interface ScopedCredential {
 	id: string;
 	scope: string;
@@ -51,8 +47,6 @@ export interface ExecEvent {
 export interface ExecSandboxContext {
 	execId: string;
 	backend: "firecracker" | "container" | "in-process";
-	// Invariant proven by the sandbox: the run held no ambient cloud creds; the
-	// only credential was the injected scoped token.
 	readonly ambientCredentials: false;
 	credentialId: string;
 	allowedEgress: string[];
@@ -107,15 +101,10 @@ interface ProviderFailure {
 }
 
 export interface ExecRunOptions {
-	// An explicitly-injected environment snapshot the sandbox is allowed to see.
-	// The Executor NEVER reads process.env — proving no ambient-credential access.
-	// A conformance test passes ambient cred keys here and asserts a fatal refusal.
 	ambientEnv?: Record<string, string>;
-	// Egress the program attempts, each matched against the allowlist.
 	egressAttempts?: Array<{ target: string; channel?: "normal" | "covert" }>;
 }
 
-// The Executor port (S2-03a): typed interface `run(program, scopedCreds) => …`.
 export interface Executor {
 	readonly driver?: string;
 	run(
@@ -151,9 +140,6 @@ export function iacExecutionId(program: IacProgram): string {
 	return `exec-${program.action}-${program.operationGeneration === undefined ? digest.slice(7, 19) : digest.slice(7)}`;
 }
 
-// The sandboxed, in-process Executor. It scopes creds per-exec (only the injected
-// token), asserts no ambient cloud creds, bounds egress to the allowlist, runs
-// preview then apply against the injected IacProvider, and streams exec.* events.
 export function createInProcessExecutor(
 	options: InProcessExecutorOptions,
 ): Executor {
@@ -185,9 +171,6 @@ export function createInProcessExecutor(
 				programHash: hashRef(program),
 			});
 
-			// --- S2-03b sandbox hardening: no ambient credentials ----------------
-			// The only credential permitted is the injected scoped token. Any
-			// ambient cloud cred visible to the run is a fatal sandbox violation.
 			if (credential.ambient !== false) {
 				return fail(
 					events,
@@ -221,7 +204,6 @@ export function createInProcessExecutor(
 				line: `sandbox=in-process driver=${program.driver} action=${program.action} ambientCredentials=false scope=${credential.scope}`,
 			});
 
-			// --- S2-03b sandbox hardening: bounded egress ------------------------
 			for (const attempt of runOptions.egressAttempts ?? []) {
 				if (!allowed.has(attempt.target)) {
 					push("exec.Output", {
@@ -240,8 +222,6 @@ export function createInProcessExecutor(
 
 			let mutationStarted = false;
 			try {
-				// preview then apply, inside the sandbox (control-plane.md resolution
-				// pipeline step 4: "IaC adapter runs preview then apply … with scoped creds").
 				const diff = await iac.preview(program);
 				push("exec.Diff", { summary: diff.summary, changes: diff.changes });
 				if (program.action === "preview") {
@@ -301,7 +281,7 @@ export function createInProcessExecutor(
 	};
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters -- SAFETY: provider-thrown values cross an untrusted boundary and may contain throwing accessors. */
+/* oxlint-disable anti-slop/no-runtime-typeof, anti-slop/no-unknown-parameters */
 function readProviderFailure(error: unknown): ProviderFailure {
 	try {
 		const reason = (
@@ -379,10 +359,6 @@ function fail(
 	};
 }
 
-// The Identity token broker stub (control-plane.md: "The Orchestrator requests a
-// short-lived, capability-scoped token from Identity for that specific resource +
-// provider + action, injected into the microVM at start, expired at end"). Full
-// Identity brokering is S3; this issues deterministic dev-mode scoped tokens.
 export interface CredentialBroker {
 	issue(request: { scope: string; ttlSeconds?: number }): ScopedCredential;
 	revoke(credential: ScopedCredential): void;

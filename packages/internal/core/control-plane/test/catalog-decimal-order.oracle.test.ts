@@ -79,7 +79,7 @@ oracleProperty({
 		statement:
 			"Two plain decimals of at most 128 characters compare by their exact value, whatever their trailing zeros. A longer or malformed operand has no order.",
 		authority:
-			"ADR-0167, catalog price quality and cost-optimal claims; @hobo/pricing plain decimal monetary grammar.",
+			"ADR-0167, catalog price quality and cost-optimal claims; @hobo/economics-pricing plain decimal monetary grammar.",
 		limits: "Placement cost selectors read the sign; units are not compared.",
 	},
 	histories: {
