@@ -18,6 +18,7 @@ import {
 } from "@hobo/cd-core/promotion";
 import { asCamp } from "@hobo/cd-core/rollout";
 import { recordYardObservation } from "@hobo/cd-core/service";
+import type { ResolvedDeploymentSet } from "@hobo/control-plane";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import {
 	type CampDataHandoverInput,
@@ -260,6 +261,19 @@ function pin(
 		source,
 		yardMigration: digest({ configuration, source, build, sourceSetId }),
 	};
+}
+
+export function yardMigrationOrigin({
+	plan,
+}: Pick<ResolvedDeploymentSet, "plan">) {
+	const params = plan.resources[0]?.realizationParameters;
+	const from = cloneAsJson(params?.yardMigration && params.yardSource);
+	return isJsonObject(from)
+		? {
+				sourceSetId: name.parse(from.setId),
+				sourceCampId: name.parse(from.camp),
+			}
+		: { sourceSetId: "", sourceCampId: "" };
 }
 
 export function yardMigrationPin(
@@ -690,6 +704,7 @@ export async function verifyYardRollback(
 	current: SetRecord,
 	ctx: CdContext,
 	file: string | undefined,
+	followed: readonly string[],
 ) {
 	const previous = await deps.desired.resolved(current);
 	const pin = previous.plan.resources[0]?.realizationParameters?.yardMigration;
@@ -719,13 +734,43 @@ export async function verifyYardRollback(
 		approved({ ...scope, campId: move.campId }, destination) !== move
 	)
 		throw new Error("The migration has a different source or destination.");
+	const state = await handoverState(
+		move,
+		handoverRead(move, scope, destination.sourceSetId, ctx),
+	);
+	const follows =
+		!record.source &&
+		followed.includes(handle(scope.tenant, scope.campId, current.buildId));
+	if (state !== "not-contracted" && !(state === "contracted" && follows))
+		throw new Error("Rollback depends on restoring the source authority.");
+}
+
+export async function verifyYardRestore(
+	deps: Omit<Dependencies, "gate">,
+	scope: Scope,
+	build: string,
+	{ plan, planHash }: ResolvedDeploymentSet,
+	ctx: CdContext,
+	file: string | undefined,
+) {
+	const record = await read(deps, handle(scope.tenant, scope.campId, build));
 	if (
+		!record ||
+		record.source ||
+		record.plan !== planHash ||
+		record.yardMigration !==
+			plan.resources[0]?.realizationParameters?.yardMigration
+	)
+		throw new Error("The restored Set has no migration receipt.");
+	const move = approved(scope, record);
+	if (
+		record.grants !== (await grants(file, move, record.build)) ||
 		(await handoverState(
 			move,
-			handoverRead(move, scope, destination.sourceSetId, ctx),
-		)) !== "not-contracted"
+			handoverRead(move, scope, record.sourceSetId, ctx),
+		)) !== "contracted"
 	)
-		throw new Error("Rollback depends on restoring the source authority.");
+		throw new Error("The restored Set has no completed migration.");
 }
 
 export function yardTrails(
@@ -760,7 +805,14 @@ export function yardTrails(
 					await authorize(campId, build.buildId, resolved.planHash);
 				const id = await migration(build);
 				if (input.intent === "rollback" && current)
-					await verifyYardRollback(deps, scope, current, ctx, file);
+					await verifyYardRollback(
+						deps,
+						scope,
+						current,
+						ctx,
+						file,
+						input.followedContracts ?? [],
+					);
 				if (!id && !params?.yardMigration) return verdict;
 				if (
 					!id ||
@@ -771,9 +823,7 @@ export function yardTrails(
 				)
 					throw new Error("Migration requires a scoped release.");
 				const { bindle } = build.manifest;
-				const from = cloneAsJson(params?.yardSource);
-				const sourceSetId = isJsonObject(from) ? name.parse(from.setId) : "";
-				const sourceCampId = isJsonObject(from) ? name.parse(from.camp) : "";
+				const { sourceSetId, sourceCampId } = yardMigrationOrigin(resolved);
 				const { move, source, yardMigration } = pin(
 					scope,
 					id,
@@ -787,24 +837,15 @@ export function yardTrails(
 					(!source && !["promote", "rollback"].includes(input.intent))
 				)
 					throw new Error("Invalid migration pin.");
-				if (!source && input.intent === "rollback") {
-					const record = await read(
+				if (!source && input.intent === "rollback")
+					await verifyYardRestore(
 						deps,
-						handle(tenant, campId, build.buildId),
+						scope,
+						build.buildId,
+						resolved,
+						ctx,
+						file,
 					);
-					if (
-						!record ||
-						record.source ||
-						record.plan !== resolved.planHash ||
-						record.yardMigration !== yardMigration ||
-						record.grants !== (await grants(file, move, build.buildId)) ||
-						(await handoverState(
-							move,
-							handoverRead(move, scope, record.sourceSetId, ctx),
-						)) !== "contracted"
-					)
-						throw new Error("The restored Set has no completed migration.");
-				}
 				if (input.intent !== "rollback")
 					await remember(deps, ctx, {
 						id,

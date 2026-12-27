@@ -222,7 +222,11 @@ import {
 	yardTopology,
 } from "./cd-topology.js";
 import { type YardCatalogs, yardCatalogs } from "./cd-yard-catalogs.js";
-import { yardMigrationPin, yardTrails } from "./cd-yard-migration.js";
+import {
+	yardMigrationOrigin,
+	yardMigrationPin,
+	yardTrails,
+} from "./cd-yard-migration.js";
 import { resolveYardBinding } from "./cd-yard-release.js";
 import type { YardRoute } from "./cd-yard-routes.js";
 import {
@@ -1748,13 +1752,15 @@ function withYardResolution(
 							sourceGrant.delivery.products.length !== services.length))
 				)
 					throw new Error("Invalid Yard source grant.");
+				const origin = input.restores
+					? yardMigrationOrigin(await scope.desired.resolved(input.restores))
+					: { sourceCampId: input.sourceCampId, sourceSetId: source?.setId };
 				const migration = yardMigrationPin({
 					routes,
 					station,
 					tenant: ctx.tenant,
 					campId: input.campId,
-					sourceCampId: input.sourceCampId,
-					sourceSetId: source?.setId,
+					...origin,
 					migrationId: app.spec.migrationId,
 					build: input.build,
 				});

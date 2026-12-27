@@ -204,6 +204,8 @@ function actionResult(
 	const exit =
 		action.decision === "uncertain" ? 3 : action.decision === "denied" ? 1 : 0;
 	const lines = [action.reason, action.remediation];
+	if (action.safeSetId)
+		lines.push(`Set ${action.safeSetId} is the nearest safe Set.`);
 	const [first, second, ...extra] = action.evidenceRefs;
 	if (
 		verb === "inspect-source" &&

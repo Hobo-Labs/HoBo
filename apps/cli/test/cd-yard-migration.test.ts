@@ -413,7 +413,10 @@ async function setup(routed = false) {
 			contracted ? receipt.migrationId : undefined,
 		);
 	};
-	const rollback = async (destination = campId) => {
+	const rollback = async (
+		destination = campId,
+		followedContracts?: readonly string[],
+	) => {
 		const before = await current(destination);
 		if (!before) throw new Error("Missing active release.");
 		const previous = resolve(destination);
@@ -424,6 +427,7 @@ async function setup(routed = false) {
 				delta: create(DeltaRecordSchema, { campId: destination }),
 				build: create(BuildRecordSchema),
 				windows: [],
+				...(followedContracts && { followedContracts }),
 				resolved: {
 					...previous,
 					plan: { ...previous.plan, resources: [] },
@@ -750,6 +754,25 @@ it("restores the migrated Set from a later one only after its contract completed
 	expect((await restore({ plan: "another" })).effect).toBe("deny");
 	await authorize();
 	expect((await restore()).effect).toBe("deny");
+});
+
+it("leaves the migrated Set only for one that follows its completed contract", async () => {
+	const { authorize, control, gate, lookup, rollback, run } = await setup();
+	await gate(sourceCampId);
+	await gate(campId);
+	expect((await run("expand")).ok).toBe(true);
+	control.active = true;
+	const own = [(await lookup())?.migrationId ?? ""];
+	expect((await run("contract")).ok).toBe(false);
+	expect((await rollback(campId, own)).effect).toBe("deny");
+	control.decision = "finalize";
+	expect((await run("contract")).ok).toBe(true);
+	expect((await rollback(campId, own)).effect).toBe("allow");
+	expect((await rollback(sourceCampId, own)).effect).toBe("deny");
+	for (const other of [undefined, [], ["cd-yard-migration:other"]])
+		expect((await rollback(campId, other)).effect).toBe("deny");
+	await authorize();
+	expect((await rollback(campId, own)).effect).toBe("deny");
 });
 
 it("binds the migration label to retained package bytes and rejects a stripped or substituted label", async () => {

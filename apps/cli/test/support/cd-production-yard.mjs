@@ -34,6 +34,11 @@ function register(name, provider, env) {
 			productId: `${provider}.container/v1`,
 			properties: { resource: `${name}-api` },
 		},
+		{
+			profile: "data/v1",
+			productId: `${provider}.data/v1`,
+			properties: { accountId: "owner", resourceId: `${name}-db` },
+		},
 	];
 	return registerProviderYard(
 		yard(name, { provider, regions: ["local"], camps: [camp(env)], bindings }),
@@ -44,6 +49,11 @@ function register(name, provider, env) {
 					build() {
 						state.builds++;
 						throw new Error("No builds");
+					},
+				},
+				data: {
+					build() {
+						throw new Error("No data builds");
 					},
 				},
 			},
@@ -60,43 +70,46 @@ export const station = defineStation("team", {
 });
 export const junctions = [junction("shop-link", { yards })];
 export const deliveries = yards.flatMap((yard) =>
-	yard.bindings.map(({ productId, properties }) => ({
-		yard,
-		productId,
-		mode: "prebuilt",
-		kinds: [productId.endsWith(".web/v1") ? "static" : "oci"],
-		projectionDigest: async ({ artifactDigest }) =>
-			state.substitute ? `sha256:${"9".repeat(64)}` : artifactDigest,
-		prepare(release) {
-			const physicalId = properties.resource;
-			const { artifactDigest, build, image, app } = release;
-			return {
-				observe: async () => {
-					const write = providerWrites().findLast(
-						(entry) => entry.physicalId === physicalId,
-					);
-					const prior = write && {
-						physicalId,
-						artifactDigest: write.artifactDigest,
-						ready: true,
-					};
-					if (state.mismatch && prior)
-						return { ...prior, physicalId: "unexpected" };
-					return prior;
-				},
-				apply: async () => {
-					const write = {
-						physicalId,
-						artifactDigest,
-						build,
-						image,
-						files: [...app.files.keys()],
-					};
-					appendFileSync(provider, `${JSON.stringify(write)}\n`);
-					writes.push(write);
-					return physicalId;
-				},
-			};
-		},
-	})),
+	yard.bindings
+		.filter(({ profile }) => profile.startsWith("runtime."))
+		.map(({ productId, properties }) => ({
+			yard,
+			productId,
+			mode: "prebuilt",
+			kinds: [productId.endsWith(".web/v1") ? "static" : "oci"],
+			projectionDigest: async ({ artifactDigest }) =>
+				state.substitute ? `sha256:${"9".repeat(64)}` : artifactDigest,
+			prepare(release) {
+				const physicalId = properties.resource;
+				const { artifactDigest, build, image, app } = release;
+				return {
+					observe: async () => {
+						const write = providerWrites().findLast(
+							(entry) => entry.physicalId === physicalId,
+						);
+						if (state.migrating?.() === build && write?.build !== build) return;
+						const prior = write && {
+							physicalId,
+							artifactDigest: write.artifactDigest,
+							ready: true,
+						};
+						if (state.mismatch && prior)
+							return { ...prior, physicalId: "unexpected" };
+						return prior;
+					},
+					apply: async () => {
+						const write = {
+							physicalId,
+							artifactDigest,
+							build,
+							image,
+							files: [...app.files.keys()],
+						};
+						appendFileSync(provider, `${JSON.stringify(write)}\n`);
+						writes.push(write);
+						return physicalId;
+					},
+				};
+			},
+		})),
 );

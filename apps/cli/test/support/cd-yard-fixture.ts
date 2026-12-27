@@ -1,4 +1,4 @@
-import { createSecretKey, randomBytes } from "node:crypto";
+import { createSecretKey, generateKeyPairSync, randomBytes } from "node:crypto";
 import { readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,6 +7,7 @@ import {
 	ArtifactKind,
 	ArtifactRefSchema,
 	BuildOrigin,
+	CD_DEFAULTS,
 	ReleaseRecordSchema,
 } from "@hobo/cd-core";
 import { sha256Digest } from "@hobo/cd-core/artifacts";
@@ -51,6 +52,7 @@ export const hash = (s: string) => sha256Digest(Buffer.from(s));
 export function retained(
 	version: string,
 	fault?: "extra-file" | "wrong-version",
+	migrationId?: string,
 ) {
 	const image = `registry.example.test/shop@${hash(version)}`;
 	const descriptor = {
@@ -63,6 +65,7 @@ export function retained(
 		platform: "portable",
 		arch: "universal",
 		dependsOn: ["api"],
+		...(migrationId && { migrationId }),
 		services: [
 			{
 				name: "api",
@@ -113,6 +116,7 @@ export function retained(
 	};
 }
 const releases = [retained("1.0.0"), retained("2.0.0"), retained("3.0.0")];
+const moving = retained("2.1.0", undefined, "orders-move");
 const origin = hash("local test repository");
 export const sources: ApplicationSources = {
 	policy: {
@@ -131,7 +135,7 @@ export const sources: ApplicationSources = {
 	allowsOrigin: () => false,
 	select: async () => undefined,
 	verifyReleaseSelection: async (input) =>
-		releases.some(
+		[...releases, moving].some(
 			(v) =>
 				v.id === releaseId(input.release) &&
 				input.bindings[0]?.evidenceRefs[0] === v.proof,
@@ -139,7 +143,7 @@ export const sources: ApplicationSources = {
 	retention: {
 		residency: "west",
 		async receipt(id, member) {
-			const v = releases.find((r) => r.id === id);
+			const v = [...releases, moving].find((r) => r.id === id);
 			if (v && member === key)
 				return {
 					destination: "stage",
@@ -155,7 +159,7 @@ export const sources: ApplicationSources = {
 				};
 		},
 		async authorize(scope) {
-			const v = releases.find((r) => r.id === scope.releaseId);
+			const v = [...releases, moving].find((r) => r.id === scope.releaseId);
 			if (v && scope.origin === origin)
 				return {
 					mode: "mirror",
@@ -227,14 +231,26 @@ export function yardOptions(home: string, now: () => number) {
 	};
 }
 
-export async function retainedYard(home: string, now: () => number) {
+export async function retainedYard(
+	home: string,
+	now: () => number,
+	migrating = false,
+) {
 	const topologyPath = join(home, "release-yard.mjs");
 	const grantPath = join(home, "release-yard-grants.json");
-	const topology = await readFile(
-		new URL("./cd-production-yard.mjs", import.meta.url),
-		"utf8",
-	);
+	const part = (name: string) =>
+		readFile(new URL(`./${name}.mjs`, import.meta.url), "utf8");
 	const owned = { mode: 0o600 };
+	let topology = await part("cd-production-yard");
+	if (migrating) {
+		topology += await part("cd-production-yard-migration");
+		const { privateKey } = generateKeyPairSync("ed25519");
+		await writeFile(
+			join(home, "receiver.pem"),
+			privateKey.export({ type: "pkcs8", format: "pem" }),
+			owned,
+		);
+	}
 	await writeFile(topologyPath, topology, owned);
 	await symlink(
 		fileURLToPath(new URL("../../node_modules", import.meta.url)),
@@ -246,9 +262,12 @@ export async function retainedYard(home: string, now: () => number) {
 	if (!initial.ok) throw new Error(JSON.stringify(initial.reasons));
 	const runtime = initial.value;
 	const recorded: Release[] = [];
-	for (const release of releases) recorded.push(await record(runtime, release));
-	const [one, two, three] = recorded;
-	if (!one || !two || !three) throw new Error("Missing releases");
+	for (const release of [...releases, moving])
+		recorded.push(await record(runtime, release));
+	const [one, two, three, moved] = recorded;
+	if (!one || !two || !three || !moved) throw new Error("Missing releases");
+	if (migrating)
+		await writeFile(join(home, "migrating-build"), moved.buildId, owned);
 	const grants = JSON.stringify(
 		[
 			["north", "jade", source],
@@ -283,7 +302,58 @@ export async function retainedYard(home: string, now: () => number) {
 		one,
 		two,
 		three,
+		moved,
 	};
+}
+
+export async function shipPastContract(
+	fixture: Awaited<ReturnType<typeof retainedYard>>,
+	operator: ReturnType<typeof yardOperator>,
+	time: { now: number },
+) {
+	const { one, three, moved, options, grantPath, topologyPath } = fixture;
+	await operator.runtime.close();
+	const opened = await openCdRuntime({
+		...options,
+		env: { ...options.env, HOBO_CD_APPLICATION_TARGETS: grantPath },
+		topologyFiles: [topologyPath],
+	});
+	if (!opened.ok) throw new Error(JSON.stringify(opened.reasons));
+	const { cd, ctx, conductor } = opened.value;
+	operator.runtime = opened.value;
+	const ship = async (
+		{ buildId }: Release,
+		campId: typeof live,
+		sourceCampId?: typeof live,
+	) => {
+		await cd.promotions.promote(
+			{
+				buildId,
+				targets: [campId],
+				idempotencyKey: campId + buildId,
+				...(sourceCampId && { sourceCampId }),
+			},
+			ctx,
+		);
+		await cd.promotions.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		await conductor([source, live]).reconcileOnce(campId, ctx);
+		await cd.inventory.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		time.now += CD_DEFAULTS.verificationWindowMs;
+		await cd.verification.tick(ctx);
+		await cd.rollouts.tick(ctx);
+		await cd.promotions.tick(ctx);
+		const set = await cd.desired.current(campId);
+		if (set?.buildId !== buildId) throw new Error("Not shipped");
+		return set.setId;
+	};
+	const before = await ship(one, live);
+	await ship(moved, source);
+	const migrated = await ship(moved, live, source);
+	const latest = await ship(three, live);
+	await ship(three, source);
+	return { before, migrated, latest };
 }
 
 export function yardCredentials(
@@ -525,6 +595,7 @@ export function yardOperator(
 			recovery: !!restoreSetId,
 		};
 		if (operator.generation === 1) {
+			const untouched = (await cd.desired.current(campId))?.setId;
 			const declined = await client
 				.review(preview, async () => false)
 				.then(
@@ -533,7 +604,7 @@ export function yardOperator(
 				);
 			if (!declined?.includes("trial refused"))
 				throw new Error("A declined review was accepted");
-			if (await cd.desired.current(campId))
+			if ((await cd.desired.current(campId))?.setId !== untouched)
 				throw new Error("A declined review changed the Camp");
 		}
 		const reviewed = await client.review(preview, async () => true);
