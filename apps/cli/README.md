@@ -3325,6 +3325,37 @@ supervised delivery advisor for the exact current Set and predecessor.
 The operator initiates a request only. Verify actual recovery independently
 before closing an incident.
 
+## Approve a phone in Vercel Sandbox
+
+Use a fresh, dedicated sandbox in the relay project with one HTTPS route to
+port 3100. Only the owner and their authorized operator should have sandbox
+control. Keep every other port private. Use the pinned CLI and relay builds
+from a clean Hobo-Labs/HoBo checkout of main. Disable request and response
+recording. Never snapshot a machine with an active session.
+
+The operator starts `node apps/cli/dist/bin/relay-phone.js serve <origin> <sha>`
+from the repository root. Use the exact sandbox HTTPS origin without a path
+and the full reviewed commit. Share only the root URL. The owner opens it
+on their phone and taps **Connect this phone**.
+
+1. Run `node apps/cli/dist/bin/relay-phone.js status` through the authenticated
+   sandbox control. It returns public device names and release progress.
+2. Ask the owner through the original trusted channel to confirm the exact
+   displayed name. If it matches and the owner approves, run
+   `node apps/cli/dist/bin/relay-phone.js approve <device-name>` through that
+   same sandbox control. Never approve based on a request appearing alone.
+   Requests expire after ten minutes. One approval closes enrollment.
+3. The owner returns to that browser and taps **Open HoBo**, then **Pair browser**.
+   Review the pinned release and targets there. Only HoBo collects the store
+   selection and handles provider sign-in. Never put credentials in chat.
+
+Browser approval only opens the review. The existing owner session,
+configuration and preview checks still govern production. This temporary
+host keeps the store connection in memory. It cannot serve as a persistent
+Bitwarden reader. Keep the sandbox alive through verification. For an
+uncertain outcome, preserve its delivery journal and reconcile with Vercel
+before another attempt. End the session and stop the sandbox after verification.
+
 ## Pair a browser for relay delivery
 
 From a trusted desktop, fetch `origin/main`, check out that revision in a clean
