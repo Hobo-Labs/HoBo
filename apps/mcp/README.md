@@ -70,6 +70,10 @@ Omit `--reviewed` and `--idempotency-key`. The dedicated preview handler
 returns the inspected plan, target and `preview.idempotencyKey`. Verify the
 evidence before requesting review with that key under the same identity.
 A host without preview support refuses the request without dispatching it.
+`REVOKED` means that the CD host checked and the authority is gone.
+`AUTHORITY_UNAVAILABLE` and `CANCELLED` mean that the check did not finish: read
+the release, then request the review again with a new reason. No refusal permits
+the action.
 
 Use the full `yard/environment` Camp identifier for a registered Yard.
 The CD service validates requests with its generated release action
