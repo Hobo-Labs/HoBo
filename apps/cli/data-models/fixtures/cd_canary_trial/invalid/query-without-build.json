@@ -1,0 +1,19 @@
+{
+	"camp": "edge/staging",
+	"mode": "manual",
+	"durationMs": 60000,
+	"operator": "ops-lead",
+	"errors": {
+		"endpoint": "https://metrics.example.com",
+		"credential": "owner://METRICS_TOKEN",
+		"rate": "sum(rate(http_errors_total[1m]))",
+		"requests": "sum(increase(http_requests_total{build=\"$build\"}[1m]))",
+		"limit": 0.05,
+		"minRequests": 100
+	},
+	"observer": {
+		"name": "edge-router",
+		"endpoint": "https://edge-metrics.example.com",
+		"requests": "sum(increase(router_requests_total{build=\"$build\"}[$window]))"
+	}
+}

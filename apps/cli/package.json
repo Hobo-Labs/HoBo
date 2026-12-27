@@ -144,6 +144,7 @@
 		"@hobo/runners-depot": "workspace:*",
 		"@hobo/runners-github": "workspace:*",
 		"@hobo/runtime-cloud-native": "workspace:*",
+		"@hobo/runtime-core": "workspace:*",
 		"@hobo/runtime-dapr": "workspace:*",
 		"@hobo/registry": "workspace:*",
 		"@hobo/runtime-local": "workspace:*",

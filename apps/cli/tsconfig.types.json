@@ -6,6 +6,8 @@
 	},
 	"include": [
 		"verification",
+		"test/cd-canary-detection.test.ts",
+		"test/cd-canary-trial.test.ts",
 		"test/live-machine-supervisor.test.ts",
 		"test/support/native-service-program.mts",
 		"test/live-managed-postgres.test.ts",
