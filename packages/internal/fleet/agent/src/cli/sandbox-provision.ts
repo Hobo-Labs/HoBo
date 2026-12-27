@@ -140,7 +140,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 		platform: process.platform,
 		env: process.env,
 		euid: process.geteuid?.() ?? 0,
-		probeHost: probeLinuxHost,
+		probeHost: (settings) => probeLinuxHost(settings, () => undefined),
 		selfTest,
 	});
 	(answer.code === 2 ? process.stderr : process.stdout).write(answer.output);

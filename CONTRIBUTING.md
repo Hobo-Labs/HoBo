@@ -74,7 +74,8 @@ Root verification uses `node --run` to launch each script in order. Root unit
 tasks ignore installed dependencies, build output, Astro state and Turbo logs.
 Their inputs still include workspace sources, shared test setup and fixtures.
 
-`pnpm run test:schema` checks every model package against the same clean stamps
+`pnpm run test:schema` builds core and data-cqrs before loading the CUE checker,
+which imports the built core package even in a fresh checkout. It checks every model package against the same clean stamps
 as `pnpm run codegen:check:affected`. An empty cache runs the full generator.
 Changes to the CUE, Go or Node version pins invalidate all clean stamps.
 Subsequent checks revalidate changed inputs and generated files. A symbolic
@@ -190,6 +191,17 @@ SDK acceptance children in `scripts/release`, which the release type-checks
 against the packed SDK in a clean consumer. The import scanner uses its native AST guards
 and releases each parsed source after traversal. A compiler version change
 invalidates saved module facts.
+
+Root scripts and tests import built workspace entries through the root
+`package.json` imports map. Use `#hobo/<package>` or its exported subpath,
+map it to the package's published output, and make sure the consuming root
+task depends on that build in `turbo.json`. Turbo includes the entire closure
+of root workspace dependencies in every task hash, including test files.
+Only the shared source-only model checker stays linked at the root for the
+verification skills. Packages still declare their own workspace dependencies.
+The domain checks in `scripts/checks/model-contracts.mts` run through
+`tsconfig.domain-models.json` and resolve those imports from the root. The
+mapper under `scripts/checks/model-mapper/` has its own package scope.
 
 Use TypeScript 7.1.2 for every workspace, starter and transitive compiler
 dependency. Use `typescript/ast` and `typescript/sync` for new compiler API

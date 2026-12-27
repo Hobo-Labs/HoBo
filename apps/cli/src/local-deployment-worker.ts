@@ -48,6 +48,7 @@ import {
 	settledTrialState,
 } from "./local-trial-end.js";
 import { staticSiteBindle } from "./static-site-bindle.js";
+import { systemClock } from "./system-clock.js";
 import { serveProjectOnLocalYard } from "./wasm-host.js";
 
 const token = readLocalControlToken();
@@ -134,6 +135,7 @@ async function withTrialStore<T>(
 ): Promise<T> {
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(hoboHome, "runtime"),
+		clock: systemClock,
 	});
 	try {
 		return await use({ store });
@@ -451,6 +453,12 @@ process.on("message", (message) => {
 		}
 		tell({
 			type: "error",
+			...(error instanceof LocalContainerQuarantineError && {
+				quarantine: {
+					reason: error.drift.reason,
+					commands: [...error.drift.commands],
+				},
+			}),
 			message: cutStartedTrial
 				? "The trial ended before the deployment was ready. Use another project folder to deploy again."
 				: message.localContainerSecrets !== undefined &&

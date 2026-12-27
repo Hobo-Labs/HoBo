@@ -23,15 +23,18 @@
 	},
 	"dependencies": {
 		"@hobo/core": "workspace:*",
-		"@hobo/fleet-core": "workspace:*"
+		"@hobo/fleet-core": "workspace:*",
+		"pg": "8.23.1"
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.29",
+		"@types/pg": "8.23.1",
+		"selfsigned": "^5.5.0",
 		"vitest": "^5.1.2"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.test.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../../../scripts/dev/ensure-built.mts",
 		"test": "vitest run --config ../../../../vitest.config.ts test/",

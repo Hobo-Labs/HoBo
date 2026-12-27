@@ -147,7 +147,7 @@ function releaseRow(record: DeploymentRecord): Unsequenced {
 			return {
 				observedAtMs: Date.parse(record.receipt.startedAt),
 				evidence: evidenceOf(record),
-				state: record.alive ? "healthy" : "unhealthy",
+				state: record.condition.state === "running" ? "healthy" : "unhealthy",
 				metric: "deployment",
 				serviceRef: digest("service", record.receipt.primaryUrl),
 			};
@@ -183,36 +183,41 @@ export function createLocalObservationProjections(
 	const { projectDir, deploymentId, now, records } = host;
 	if (!isAbsolute(projectDir))
 		throw new Error("Local observations need an absolute project directory");
-	async function read(signal: AbortSignal) {
-		const set = await records.read(projectDir, deploymentId, signal);
-		const [gap] = set.unreadable;
-		if (gap) throw new Error(gap.reason);
-		return set.records;
-	}
 	function bound(
 		rows: (records: readonly DeploymentRecord[]) => readonly Row[],
+		scope?: "local",
 	) {
 		return async (request: Request): Promise<Page> => {
 			if (request.cwd !== projectDir)
 				throw new Error("Observation outside the monitored project");
 			request.signal.throwIfAborted();
-			const found = await read(request.signal);
+			const set = await records.read(
+				projectDir,
+				deploymentId,
+				request.signal,
+				scope,
+			);
 			request.signal.throwIfAborted();
-			return page(rows(found), request.after, request.limit);
+			const [gap] = set.unreadable;
+			if (gap) throw new Error(gap.reason);
+			return page(rows(set.records), request.after, request.limit);
 		};
 	}
 	return Object.freeze({
-		"monitoring-health": bound((found) =>
-			found
-				.filter((record) => record.mode === "local")
-				.map((record, index) => ({
-					seq: index + 1,
-					observedAtMs: now(),
-					evidence: evidenceOf(record),
-					state: record.alive ? "healthy" : "unhealthy",
-					metric: "health",
-					serviceRef: digest("service", record.receipt.primaryUrl),
-				})),
+		"monitoring-health": bound(
+			(found) =>
+				found
+					.filter((record) => record.mode === "local")
+					.map((record, index) => ({
+						seq: index + 1,
+						observedAtMs: now(),
+						evidence: evidenceOf(record),
+						state:
+							record.condition.state === "running" ? "healthy" : "unhealthy",
+						metric: "health",
+						serviceRef: digest("service", record.receipt.primaryUrl),
+					})),
+			"local",
 		),
 		"monitoring-releases": bound((found) => sequenced(found.map(releaseRow))),
 		"monitoring-incidents": bound((found) =>

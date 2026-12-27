@@ -30,8 +30,8 @@ From the repository root with dependencies installed, run:
 ```sh
 bash scripts/checks/state-machine.sh .agents/skills/verify-replay-harness
 node .agents/skills/verify-replay-harness/mutations/full.mts
-python3 .agents/skills/verify-replay-harness/mutations/vector.mts
-python3 .agents/skills/verify-replay-harness/mutations/snapshot.mts
+node .agents/skills/verify-replay-harness/mutations/vector.mts
+node .agents/skills/verify-replay-harness/mutations/snapshot.mts
 node .agents/skills/verify-replay-harness/mutations/safety.mts
 ```
 

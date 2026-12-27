@@ -813,6 +813,23 @@ it("keeps the owner's confirmation for one revision across a restart", async (ct
 	expect(await model(second, await signIn(second))).toBe("owner-confirmed");
 });
 
+it("counts a confirmation the owner gives after deleting an earlier install", async (ctx) => {
+	const fixture = await deployment(ctx);
+	const { hoboHome, projectDir } = fixture.input;
+	const { id } = containerProjectIdentity(projectDir);
+	await writeFile(
+		join(hoboHome, "local-containers", `${id}.deleted`),
+		new Date(Date.now() - 1).toISOString(),
+	);
+	const served = await serve(ctx, fixture);
+	const session = await signIn(served);
+	const intent = { intent: "confirm", revision };
+	await served.post("/v1/operations/confirm", intent, session);
+	expect(await seen(served, session)).toMatchObject({
+		application: { model: "owner-confirmed" },
+	});
+});
+
 it("offers no page for a project without an approval or an observer", async (ctx) => {
 	const { approvalFile, input, run } = await deployment(ctx);
 	await writeFile(join(input.projectDir, "package.json"), "{}");

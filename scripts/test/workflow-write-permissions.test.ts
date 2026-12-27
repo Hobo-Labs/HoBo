@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import {
-	gitRepo,
-	type SparseRepo,
-} from "../checks/sparse-checkout-closure.mts";
 import { writePermissionFindings } from "../checks/workflow-write-permissions.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+import { gitRepo, type SparseRepo } from "../lib/required-closure.mts";
+
+readsLiveTree("packages/internal/**/*.{ts,sh,yml}");
 
 const repo = gitRepo(join(import.meta.dirname, "..", ".."));
 

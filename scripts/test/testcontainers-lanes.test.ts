@@ -9,6 +9,9 @@ import {
 	type TestcontainersSuite,
 	testcontainersLaneViolations,
 } from "../ci/testcontainers-lanes.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/*.ts");
 
 const ROOT = join(import.meta.dirname, "../..");
 

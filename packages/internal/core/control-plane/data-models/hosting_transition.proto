@@ -33,7 +33,6 @@ message HostingTransitionConstraints {
   double minimum_healthy_backends = 1;
   repeated string allowed_jurisdictions = 2;
   double maximum_latency_ms = 3;
-  // stateless, replicated, or single-writer; omission is never interpreted as stateless.
   string movement_class = 4;
   double observation_max_age_ms = 5;
   double rollback_hold_until_ms = 6;
@@ -42,17 +41,13 @@ message HostingTransitionConstraints {
   double source_ownership_epoch = 9;
 }
 
-// Provider-enforced lifetime or prepaid entitlement, independently verified by
-// the production adapter. A quota, forecast, or local cleanup timer is not proof.
 message HostingDestinationLiability {
   string resource_name = 1;
   string provider_id = 2;
   string provider_account_id = 3;
   string artifact_digest = 4;
-  // provider-funded-zero or native-finite-term.
   string mode = 5;
   string evidence_ref = 6;
-  // Zero is permitted only for an irrevocable provider-funded-zero entitlement.
   double expires_at_ms = 7;
   double maximum_micros = 8;
 }
@@ -77,19 +72,11 @@ message HostingTransitionPlan {
   string adapter_contract_digest = 17;
   string workload_contract_id = 18;
   string existing_reservation_id = 19;
-  // For adoption, target_plan_id is this immutable gateway DeploymentPlan sha256 artifact hash.
   string financial_plan_hash = 20;
-  // Empty is the legacy move intent. Decommission explicitly permits an
-  // approved availability floor of zero and retires without a destination.
   string intent = 21;
-  // Explicit operator resumption, not transparent retry. Zero disables it.
   double maximum_mutation_resumes = 22;
   repeated HostingDestinationLiability destination_liabilities = 23;
-  // Existing source exposure is approved separately; retirement timing is not
-  // a financial ceiling. Both inventories' maximums fit in the same commitment.
   repeated HostingDestinationLiability source_liabilities = 24;
-  // Incumbent lifetime identity. Artifact equality never permits reusing a
-  // previous incarnation's native names or retirement commands.
   string source_incarnation_id = 25;
 }
 
@@ -105,15 +92,12 @@ message HostingTransitionOperation {
   double mutation_resumes = 9;
 }
 
-// Positive, operation-bound evidence, supplied by a trusted adapter observation port.
 message HostingTransitionObservation {
   string tenant_id = 1;
   string transition_id = 2;
   string operation_id = 3;
   string operation_digest = 4;
   double observed_at_ms = 5;
-  // applied, absent, pending, or failed; network exceptions are pending, never absent.
-  // absent is terminal proof that no matching operation is still in flight or can later apply.
   string outcome = 6;
   double healthy_backends = 7;
   string jurisdiction = 8;
@@ -135,10 +119,7 @@ message HostingTransitionObservation {
   double write_ownership_epoch = 24;
   string source_plan_id = 25;
   string target_plan_id = 26;
-  // Actual provider evidence, never reconstructed from the approved declaration.
   repeated HostingDestinationLiability destination_liabilities = 27;
-  // All future target liability is either provider-funded or finally paid.
-  // Metered targets retain the financial reservation until this is proven.
   bool destination_liability_finalized = 28;
   bool source_empty_by_plan = 29;
 }

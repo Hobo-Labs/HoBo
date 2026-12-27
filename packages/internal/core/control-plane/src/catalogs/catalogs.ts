@@ -12,6 +12,7 @@ import type {
 	UnlistedState,
 } from "../_generated/cue/catalogs/types.js";
 import { parsePrincipal } from "../_generated/cue/organizations/parse.js";
+import { reviewRefusal } from "../capability-review/standing.js";
 import { organizationPermits } from "../organizations/access.js";
 import { OrganizationError } from "../organizations/errors.js";
 import type {
@@ -22,9 +23,15 @@ import type {
 import { authorized, readOrganizations } from "../organizations/journal.js";
 import {
 	installedProviders,
+	offeredProviders,
 	type PlannerRegistry,
 } from "../registry/catalog.js";
-import { providerEntry, readableDefinitions } from "./entry.js";
+import {
+	appEntry,
+	providerEntry,
+	readableDefinitions,
+	requireNewerVersion,
+} from "./entry.js";
 import { CatalogError } from "./errors.js";
 import {
 	applyFact,
@@ -35,6 +42,14 @@ import {
 	parseFact,
 	readCatalogs,
 } from "./events.js";
+import {
+	type DecisionId,
+	governorOf,
+	ownDecision,
+	ownEntries,
+	ownEntryRefusal,
+	rulingOf,
+} from "./ruling.js";
 import { type EntryStanding, sharedStanding } from "./standing.js";
 
 export type ListedEntry = EntryStanding &
@@ -45,6 +60,7 @@ export type ListedEntry = EntryStanding &
 		title: string;
 		summary: string;
 		provides: readonly string[];
+		refusedInReview: boolean;
 		digest?: string;
 		content?: string;
 	}>;
@@ -55,8 +71,14 @@ export type OrganizationCatalog = Readonly<{
 	entries: readonly ListedEntry[];
 }>;
 
+export type ProviderRuling =
+	| Readonly<{ ruling: "allowed"; decided: boolean }>
+	| Readonly<{ ruling: "refused"; reason: string }>
+	| Readonly<{ ruling: "unknown" }>;
+
 export interface Catalogs {
 	get(organization: string): Promise<OrganizationCatalog>;
+	rule(organization: string, provider: string): Promise<ProviderRuling>;
 	setUnlisted(organization: string, state: string): Promise<void>;
 	decideShared(
 		organization: string,
@@ -64,13 +86,18 @@ export interface Catalogs {
 		state: string,
 		reason: string,
 	): Promise<void>;
-	propose(organization: string, manifest: string): Promise<string>;
+	propose(
+		organization: string,
+		content: string,
+		kind?: EntryKind,
+	): Promise<string>;
 	decidePrivate(
 		organization: string,
-		provider: string,
+		id: string,
 		digest: string,
 		state: string,
 		reason: string,
+		kind?: EntryKind,
 	): Promise<void>;
 }
 
@@ -80,10 +107,12 @@ export function openCatalogs({
 	store,
 	member,
 	registry,
+	decisionId = ownDecision,
 }: {
 	readonly store: Pick<DurableEventStore, "append" | "read">;
 	readonly member: OrganizationMember;
 	readonly registry: PlannerRegistry;
+	readonly decisionId?: DecisionId;
 }): Catalogs {
 	const { tenant } = member;
 	const principal = parsePrincipal(member.principal);
@@ -137,17 +166,28 @@ export function openCatalogs({
 	async function sharedProviders(): Promise<ReadonlyMap<string, string[]>> {
 		await registry.refresh?.();
 		const definitions = registry.definitions();
-		const provides = new Map<string, string[]>();
-		for (const id of registry.providers())
-			provides.set(id, [
-				...new Set(
-					definitions
-						.filter(({ providerId }) => providerId === id)
-						.map(({ port }) => port)
-						.sort(),
-				),
-			]);
-		return provides;
+		const provides = new Map<string, Set<string>>();
+		for (const provider of registry.providers()) {
+			const id = decisionId(provider);
+			const ports = provides.get(id) ?? new Set<string>();
+			for (const { providerId, port } of definitions)
+				if (providerId === provider) ports.add(port);
+			provides.set(id, ports);
+		}
+		return new Map([...provides].map(([id, ports]) => [id, [...ports].sort()]));
+	}
+
+	async function refuseInstalled(id: string): Promise<void> {
+		await registry.refresh?.();
+		const installed = installedProviders(registry);
+		if (
+			installed.has(id) ||
+			[...installed].some((provider) => decisionId(provider) === id)
+		)
+			throw new CatalogError(
+				"id-taken",
+				"an installed provider already has that ID",
+			);
 	}
 
 	return {
@@ -155,7 +195,22 @@ export function openCatalogs({
 			const organization = await permitted(id, "read");
 			const { catalogs } = await readCatalogs(store, tenant);
 			const catalog = catalogs.get(id) ?? emptyCatalog(id);
-			const shared = [...(await sharedProviders())].map(
+			const governor = await governorOf(store, tenant, organization, catalog);
+			const provided = await sharedProviders();
+			const unreviewed = new Set(
+				[...offeredProviders(registry)]
+					.filter(
+						([offered, version]) =>
+							reviewRefusal(
+								organization.name,
+								offered,
+								version,
+								governor.reviews.get(offered),
+							) !== undefined,
+					)
+					.map(([offered]) => decisionId(offered)),
+			);
+			const shared = [...provided].map(
 				([provider, provides]): ListedEntry => ({
 					...sharedStanding(catalog, { kind: "provider", id: provider }),
 					source: "shared",
@@ -164,6 +219,7 @@ export function openCatalogs({
 					title: provider,
 					summary: "",
 					provides,
+					refusedInReview: unreviewed.has(provider),
 				}),
 			);
 			const own = catalog.private.map(
@@ -174,6 +230,7 @@ export function openCatalogs({
 					reason,
 					decided: state !== "proposed",
 					provides: readableDefinitions(entry).map(({ port }) => port),
+					refusedInReview: ownEntryRefusal(governor, entry) !== undefined,
 				}),
 			);
 			return {
@@ -181,6 +238,36 @@ export function openCatalogs({
 				unlisted: catalog.unlisted,
 				entries: [...shared, ...own],
 			};
+		},
+		async rule(id, provider) {
+			const organization = await permitted(id, "read");
+			const { catalogs } = await readCatalogs(store, tenant);
+			const catalog = catalogs.get(id) ?? emptyCatalog(id);
+			await registry.refresh?.();
+			const governors = [
+				await governorOf(store, tenant, organization, catalog),
+			];
+			const shared = offeredProviders(registry);
+			const own = ownEntries(governors, installedProviders(registry)).filter(
+				({ entry }) => readableDefinitions(entry).length > 0,
+			);
+			const offered = shared.has(provider);
+			if (!offered && !own.some(({ entry }) => entry.id === provider))
+				return { ruling: "unknown" };
+			const reason = rulingOf(
+				governors,
+				shared,
+				own,
+				decisionId,
+			)({ id: provider, ...(!offered && { organization: id }) }, false);
+			if (reason !== undefined) return { ruling: "refused", reason };
+			const { decided } = offered
+				? sharedStanding(catalog, {
+						kind: "provider",
+						id: decisionId(provider),
+					})
+				: { decided: true };
+			return { ruling: "allowed", decided };
 		},
 		setUnlisted(organization, state) {
 			const unlisted = parseUnlistedState(state);
@@ -190,7 +277,8 @@ export function openCatalogs({
 					: { type: "catalog.UnlistedSet", data: { organization, unlisted } },
 			);
 		},
-		async decideShared(organization, id, state, reason) {
+		async decideShared(organization, provider, state, reason) {
+			const id = decisionId(provider);
 			const decision = {
 				kind: "provider",
 				id,
@@ -210,15 +298,11 @@ export function openCatalogs({
 						};
 			});
 		},
-		async propose(organization, manifest) {
+		async propose(organization, content, kind = "provider") {
 			await permitted(organization, "configure");
-			const entry = providerEntry(manifest);
-			await registry.refresh?.();
-			if (installedProviders(registry).has(entry.id))
-				throw new CatalogError(
-					"id-taken",
-					"an installed provider already has that ID",
-				);
+			const entry =
+				kind === "template" ? appEntry(content) : providerEntry(content);
+			if (kind === "provider") await refuseInstalled(entry.id);
 			await change(organization, "configure", (catalog, held) => {
 				const own = catalog.private.find((other) => names(entry)(other.entry));
 				if (own?.entry.digest === entry.digest) return undefined;
@@ -231,6 +315,7 @@ export function openCatalogs({
 						"forbidden",
 						"only an owner can replace an entry that was already decided",
 					);
+				if (own !== undefined) requireNewerVersion(own.entry, entry);
 				return {
 					type: "catalog.PrivateEntryProposed",
 					data: { organization, entry },
@@ -238,9 +323,16 @@ export function openCatalogs({
 			});
 			return entry.id;
 		},
-		async decidePrivate(organization, id, digest, state, reason) {
+		async decidePrivate(
+			organization,
+			id,
+			digest,
+			state,
+			reason,
+			kind = "provider",
+		) {
 			const decided = {
-				kind: "provider",
+				kind,
 				id,
 				digest,
 				state: parsePrivateState(state),

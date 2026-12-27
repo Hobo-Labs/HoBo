@@ -8,6 +8,9 @@ import {
 	uncheckedToolingFindings,
 } from "../checks/unchecked-tooling.mts";
 import { ciCallers } from "../checks/unreached-commands.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "tools/*/tsconfig*.json");
 
 const rootScripts: Record<string, string> = JSON.parse(
 	readFileSync("package.json", "utf8"),

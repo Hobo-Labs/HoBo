@@ -123,7 +123,7 @@ const mutant = (
 	propertyRun: boolean,
 ) => ({ label, source, before, after, test, pattern, killed: propertyRun ? property : assertion });
 
-killCodeMutants({
+await killCodeMutants({
 	pkg: "packages/internal/economics/broker",
 	config: skill("models/vitest.config.mts"),
 	restore: [properties, denials, fenced],

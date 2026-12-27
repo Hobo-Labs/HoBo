@@ -8,6 +8,9 @@ import {
 	type TestPlan,
 } from "../ci/dependent-tests.mts";
 import { loadWorkspaceDurations } from "../ci/workspace-test-durations.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 describe("main workspace shard capacity", () => {
 	const scoped = (suites: number): TestPlan => ({

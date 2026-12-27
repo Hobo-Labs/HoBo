@@ -14,10 +14,6 @@ export const file_ci: GenFile = /*@__PURE__*/
   fileDesc("CghjaS5wcm90bxIHaG9iby5jaSKwAQoQU2FuZGJveEFsbG93YW5jZRITCgtjcHVfdmNwdV9tcxgBIAEoARIUCgxtZW1vcnlfbWJfbXMYAiABKAESFAoMZWdyZXNzX2J5dGVzGAMgASgBEhEKCWNyZWF0aW9ucxgEIAEoARITCgtwcm94eV9ieXRlcxgFIAEoARIWCg5wcm94eV9zZXNzaW9ucxgGIAEoARIbChNwcm94eV9jb250cm9sX2NhbGxzGAcgASgBItYECg5TYW5kYm94UHJpY2luZxINCgV2Y3B1cxgBIAEoDRIRCgltZW1vcnlfbWIYAiABKA0SIAoYY3B1X21pY3Jvc19wZXJfdmNwdV9ob3VyGAMgASgBEiEKGW1lbW9yeV9taWNyb3NfcGVyX2diX2hvdXIYBCABKAESFwoPY3JlYXRpb25fbWljcm9zGAUgASgBEhwKFGVncmVzc19taWNyb3NfcGVyX2diGAYgASgBEhgKEG1heF9lZ3Jlc3NfYnl0ZXMYByABKAESGwoTcHJveHlfbWljcm9zX3Blcl9nYhgIIAEoARIaChJwcm94eV9maXhlZF9taWNyb3MYCSABKAESHgoWbmV0d29ya19oZWFkcm9vbV9ieXRlcxgKIAEoARIeChZib290c3RyYXBfZml4ZWRfbWljcm9zGAsgASgBEhkKEXByb3h5X3ZtX3JlcXVpcmVkGAwgASgIEhYKDnByb3h5X3ZtX3ZjcHVzGA0gASgNEhoKEnByb3h5X3ZtX21lbW9yeV9tYhgOIAEoDRIZChFwcm94eV92bV9leHRyYV9tcxgPIAEoARIeChZwcm94eV92bV9uZXR3b3JrX2J5dGVzGBAgASgBEicKH3Byb3h5X3ZtX25ldHdvcmtfaGVhZHJvb21fYnl0ZXMYESABKAESDgoGcmVnaW9uGBIgASgJEh8KF3Byb3h5X2NvbnRyb2xfbWF4X2NhbGxzGBMgASgBEiEKGXByb3h5X2NvbnRyb2xfY2FsbF9taWNyb3MYFCABKAESDAoEcGxhbhgVIAEoCSKyAQoUU2FuZGJveE1lYXN1cmVkVXNhZ2USEgoKc2Vzc2lvbl9pZBgBIAEoCRIOCgZjcHVfbXMYAiABKAESEwoLZHVyYXRpb25fbXMYAyABKAESEQoJbWVtb3J5X21iGAQgASgBEg0KBXZjcHVzGAUgASgBEhQKDGVncmVzc19ieXRlcxgGIAEoARIVCg1pbmdyZXNzX2J5dGVzGAcgASgBEhIKCnN0b3BwZWRfYXQYCCABKAki5AMKBU9mZmVyEgoKAmlkGAEgASgJEhAKCHByb3ZpZGVyGAIgASgJEhsKE3Byb3ZpZGVyX2FjY291bnRfaWQYAyABKAkSDwoHZW5hYmxlZBgEIAEoCBIPCgdydW5zX29uGAUgASgJEhQKDGZyZWVfbWludXRlcxgGIAEoARIfChdwcmljZV9taWNyb3NfcGVyX21pbnV0ZRgHIAEoARIVCg1idWRnZXRfbWljcm9zGAggASgBEhQKDHNwZW50X21pY3JvcxgJIAEoARITCgtjb25jdXJyZW5jeRgKIAEoDRITCgtvYnNlcnZlZF9hdBgLIAEoCRITCgt2YWxpZF91bnRpbBgMIAEoCRISCgpzb3VyY2VfdXJsGA0gASgJEhsKE2JyaWRnZV9hY2tub3dsZWRnZWQYDiABKAgSDwoHYmFja2VuZBgPIAEoCRIwCg9zYW5kYm94X3ByaWNpbmcYECABKAsyFy5ob2JvLmNpLlNhbmRib3hQcmljaW5nEjQKEXNhbmRib3hfYWxsb3dhbmNlGBEgASgLMhkuaG9iby5jaS5TYW5kYm94QWxsb3dhbmNlEjEKEGNvbW1lcmNpYWxfdGVybXMYEiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IowECgdBY2NvdW50EgoKAmlkGAEgASgJEhUKDWJ1ZGdldF9taWNyb3MYAiABKAESFAoMc3BlbnRfbWljcm9zGAMgASgBEhsKE21heF9ydW50aW1lX21pbnV0ZXMYBCABKA0SFwoPc3RhcnR1cF9taW51dGVzGAUgASgNEh4KBm9mZmVycxgGIAMoCzIOLmhvYm8uY2kuT2ZmZXISGQoRdXNhZ2Vfb2JzZXJ2ZWRfYXQYByABKAkSSAoVcm91dGluZ19zaWduYWxfY3ljbGVzGAggAygLMikuaG9iby5jaS5BY2NvdW50LlJvdXRpbmdTaWduYWxDeWNsZXNFbnRyeRJKChZyb3V0aW5nX3NpZ25hbF9jcm9zc2VkGAkgAygLMiouaG9iby5jaS5BY2NvdW50LlJvdXRpbmdTaWduYWxDcm9zc2VkRW50cnkSGAoQcm91dGluZ19zdHJhdGVneRgKIAEoCRIuCg1idWRnZXRfcG9saWN5GAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBo6ChhSb3V0aW5nU2lnbmFsQ3ljbGVzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgNOgI4ARo7ChlSb3V0aW5nU2lnbmFsQ3Jvc3NlZEVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCDoCOAEivwMKCkNvbm5lY3Rpb24SEgoKYWNjb3VudF9pZBgBIAEoCRISCgpyZXBvc2l0b3J5GAIgASgJEhUKDXJlcG9zaXRvcnlfaWQYAyABKAESFwoPaW5zdGFsbGF0aW9uX2lkGAQgASgBEhcKD2JyaWRnZV93b3JrZmxvdxgFIAEoCRISCgpicmlkZ2Vfc2hhGAYgASgJEhcKD3J1bm5lcl9ncm91cF9pZBgHIAEoDRIWCg5hbGxvd2VkX2V2ZW50cxgIIAMoCRIUCgxhbGxvd2VkX3JlZnMYCSADKAkSJwofdHJ1c3RlZF9yZXBvc2l0b3J5X2Fja25vd2xlZGdlZBgKIAEoCBISCgpicmlkZ2VfcmVmGAsgASgJEhsKE2Rpc3BhdGNoZXJfYWN0b3JfaWQYDCABKAESJgoecHVibGljX3JlcG9zaXRvcnlfYWNrbm93bGVkZ2VkGA0gASgIEh8KF2FsbG93X2FsbF9wdWxsX3JlcXVlc3RzGA4gASgIEhUKDWlzb2xhdGVkX29ubHkYDyABKAgSKwojYWNjZXB0X2FsbF9tYXRjaGluZ19yZXBvc2l0b3J5X2pvYnMYECABKAgiXQoNQ29uZmlndXJhdGlvbhIiCghhY2NvdW50cxgBIAMoCzIQLmhvYm8uY2kuQWNjb3VudBIoCgtjb25uZWN0aW9ucxgCIAMoCzITLmhvYm8uY2kuQ29ubmVjdGlvbiJpChJDb25maWd1cmF0aW9uU3RhdGUSEAoIcmV2aXNpb24YASABKA0SLQoNY29uZmlndXJhdGlvbhgCIAEoCzIWLmhvYm8uY2kuQ29uZmlndXJhdGlvbhISCgp1cGRhdGVkX2F0GAMgASgJIlcKDUNvbnRyb2xSZWNvcmQSCwoDa2V5GAEgASgJEhIKCmFjY291bnRfaWQYAiABKAkSEQoJYm9keV9qc29uGAMgASgJEhIKCnVwZGF0ZWRfYXQYBCABKAkigQEKDEFjY291bnRTdGF0ZRIQCghyZXZpc2lvbhgBIAEoDRIhCgdhY2NvdW50GAIgASgLMhAuaG9iby5jaS5BY2NvdW50EigKC2Nvbm5lY3Rpb25zGAMgAygLMhMuaG9iby5jaS5Db25uZWN0aW9uEhIKCnVwZGF0ZWRfYXQYBCABKAkiqgIKFlJlcG9zaXRvcnlTZXR1cFJlcXVlc3QSEgoKcmVwb3NpdG9yeRgBIAEoCRIVCg1yZXBvc2l0b3J5X2lkGAIgASgBEhcKD2luc3RhbGxhdGlvbl9pZBgDIAEoARIXCg9ydW5uZXJfZ3JvdXBfaWQYBCABKA0SFAoMYWxsb3dlZF9yZWZzGAUgAygJEicKH3RydXN0ZWRfcmVwb3NpdG9yeV9hY2tub3dsZWRnZWQYBiABKAgSJgoecHVibGljX3JlcG9zaXRvcnlfYWNrbm93bGVkZ2VkGAcgASgIEh8KF2FsbG93X2FsbF9wdWxsX3JlcXVlc3RzGAggASgIEisKI2FjY2VwdF9hbGxfbWF0Y2hpbmdfcmVwb3NpdG9yeV9qb2JzGAkgASgIIicKEFJlY29uY2lsZVJlcXVlc3QSEwoLaG9zdF9ydW5faWQYASABKAEiigEKEUNvbnRyb2xDcmVkZW50aWFsEhIKCmFjY291bnRfaWQYASABKAkSGAoQaW5zdGFsbGF0aW9uX2lkcxgCIAMoARIUCgx0b2tlbl9zaGEyNTYYAyABKAkSDgoGc2NvcGVzGAQgAygJEiEKGXNlc3Npb25zX2lzc3VlZF9iZWZvcmVfbXMYBSABKAEiQAoSQ29udHJvbENyZWRlbnRpYWxzEioKBnRva2VucxgBIAMoCzIaLmhvYm8uY2kuQ29udHJvbENyZWRlbnRpYWwiqwIKA0pvYhIKCgJpZBgBIAEoARIOCgZydW5faWQYAiABKAESEwoLcnVuX2F0dGVtcHQYAyABKA0SFQoNcmVwb3NpdG9yeV9pZBgEIAEoARIXCg9pbnN0YWxsYXRpb25faWQYBSABKAESEgoKcmVwb3NpdG9yeRgGIAEoCRIOCgZsYWJlbHMYByADKAkSDgoGYWN0aW9uGAggASgJEhMKC3J1bm5lcl9uYW1lGAkgASgJEhkKEWlzb2xhdGVkX3JlcXVpcmVkGAogASgIEgwKBG5hbWUYCyABKAkSFAoMbWVtb3J5X2NsYXNzGAwgASgJEhEKCW1lbW9yeV9tYhgNIAEoDRIZChFxdWV1ZV9kZWFkbGluZV9hdBgOIAEoCRINCgV2Y3B1cxgPIAEoDSKwDQoFTGVhc2USCgoCaWQYASABKAkSEgoKYWNjb3VudF9pZBgCIAEoCRIQCghvZmZlcl9pZBgDIAEoCRIQCghwcm92aWRlchgEIAEoCRIOCgZqb2JfaWQYBSABKAESFwoPb3JpZ2luYWxfcnVuX2lkGAYgASgBEhMKC3J1bl9hdHRlbXB0GAcgASgNEhUKDXJlcG9zaXRvcnlfaWQYCCABKAESEgoKcmVwb3NpdG9yeRgJIAEoCRIXCg9pbnN0YWxsYXRpb25faWQYCiABKAESDQoFc3RhdGUYCyABKAkSGAoQcmVzZXJ2ZWRfbWludXRlcxgMIAEoARIdChVyZXNlcnZlZF9mcmVlX21pbnV0ZXMYDSABKAESHAoUcmVzZXJ2ZWRfcGFpZF9taWNyb3MYDiABKAESEwoLcnVubmVyX25hbWUYDyABKAkSEgoKY3JlYXRlZF9hdBgQIAEoCRITCgtob3N0X3J1bl9pZBgRIAEoARIRCglydW5uZXJfaWQYEiABKAESFQoNYWN0dWFsX2pvYl9pZBgTIAEoARIWCg5iaWxsZWRfbWludXRlcxgUIAEoARITCgtwYWlkX21pY3JvcxgVIAEoARISCgpzZXR0bGVkX2F0GBYgASgJEh8KF3ByaWNlX21pY3Jvc19wZXJfbWludXRlGBcgASgBEhgKEGZyZWVfdmFsaWRfdW50aWwYGCABKAkSGwoTYmlsbGVkX2ZyZWVfbWludXRlcxgZIAEoARITCgtwaXBlbGluZV9pZBgaIAEoCRInCgZyZXN1bHQYGyABKAsyFy5ob2JvLmNpLlBpcGVsaW5lUmVzdWx0EhcKD3BpcGVsaW5lX2RpZ2VzdBgcIAEoCRIaChJ1c2FnZV9jb21wbGV0ZWRfYXQYHSABKAkSFAoMc2FuZGJveF9uYW1lGB4gASgJEhoKEnNhbmRib3hfc2Vzc2lvbl9pZBgfIAEoCRIaChJzYW5kYm94X2NvbW1hbmRfaWQYICABKAkSFQoNc2FuZGJveF9zdGFnZRghIAEoCRIwCg9zYW5kYm94X3ByaWNpbmcYIiABKAsyFy5ob2JvLmNpLlNhbmRib3hQcmljaW5nEj0KGnNhbmRib3hfcmVzZXJ2ZWRfYWxsb3dhbmNlGCMgASgLMhkuaG9iby5jaS5TYW5kYm94QWxsb3dhbmNlEjkKFnNhbmRib3hfdXNlZF9hbGxvd2FuY2UYJCABKAsyGS5ob2JvLmNpLlNhbmRib3hBbGxvd2FuY2USGgoScHJveHlfc2FuZGJveF9uYW1lGCUgASgJEiAKGHByb3h5X3NhbmRib3hfc2Vzc2lvbl9pZBgmIAEoCRIgChhwcm94eV9zYW5kYm94X2NvbW1hbmRfaWQYJyABKAkSGwoTcHJveHlfc2FuZGJveF9zdGFnZRgoIAEoCRI8ChVzYW5kYm94X3N0b3BwZWRfdXNhZ2UYKSABKAsyHS5ob2JvLmNpLlNhbmRib3hNZWFzdXJlZFVzYWdlEjoKE3Byb3h5X3N0b3BwZWRfdXNhZ2UYKiABKAsyHS5ob2JvLmNpLlNhbmRib3hNZWFzdXJlZFVzYWdlEh8KF3NhbmRib3hfc3RvcF9mcm9tX3N0YWdlGCsgASgJEiEKGXJ1bm5lcl9kZWxldGlvbl9jb25maXJtZWQYLCABKAgSFAoMbWVtb3J5X2NsYXNzGC0gASgJEhEKCW1lbW9yeV9tYhguIAEoDRIQCghqb2JfbmFtZRgvIAEoCRIWCg5kaXNwYXRjaGluZ19hdBgwIAEoCRIbChNwcm92aWRlcl9hY2NvdW50X2lkGDEgASgJEhgKEGJ1ZGdldF90ZW5hbnRfaWQYMiABKAkSEQoJYnVkZ2V0X2lkGDMgASgJEhgKEGJ1ZGdldF9wZXJpb2RfaWQYNCABKAkSHgoWYnVkZ2V0X3BvbGljeV9yZXZpc2lvbhg1IAEoCRIcChRidWRnZXRfcG9saWN5X2RpZ2VzdBg2IAEoCRIZChFxdWV1ZV9kZWFkbGluZV9hdBg3IAEoCRIYChB1c2FnZV9wcm92ZW5hbmNlGDggASgJEh0KFWV4dGVybmFsX29wZXJhdGlvbl9pZBg5IAEoCRIaChJ1c2FnZV9ldmlkZW5jZV9yZWYYOiABKAkSIAoYYnVkZ2V0X2FkbWlzc2lvbl9hdHRlbXB0GDsgASgNEiMKG2J1ZGdldF9yZWxlYXNlX2V2aWRlbmNlX3JlZhg8IAEoCRIPCgdydW5zX29uGD0gASgJIlkKB0NpRXZlbnQSDAoEdHlwZRgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEhAKCGxlYXNlX2lkGAMgASgJEgoKAmF0GAQgASgJEg4KBmRldGFpbBgFIAEoCSJCChBDaVJvdXRpbmdSZWZ1c2FsEgwKBGNvZGUYASABKAkSDgoGcmVhc29uGAIgASgJEhAKCG9mZmVyX2lkGAMgASgJIkwKCFNuYXBzaG90Eh4KBmxlYXNlcxgBIAMoCzIOLmhvYm8uY2kuTGVhc2USIAoGZXZlbnRzGAIgAygLMhAuaG9iby5jaS5DaUV2ZW50IkAKEFNlcXVlbmNlZENpRXZlbnQSCwoDc2VxGAEgASgBEh8KBWV2ZW50GAIgASgLMhAuaG9iby5jaS5DaUV2ZW50ImkKC0NpRXZlbnRQYWdlEikKBmV2ZW50cxgBIAMoCzIZLmhvYm8uY2kuU2VxdWVuY2VkQ2lFdmVudBIOCgZjdXJzb3IYAiABKAESDAoEbW9yZRgDIAEoCBIRCgl0cnVuY2F0ZWQYBCABKAgijgEKDFBpcGVsaW5lU3RlcBIKCgJpZBgBIAEoCRIMCgRhcmd2GAIgAygJEgsKA2N3ZBgDIAEoCRIrCgNlbnYYBCADKAsyHi5ob2JvLmNpLlBpcGVsaW5lU3RlcC5FbnZFbnRyeRoqCghFbnZFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIqABCghQaXBlbGluZRIKCgJpZBgBIAEoCRISCgphY2NvdW50X2lkGAIgASgJEiQKBXN0ZXBzGAMgAygLMhUuaG9iby5jaS5QaXBlbGluZVN0ZXASFgoOYXJ0aWZhY3RfcGF0aHMYBCADKAkSFwoPdGltZW91dF9zZWNvbmRzGAUgASgNEh0KFXJlcXVpcmVkX2NhcGFiaWxpdGllcxgGIAMoCSJTChJQaXBlbGluZVN0ZXBSZXN1bHQSCgoCaWQYASABKAkSEQoJZXhpdF9jb2RlGAIgASgFEg4KBnN0ZG91dBgDIAEoCRIOCgZzdGRlcnIYBCABKAkiPgoQUGlwZWxpbmVBcnRpZmFjdBIMCgRwYXRoGAEgASgJEgwKBGRhdGEYAiABKAwSDgoGc2hhMjU2GAMgASgJIqYBCg5QaXBlbGluZVJlc3VsdBIKCgJpZBgBIAEoCRIPCgdiYWNrZW5kGAIgASgJEg4KBnN0YXR1cxgDIAEoCRIqCgVzdGVwcxgEIAMoCzIbLmhvYm8uY2kuUGlwZWxpbmVTdGVwUmVzdWx0EiwKCWFydGlmYWN0cxgFIAMoCzIZLmhvYm8uY2kuUGlwZWxpbmVBcnRpZmFjdBINCgVlcnJvchgGIAEoCSKMAgoQQnVkZ2V0U2lnbmFsRGF0YRIRCgl0ZW5hbnRfaWQYASABKAkSGgoSdGhyZXNob2xkX2ZyYWN0aW9uGAIgASgBEhUKDXRocmVzaG9sZF91c2QYAyABKAESEgoKYnVkZ2V0X3VzZBgEIAEoARIVCg1uZXRfc3BlbnRfdXNkGAUgASgBEg0KBWN5Y2xlGAYgASgNEhIKCnNpZ25hbF9rZXkYByABKAkSKwoIaWRlbnRpdHkYCCABKAsyGS5ob2JvLmNpLkNpQnVkZ2V0SWRlbnRpdHkSFQoNcG9saWN5X2RpZ2VzdBgJIAEoCRIUCgdjcm9zc2VkGAogASgISACIAQFCCgoIX2Nyb3NzZWQiZAoQQ2lCdWRnZXRJZGVudGl0eRIRCgl0ZW5hbnRfaWQYASABKAkSEQoJYnVkZ2V0X2lkGAIgASgJEhEKCXBlcmlvZF9pZBgDIAEoCRIXCg9wb2xpY3lfcmV2aXNpb24YBCABKAkiRQoMQnVkZ2V0U2lnbmFsEgwKBHR5cGUYASABKAkSJwoEZGF0YRgCIAEoCzIZLmhvYm8uY2kuQnVkZ2V0U2lnbmFsRGF0YWIGcHJvdG8z", [file_google_protobuf_struct]);
 
 /**
- * Conservative Sandbox rate card. All monetary values are integer microdollars.
- * The caller must obtain independently verified current rates and measured usage.
- * Remaining verified free allocation, in resource units at the Offer observed_at snapshot.
- *
  * @generated from message hobo.ci.SandboxAllowance
  */
 export type SandboxAllowance = Message<"hobo.ci.SandboxAllowance"> & {
@@ -124,9 +120,6 @@ export type SandboxPricing = Message<"hobo.ci.SandboxPricing"> & {
   bootstrapFixedMicros: number;
 
   /**
-   * When true, a second ephemeral Sandbox forwards network traffic for this job.
-   * Both sessions must use the same project, region, and rate/allowance bucket.
-   *
    * @generated from field: bool proxy_vm_required = 12;
    */
   proxyVmRequired: boolean;
@@ -185,8 +178,6 @@ export const SandboxPricingSchema: GenMessage<SandboxPricing> = /*@__PURE__*/
   messageDesc(file_ci, 1);
 
 /**
- * Durable provider-confirmed terminal session usage. No absent record means zero usage.
- *
  * @generated from message hobo.ci.SandboxMeasuredUsage
  */
 export type SandboxMeasuredUsage = Message<"hobo.ci.SandboxMeasuredUsage"> & {
@@ -239,8 +230,6 @@ export const SandboxMeasuredUsageSchema: GenMessage<SandboxMeasuredUsage> = /*@_
   messageDesc(file_ci, 2);
 
 /**
- * All costs are integer USD microdollars. Allocations are runner minutes.
- *
  * @generated from message hobo.ci.Offer
  */
 export type Offer = Message<"hobo.ci.Offer"> & {
@@ -479,22 +468,16 @@ export type Connection = Message<"hobo.ci.Connection"> & {
   publicRepositoryAcknowledged: boolean;
 
   /**
-   * Explicitly permits isolated pull_request runs for any target branch.
-   *
    * @generated from field: bool allow_all_pull_requests = 14;
    */
   allowAllPullRequests: boolean;
 
   /**
-   * Only an isolated runner may accept jobs for this repository.
-   *
    * @generated from field: bool isolated_only = 15;
    */
   isolatedOnly: boolean;
 
   /**
-   * Explicit consent to run every matching repository job on isolated runners.
-   *
    * @generated from field: bool accept_all_matching_repository_jobs = 16;
    */
   acceptAllMatchingRepositoryJobs: boolean;
@@ -530,8 +513,6 @@ export const ConfigurationSchema: GenMessage<Configuration> = /*@__PURE__*/
   messageDesc(file_ci, 6);
 
 /**
- * Revisioned platform configuration, committed with its audit event.
- *
  * @generated from message hobo.ci.ConfigurationState
  */
 export type ConfigurationState = Message<"hobo.ci.ConfigurationState"> & {
@@ -559,8 +540,6 @@ export const ConfigurationStateSchema: GenMessage<ConfigurationState> = /*@__PUR
   messageDesc(file_ci, 7);
 
 /**
- * Opaque protobuf-JSON operation records, parsed by their owning integration.
- *
  * @generated from message hobo.ci.ControlRecord
  */
 export type ControlRecord = Message<"hobo.ci.ControlRecord"> & {
@@ -989,8 +968,6 @@ export type Lease = Message<"hobo.ci.Lease"> & {
   usageCompletedAt: string;
 
   /**
-   * Native isolated host identity. A session never resumes after its runner starts.
-   *
    * @generated from field: string sandbox_name = 30;
    */
   sandboxName: string;
@@ -1245,9 +1222,6 @@ export const SnapshotSchema: GenMessage<Snapshot> = /*@__PURE__*/
   messageDesc(file_ci, 18);
 
 /**
- * A stored event with its position in the partition's log. The position is
- * local to the database: it orders a catch-up read and is not part of the event.
- *
  * @generated from message hobo.ci.SequencedCiEvent
  */
 export type SequencedCiEvent = Message<"hobo.ci.SequencedCiEvent"> & {
@@ -1270,11 +1244,6 @@ export const SequencedCiEventSchema: GenMessage<SequencedCiEvent> = /*@__PURE__*
   messageDesc(file_ci, 19);
 
 /**
- * One cursor read of an account's events, oldest first. `cursor` is the
- * position to read after next: the position of the page's last event, or the
- * position the read was given when the page is empty (zero for a read of the
- * newest events). It is always a position of the account's own.
- *
  * @generated from message hobo.ci.CiEventPage
  */
 export type CiEventPage = Message<"hobo.ci.CiEventPage"> & {
@@ -1289,17 +1258,11 @@ export type CiEventPage = Message<"hobo.ci.CiEventPage"> & {
   cursor: number;
 
   /**
-   * The page is full and the account has events after it: read again from
-   * `cursor`.
-   *
    * @generated from field: bool more = 3;
    */
   more: boolean;
 
   /**
-   * A read of the newest events filled the page and the account has events
-   * older than it.
-   *
    * @generated from field: bool truncated = 4;
    */
   truncated: boolean;
@@ -1313,8 +1276,6 @@ export const CiEventPageSchema: GenMessage<CiEventPage> = /*@__PURE__*/
   messageDesc(file_ci, 20);
 
 /**
- * A portable command pipeline. The backend binds its source workspace separately.
- *
  * @generated from message hobo.ci.PipelineStep
  */
 export type PipelineStep = Message<"hobo.ci.PipelineStep"> & {
@@ -1490,8 +1451,6 @@ export const PipelineResultSchema: GenMessage<PipelineResult> = /*@__PURE__*/
   messageDesc(file_ci, 25);
 
 /**
- * Broker facts consumed by the Station CI routing bridge.
- *
  * @generated from message hobo.ci.BudgetSignalData
  */
 export type BudgetSignalData = Message<"hobo.ci.BudgetSignalData"> & {

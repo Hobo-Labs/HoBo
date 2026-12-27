@@ -15,7 +15,7 @@ import {
 	readBoxRoutingPolicy,
 	resolveWorkerSlotConfig,
 	resolveWorkerStorePlan,
-} from "@hobo/ci-gh-actions";
+} from "#hobo/ci-gh-actions";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
@@ -27,7 +27,12 @@ import {
 	parseRunnerRouting,
 	readRunnerRouting,
 } from "../ci/runner-routing.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { withFields } from "./support/json-overlay.ts";
+
+readsLiveTree(
+	"packages/internal/providers/ci/gh-actions/data-models/fixtures/**",
+);
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");

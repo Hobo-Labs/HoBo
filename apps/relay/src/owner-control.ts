@@ -1,5 +1,3 @@
-/** Delegate only explicit same-origin owner operations. The control credential
- * stays in the server process and retains its normal scopes and account binding. */
 export function createOwnerControlDelegation(options: {
 	publicOrigin: string;
 	resolve: (request: Request) => Promise<string | undefined>;

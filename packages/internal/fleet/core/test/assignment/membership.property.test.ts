@@ -392,7 +392,14 @@ async function explore(seed: number) {
 	let changeDecided = false;
 	let outages = 0;
 	const everDecided = new Map<number, string>();
+	let checkedRows = -1;
 	const check = () => {
+		const rows = replicas.reduce(
+			(sum, replica) => sum + replica.rows.length,
+			0,
+		);
+		if (rows === checkedRows) return;
+		checkedRows = rows;
 		const decided = decidedFromOutside(replicas, configured, seed);
 		for (const [epoch, held] of decided) {
 			const key = assignmentKey(held);

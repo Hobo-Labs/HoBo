@@ -32,6 +32,7 @@ import {
 	type CommandResult,
 	compileProjectManifest,
 	componentHostExecution,
+	createFixtureSession,
 	createPlanCommand,
 	createUpCommand,
 	deploymentIdFor,
@@ -39,6 +40,7 @@ import {
 	hasHostingCustody,
 	loadBindleDefinition,
 	loadProjectManifest,
+	readProjectId,
 	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
@@ -102,7 +104,11 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { LocalCredentialRefusal } from "./local-container-credentials.js";
-import type { LocalContainerHost } from "./local-container-engine.js";
+import {
+	type LocalContainerHost,
+	LocalContainerQuarantineError,
+} from "./local-container-engine.js";
+import { recoverySteps } from "./local-container-isolation.js";
 import {
 	containerProjectIdentity,
 	declaresLocalVolumes,
@@ -164,6 +170,7 @@ import {
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
+import { guardProjectPlace } from "./project-place.js";
 import { releaseUnchecked } from "./release-operations.js";
 import {
 	inspectStaticSite,
@@ -273,6 +280,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
+	readonly unattended?: boolean;
 	readonly trialRuntime?: YardRuntime;
 	readonly ownershipStore?: YardRuntime["store"] | undefined;
 	readonly localContainerHost?: LocalContainerHost | undefined;
@@ -293,16 +301,23 @@ export function createBrokerAwareUpCommand(
 	const presenter = deps.presenter ?? createCredentialPresenter();
 	const yardUp =
 		deps.runtime !== undefined && deps.localYardReady !== false
-			? createUpCommand({
-					runtime: deps.runtime,
-					...(deps.execution && { execution: deps.execution }),
-				})
+			? guardProjectPlace(
+					"up",
+					createUpCommand({
+						runtime: deps.runtime,
+						...(deps.execution && { execution: deps.execution }),
+					}),
+					{ unattended: deps.unattended === true },
+				)
 			: null;
+	const { runtime: planRuntime } = deps;
 	const offerPlan =
-		deps.runtime &&
-		createPlanCommand({
-			runtime: { ...deps.runtime, deployment: { kind: "cloud" } },
-		});
+		planRuntime &&
+		((unclaimed: boolean) =>
+			createPlanCommand({
+				runtime: { ...planRuntime, deployment: { kind: "cloud" } },
+				...(unclaimed && { session: createFixtureSession() }),
+			}));
 
 	const up: CommandModule<"up"> = {
 		run: async (input) => {
@@ -630,17 +645,22 @@ export function createBrokerAwareUpCommand(
 					if (trialRefusal) return trialRefusal;
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp && offerPlan && !site && !flags.rotateAccess) {
+						const unclaimed = flags.anonymous || flags.temporary;
 						if (deps.runtime && !budgetRequiredNow()) {
 							const refused = await undeployableResourceRefusal(
 								deps.runtime,
 								projectDir,
-								{ env, region: flags.region },
+								{
+									env,
+									region: flags.region,
+									unclaimed,
+								},
 							);
 							if (refused) return refused;
 						}
 						let attempt: OfferAttempt | undefined;
 						if (offer) {
-							const planned = await offerPlan.run({
+							const planned = await offerPlan(unclaimed).run({
 								...input,
 								flags: { ...flags, camp: null, target: null },
 							});
@@ -652,7 +672,7 @@ export function createBrokerAwareUpCommand(
 								if (refusal) return refusal;
 								attempt = await offer.requested(
 									LOCAL_YARD,
-									deploymentIdFor(projectDir),
+									readProjectId(projectDir),
 								);
 							}
 						}
@@ -1119,6 +1139,15 @@ export function createBrokerAwareUpCommand(
 						},
 					};
 				}
+				if (error instanceof LocalContainerQuarantineError)
+					return {
+						ok: false,
+						status: "needs-human",
+						code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+						message: `hobo up: ${error.message}`,
+						remediation: recoverySteps(error.drift.commands),
+						data: { command: "up", projectDir, hoboHome, ...warning },
+					};
 				const message =
 					ownerAbsent && askingBroker
 						? "the broker request failed."

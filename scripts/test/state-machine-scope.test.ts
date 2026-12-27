@@ -11,7 +11,10 @@ import {
 	stateMachineScope,
 	stateMachineSelection,
 } from "../ci/state-machine-scope.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("**/package.json");
 
 const { describe, it } = await testRunner();
 

@@ -193,6 +193,15 @@ The next agent to start on that host does it, before its own self-test.
   directory and the reason. The agent starts anyway and the next start tries
   again.
 
+Downloads follow the same rule. An image is unpacked in
+`<cache>/images/work/agent-<id>` and the runtime in
+`<cache>/runsc/work/agent-<id>`, then renamed into place. A starting agent
+removes the ones whose agent is gone, so a killed download costs disk only
+until the next start. Finished images and runtimes are never touched. The
+trial of user namespaces keeps its state in `<run>/agent-<id>` too. Directories
+named `*.partial-*`, `.download-*` or `.unpack-*` come from agents before this
+layout and name no owner; delete them once no such agent runs.
+
 Sandboxes left in `<run>/sandbox` by an agent from before this layout name no
 owner. They are not removed; delete them once no such agent runs.
 
@@ -231,6 +240,8 @@ and `sleep` (the init process).
 - `test/sandbox/recovery.test.ts`: recovery from every combination of
   leftovers beside a live agent and foreign resources, interrupted, repeated
   and concurrent recovery, and a real process killed with SIGKILL.
+- `test/sandbox/cache-work.test.ts`: image and runtime downloads whose agent
+  was killed with SIGKILL, removed by the next start and not before.
 - `test/sandbox/isolation.integration.test.ts` (O10): the logic suite and
   `runSandboxIsolationProbe` against every driver `sandboxDrivers()` returns,
   with the runtime cache `HOBO_FLEET_SANDBOX_CACHE` names; fails when there is

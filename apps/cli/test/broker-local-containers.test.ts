@@ -12,6 +12,7 @@ import {
 } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { embeddedExecutionYard } from "../src/embedded-execution-yard.js";
+import { LocalContainerQuarantineError } from "../src/local-container-engine.js";
 import * as plans from "../src/local-container-plan.js";
 import * as containers from "../src/local-containers.js";
 import { LocalDeploymentUnhealthy } from "../src/local-deployment.js";
@@ -321,24 +322,42 @@ it("names an approved public origin without calling it checked", async () => {
 	});
 });
 
-it("says how to recover when the running deployment is not healthy", async () => {
-	const { up } = await upFixture(
-		vi.fn().mockRejectedValue(new LocalDeploymentUnhealthy()),
-	);
-	vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
-	vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
-	vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
-		secrets: {},
-		accessSecret: undefined,
-		rotation: undefined,
-		resumedSetup: false,
-		current: async () => true,
-		[Symbol.asyncDispose]: async () => undefined,
-	});
-	vi.spyOn(plans, "loadContainerPlan").mockResolvedValue(approvedPlan);
-	vi.spyOn(trials, "beginLocalTrial").mockResolvedValue({ kind: "none" });
-	expect(await up()).toMatchObject({
-		ok: false,
-		remediation: ["Run `hobo down`, then `hobo up`. Stored data is kept."],
-	});
-});
+it.each([
+	[
+		"is not healthy",
+		new LocalDeploymentUnhealthy(),
+		"HOBO_UP_FAILED",
+		["Run `hobo down`, then `hobo up`. Stored data is kept."],
+	],
+	[
+		"is quarantined",
+		new LocalContainerQuarantineError({
+			reason: "Network backend has different isolation",
+			commands: ["hobo down", "hobo up"],
+		}),
+		"HOBO_LOCAL_CONTAINERS_QUARANTINED",
+		["Run `hobo down`", "Run `hobo up`"],
+	],
+])(
+	"says how to recover when the running deployment %s",
+	async (_state, failure, code, remediation) => {
+		const { up } = await upFixture(vi.fn().mockRejectedValue(failure));
+		vi.spyOn(containers, "approvedLocalContainers").mockResolvedValue(approval);
+		vi.spyOn(containers, "inspectLocalDestination").mockResolvedValue(ready);
+		vi.spyOn(containers, "resolveLocalContainerSecrets").mockResolvedValue({
+			secrets: {},
+			accessSecret: undefined,
+			rotation: undefined,
+			resumedSetup: false,
+			current: async () => true,
+			[Symbol.asyncDispose]: async () => undefined,
+		});
+		vi.spyOn(plans, "loadContainerPlan").mockResolvedValue(approvedPlan);
+		vi.spyOn(trials, "beginLocalTrial").mockResolvedValue({ kind: "none" });
+		expect(await up()).toMatchObject({
+			ok: false,
+			code,
+			remediation,
+		});
+	},
+);

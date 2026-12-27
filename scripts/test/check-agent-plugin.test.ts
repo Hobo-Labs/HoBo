@@ -14,9 +14,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
 import { compareSemver, semver } from "#hobo/core/order";
 import {
 	buildAgentPlugin,
@@ -46,7 +44,10 @@ import {
 	verifyAgentPluginAttestation,
 	versionPinCommitIsh,
 } from "../agent/check-plugin.ts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { gitEnvironment, LOCAL_REPO_ENV } from "../lib/pins-git-core.ts";
+
+readsLiveTree("apps/cli/package.json", "apps/cli/fixtures/deploy/**");
 
 const repoRoot = path.resolve(
 	path.dirname(fileURLToPath(import.meta.url)),

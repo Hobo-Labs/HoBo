@@ -2,12 +2,15 @@
 
 export type CanonicalVerb = ("up" | "down" | "dev" | "new" | "login" | "claim" | "plan" | "verify" | "can-deploy" | "inspect" | "logs" | "doctor" | "codegen" | "build" | "collect" | "stub" | "drift" | "add" | "registry" | "import" | "generate" | "sandbox" | "test" | "attest" | "erase" | "derivative" | "runbook" | "ci")
 export type ExitCode = (0 | 1 | 2)
+export type ProjectId = string
 
 export interface CueDefinitions {
 CanonicalVerb?: CanonicalVerb
 CliClients?: CliClients
 CliContext?: CliContext
 ExitCode?: ExitCode
+ProjectId?: ProjectId
+ProjectFile?: ProjectFile
 }
 export interface CliClients {
 read_api: string
@@ -18,4 +21,7 @@ clients: CliClients
 cwd: string
 identity?: string
 project_dir?: string
+}
+export interface ProjectFile {
+projectId: ProjectId
 }

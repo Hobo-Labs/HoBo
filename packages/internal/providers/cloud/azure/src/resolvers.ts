@@ -1266,6 +1266,15 @@ function createResolver(
 				spec.productId,
 			);
 		}
+		if (
+			spec.productId === AZURE_CONTAINER_APPS_PRODUCT_ID &&
+			Object.hasOwn(request.desired, "ownershipRef")
+		)
+			throw new ResolverError(
+				"RESOLVER_PRODUCT_UNSUPPORTED",
+				"Container Apps reject desired.ownershipRef. Supply the owner in request.owner.",
+				spec.productId,
+			);
 		const token = await resolveToken(request, options.resolveCredential);
 		return {
 			request,
@@ -3032,7 +3041,6 @@ function validateContainerAppSettings(context: AzureResolverContext): void {
 			"maxReplicas",
 			"ingress",
 			"targetPort",
-			"ownershipRef",
 			"artifactDigest",
 		]);
 		for (const key of Object.keys(context.desired))

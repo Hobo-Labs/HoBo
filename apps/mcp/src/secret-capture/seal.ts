@@ -1,18 +1,3 @@
-/**
- * The capture form seals the value before it leaves the form, so the MCP
- * host that relays the form's `tools/call` (and any log the host keeps of a
- * View-initiated call, which the MCP Apps spec asks hosts to keep) sees only
- * ciphertext. Each ticket has its own P-256 key pair; the private half never
- * leaves this process and is dropped when the ticket closes.
- *
- * Construction (ECDH-ES, as in JWE's ECDH-ES with a direct key, but with
- * HKDF): the form makes an ephemeral P-256 key, derives the shared secret
- * with the ticket's public key, runs HKDF-SHA256 (salt: the ticket id; info:
- * `hobo-secret-capture/v1`) to a 256-bit AES-GCM key, and encrypts with a
- * random 96-bit IV and `<ticketId>:<name>` as associated data, so a sealed
- * value cannot be replayed into another ticket or another secret.
- */
-
 import {
 	createDecipheriv,
 	createPublicKey,
@@ -30,10 +15,8 @@ import {
 } from "../_generated/secret_capture_pb.js";
 import { SecretCaptureError } from "./errors.js";
 
-// public-contract: the HKDF info string the form and the server both use.
 export const SECRET_CAPTURE_SEAL_INFO = "hobo-secret-capture/v1";
 
-/** The largest ciphertext accepted: 32 KiB of value plus the tag, in base64url. */
 const MAX_CIPHERTEXT_CHARS = 44_000;
 const B64U = /^[A-Za-z0-9_-]+$/u;
 const COORDINATE = /^[A-Za-z0-9_-]{43}$/u;
@@ -47,9 +30,7 @@ export type CapturePublicKey = Readonly<{
 
 export interface CaptureKeyPair {
 	readonly publicKey: CapturePublicKey;
-	/** Open a sealed value; throws `SECRET_CAPTURE_SEAL_INVALID` on any failure. */
 	open(sealed: ParsedSealedSecret, aad: string): string;
-	/** Drop the private key: `open` refuses afterwards. */
 	destroy(): void;
 }
 
@@ -83,7 +64,6 @@ function parseKey(key: SecretCaptureKey | undefined): CapturePublicKey {
 	return Object.freeze({ kty: "EC", crv: "P-256", x: key.x, y: key.y });
 }
 
-/** Parse what a form sent. Nothing about it is quoted in a refusal. */
 export function parseSealedSecret(json: JsonValue): ParsedSealedSecret {
 	let record: SecretCaptureSealed;
 	try {
@@ -101,7 +81,6 @@ export function parseSealedSecret(json: JsonValue): ParsedSealedSecret {
 	const iv = Buffer.from(record.iv, "base64url");
 	const ciphertext = Buffer.from(record.ciphertext, "base64url");
 	if (iv.length !== 12 || ciphertext.length <= 16) return sealInvalid();
-	// SAFETY: every field above was checked; the brand records that.
 	return Object.freeze({
 		ticketId: record.ticketId,
 		epk: parseKey(record.epk),
@@ -164,8 +143,6 @@ export function createCaptureKeyPair(): CaptureKeyPair {
 				key.fill(0);
 				return text;
 			} catch {
-				// The cause is not kept: a crypto error says nothing useful and
-				// nothing about the value.
 				return sealInvalid();
 			}
 		},
@@ -175,14 +152,6 @@ export function createCaptureKeyPair(): CaptureKeyPair {
 	};
 }
 
-/**
- * The form's sealing function, as browser JavaScript (Web Crypto). It is
- * embedded verbatim in the capture page, and the tests run this same source
- * against `createCaptureKeyPair().open`, so the two cannot drift apart.
- * `hoboSeal(subtle, ticketKey, value, ticketId, aad)` resolves to
- * `{ epk, iv, ciphertext }`.
- */
-// public-contract: the browser sealing function the capture page embeds.
 export const SECRET_CAPTURE_SEAL_SOURCE = `async function hoboSeal(subtle, ticketKey, value, ticketId, aad) {
   var enc = new TextEncoder();
   var server = await subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: ticketKey.x, y: ticketKey.y, ext: true }, { name: "ECDH", namedCurve: "P-256" }, false, []);

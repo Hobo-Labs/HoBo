@@ -40,6 +40,7 @@ import {
 	LocalContainerStartError,
 	localContainerEngine,
 	removeLocalContainers,
+	runsProjectContainers,
 	verifyLocalImages,
 } from "./local-container-engine.js";
 import {
@@ -435,6 +436,12 @@ export function hasContainerApproval(hoboHome: string, id: string) {
 
 export async function localContainersRemain(projectDir: string) {
 	return hasProjectContainers(
+		containerProjectIdentity(await realpath(projectDir)).projectName,
+	);
+}
+
+export async function localContainersRun(projectDir: string) {
+	return runsProjectContainers(
 		containerProjectIdentity(await realpath(projectDir)).projectName,
 	);
 }

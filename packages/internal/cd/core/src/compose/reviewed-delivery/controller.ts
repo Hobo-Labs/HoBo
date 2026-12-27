@@ -27,9 +27,10 @@ import {
 	type ReleaseControllerPorts,
 	readReleaseRollout,
 } from "../../rollout/release-controller.js";
-import type {
-	ReleaseActionIntent,
-	ReleaseActionSubject,
+import {
+	RecoveryRefused,
+	type ReleaseActionIntent,
+	type ReleaseActionSubject,
 } from "../../service/release-actions.js";
 import type { ReleaseProposalReads } from "../../service/release-proposal.js";
 import type { ReleaseReadSubject } from "../../service/release-views.js";
@@ -677,7 +678,15 @@ export function createReviewedDelivery<
 			authorizeContent,
 			...(proposals ? { proposals } : undefined),
 			async current(request, ctx) {
-				const result = await subject(ctx).catch(() => undefined);
+				const result = await subject(ctx).catch((error) => {
+					if (
+						error instanceof RecoveryRefused &&
+						error.scope.app === request.app &&
+						error.scope.subjectId === request.subjectId
+					)
+						throw error;
+					return undefined;
+				});
 				if (
 					result?.app === request.app &&
 					result.subjectId === request.subjectId

@@ -10,7 +10,6 @@ import type {
 } from "./guest-evidence.js";
 import type { OfferConsent } from "./offer-consent.js";
 
-// public-contract: the broker wire schema version every receipt/rejection pins.
 export const BROKER_SCHEMA_VERSION = "hobo.broker/v1";
 
 export const SCOPE_KINDS = ["bindle", "camp", "yard", "junction"] as const;
@@ -34,16 +33,15 @@ export type RejectionPlane = (typeof REJECTION_PLANES)[number];
 export const SCALE_DIRECTIONS = ["up", "down", "zero"] as const;
 export type ScaleDirection = (typeof SCALE_DIRECTIONS)[number];
 
-// public-contract: how a Camp converges (ADR-0182 D14). Neutral: the broker
 export const RECONCILER_MODES = DELIVERY_RECONCILER_MODES;
 export type ReconcilerModeName = DeliveryReconcilerMode;
 
 export type DeliveryRouteLabel = "in-proc" | "agent" | `publisher:${string}`;
 
-// domain-view: branded canonical digest of a parsed BrokerPolicySet; wire form is the policy_hash field of ResolutionReceipt in data-models/broker.proto.
+// domain-view:
 export type PolicyHash = string & { readonly __brand: "PolicyHash" };
 
-// domain-view: parsed per-scope placement policy; wire form is PlacementPolicy in data-models/broker.proto.
+// domain-view:
 export interface PlacementPolicy {
 	id: string;
 	scopeKind: ScopeKind;
@@ -55,7 +53,7 @@ export interface PlacementPolicy {
 	requireExplicitCamps: boolean;
 }
 
-// domain-view: parsed billing enforcement policy; wire form is BillingPolicy in data-models/broker.proto.
+// domain-view:
 export interface BillingPolicy {
 	quota: string;
 	quotaUsed: number;
@@ -66,13 +64,13 @@ export interface BillingPolicy {
 	spendCapUnlimited?: boolean;
 }
 
-// domain-view: parsed cd-gitops publisher reference; wire form is DeliveryPublisher in data-models/broker.proto.
+// domain-view:
 export type DeliveryPublisher = KernelDeliveryPublisher;
 
-// domain-view: parsed (neutral) delivery-plane policy; wire form is DeliveryPolicy in data-models/broker.proto.
+// domain-view:
 export type DeliveryPolicy = KernelDeliveryPolicy;
 
-// domain-view: parsed connector registration; wire form is ConnectorConfig in data-models/broker.proto.
+// domain-view:
 export interface ConnectorConfig {
 	id: string;
 	kind: ConnectorKind;
@@ -82,7 +80,7 @@ export interface ConnectorConfig {
 	enabled: boolean;
 }
 
-// domain-view: the parsed policy state the broker maintains; wire form is BrokerPolicySet in data-models/broker.proto.
+// domain-view:
 export interface BrokerPolicySet {
 	schemaVersion: typeof BROKER_SCHEMA_VERSION;
 	brokerId: string;
@@ -92,7 +90,7 @@ export interface BrokerPolicySet {
 	requiredConnectorKinds: readonly ConnectorKind[];
 }
 
-// domain-view: parsed topology scope of a request; wire form is TopologyScope in data-models/broker.proto.
+// domain-view:
 export interface TopologyScope {
 	bindleId: string;
 	campId?: string;
@@ -100,7 +98,7 @@ export interface TopologyScope {
 	junctionId?: string;
 }
 
-// domain-view: parsed per-resource requirement; wire form is ResourceRequirement in data-models/broker.proto.
+// domain-view:
 export interface ResourceRequirement {
 	resourceId: string;
 	port: string;
@@ -108,7 +106,7 @@ export interface ResourceRequirement {
 	region?: string;
 }
 
-// domain-view: parsed brokering command; wire form is BrokerRequest in data-models/broker.proto.
+// domain-view:
 export interface BrokerRequest {
 	schemaVersion: typeof BROKER_SCHEMA_VERSION;
 	requestId: string;
@@ -119,7 +117,7 @@ export interface BrokerRequest {
 	consent?: OfferConsent;
 }
 
-// domain-view: one decided placement; wire form is PlacementDecision in data-models/broker.proto.
+// domain-view:
 export interface PlacementDecision {
 	resourceId: string;
 	providerId: string;
@@ -131,7 +129,7 @@ export interface PlacementDecision {
 	pricingStatus: "unknown" | "estimate" | "verified-zero";
 }
 
-// domain-view: accepted-resolution receipt; wire form is ResolutionReceipt in data-models/broker.proto.
+// domain-view:
 export interface ResolutionReceipt {
 	schemaVersion: typeof BROKER_SCHEMA_VERSION;
 	requestId: string;
@@ -149,14 +147,14 @@ export interface ResolutionReceipt {
 	consent?: OfferConsent;
 }
 
-// domain-view: machine-readable per-plane refusal; wire form is RejectionReason in data-models/broker.proto.
+// domain-view:
 export interface RejectionReason {
 	plane: RejectionPlane;
 	code: string;
 	message: string;
 }
 
-// domain-view: refused-resolution record; wire form is ResolutionRejection in data-models/broker.proto.
+// domain-view:
 export interface ResolutionRejection {
 	schemaVersion: typeof BROKER_SCHEMA_VERSION;
 	requestId: string;
@@ -167,7 +165,7 @@ export interface ResolutionRejection {
 	railHash: string;
 }
 
-// domain-view: parsed spin-up/spin-down command; wire form is ScaleDirective in data-models/broker.proto.
+// domain-view:
 export interface ScaleDirective {
 	resourceId: string;
 	direction: ScaleDirection;

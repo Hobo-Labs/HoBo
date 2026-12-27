@@ -15,8 +15,10 @@ one catalog with `schemaVersion` `hobo.app-catalog/v1`. The same files always
 give the same bytes.
 
 To add an app, copy a listing and change every field. The
-[schema](data-models/app_catalog.cue) defines the format. An app that works with
-several recipes lists them all in `recipes` and still counts as one app.
+[schema](data-models/app_catalog.cue) defines the format, and
+[`app_backends.cue`](data-models/app_backends.cue) defines its backends. An app
+that works with several recipes lists them all in `recipes` and still counts as
+one app.
 
 - **Say only what was measured.** Use `"status": "not-tested"` for
   `minimumResources` until a run on that size is recorded.
@@ -26,13 +28,30 @@ several recipes lists them all in `recipes` and still counts as one app.
 - **Refer to credentials, never paste them.** Use `owner://NAME`.
   With `"scope": "per-install"`, each install adds its own prefix, so
   look for an entry that ends in `_NAME`.
-
+- **Say what each backend does for this app.** `backends` is optional. Each
+  backend answers for SQL, sign-in, files and realtime. `live` means the app ran
+  on the hosted service and `local` means it ran on a computer you control. Both
+  need the date and software versions of that run. `planned` and `unsupported`
+  need the next step. Every answer links to the page it came from and the day it
+  was read.
+- **Show developers how it behaves.** `developer` is optional. It holds the
+  start and cleanup commands, the expected answers, at least one failure with its
+  fix, the cost and what limits a move to another provider. The catalog adds the
+  claim deadline and cleanup of each recipe the app lists.
 - **List what a target runs from.** `source` names each file behind one target:
   the app, the code that opens it and the `package.json` that pins its tools. The
   catalog hashes them into the target’s `version`, so a change there means the
   last test no longer counts. A target needs `source` before it can have a
   recorded run. Folders aren’t accepted, because a stray local file would change
   the version.
+
+The catalog refuses a repeated app id, page anchor or backend, a recipe that
+HoBo doesn’t ship, a pasted credential, a support page or heading that doesn’t
+exist, and any other schema version. Each problem names the file and the field:
+
+```text
+examples/try-site/listings/nod.json#/recipes/0 names no shipped recipe: recipe.example.missing/v1
+```
 
 ### Record a test run
 
@@ -55,13 +74,21 @@ These records describe an example on a target. Whether a hosted Nod release is
 approved is a separate record,
 [`public-release.json`](../nod/src/public-release.json).
 
-The catalog refuses a repeated app id or page anchor, a recipe that HoBo doesn’t
-ship, a pasted credential, a support page or heading that doesn’t exist, and any
-other schema version. Each problem names the file and the field:
+## Apps from contributors
 
-```text
-examples/try-site/listings/nod.json#/recipes/0 names no shipped recipe: recipe.example.missing/v1
-```
+Each `community/<id>/` folder holds one app from someone outside HoBo: a
+`listing.json` in the [contributed app format](../../packages/internal/manifest/contribution/README.md)
+and the app's own files. [`community-starter/`](community-starter) is a complete
+example to copy.
+
+The catalog keeps these apps in a separate `community` list, so a contributor
+can't add an app as HoBo's own. It reads the files that Git would share and
+never runs them. It refuses a link, a missing folder, an ID that differs from
+the folder's name, and an ID or page address that another app has.
+
+A community app is never verified. The catalog refuses a `test-runs/` file for
+one, because whoever sends an app could write that file too. To verify an app,
+HoBo has to take it over as one of its own listings and record the run itself.
 
 ## Environment Station authoring (Pool Code)
 
@@ -296,88 +323,236 @@ transport. The [fake-transport tests](test/checkout-live.test.ts) produce
 `emulated` evidence. They cover a failure after the first host, a crash
 before the ledger write and repeated cleanup.
 
-### Save and reopen an issue
+### Track issues on a real backend
+
+This small app creates, renames, completes and reopens issues, keeps one file
+with each and shows changes in every open tab. It runs on
+[Supabase’s local stack](https://supabase.com/docs/guides/local-development):
+the real Postgres, Auth, Storage and Realtime services, in Docker on your
+computer. That is not the hosted Supabase service, and HoBo has no provider that
+sets up a hosted project.
+
+You need Docker, Node.js 24, pnpm and an installed workspace. Build the
+packages it uses, then start it:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/example-try-site^...
+pnpm -C examples/try-site issue-tracker start
+```
+
+Open the address it prints. Use a made-up email address and a password of at
+least 12 characters. To see that accounts are separate, create a second one in a
+private window. The first start downloads the Supabase command-line tool and its
+containers. The page and the services listen on 127.0.0.1 only.
+
+Press Ctrl+C to stop. Your accounts, issues and files are kept for the next
+start. To delete them all, run:
+
+```sh
+pnpm -C examples/try-site issue-tracker reset
+```
+
+The [listing](listings/issue-tracker.json) says what each backend does for SQL,
+sign-in, files and realtime, with dated sources.
+
+| Backend | Can it run this app? |
+| --- | --- |
+| Supabase | Yes, on your computer |
+| [Neon](../../packages/internal/providers/data/neon/README.md) | Not yet. The SQL is planned, and HoBo doesn’t set up Neon’s sign-in, files or realtime. |
+| [Convex](../../packages/internal/providers/data/convex/README.md) | Not yet. Convex has no SQL, so the data code has to be rewritten. |
+
+To pick one, add `--backend=neon` to `start`. The app has no reduced mode, so if any of the
+four features is missing, the command starts nothing and prints each missing
+feature with its next step.
+
+#### Check it from start to finish
+
+```sh
+pnpm -C examples/try-site issue-tracker check
+```
+
+This takes about two minutes and uses its own containers, so it never touches your
+issues. In a real browser with separate accounts, it covers a clean start, refused
+actions, a stopped backend, a restart that keeps the data and a second run after
+a reset. It then deletes everything it made and prints the revision, date,
+software versions and steps as JSON. If Playwright has no browser, run
+`pnpm exec playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_PATH` to
+one you have.
+
+CI doesn’t run this command because it needs Docker. CI runs the
+[access rules](test/issue-tracker-access.test.ts) in an embedded Postgres, with
+stand-ins for Supabase’s accounts and file tables.
+
+#### Try the steps without Docker
 
 After `pnpm exec turbo run build --filter=@hobo/data-node-sqlite`, run
-`node examples/try-site/issue-tracker.ts` from the repository root with
-Node.js 24. It creates, completes and reopens a synthetic issue
-in a temporary SQLite database. A second fixture owner cannot read or
-modify the first record. The last record is read after closing and
-reopening the database. Each run removes the database. The fixture owner
-labels exercise query scoping. Neither a sign-in service nor a cloud
-account is involved.
-
-The [existing issue tracker recipe](../../packages/internal/manifest/recipes/README.md#recipes-shipped)
-uses a Vercel app and Prisma data placement. The local fixture exercises
-the same task while these candidate bindings remain separate.
-
-| Candidate | SQL and data | Sign-in | Files | Realtime |
-| --- | --- | --- | --- | --- |
-| Supabase | Postgres binding for this example is unverified | Unverified for this example | Unverified for this example | Unverified for this example |
-| [Neon](../../packages/internal/providers/data/neon/README.md) | HoBo declares a Postgres product. Verify the runtime role and database binding for the issue tracker. | Unverified for this example | Unverified for this example | Database notifications and app subscriptions need separate checks. |
-| [Convex](../../packages/internal/providers/data/convex/README.md) | HoBo declares document data. Adapt the issue queries to Convex before comparing. | Unverified for this example | File storage is declared and needs an issue-tracker fixture. | Reactive data is declared and needs an issue-tracker subscription test. |
-
-The provider descriptions refer to repository declarations. The executable
-result above is SQLite only. A missing binding requires a supported
-alternative or refusal before deployment.
+`node examples/try-site/issue-tracker.ts` from the repository root with Node.js
+24. It creates, completes and reopens an issue in a temporary SQLite database,
+then deletes it. It has no sign-in service: its owner names are only labels.
 
 ## Compare developer recipes
 
-Run the fixture commands from the repository root after installing the
-workspace dependencies. They use controlled prices and synthetic resources.
-No provider account is needed.
+Three small apps show how routing, a SQL database and a shared leaderboard
+behave. They run on your computer and need no provider account. Install the
+workspace, then build what they use, from the repository root:
+
+```sh
+pnpm exec turbo run build --filter=@hobo/example-try-site^...
+```
+
+| App | Without Docker | With a real store in Docker | Execution mode |
+| --- | --- | --- | --- |
+| Checkout | `routing:demo --local` | Not needed | Local fixture with sample prices |
+| SQL API | `sql-api demo` | `sql-api start` | Local fixture, or a local database |
+| Leaderboard | `leaderboard demo` | `leaderboard start` | Local fixture, or a local store |
+
+Put `pnpm -C examples/try-site` before each command. The listings for the
+[checkout](listings/checkout.json), [SQL API](listings/sql-api.json) and
+[leaderboard](listings/leaderboard.json) hold the expected answers, costs and
+limits. A test compares those answers with what the fixtures return.
 
 ### Checkout behind one URL
 
 ```sh
-pnpm -C examples/try-site test test/budget-route.test.ts
+pnpm -C examples/try-site routing:demo --local
 ```
 
-The gateway fixture sends checkout requests with an $8 AWS estimate, an $8
-credit and a $3 Cloudflare estimate. The first GET returns 200 from AWS
-under the $5 cap. After the credit expires, the next GET returns 200 from
-Cloudflare. At a $2 cap, the gateway returns 503 with
-`budget-exhausted`. The trace has no forwarded GET for that refusal.
-A failing AWS response also exercises fallback before the credit expires.
-These are fixture prices and results. The loopback gateway and disposable
-test state are removed by the test.
+| Request | Answer |
+| --- | --- |
+| $5 cap, with a credit | 200 from the first host |
+| $5 cap, credit used up | 200 from the cheaper host |
+| $2 cap | 503 `budget-exhausted`, sent to no host |
 
-For the Docker emulator path and its shared container, see
-[Route checkout by budget](#route-checkout-by-budget). The stateless
-checkout has no database to transfer.
+**If you see `budget-exhausted`,** the cap is below every price. Raise it to at
+least $3. To see that work, add `--cap=3` and the last request returns 200.
 
-### SQL API with Cloudflare and Neon
+There is nothing to delete: the gateway stops with the command. The checkout
+keeps no data, so changing hosts moves nothing.
+
+<details>
+<summary>Hosts and prices</summary>
+
+The first host is AWS, with an $8 monthly estimate and an $8 credit. The second
+is Cloudflare at $3. These are sample prices. To run the same checkout on local
+emulators of both, see [Route checkout by budget](#route-checkout-by-budget).
+
+</details>
+
+### SQL API
+
+`demo` creates one record and reads it back in memory. `start` does the same
+against a real database in Docker:
 
 ```sh
-pnpm -C packages/internal/manifest/recipes test
+pnpm -C examples/try-site sql-api demo
+pnpm -C examples/try-site sql-api start
 ```
 
-Open the [SQL offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json).
-Its resources are a temporary Worker API and a claimable Neon Postgres
-database. The offer declares a Postgres dump migration profile and two
-ownership actions. The compiler can disclose a Neon-serverless fallback
-when Hyperdrive is unavailable. Review the fallback before deciding
-whether it meets your latency and connection requirements. The suite’s
-`compile.test.ts` case returns `BINDING_UNAVAILABLE` when neither SQL path
-resolves.
-Choose a destination with a supported binding before retrying.
+The API and the database have no password and only accept connections from your
+computer, so use sample data. While it runs, use a second terminal:
 
-### Leaderboard with Cloudflare and Upstash
+```sh
+curl -H 'content-type: application/json' -d '{"title":"Repair the drawer"}' http://127.0.0.1:4328/records
+curl http://127.0.0.1:4328/records/1
+```
 
-The same recipe suite generates the
-[leaderboard offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json).
-It requires a temporary Worker API and an Upstash Redis-compatible store.
-The offer exposes export support for both placements. It supplies no
-migration profile for moving the leaderboard, so verify sorted-score
-behavior before choosing a replacement store.
+Press Ctrl+C to stop. Your records are kept for the next start. To delete them
+and the container, run `pnpm -C examples/try-site sql-api reset`.
+
+**If you see `store-unavailable`,** the database has stopped. Press Ctrl+C and
+start again. Your records are still there.
+
+<details>
+<summary>Database and hosted recipe</summary>
+
+`start` runs PostgreSQL 18.4 and `demo` runs PGlite, an embedded PostgreSQL.
+`--store=d1` asks for Cloudflare’s SQLite database. It starts nothing and gives
+the reason: `PROFILE_INCOMPATIBLE: does not implement data.postgres/v1 >=1`.
+
+The hosted recipe pairs a Cloudflare Worker with a Neon database. HoBo hasn’t
+run it on either service. The
+[offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-neon-portable-sql-api-v1.offer.json)
+shows what it would create. It prefers Cloudflare Hyperdrive for connections and
+can fall back to Neon’s serverless driver. If neither is available, the compiler
+returns `BINDING_UNAVAILABLE`; choose a destination with a supported binding.
+
+</details>
+
+### Leaderboard
+
+Two players take turns in first place:
+
+```sh
+pnpm -C examples/try-site leaderboard demo
+pnpm -C examples/try-site leaderboard start
+```
+
+The API and the store have no password and only accept connections from your
+computer, so use sample data. While it runs, use a second terminal:
+
+```sh
+curl -H 'content-type: application/json' -d '{"player":"ana","score":20}' http://127.0.0.1:4329/scores
+curl http://127.0.0.1:4329/leaderboard
+```
+
+Press Ctrl+C to stop. Your scores are kept for the next start. To delete them
+and the container, run `pnpm -C examples/try-site leaderboard reset`.
+
+**If you see `store-unavailable`,** the store has stopped. Press Ctrl+C and
+start again. Your scores are still there.
+
+<details>
+<summary>Store and hosted recipe</summary>
+
+`start` runs Valkey 9.1.1, which speaks the Redis protocol. `demo` uses HoBo’s
+in-memory reference store. `--store=workers-kv` asks for Cloudflare’s key-value
+store. It starts nothing and gives the reason:
+`PROFILE_INCOMPATIBLE: does not implement kv.redis-compatible/v1 >=1`.
+
+The hosted recipe pairs a Cloudflare Worker with an Upstash database. HoBo
+hasn’t run it on either service. The
+[offer fixture](../../packages/internal/manifest/recipes/test/golden/recipe-cloudflare-upstash-live-leaderboard-v1.offer.json)
+shows what it would create. The API returns only the ten leaders. To move all
+scores, export the sorted set from the store before you switch providers.
+
+</details>
+
+### Check them from start to finish
+
+```sh
+pnpm -C examples/try-site sql-api check
+pnpm -C examples/try-site leaderboard check
+```
+
+Each check takes under a minute and uses its own container, so it never touches
+your data. It covers a clean start, refused requests, a stopped store, a restart
+that keeps the data and a second run after a reset. It compares the answers with
+the offline fixture, deletes everything it made and prints the revision and
+steps as JSON. CI doesn’t run it because it needs Docker. CI runs the
+[offline fixtures](test/developer-examples.test.ts).
 
 ### Ownership, costs and cleanup
 
-The two offer fixtures expire 15 minutes after issue and require ownership
-action within 24 hours of the fixture start. They record a zero fixture
-sponsorship cap. To evaluate real costs, obtain a current quote for the
-actual Worker, database or store and review its retention and ownership
-terms. The offline compiler has no live endpoint and creates no resources
-to delete. With authorized live resources, verify provider-by-provider
-ownership and removal separately. A successful claim for one placement
-does not guarantee the other succeeded.
+On your computer the examples cost nothing, and `reset` deletes what they made.
+
+Each hosted recipe has two parts to claim, and claiming one doesn’t cover the
+other. You have 60 minutes for the API and 24 hours for the database or store.
+If you claim nothing, the API is deleted. The database or store stays until its
+provider deletes it.
+
+<details>
+<summary>Provider limits and dates</summary>
+
+- [Cloudflare](https://developers.cloudflare.com/workers/platform/claim-deployments/)
+  deletes a temporary account that you don’t claim within 60 minutes (read
+  2026-12-26).
+- [Neon](https://neon.com/docs/reference/claimable-neon) deletes an unclaimed
+  database after 72 hours. It holds up to 100 MB and allows 1 GB of transfer.
+  Read on 2026-12-26.
+- [Upstash](https://upstash.com/blog/redis-database-for-agents) deletes an
+  unclaimed database after about 72 hours, and HoBo knows of no way to delete it
+  sooner. Read on 2026-12-26.
+- An offer expires 15 minutes after it is issued. HoBo spends nothing on either
+  recipe. Get a current quote for each service before you keep it.
+
+</details>

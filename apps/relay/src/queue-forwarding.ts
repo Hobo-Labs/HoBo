@@ -19,13 +19,6 @@ function relayOrigin(value: string): string {
 	return url.origin;
 }
 
-/**
- * The relay answered a wakeup with something other than 204.
- *
- * The message carries the status and, when the relay stated one, its
- * `Retry-After` in seconds: two numbers. It never carries the response body,
- * a header's text, the request or the handoff secret.
- */
 export class QueueHandoffError extends Error {
 	constructor(
 		readonly status: number,
@@ -40,7 +33,6 @@ export class QueueHandoffError extends Error {
 	}
 }
 
-/** `Retry-After` as whole seconds from now: delta-seconds, or an HTTP date. */
 function parseRetryAfter(
 	value: string | null,
 	nowMs: number,
@@ -59,7 +51,6 @@ function parseRetryAfter(
 		: Math.max(0, Math.ceil((at - nowMs) / 1000));
 }
 
-/** The longest the queue is asked to hold a refused wakeup before redelivering it. */
 export const QUEUE_REDELIVERY_MAX_SECONDS = 300;
 export const PLAN_USAGE_REDELIVERY_MAX_SECONDS = 3600;
 const QUEUE_REDELIVERY_BASE_SECONDS = 5;
@@ -90,17 +81,6 @@ export function queueRedeliveryDelaySeconds(options: {
 	);
 }
 
-/**
- * The queue consumer's `retry` policy (`@vercel/queue` calls it when the
- * callback throws).
- *
- * A relay that is temporarily unable to take the wakeup, which is a 503 from
- * the handoff or the store back-off raised in-process, gets the message back
- * after {@link queueRedeliveryDelaySeconds}: the queue holds it, and no
- * function runs meanwhile. Every other failure returns nothing, so the error
- * propagates and the queue applies its own default: a 4xx, a redirect or a
- * broken configuration is not something waiting a stated time repairs.
- */
 export const redeliverRefusedWakeup: RetryHandler = (error, metadata) => {
 	let stated: number | undefined;
 	if (error instanceof QueueHandoffError) {
@@ -118,13 +98,6 @@ export const redeliverRefusedWakeup: RetryHandler = (error, metadata) => {
 	};
 };
 
-/**
- * A callback acknowledges only after the current relay confirms processing.
- *
- * One request, never retried here: any answer but 204 throws a
- * {@link QueueHandoffError} at once, and redelivery is the queue's job
- * ({@link redeliverRefusedWakeup}), not a loop inside a running function.
- */
 export async function forwardQueueHandoff(options: {
 	origin: string;
 	secret: string;
@@ -169,20 +142,12 @@ export async function forwardQueueHandoff(options: {
 		);
 }
 
-/** How the handoff reads and classifies the messages it carries. */
 export type QueueHandoffCodec<Message> = Readonly<{
-	/** Parse the JSON body; throw for anything that is not a message. */
 	parse(value: JsonValue): Message;
-	/** A periodic repair tick: acknowledged even when it fails. */
 	isRepairTick(message: Message): boolean;
-	/** The largest body read, in bytes. */
 	maxBodyBytes: number;
 }>;
 
-/**
- * The handoff's receiving side for any message kind the codec parses: the
- * stateless relay passes its own (`parseRelayQueueMessage`).
- */
 export function createQueueHandoffHandler<Message>(options: {
 	origin: string;
 	secret: string;
@@ -254,17 +219,8 @@ export function createQueueHandoffHandler<Message>(options: {
 				await options.run(message);
 				return new Response(null, { status: 204, headers });
 			} catch (error) {
-				// A repair tick is periodic and only re-reads the store, so one that
-				// fails is acknowledged and dropped: the next tick does the same
-				// work. Holding it would keep every deployment that ever scheduled
-				// it (old production deployments keep their queue consumers and
-				// schedules) retrying against this relay. Whatever the failure: the
-				// first attempt after a store back-off fails with the store's own
-				// error, not `StoreUnavailable`, and is no more worth repeating.
 				if (codec.isRepairTick(message))
 					return new Response(null, { status: 204, headers });
-				// The store back-off knows when it will look again; say so, and the
-				// queue consumer holds the message until then.
 				return new Response(null, {
 					status: 503,
 					headers:
@@ -290,9 +246,7 @@ export function createQueueHandoffHandler<Message>(options: {
 			void reader.cancel().catch(() => {});
 			try {
 				reader.releaseLock();
-			} catch {
-				/* A timed-out read is still unwinding. */
-			}
+			} catch {}
 		}
 	};
 }

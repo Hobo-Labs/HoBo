@@ -10,6 +10,7 @@ import {
 	type DeploymentRecords,
 	isLiveDeployment,
 	liveDeploymentKeys,
+	localStanding,
 	unhandledDeploymentMode,
 	type YardDeploymentRecord,
 } from "./deployment-records.js";
@@ -46,6 +47,7 @@ function recordSummary(record: DeploymentRecord): ResultData {
 				key: record.key,
 				mode: record.mode,
 				live: isLiveDeployment(record),
+				deploymentStatus: localStanding(record).status,
 				bindleName: record.receipt.bindleName,
 				primaryUrl: record.receipt.primaryUrl,
 			};
@@ -126,19 +128,22 @@ function graphResult(
 				},
 			};
 		}
-		case "local":
+		case "local": {
+			const { line, status } = localStanding(record);
 			return {
 				ok: true,
 				status: "local",
 				code: "HOBO_OK",
-				message: `hobo inspect graph: ${record.receipt.bindleName} runs locally at ${record.receipt.primaryUrl}; the topology graph is recorded for Yard deployments.`,
+				message: `hobo inspect graph: ${record.receipt.bindleName} is ${line}. The topology graph is recorded for Yard deployments.`,
 				data: {
 					...base,
 					found: false,
 					local: true,
+					deploymentStatus: status,
 					primaryUrl: record.receipt.primaryUrl,
 				},
 			};
+		}
 		case "promotion":
 			return {
 				ok: true,
@@ -199,15 +204,13 @@ function deploymentResult(
 			return yardResult(record, base, emitProgress);
 		case "local": {
 			const { receipt } = record;
-			emitProgress(`${receipt.bindleName}: running at ${receipt.primaryUrl}`);
-			const status = record.alive ? "deployed" : "stopped";
+			const { status, line } = localStanding(record);
+			emitProgress(`${receipt.bindleName}: ${line}`);
 			return {
 				ok: true,
 				status,
 				code: "HOBO_OK",
-				message: record.alive
-					? `hobo inspect: ${receipt.bindleName} is running locally at ${receipt.primaryUrl}`
-					: `hobo inspect: ${receipt.bindleName}'s local deployment process ${receipt.pid} has stopped`,
+				message: `hobo inspect: ${receipt.bindleName} is ${line}`,
 				data: {
 					...base,
 					found: true,

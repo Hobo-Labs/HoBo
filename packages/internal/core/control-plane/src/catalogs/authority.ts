@@ -5,10 +5,7 @@ import type {
 } from "@hobo/core";
 import { collectUnique } from "@hobo/core/collect-unique";
 import { isJsonObject } from "@hobo/core/json";
-import type {
-	CatalogEntry,
-	PrivateEntry,
-} from "../_generated/cue/catalogs/types.js";
+import type { CatalogEntry } from "../_generated/cue/catalogs/types.js";
 import type { ParsedOrganization } from "../_generated/cue/organizations/parse.js";
 import type { MatchSelection } from "../cd/resolved-set.js";
 import { CLOUD_EVENTS } from "../events.js";
@@ -25,6 +22,7 @@ import type { MatchDecided, ResourcePlan } from "../plan-types.js";
 import {
 	governRegistry,
 	installedProviders,
+	offeredProviders,
 	type PlannerRegistry,
 	type ResourceDefinition,
 } from "../registry/catalog.js";
@@ -32,7 +30,16 @@ import { collectStream } from "../store/index.js";
 import { readableDefinitions } from "./entry.js";
 import { CatalogError } from "./errors.js";
 import { emptyCatalog, readCatalogs } from "./events.js";
-import { refusalText, sharedStanding } from "./standing.js";
+import {
+	type DecisionId,
+	governorOf,
+	type OwnEntry,
+	ownDecision,
+	ownEntries,
+	rulingOf,
+	type SuppliedProvider,
+	sameSupply,
+} from "./ruling.js";
 
 export interface PlanningScope {
 	readonly tenant: string;
@@ -42,8 +49,6 @@ export interface PlanningScope {
 	readonly history?: readonly EventEnvelope[];
 	readonly running?: ReadonlyMap<string, SuppliedProvider>;
 }
-
-export type SuppliedProvider = Readonly<{ id: string; organization?: string }>;
 
 export interface CatalogAuthority {
 	planning(
@@ -86,8 +91,6 @@ function governing(
 		),
 	};
 }
-
-type OwnEntry = PrivateEntry & Readonly<{ organization: string }>;
 
 const definitionsOf = (entries: readonly OwnEntry[]) =>
 	entries.flatMap(({ entry, organization }) =>
@@ -233,11 +236,6 @@ function runningOn(
 	return running;
 }
 
-const sameSupply = (
-	left: SuppliedProvider | undefined,
-	right: SuppliedProvider,
-): boolean => left?.id === right.id && left.organization === right.organization;
-
 function teardownDefinitions(
 	running: ReadonlyMap<string, RunningProvider>,
 	approved: ReadonlyMap<string, readonly CatalogEntry[]>,
@@ -285,8 +283,10 @@ function teardownDefinitions(
 
 export function openCatalogAuthority({
 	store,
+	decisionId = ownDecision,
 }: {
 	readonly store: Pick<DurableEventStore, "read">;
+	readonly decisionId?: DecisionId;
 }): CatalogAuthority {
 	async function read(tenant: string) {
 		const { organizations } = await readOrganizations(store, tenant);
@@ -329,53 +329,24 @@ export function openCatalogAuthority({
 					.map(({ id, organization }) => `${organization}/${id}`),
 			);
 			if (organizations.length === 0 && suppliers.size === 0) return registry;
-			const governors = organizations.map(({ id, name }) => ({
-				id,
-				name,
-				catalog: held.catalogOf(id),
-			}));
+			const governors = await Promise.all(
+				organizations.map((organization) =>
+					governorOf(
+						store,
+						scope.tenant,
+						organization,
+						held.catalogOf(organization.id),
+					),
+				),
+			);
 			const installed = installedProviders(registry);
-			const own = holds
-				? governors.flatMap(({ id, name, catalog }) =>
-						catalog.private
-							.filter(
-								({ entry }) =>
-									entry.kind === "provider" &&
-									(!installed.has(entry.id) ||
-										suppliers.has(`${id}/${entry.id}`)),
-							)
-							.map((entry) => ({ ...entry, name, organization: id })),
-					)
-				: [];
-			const shared = new Set(registry.providers());
-			const ruling = (supplied: SuppliedProvider, inUse: boolean) => {
-				if (supplied.organization === undefined && shared.has(supplied.id)) {
-					for (const { name, catalog } of governors) {
-						const refused = refusalText(
-							name,
-							supplied.id,
-							sharedStanding(catalog, { kind: "provider", id: supplied.id }),
-							inUse,
-						);
-						if (refused !== undefined) return refused;
-					}
-					return undefined;
-				}
-				const mine = own.find((entry) =>
-					sameSupply(supplied, {
-						id: entry.entry.id,
-						organization: entry.organization,
-					}),
-				);
-				return mine === undefined
-					? `${supplied.id} is not available to this project.`
-					: refusalText(
-							mine.name,
-							mine.entry.title,
-							{ ...mine, decided: true },
-							inUse,
-						);
-			};
+			const own = holds ? ownEntries(governors, installed, suppliers) : [];
+			const ruling = rulingOf(
+				governors,
+				offeredProviders(registry),
+				own,
+				decisionId,
+			);
 			return governRegistry(registry, definitionsOf(own), (id, resource) => {
 				const organization = own.find(
 					({ entry }) => entry.id === id,

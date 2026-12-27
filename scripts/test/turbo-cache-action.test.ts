@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { TURBO_CACHE_API_PATTERN, TurboCacheSchema } from "@hobo/ci-gh-actions";
+import { TURBO_CACHE_API_PATTERN, TurboCacheSchema } from "#hobo/ci-gh-actions";
 import { testRunner } from "./support/test-runner.ts";
 
 const { afterAll, describe, it } = await testRunner();

@@ -1,10 +1,3 @@
-// @hobo/hobo — the REAL Vercel Create Deployment client (composition/app layer).
-//
-// This forms the request for Vercel's Create Deployment endpoint and parses the
-// deployment URL back out. It is the ONE cloud actually reachable from HoBo's own
-// pipeline: when `VERCEL_TOKEN` is present, `hobo up` drives this against the live
-// API; when absent, compose falls back to the in-memory Pulumi-backed provider.
-//
 // Grounded in Vercel's REST API — Create a new deployment:
 //   POST https://api.vercel.com/v13/deployments
 //   Authorization: Bearer <token>
@@ -12,9 +5,6 @@
 //   body: { name, project?, files:[{file,data,encoding}], target?, projectSettings? }
 //   (docs: vercel.com/docs/rest-api/reference/endpoints/deployments/create-a-new-deployment)
 //
-// Create Deployment answers 404 `{"error":{"code":"not_found","message":"Project
-// not found"}}` when the project it names does not exist. For that case,
-// `createProject` calls Create a new project:
 //   POST https://api.vercel.com/v9/projects   body: { name }
 //   (409 `{"error":{"code":"conflict",...}}` when the name is taken)
 //   (docs: vercel.com/docs/rest-api/reference/endpoints/projects/create-a-new-project,
@@ -293,17 +283,6 @@ export class VercelPromotionUnconfirmedError extends Error {
 		this.name = "VercelPromotionUnconfirmedError";
 		this.observedProduction = observedProduction;
 	}
-}
-
-// Create Deployment's answer when the project it names does not exist: 404,
-// `{"error":{"code":"not_found","message":"Project not found"}}`.
-export function isProjectNotFound(error: Error): boolean {
-	return (
-		error instanceof VercelApiError &&
-		error.status === 404 &&
-		error.code === "not_found" &&
-		/project not found/iu.test(error.apiMessage ?? "")
-	);
 }
 
 export interface VercelClientOptions {
@@ -871,49 +850,12 @@ async function failure(
 	);
 }
 
-// `text` cut at `limit` characters, a `…` marking the cut, as
-// `redactProviderText` cuts.
-function cutText(text: string, limit: number): string {
-	return text.length > limit ? `${text.slice(0, limit)}…` : text;
-}
-
-// The most of the 409's reason the note carries. With it the note is at most
-// 256 characters, so the deployment refusal always keeps 243 of its own.
-const CONFLICT_REASON_LIMIT = 200;
-
-// The refusal of a deployment sent again after its project's create was
-// answered 409 `conflict`: the same refusal, its message followed by a note
-// naming that 409 and its reason (cut at CONFLICT_REASON_LIMIT). The note is
-// kept whole and the refusal's own message is cut to the room left, so the
-// message stays within REFUSAL_TEXT_LIMIT plus a `…`. Both parts are refusal
-// text already.
-export function afterConflict(
-	error: VercelApiError,
-	conflict: VercelProjectResult,
-): VercelApiError {
-	const reason =
-		conflict.conflictMessage === undefined
-			? ""
-			: `: ${cutText(conflict.conflictMessage, CONFLICT_REASON_LIMIT)}`;
-	const note = `(after create project was answered HTTP 409 conflict${reason})`;
-	const room = REFUSAL_TEXT_LIMIT - note.length - 1;
-	return new VercelApiError(
-		`${cutText(error.message, room)} ${note}`,
-		error.status,
-		error.code,
-		error.apiMessage,
-	);
-}
-
 // The JSON object a 2xx answer carries, or `{}` when it carries something else.
 async function payloadOf(response: VercelFetchResponse): Promise<JsonObject> {
 	const parsed = await response.json();
 	return isJsonObject(parsed) ? parsed : {};
 }
 
-// A team id as every entry point takes it (`createVercelClient`'s and
-// `createVercelDeployProvider`'s `teamId`, and `selectIacProvider`'s
-// environment): trimmed, and empty or blank as none.
 export function normalizeVercelTeamId(
 	teamId: string | undefined,
 ): string | undefined {

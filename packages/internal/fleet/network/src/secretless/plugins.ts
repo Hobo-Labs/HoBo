@@ -1,123 +1,36 @@
-/**
- * Extensible secretless protocol plugins (ADR-0027).
- * First-class: postgres, tcp, mysql, redis. Plugin interface is open for more.
- */
-import { createHash } from "node:crypto";
+import type { Duplex } from "node:stream";
 import { createExtensionRegistry } from "@hobo/core";
+import { postgresPlugin } from "./postgres.js";
+import type { SecretlessFailureReason, SessionInput } from "./session.js";
+import { tcpPlugin } from "./tcp.js";
 
-export type SecretlessProtocolId =
-	| "postgres"
-	| "tcp"
-	| "mysql"
-	| "redis"
-	| (string & {});
+export type SecretlessProtocolId = "postgres" | "tcp" | (string & {});
 
-export type ProtocolPlugin = Readonly<{
+type ProtocolPluginBase = Readonly<{
 	id: SecretlessProtocolId;
-	/** Default local base port for leases of this protocol. */
-	defaultBasePort: number;
-	/**
-	 * Perform mediated handshake using closed-over credential.
-	 * Must never return the credential or include it in outputs.
-	 */
-	handshake: (input: {
-		targetRef: string;
-		credentialMaterial: string;
-		localEndpoint: string;
-	}) => {
-		ok: boolean;
-		bytesProxied: number;
-		protocol: SecretlessProtocolId;
-		credentialExposedToWorkload: false;
-	};
+	checkTarget: (targetRef: string) => void;
+	refusal?: (reason: SecretlessFailureReason) => Buffer;
 }>;
 
-function hashHandshake(
-	protocol: string,
-	targetRef: string,
-	credentialMaterial: string,
-): number {
-	const h = createHash("sha256")
-		.update(protocol)
-		.update(targetRef)
-		.update(credentialMaterial)
-		.digest();
-	return 32 + ((h[0] ?? 0) % 96);
-}
+export type CredentialedProtocolPlugin = ProtocolPluginBase &
+	Readonly<{
+		credential: "required";
+		openSession: (
+			input: SessionInput & Readonly<{ credentialMaterial: string }>,
+		) => Promise<Duplex | null>;
+	}>;
 
-export const postgresPlugin: ProtocolPlugin = Object.freeze({
-	id: "postgres",
-	defaultBasePort: 15432,
-	handshake(input) {
-		return {
-			ok: true,
-			bytesProxied: hashHandshake(
-				"postgres",
-				input.targetRef,
-				input.credentialMaterial,
-			),
-			protocol: "postgres",
-			credentialExposedToWorkload: false as const,
-		};
-	},
-});
+export type OpenProtocolPlugin = ProtocolPluginBase &
+	Readonly<{
+		credential: "none";
+		openSession: (input: SessionInput) => Promise<Duplex | null>;
+	}>;
 
-export const tcpPlugin: ProtocolPlugin = Object.freeze({
-	id: "tcp",
-	defaultBasePort: 19000,
-	handshake(input) {
-		return {
-			ok: true,
-			bytesProxied: hashHandshake(
-				"tcp",
-				input.targetRef,
-				input.credentialMaterial,
-			),
-			protocol: "tcp",
-			credentialExposedToWorkload: false as const,
-		};
-	},
-});
-
-export const mysqlPlugin: ProtocolPlugin = Object.freeze({
-	id: "mysql",
-	defaultBasePort: 13306,
-	handshake(input) {
-		return {
-			ok: true,
-			bytesProxied: hashHandshake(
-				"mysql",
-				input.targetRef,
-				input.credentialMaterial,
-			),
-			protocol: "mysql",
-			credentialExposedToWorkload: false as const,
-		};
-	},
-});
-
-export const redisPlugin: ProtocolPlugin = Object.freeze({
-	id: "redis",
-	defaultBasePort: 16379,
-	handshake(input) {
-		return {
-			ok: true,
-			bytesProxied: hashHandshake(
-				"redis",
-				input.targetRef,
-				input.credentialMaterial,
-			),
-			protocol: "redis",
-			credentialExposedToWorkload: false as const,
-		};
-	},
-});
+export type ProtocolPlugin = CredentialedProtocolPlugin | OpenProtocolPlugin;
 
 const DEFAULT_PLUGINS: readonly ProtocolPlugin[] = Object.freeze([
 	postgresPlugin,
 	tcpPlugin,
-	mysqlPlugin,
-	redisPlugin,
 ]);
 
 export interface ProtocolPluginRegistry {

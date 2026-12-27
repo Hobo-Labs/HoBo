@@ -7,9 +7,15 @@ import { fromJson, toJson } from "@bufbuild/protobuf";
 import type { BindleDefinition } from "@hobo-labs/sdk";
 import { z } from "zod";
 import {
+	checkIsolatedLocalNetwork,
+	checkPublishedLocalNetwork,
 	type ParsedLocalContainerApproval,
 	parseLocalContainerApproval,
 } from "./_generated/cue/localcontainers/parse.js";
+import type {
+	IsolatedLocalNetwork,
+	PublishedLocalNetwork,
+} from "./_generated/cue/localcontainers/types.js";
 import { LocalContainerApprovalSchema } from "./_generated/local_container_approval_pb.js";
 import { parseJsonValue } from "./json.js";
 
@@ -75,10 +81,7 @@ const service = z.strictObject({
 });
 const composeSchema = z.strictObject({
 	services: z.record(serviceName, service),
-	networks: z.record(
-		serviceName,
-		z.strictObject({ internal: z.literal(true).optional() }),
-	),
+	networks: z.record(serviceName, z.json()),
 	volumes: z.record(serviceName, z.strictObject({})),
 });
 const dependency = z.strictObject({
@@ -94,6 +97,26 @@ const dependency = z.strictObject({
 		})
 		.optional(),
 });
+type LocalNetwork = IsolatedLocalNetwork | PublishedLocalNetwork;
+type Compose = Omit<z.infer<typeof composeSchema>, "networks"> & {
+	networks: Record<string, LocalNetwork>;
+};
+export function isIsolated(
+	network: LocalNetwork,
+): network is IsolatedLocalNetwork {
+	return "internal" in network;
+}
+export class ExposedLocalNetworkError extends Error {
+	readonly remediation = [
+		'In local.compose.json, set `"internal": true` and the driver options `com.docker.network.bridge.gateway_mode_ipv4` and `com.docker.network.bridge.gateway_mode_ipv6` to `isolated` on every private network, or update the Bindle to a version that does.',
+		"Run `hobo down`, approve the new local.compose.json, then run `hobo up`. HoBo creates the networks again. Stored data is kept.",
+	];
+	constructor(network: string) {
+		super(
+			`Network ${network} in local.compose.json does not keep other accounts on this computer away from its containers.`,
+		);
+	}
+}
 export const socketPath = "/var/run/docker.sock";
 export function fingerprint(value: string) {
 	return createHash("sha256").update(value).digest("hex");
@@ -161,7 +184,6 @@ export async function readContainerApproval(
 	const digest: `sha256:${string}` = `sha256:${fingerprint(raw)}`;
 	return { approval, id, digest, projectName };
 }
-type Compose = z.infer<typeof composeSchema>;
 const publicOriginVariable = "${HOBO_PUBLIC_ORIGIN}";
 
 export function publishedPort(plan: Compose) {
@@ -172,13 +194,28 @@ export function publishedPort(plan: Compose) {
 	return Number(binding.split(":")[1]);
 }
 
+function isolatedNetworks(
+	declared: z.infer<typeof composeSchema>["networks"],
+): Compose["networks"] {
+	return Object.fromEntries(
+		Object.entries(declared).map(([key, network]) => {
+			const isolated = checkIsolatedLocalNetwork(network);
+			if (isolated.ok) return [key, isolated.value];
+			const published = checkPublishedLocalNetwork(network);
+			if (published.ok) return [key, published.value];
+			throw new ExposedLocalNetworkError(key);
+		}),
+	);
+}
+
 export async function readApprovedCompose(
 	directory: string,
 	approval: ParsedLocalContainerApproval,
 ) {
 	const raw = await readFile(join(directory, "local.compose.json"), "utf8");
 	requireMatch(fingerprint(raw) === approval.composeSha256);
-	const plan = composeSchema.parse(JSON.parse(raw));
+	const { networks, ...declared } = composeSchema.parse(JSON.parse(raw));
+	const plan = { ...declared, networks: isolatedNetworks(networks) };
 	requireMatch(
 		(approval.destination?.adoptedVolumes ?? []).every((key) =>
 			Object.hasOwn(plan.volumes, key),
@@ -217,7 +254,7 @@ async function authorizeBindings(
 			const network = plan.networks[key];
 			requireMatch(
 				Object.hasOwn(plan.networks, key) &&
-					(network?.internal === true || spec.ports !== undefined),
+					((network && isIsolated(network)) || spec.ports !== undefined),
 			);
 		}
 		for (const binding of spec.volumes ?? []) {

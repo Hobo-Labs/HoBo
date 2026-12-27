@@ -173,7 +173,7 @@ oracleProperty({
 		statement:
 			"For every host history, a hold uses available money, minutes and a slot once; settlement replaces it with actual usage, and replay preserves the next admission.",
 		authority:
-			"packages/internal/ci/README.md, Lease stores and Apply routing and budgets",
+			"packages/internal/ci/core/README.md, Lease stores and Apply routing and budgets",
 		limits:
 			"One provider and budget period, quarter-minute host billing, fixed snapshot, and the local SQLite lease store.",
 	},
@@ -464,7 +464,7 @@ oracleProperty({
 		statement:
 			"For every two queued jobs, the first job's exclusive deadline expires only its demand. The second job can reserve until its own deadline. An observed running job keeps its host funded after expiry, including when GitHub chooses a different job. Journal replay preserves the assignment and hold.",
 		authority:
-			"packages/internal/ci/README.md, Apply routing and budgets and Lease stores",
+			"packages/internal/ci/core/README.md, Apply routing and budgets and Lease stores",
 		limits:
 			"One funded GitHub offer and a verified assignment before host startup.",
 	},
@@ -830,7 +830,7 @@ oracleProperty({
 	law: {
 		statement:
 			"A queue receipt takes its time budget from the account owning its repository ID, installation and case-insensitive repository name. A mismatched receipt cannot inherit a sibling's budget.",
-		authority: "packages/internal/ci/README.md, Apply routing and budgets",
+		authority: "packages/internal/ci/core/README.md, Apply routing and budgets",
 		limits: "Two connected accounts, one with a queue-duration limit.",
 	},
 	histories: [
@@ -918,7 +918,7 @@ oracleProperty({
 	law: {
 		statement:
 			"Only the linked account can reserve. Completed or assigned demand cannot re-enter the queue. A retry reuses its existing host while that host is unassigned or names this job, even before GitHub reports it in progress.",
-		authority: "packages/internal/ci/README.md, Lease stores",
+		authority: "packages/internal/ci/core/README.md, Lease stores",
 		limits:
 			"One original demand plus a runner which GitHub may give to another job.",
 	},
@@ -1034,7 +1034,7 @@ oracleProperty({
 		statement:
 			"Expiry uses the stored deadline, leaves neighboring hosts funded and records one terminal event per demand. Missing deadlines and invalid times cannot authorize expiry. Naming a revision without a matching active configuration gives a revision conflict and leaves the pending demand and journal intact.",
 		authority:
-			"packages/internal/ci/README.md, Apply routing and budgets; Lease stores",
+			"packages/internal/ci/core/README.md, Apply routing and budgets; Lease stores",
 		limits:
 			"Unconfigured queued demand, or an account-local host and two jobs separated by one identity field.",
 	},
@@ -1199,7 +1199,7 @@ oracleProperty({
 		statement:
 			"A retry keeps its earliest funded deadline and increments its attempt. Changing the repository, job or run attempt starts a new demand.",
 		authority:
-			"docs/design/shared-budget-policy.md, CI-local constraints; packages/internal/ci/README.md, Lease stores",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, CI-local constraints; packages/internal/ci/core/README.md, Lease stores",
 		limits:
 			"One cancelled reservation persisted before a queue event, rebuilt before the next admission.",
 	},

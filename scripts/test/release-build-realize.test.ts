@@ -7,6 +7,7 @@
  * offline worlds (the distribution-spec registry and the GitHub REST world the
  * resolvers' contract tests run against).
  */
+
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -25,6 +26,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseBuildBlockedError } from "#hobo/cd-release";
 import { camps } from "../../deploy/release/train.delivery.ts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
 	HOBO_CLI_DIST,
@@ -51,6 +53,10 @@ import {
 	qualifySiteRelease,
 } from "../release/deploy-site.mts";
 import { slow } from "./support/slow.ts";
+
+readsLiveTree(
+	"packages/internal/providers/cloud/{github,npm}/{contracts,test/fixtures}/**",
+);
 
 const ROOT = join(import.meta.dirname, "..", "..");
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";

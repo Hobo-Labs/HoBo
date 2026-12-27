@@ -12,7 +12,6 @@ export {
 	type CatalogAuthority,
 	openCatalogAuthority,
 	type PlanningScope,
-	type SuppliedProvider,
 	suppliedBy,
 } from "./authority.js";
 export {
@@ -20,6 +19,8 @@ export {
 	type ListedEntry,
 	type OrganizationCatalog,
 	openCatalogs,
+	type ProviderRuling,
 } from "./catalogs.js";
 export { CatalogError, type CatalogErrorCode } from "./errors.js";
 export { catalogStream } from "./events.js";
+export type { DecisionId, SuppliedProvider } from "./ruling.js";

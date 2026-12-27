@@ -6,11 +6,8 @@ import {
 	parseBoundaryContract,
 } from "./contract-ir.js";
 
-// public-contract: can-deploy compatibility gate schema version.
 export const CAN_DEPLOY_SCHEMA_VERSION = "hobo.can-deploy/v1";
-// public-contract: compat gate passed fact name.
 export const COMPAT_GATE_PASSED = "compat.GatePassed";
-// public-contract: compat gate failed fact name.
 export const COMPAT_GATE_FAILED = "compat.GateFailed";
 
 export interface ResourcePlanRef {
@@ -24,7 +21,7 @@ export interface DeploymentPlanInput {
 	resources: ResourcePlanRef[];
 }
 
-// domain-view: parsed deployed-state snapshot; wire form is CanDeployResult inputs in data-models/contracts.proto.
+// domain-view:
 export interface DeployedContractState {
 	contracts: BoundaryContract[];
 }
@@ -42,7 +39,7 @@ export interface CompatibilityMatrixRow {
 	compatible: boolean;
 }
 
-// domain-view: parsed can-deploy verdict; wire form is CanDeployResult in data-models/contracts.proto.
+// domain-view:
 export interface CanDeployResult {
 	schemaVersion: typeof CAN_DEPLOY_SCHEMA_VERSION;
 	ok: boolean;

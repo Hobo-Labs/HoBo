@@ -18,6 +18,7 @@
 	],
 	"include": [
 		"scripts/checks/model-mapper/*.mts",
+		"scripts/checks/model-contracts.mts",
 		"packages/internal/providers/iac/alchemy/data-models/*",
 		"packages/internal/providers/ci/gh-actions/data-models/*"
 	]

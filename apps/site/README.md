@@ -3,6 +3,10 @@
 The GitHub Pages site for HoBo: landing page, developer docs, and agent docs, served at
 <https://hobo-labs.github.io/HoBo/>.
 
+Search matches all words in any order across page titles, sections and paths.
+The results count updates as you type. Copy the search URL to share the filter
+or return to it later. The 404 page also links to search.
+
 Built with [Astro](https://astro.build) in static output mode — no client-side framework.
 `build.inlineStylesheets` is `always`, so each page carries its own styles. One lost
 stylesheet request, or a page restored from an older release, cannot leave it unstyled.
@@ -308,6 +312,10 @@ come from the same listings. The page can run only the apps in
 `src/lib/examples/live/types.ts`, so the build stops if a listing names another
 anchor. HoBo never publishes to a target that its listing marks unknown or
 unsupported. The target shows **Not ready**.
+
+A listing with a `developer` section also shows how to start it, the answers to
+expect, how to fix each failure, its cost, claim deadlines and cleanup. The
+answers come from the offline example, so they never count as a test.
 
 `scripts/test/nod-claims.test.ts` reads the listings as well as the site’s own
 Nod copy. It fails if either says that Nod monitors websites.
@@ -734,6 +742,17 @@ Notes:
 
 Pages freshness checks compare changes since the deployed commit against the site workflow’s sparse checkout and materialized inputs, including shared packages, docs, and examples. Unknown checkout configuration triggers a deploy.
 
+## Community apps
+
+Apps in `examples/try-site/community` appear under **Community apps** in the
+same menu. The page shows how to install each one but never runs it. Each says
+**Not verified by HoBo**. The
+build stops if an app's ID is already used on the page. To add one, follow
+[Contribute an app](../../examples/README.md#contribute-an-app).
+
+`pnpm --filter @hobo/site examples:validate` checks these listings too, and
+names the file and field of each problem.
+
 ## Contributing a browser example
 
 Set a source's `meta.json` visibility to `private` or its `retired` flag to true to exclude it from the catalog before its code, topology or handlers are read.
@@ -757,6 +776,28 @@ Omit an unverified journey. Remove its evidence and reopen its tracking issue im
 Run `z3 apps/site/model/Journey.smt2` from the root. Expect `sat` for a feasible four-of-five release and `unsat` for a counterexample to the arithmetic and safety rule. The abstract model treats evidence eligibility as an input. Package tests cover actual review selection, independent failure, duplicate participants and the safety rule over bounded cohorts. The gate checks recorded outcomes. It cannot authenticate human observations.
 
 Example runtime resources and the connection sign-in form are built from entries, so keys such as `__proto__` stay data.
+
+### Publish a recording of Nod's first use
+
+`/HoBo/guide/nod/` shows "Not recorded yet" until `src/evidence/nod-first-use/`
+holds a recording. The folder contains `recording.json` (see
+`data-models/first_use_recording.cue`), `walkthrough.mp4`, `captions.vtt` and one
+`step-<name>.png` for each of the eight steps. Follow the
+[recording runbook](../../docs/runbooks/applications/nod-first-use-recording.md)
+and check the files while they are still in a private folder:
+
+```sh
+pnpm --filter @hobo/site first-use:check /absolute/private/folder
+```
+
+The site build runs the same check and fails on a recording that doesn't pass.
+The page shows a recording only for the guide version, Nod revision and bundle it
+was made with, and only until its retest date. The bundle must be the `target` in
+`examples/nod/src/public-release.json`.
+
+After you repeat the guide's steps, update `guide` in
+`src/lib/examples/nod-first-use.ts` with the new date and revisions, and correct
+the "Checked" lines on the page. Raise `version` when a step changes.
 
 ### Approve the checkout run
 

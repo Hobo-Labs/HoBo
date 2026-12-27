@@ -1,13 +1,3 @@
-/**
- * The policy IR parse boundary.
- *
- * Everything in this module exists so that a decision can be re-derived and
- * re-checked later: `inputHash` binds a decision to the exact request it
- * answered, and canonical JSON is what makes that hash stable across encoders.
- * A branch that is wrong here does not produce a crash — it produces an
- * *evidence trail that does not prove what it claims*, which is the failure
- * each assertion below is written against.
- */
 import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
@@ -47,7 +37,6 @@ function request<Overrides extends object>(overrides?: Overrides) {
 	};
 }
 
-/** Assert the thrown error is the typed parse error with this code and path. */
 function expectRejection(
 	run: () => void,
 	code: string,
@@ -56,11 +45,6 @@ function expectRejection(
 	try {
 		run();
 	} catch (error) {
-		// The typed error is the contract: callers branch on `code` to decide
-		// whether a request is retryable or terminal, and `path` is what a CLI
-		// prints to tell an operator *which* field to fix. A bare `Error` — or a
-		// TypeError from an unguarded property read — would satisfy a plain
-		// `toThrow()` while giving callers nothing to branch on.
 		expect(error).toBeInstanceOf(PolicyIrValidationError);
 		const typed = error as PolicyIrValidationError;
 		expect(typed.code).toBe(code);
@@ -73,9 +57,6 @@ function expectRejection(
 
 describe("vocabularies", () => {
 	it("pins the closed vocabularies the rest of the platform switches on", () => {
-		// These arrays are the wire contract. Adding a member is a schema change;
-		// silently dropping one would make previously-valid stored decisions
-		// unparseable on replay.
 		expect(SUBJECT_KINDS).toEqual(["user", "service", "agent", "system"]);
 		expect(PHASES).toEqual([
 			"author",
@@ -108,8 +89,6 @@ describe("vocabularies", () => {
 	});
 
 	it("freezes them so a consumer cannot widen the vocabulary at runtime", () => {
-		// A pack that pushed onto EFFECTS would make an unknown effect parse
-		// successfully for every other consumer in the process.
 		expect(Object.isFrozen(EFFECTS)).toBe(true);
 		expect(Object.isFrozen(PHASES)).toBe(true);
 		expect(Object.isFrozen(SUBJECT_KINDS)).toBe(true);
@@ -122,8 +101,6 @@ describe("PolicyIrValidationError", () => {
 		const err = new PolicyIrValidationError("bad-thing", "why", "$.a.b");
 		expect(err.message).toBe("bad-thing at $.a.b: why");
 		expect(err.name).toBe("PolicyIrValidationError");
-		// The default matters: an error raised at the document root must still
-		// print a location rather than "undefined".
 		expect(new PolicyIrValidationError("c", "m").path).toBe("$");
 	});
 });
@@ -132,9 +109,6 @@ describe("parseDecisionRequest", () => {
 	it("parses a minimal request and stamps a canonical inputHash", () => {
 		const parsed = parseDecisionRequest(request());
 		expect(parsed.inputHash).toMatch(/^sha256:[a-f0-9]{64}$/u);
-		// Absent context becomes `{}`, not `undefined`. If it stayed undefined the
-		// hash would depend on whether the caller spelled the key, so two
-		// identical requests would produce two different evidence trails.
 		expect(parsed.context).toEqual({});
 		expect(parsed.inputHash).toBe(
 			parseDecisionRequest(request({ context: {} })).inputHash,
@@ -142,8 +116,6 @@ describe("parseDecisionRequest", () => {
 	});
 
 	it("createDecisionRequest is parseDecisionRequest", () => {
-		// The alias exists for readability at call sites; if it ever diverged,
-		// requests built one way would hash differently from the other.
 		expect(createDecisionRequest(request())).toEqual(
 			parseDecisionRequest(request()),
 		);
@@ -158,9 +130,6 @@ describe("parseDecisionRequest", () => {
 	it("accepts a null-prototype object but rejects a class instance", () => {
 		const bare = Object.assign(Object.create(null), request());
 		expect(() => parseDecisionRequest(bare)).not.toThrow();
-		// `isPlainObject` deliberately excludes exotic objects: a Date or a class
-		// instance would serialize through `JSON.stringify` in a way this module's
-		// canonicalizer never sees, so the hash would not be reproducible.
 		class Req {}
 		expectRejection(
 			() => parseDecisionRequest(Object.assign(new Req(), request())),
@@ -190,10 +159,6 @@ describe("parseDecisionRequest", () => {
 			"missing-subject",
 			"$.subject",
 		);
-		// `Object.hasOwn` and not a truthiness check: an explicit
-		// `subject: undefined` is a *present* key and falls through to the
-		// subject parser, which reports the shape problem instead. Collapsing the
-		// two would hide "you forgot to say who is asking" behind a generic error.
 		expectRejection(
 			() => parseDecisionRequest(request({ subject: undefined })),
 			"expected-object",
@@ -218,8 +183,6 @@ describe("parseDecisionRequest", () => {
 
 	it("accepts every declared subject kind", () => {
 		for (const kind of SUBJECT_KINDS) {
-			// Agents and system subjects are the ones guardrail packs key on; a
-			// vocabulary that parsed only `user` would make agent policy dead code.
 			expect(
 				parseDecisionRequest(request({ subject: { kind, id: "s" } })).subject
 					.kind,
@@ -240,9 +203,6 @@ describe("parseDecisionRequest", () => {
 		);
 		expect(parsed.subject.roles).toEqual(["admin"]);
 		expect(parsed.subject.scopes).toEqual(["camp:write"]);
-		// Roles and scopes are what a pack compares against. A numeric member
-		// would never equal any policy's string role and would silently fail open
-		// or closed depending on the pack.
 		expectRejection(
 			() =>
 				parseDecisionRequest(
@@ -263,9 +223,6 @@ describe("parseDecisionRequest", () => {
 
 	it("omits roles and scopes entirely when not supplied", () => {
 		const parsed = parseDecisionRequest(request());
-		// Absent, not `[]`: an empty array would read as "this subject has no
-		// roles" to a pack that distinguishes the two, and it would change the
-		// hash of a request that never mentioned roles.
 		expect(Object.hasOwn(parsed.subject, "roles")).toBe(false);
 		expect(Object.hasOwn(parsed.subject, "scopes")).toBe(false);
 	});
@@ -292,9 +249,6 @@ describe("parseDecisionRequest", () => {
 	});
 
 	it("rejects a malformed delegatedBy", () => {
-		// Delegation is the audit link from an agent's action back to the human
-		// accountable for it. An unvalidated one produces an evidence trail that
-		// names a principal nobody can resolve.
 		expectRejection(
 			() =>
 				parseDecisionRequest(
@@ -373,9 +327,6 @@ describe("parseDecisionRequest", () => {
 		const b = parseDecisionRequest(
 			request({ context: { alpha: { a: 1, b: 2 }, zeta: 1 } }),
 		);
-		// Two encoders that emit the same object in different orders must produce
-		// the same evidence hash, or a decision replayed from storage would be
-		// reported as answering a different request than it did.
 		expect(a.inputHash).toBe(b.inputHash);
 		expect(Object.keys(a.context.alpha)).toEqual(["a", "b"]);
 	});
@@ -420,9 +371,6 @@ describe("parseDecisionRequest", () => {
 			"invalid-json-value",
 			"$.context.d",
 		);
-		// `JSON.stringify` would happily turn NaN into `null` and drop the
-		// undefined key, producing a hash over a *different* request than the
-		// caller supplied. Rejecting is what keeps the hash honest.
 	});
 
 	it("keeps null, booleans, numbers, strings and nested arrays in context", () => {
@@ -431,8 +379,6 @@ describe("parseDecisionRequest", () => {
 				context: { n: null, b: false, i: 0, s: "", arr: [1, [2, { k: "v" }]] },
 			}),
 		);
-		// `0`, `false` and `""` are all falsy; a canonicalizer written with
-		// truthiness checks would drop them and change the hash.
 		expect(parsed.context).toEqual({
 			n: null,
 			b: false,
@@ -451,20 +397,11 @@ describe("parseDecisionRequest", () => {
 	});
 
 	it("accepts a context that is an array, and hashes it as one", () => {
-		// Pinning what actually happens rather than what I expected. `context` is
-		// only required to be a JSON *value*, so an array passes the canonicalizer,
-		// and `assertDataClassifications` returns early because an array has no
-		// own `dataClassifications` key. Nothing today sends one, but the hash is
-		// still well defined, so this is a tolerated shape rather than a hole: the
-		// classification guard cannot be bypassed by wrapping the key in an array,
-		// because an array simply has no such key to read.
 		const parsed = parseDecisionRequest(request({ context: [1, 2] }));
 		expect(parsed.context).toEqual([1, 2]);
 		expect(parsed.inputHash).not.toBe(
 			parseDecisionRequest(request()).inputHash,
 		);
-		// A scalar context is likewise accepted; the only thing rejected is a
-		// value that is not JSON at all.
 		expect(parseDecisionRequest(request({ context: "eu" })).context).toBe("eu");
 		expectRejection(
 			() => parseDecisionRequest(request({ context: () => 1 })),
@@ -486,8 +423,6 @@ describe("dataClassifications (ADR-0146)", () => {
 	});
 
 	it("ignores a context with no dataClassifications key at all", () => {
-		// Most requests carry none. The guard must be opt-in, or every existing
-		// caller would start failing.
 		expect(() =>
 			parseDecisionRequest(request({ context: { other: 1 } })),
 		).not.toThrow();
@@ -513,9 +448,6 @@ describe("dataClassifications (ADR-0146)", () => {
 			"unknown-data-classification",
 			"$.context.dataClassifications[1]",
 		);
-		// Residency packs read this key without re-parsing it (that is the point
-		// of pinning it here), so an unrecognized label reaching them would be
-		// treated as "not sensitive" and route data into the wrong jurisdiction.
 		expect(err.message).toContain("top-secret");
 	});
 
@@ -532,9 +464,6 @@ describe("inputHash", () => {
 		expect(parseDecisionRequest(request({ inputHash: hash })).inputHash).toBe(
 			hash,
 		);
-		// A caller that computed the hash itself must not be able to assert a
-		// hash the request does not actually have — that is precisely how a
-		// decision would be bound to a request it never saw.
 		expectRejection(
 			() => parseDecisionRequest(request({ inputHash: "sha256:0" })),
 			"input-hash-mismatch",
@@ -551,9 +480,6 @@ describe("inputHash", () => {
 			{ resource: { kind: "camp", id: "camp-2" } },
 			{ context: { region: "eu" } },
 		]) {
-			// Each of these is something a policy decision depends on. A hash that
-			// ignored one would let a decision made for `plan` be replayed as
-			// evidence for `apply`.
 			expect(parseDecisionRequest(request(change)).inputHash).not.toBe(base);
 		}
 	});
@@ -564,9 +490,6 @@ describe("inputHash", () => {
 	});
 
 	it("matches an independently computed sha256 of the canonical form", () => {
-		// Recomputing the digest from the documented recipe rather than from the
-		// implementation: this is what an external verifier would do to check an
-		// evidence trail, so it is the property that actually matters.
 		const req = request({ context: { b: 2, a: 1 } });
 		const expected = createHash("sha256")
 			.update(
@@ -612,9 +535,6 @@ describe("canonicalJson", () => {
 	});
 
 	it("preserves array order, which is semantic", () => {
-		// Sorting arrays too would be a plausible-looking "more canonical" change
-		// and would destroy meaning: `["read","write"]` is not `["write","read"]`
-		// for an ordered obligation list.
 		expect(canonicalJson([3, 1, 2])).toBe("[3,1,2]");
 	});
 
@@ -656,9 +576,6 @@ describe("parseDecision", () => {
 			reason: "nope",
 			evidence: decision().evidence,
 		});
-		// A decision that omits `violations` means "none", not "unknown". If these
-		// stayed undefined, `toWitDecisionRecord` would emit null lists across the
-		// component boundary and a guest would have to guess.
 		expect(parsed.violations).toEqual([]);
 		expect(parsed.mutations).toEqual([]);
 		expect(parsed.approvals).toEqual([]);
@@ -671,8 +588,6 @@ describe("parseDecision", () => {
 			"unknown-effect",
 			"$.effect",
 		);
-		// Every decision must say why. A blank reason is what turns an audit log
-		// into a list of verdicts nobody can review.
 		expectRejection(
 			() => parseDecision(decision({ reason: "" })),
 			"expected-string",
@@ -708,9 +623,6 @@ describe("parseDecision", () => {
 				decision({ obligations: [{ kind: "redact", field: "ssn" }] }),
 			).obligations,
 		).toEqual([{ field: "ssn", kind: "redact" }]);
-		// An obligation with no kind cannot be dispatched to a handler, so it
-		// would be silently dropped at enforcement time — the decision would say
-		// "allow with obligations" and nothing would enforce them.
 		expectRejection(
 			() => parseDecision(decision({ obligations: [{ field: "ssn" }] })),
 			"expected-string",
@@ -736,9 +648,6 @@ describe("parseDecision", () => {
 			`sha256:${"a".repeat(63)}`,
 			`sha256:${"a".repeat(65)}`,
 		]) {
-			// Uppercase hex is rejected too: the hash is compared with `!==`
-			// elsewhere, so accepting two spellings of the same digest would make
-			// a legitimate request look like a mismatch.
 			expectRejection(
 				() =>
 					parseDecision(
@@ -764,8 +673,6 @@ describe("parseDecision", () => {
 			"expected-array",
 			"$.evidence.policyIds",
 		);
-		// `engine` records *what decided*. Without it a replay cannot tell a
-		// rego-lite verdict from a TypeScript one, and the two need not agree.
 		expectRejection(
 			() =>
 				parseDecision(
@@ -811,14 +718,10 @@ describe("parseDecision", () => {
 			"input-hash-mismatch",
 			"$.evidence.inputHash",
 		);
-		// This is the whole point of the module: a decision presented as evidence
-		// for a request it did not answer must not parse.
 		expect(() => parseDecision(decision(), request())).not.toThrow();
 	});
 
 	it("skips the binding check when no request is supplied", () => {
-		// Reading a stored decision on its own is legitimate — the hash is still
-		// shape-checked, just not compared against anything.
 		expect(() => parseDecision(decision())).not.toThrow();
 	});
 
@@ -839,9 +742,6 @@ describe("createDecision", () => {
 			evidence: { policyIds: ["p-1"], engine: "ts" },
 		});
 		expect(built.effect).toBe("deny");
-		// The caller never supplies `inputHash` — it is derived, so a decision
-		// built this way is bound to its request by construction rather than by
-		// the author remembering to copy a digest.
 		expect(built.evidence.inputHash).toBe(
 			parseDecisionRequest(request()).inputHash,
 		);
@@ -858,8 +758,6 @@ describe("createDecision", () => {
 				inputHash: `sha256:${"0".repeat(64)}`,
 			},
 		});
-		// The spread puts `inputHash` last deliberately. If it were first, a
-		// caller could bind a decision to an arbitrary request.
 		expect(built.evidence.inputHash).not.toBe(`sha256:${"0".repeat(64)}`);
 	});
 
@@ -900,9 +798,6 @@ describe("policy IR documents", () => {
 	it("parses a document object and a document string identically", () => {
 		const fromObject = parsePolicyIrDocument(document());
 		const fromString = parsePolicyIrDocument(JSON.stringify(document()));
-		// Documents travel as text on disk and as objects in process; the two
-		// paths must agree or a stored trail would verify differently than a live
-		// one.
 		expect(fromString).toEqual(fromObject);
 	});
 
@@ -920,8 +815,6 @@ describe("policy IR documents", () => {
 
 	it("rejects a string that is not a JSON object", () => {
 		expectRejection(() => parsePolicyIrDocument("[1]"), "expected-object", "$");
-		// Malformed JSON is a SyntaxError from `JSON.parse`, not a typed
-		// rejection. Pinning it so nobody assumes the typed error covers this.
 		expect(() => parsePolicyIrDocument("{")).toThrowError(SyntaxError);
 	});
 
@@ -931,8 +824,6 @@ describe("policy IR documents", () => {
 		expect(parsePolicyIrDocument(text)).toEqual(
 			parsePolicyIrDocument(document()),
 		);
-		// Serialization must be stable: two runs producing different bytes for
-		// the same document would break content-addressed evidence storage.
 		expect(serializePolicyIrDocument(document())).toBe(text);
 	});
 });
@@ -955,9 +846,6 @@ describe("migratePolicyIrDocument", () => {
 			lifecycle: "runtime",
 			context: { region: "eu" },
 		});
-		// `lifecycle` was renamed to `phase`; a migration that forgot the rename
-		// would produce a request that fails `unknown-phase` at the far end, long
-		// after the stored document was accepted.
 		expect(migrated.phase).toBe("runtime");
 		expect(migrated.subject).toEqual({ kind: "service", id: "svc-1" });
 		expect(migrated.resource).toEqual({ kind: "bucket", id: "b-1" });
@@ -980,8 +868,6 @@ describe("migratePolicyIrDocument", () => {
 	});
 
 	it("validates the migrated result rather than trusting the old document", () => {
-		// v0 documents were written by an older validator; re-running the current
-		// one is what stops a stale vocabulary member from re-entering the system.
 		expectRejection(
 			() =>
 				migratePolicyIrDocument({
@@ -1018,8 +904,6 @@ describe("migratePolicyIrDocument", () => {
 			"unsupported-version",
 			"$.schemaVersion",
 		);
-		// The message names the version so an operator can tell "too old" from
-		// "from the future" — the remediation differs.
 		expect(err.message).toContain("hobo.policy-ir/v2");
 		expectRejection(
 			() => migratePolicyIrDocument({}),
@@ -1046,8 +930,6 @@ describe("createPolicyDecidedEvent", () => {
 			request: request(),
 			decision: decisionInput(),
 		});
-		// Subject/action/resource/phase are lifted out of `data` so a stream can
-		// be filtered without deserializing every decision body.
 		expect(event.type).toBe(POLICY_DECIDED_EVENT_TYPE);
 		expect(event.schemaVersion).toBe(V);
 		expect(event.subject).toEqual({ kind: "user", id: "u-1" });
@@ -1063,11 +945,6 @@ describe("createPolicyDecidedEvent", () => {
 			decision: decisionInput(),
 		});
 		const hash = parseDecisionRequest(request()).inputHash;
-		// Pinning the exact slice: `slice("sha256:".length, 18)` uses 18 as an
-		// absolute end index, not a length, so the id carries 11 hex characters
-		// rather than the 18 the shape suggests. That is enough to be stable and
-		// is what any stored event already uses, so this test records the real
-		// width — widening it later would change every derived id.
 		expect(event.id).toBe(`policy-decided-${hash.slice(7, 18)}`);
 		expect(event.id).toHaveLength("policy-decided-".length + 11);
 		expect(
@@ -1089,8 +966,6 @@ describe("createPolicyDecidedEvent", () => {
 	});
 
 	it("refuses to emit an event whose decision answers a different request", () => {
-		// `policy.Decided` is a terminal, never-retried event. Emitting one that
-		// cites the wrong request would poison the audit stream permanently.
 		expectRejection(
 			() =>
 				createPolicyDecidedEvent({
@@ -1118,8 +993,6 @@ describe("WIT record interop", () => {
 
 	it("converts to snake_case component fields", () => {
 		const record = toWitDecisionRecord(built());
-		// The WIT world uses snake_case; a stray camelCase field would simply be
-		// absent on the guest side rather than failing loudly.
 		expect(record.schema_version).toBe(V);
 		expect(record.effect).toBe("require-approval");
 		expect(record.evidence.policy_ids).toEqual(["p-1"]);
@@ -1131,15 +1004,11 @@ describe("WIT record interop", () => {
 	it("round-trips through the component boundary without loss", () => {
 		const original = built();
 		const restored = fromWitDecisionRecord(toWitDecisionRecord(original));
-		// This is the property that matters: a decision made in a guest component
-		// and a decision made in-process must be the same evidence.
 		expect(restored).toEqual(original);
 	});
 
 	it("re-checks the request binding on the way in and on the way out", () => {
 		const record = toWitDecisionRecord(built());
-		// A guest is untrusted: a component that returned a decision citing some
-		// other request must be rejected at the boundary, not stored.
 		expectRejection(
 			() => fromWitDecisionRecord(record, request({ action: "destroy" })),
 			"input-hash-mismatch",

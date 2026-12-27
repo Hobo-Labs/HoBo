@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { RELAY_CI_COMMANDS, RELAY_MCP_TOOLS } from "@hobo/ci-core";
+import { RELAY_CI_COMMANDS, RELAY_MCP_TOOLS } from "#hobo/ci-core";
 import {
 	CATALOG_PATH,
 	type CatalogEntry,
@@ -18,6 +18,9 @@ import {
 	readSources,
 	renderCatalog,
 } from "../ci/error-catalog.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.ts");
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 

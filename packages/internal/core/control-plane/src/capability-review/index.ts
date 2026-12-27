@@ -9,9 +9,9 @@ export type {
 	CapabilityReviewStep,
 	ReviewedVersion,
 } from "./history.js";
+export { capabilityRegistryStream } from "./journal.js";
 export {
 	type CapabilityReviews,
 	type CapabilityReviewsOptions,
-	capabilityRegistryStream,
 	openCapabilityReviews,
 } from "./reviews.js";

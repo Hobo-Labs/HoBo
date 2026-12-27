@@ -785,7 +785,25 @@ const VITEST_CONFIGS = [
 	"vitest.config.js",
 	"vitest.config.mjs",
 ];
+const VITEST_CONFIG_FLAG = /\s(?:--config|-c)(?:\s+|=)(["']?)([^\s"']+)\1/gu;
 const CONDITIONS = ["import", "node", "default", "require"];
+
+function vitestConfigsOf(
+	dir: string,
+	script: string,
+	files: ReadonlySet<string>,
+): readonly string[] {
+	return script.split(/&&|\|\||;/u).flatMap((command) => {
+		if (!/(?:^|\s)vitest(?:\s|$)/u.test(command)) return [];
+		const named = [...command.matchAll(VITEST_CONFIG_FLAG)].map((match) =>
+			posix.join(dir, match[2] ?? ""),
+		);
+		const configs =
+			named.length > 0 ? named : VITEST_CONFIGS.map((name) => `${dir}/${name}`);
+		const used = configs.find((path) => files.has(path));
+		return used === undefined ? [] : [used];
+	});
+}
 
 function withoutComments(source: string): string {
 	return source
@@ -963,6 +981,14 @@ function boundaryIdentifier(
 	);
 }
 
+const sharedEdges = new WeakMap<Repo, Map<string, Edges>>();
+
+function edgesOf(repo: Repo): Map<string, Edges> {
+	const known = sharedEdges.get(repo) ?? new Map<string, Edges>();
+	sharedEdges.set(repo, known);
+	return known;
+}
+
 export function createWalker(
 	repo: Repo,
 	changes: readonly string[] = [],
@@ -978,7 +1004,7 @@ export function createWalker(
 		for (let dir = posix.dirname(file); dir !== "."; dir = posix.dirname(dir))
 			dirs.add(dir);
 	const manifests = new Map<string, JsonObject | undefined>();
-	const edgeCache = new Map<string, Edges>();
+	const edgeCache = edgesOf(repo);
 
 	const byDir = uniqueEntries(
 		repo.workspaces,
@@ -1193,15 +1219,31 @@ export function createWalker(
 
 	const rootImports = readRootImports(repo.read("package.json"));
 
+	const onlyHelpersOf = (owner: Workspace) =>
+		changes.length > 0 &&
+		changes.every(
+			(path) =>
+				ownerOf(path) === owner &&
+				CONFORMANCE_HELPER.test(path) &&
+				isolatedTest(path),
+		);
+
+	const helperEdges = new Map<string, Edges>();
 	function edges(file: string): Edges {
-		const cached = edgeCache.get(file);
+		const owner = ownerOf(file);
+		const helperMetadata =
+			owner !== undefined &&
+			file === `${owner.dir}/src/boundaries.ts` &&
+			onlyHelpersOf(owner);
+		const known = helperMetadata ? helperEdges : edgeCache;
+		const cached = known.get(file);
 		if (cached) return cached;
-		const result = computeEdges(file);
-		edgeCache.set(file, result);
+		const result = computeEdges(file, helperMetadata);
+		known.set(file, result);
 		return result;
 	}
 
-	function computeEdges(file: string): Edges {
+	function computeEdges(file: string, helperMetadata: boolean): Edges {
 		if (!CODE.test(file)) return { files: [], dirs: [] };
 		const source = repo.read(file);
 		if (source === undefined)
@@ -1256,20 +1298,10 @@ export function createWalker(
 		const loadsWhatItNames = VITEST_CONFIGS.includes(posix.basename(file));
 		const named = new Set<string>();
 		const text = withoutComments(source);
-		const helperMetadata =
-			owner &&
-			file === `${owner.dir}/src/boundaries.ts` &&
-			changes.length > 0 &&
-			changes.every(
-				(path) =>
-					ownerOf(path) === owner &&
-					CONFORMANCE_HELPER.test(path) &&
-					isolatedTest(path),
-			);
 		if (text.includes("publish-deps.sh")) named.add(PUBLISHER);
 		const literals: { literal: string; bases: string[]; bare: boolean }[] = [];
 		for (const match of text.matchAll(PATH_LITERAL)) {
-			if (helperMetadata && boundaryIdentifier(text, match, owner.dir))
+			if (helperMetadata && owner && boundaryIdentifier(text, match, owner.dir))
 				continue;
 			const literal = match[1] ?? "";
 			const bare = BARE_DIR.test(literal);
@@ -1441,6 +1473,25 @@ export function planDependentTests(
 		return { mode: "all", reason: lanes.reason };
 	const changedSet = new Set([...changed, ...(locked?.files ?? [])]);
 	const walker = createWalker(repo, [...changedSet], relocked);
+	const testScripts = new Map<string, string>();
+	for (const ws of repo.workspaces) {
+		const scripts = walker.manifestOf(ws)?.scripts;
+		if (isObject(scripts) && isString(scripts.test))
+			testScripts.set(ws.dir, scripts.test);
+	}
+	const sharedConfigs = new Set(
+		[...testScripts]
+			.filter(([dir]) => !isManualVerificationWorkspace(dir))
+			.flatMap(([dir, test]) => vitestConfigsOf(dir, test, repo.files))
+			.filter((config) => walker.ownerOf(config) === undefined),
+	);
+	const sharedMisses = new Set<string>();
+	for (const config of sharedConfigs)
+		if (walker.reaches(config, changedSet, true, sharedMisses) !== undefined)
+			return {
+				mode: "all",
+				reason: `${config}, which packages share, reaches this change`,
+			};
 	const changedPackages = new Set<string>();
 	const supportOwners = new Set<string>();
 	const isolatedOwners = new Set<string>();
@@ -1563,9 +1614,8 @@ export function planDependentTests(
 		const misses = lenient ? lenientMisses : strictMisses;
 		if (isManualVerificationWorkspace(dir)) continue;
 		const ws = repo.workspaces.find((entry) => entry.dir === dir);
-		const scripts = ws ? walker.manifestOf(ws)?.scripts : undefined;
-		const test = isObject(scripts) ? scripts.test : undefined;
-		if (!isString(test)) continue;
+		const test = testScripts.get(dir);
+		if (test === undefined) continue;
 		const canSelectFiles = PLAIN_VITEST.test(test.trim());
 		let runtimeTests: ReadonlySet<string> | undefined;
 		const hasRuntimeFixtures = dir === COMMANDS || dir === CODEGEN;
@@ -1578,12 +1628,11 @@ export function planDependentTests(
 			full.push(dir);
 			continue;
 		}
-		const config = VITEST_CONFIGS.map((name) => `${dir}/${name}`).find((path) =>
-			repo.files.has(path),
-		);
 		if (
-			config &&
-			walker.reaches(config, changedSet, lenient, misses) !== undefined
+			vitestConfigsOf(dir, test, repo.files).some(
+				(config) =>
+					walker.reaches(config, changedSet, lenient, misses) !== undefined,
+			)
 		) {
 			full.push(dir);
 			continue;
@@ -1937,6 +1986,7 @@ const CHROMIUM_TEST_FILES = new Map([
 		[
 			"test/admin-pages.test.ts",
 			"test/application-browser.test.ts",
+			"test/audit-pages.test.ts",
 			"test/capability-pages.test.ts",
 			"test/catalog-pages.test.ts",
 			"test/console-browser.test.ts",
@@ -1945,6 +1995,7 @@ const CHROMIUM_TEST_FILES = new Map([
 			"test/marketplace-pages.test.ts",
 			"test/member-pages.test.ts",
 			"test/organization-pages.test.ts",
+			"test/project-pages.test.ts",
 		],
 	],
 	[
@@ -2265,7 +2316,7 @@ function hasGitAncestor(dir: string): boolean {
 	}
 }
 
-const MAX_SHARD_SCRATCH_PATH_BYTES = 37;
+const MAX_SHARD_SCRATCH_PATH_BYTES = 27;
 const SHARD_SCRATCH_PREFIX = "hs-";
 
 function workspaceScratchParent(preferred: string): string {

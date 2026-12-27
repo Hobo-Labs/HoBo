@@ -156,7 +156,7 @@ function activity(statement: ts.Statement | undefined, call: string) {
 	const config = make.arguments[0];
 	ok(config && ts.isObjectLiteralExpression(config));
 	const execute = config.properties.find(
-		(x) => x.name?.getText() === "execute",
+		(x) => !ts.isSpreadAssignment(x) && x.name.getText() === "execute",
 	);
 	ok(execute && ts.isPropertyAssignment(execute));
 	const expected = parse(call).statements[0];

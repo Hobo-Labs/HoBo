@@ -283,13 +283,9 @@ export interface YardFirstPlacementDeps {
 	readonly generationPolicy?: YardGenerationPolicy;
 	readonly generationQuota?: YardGenerationQuotaAuthority;
 	readonly connectors?: ReadonlyMap<string, YardGenerationConnector>;
-	/** Seed a ready local yard when inventory is empty (zero-config path). */
 	readonly seedLocalYard?: boolean;
 	readonly foldResolvers?: readonly YardEventStoreFoldResolver[];
-	/** Prior event log for crash-resume / replay. */
 	readonly priorEvents?: readonly YardEvent[];
-	/** Host-bound Gatekeeper/policy authorization. Approvals and unfulfilled
-	 * obligations cannot be turned into execution merely by affordable pricing. */
 	readonly authorizeHosting?: (input: {
 		request: BindleDeploymentRequest;
 		requestDigest: string;
@@ -306,8 +302,6 @@ export interface YardFirstPlacementDeps {
 	readonly authorizeLocalHosting?: (
 		input: LocalHostingAuthorizationContext,
 	) => LocalHostingProof | undefined | Promise<LocalHostingProof | undefined>;
-	/** Trusted whole-request quotes and the shared durable financial authority.
-	 * Estimates without an enforceable exposure bound cannot authorize hosting. */
 	readonly hostingBudget?: {
 		readonly authority: BudgetAdmissionAuthority;
 		readonly quotes: readonly HostingQuote[];
@@ -339,9 +333,7 @@ export interface YardFirstPlacementResult {
 	}[];
 	readonly generationAttemptId?: string;
 	readonly plan?: AdmittedPlan;
-	/** Durable yard.* facts emitted for this request (append-only). */
 	readonly events: readonly YardEvent[];
-	/** Fold projection after applying prior + new events. */
 	readonly foldState: YardEventStoreState;
 }
 
@@ -415,13 +407,6 @@ export async function resolveBindleDeployment(
 	}
 }
 
-/**
- * Canonical production path: Yard match → optional generation → Camp →
- * resolvers → residual resource placement under selected Yard provider only.
- *
- * All decisions append yard.* facts; inventory/generation state is the pure
- * fold of those facts (via the provider event-store fold resolver).
- */
 async function placeBindleDeployment(
 	request: BindleDeploymentRequest,
 	deps: YardFirstPlacementDeps,
@@ -429,7 +414,6 @@ async function placeBindleDeployment(
 ): Promise<YardFirstPlacementResult> {
 	const emitted: YardEvent[] = [];
 	let foldState = emptyYardEventStoreState(deps.brokerId);
-	// Replay prior events for crash-resume.
 	for (const prior of deps.priorEvents ?? []) {
 		foldState = foldYardEventStore(foldState, prior);
 	}
@@ -497,7 +481,6 @@ async function placeBindleDeployment(
 			const native: ProviderNativeSignal = {
 				providerId,
 				kind: signal.kind,
-				// SAFETY: assertion required at this I/O or test boundary.
 				payload: signal.payload as ProviderNativeSignal["payload"],
 			};
 			for (const event of resolver.normalize(native)) {
@@ -1317,7 +1300,6 @@ async function placeBindleDeployment(
 		}),
 	);
 
-	// Zero-config: seed a ready local yard via facts when inventory empty.
 	if (
 		deps.seedLocalYard !== false &&
 		Object.keys(foldState.yards).length === 0 &&
@@ -1503,7 +1485,7 @@ async function placeBindleDeployment(
 			quotaCancelUnclaimed,
 			quotaLookupCancellation,
 		];
-		// oxlint-disable-next-line anti-slop/no-runtime-typeof -- SAFETY: this host-supplied port must be callable before policy, budget or provider effects.
+		// oxlint-disable-next-line anti-slop/no-runtime-typeof
 		if (!quotaMethods.every((method) => typeof method === "function"))
 			return rejectResult(
 				foldState,
@@ -1605,7 +1587,7 @@ async function placeBindleDeployment(
 		const selectedProvision = selectedConnector.provision;
 		const selectedInspect = selectedConnector.inspect;
 		const selectedCompensate = selectedConnector.compensate;
-		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: connectors may expose this optional provider-signal extension.
+		// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 		const selectedSignals = (
 			selectedConnector as YardGenerationConnector & {
 				signalsFor?: (
@@ -1638,7 +1620,7 @@ async function placeBindleDeployment(
 					nowConnector.provision === selectedProvision &&
 					nowConnector.inspect === selectedInspect &&
 					nowConnector.compensate === selectedCompensate &&
-					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: compare the same optional extension captured above.
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 					(nowConnector as YardGenerationConnector & { signalsFor?: unknown })
 						.signalsFor === selectedSignals &&
 					deps.generationPolicy === generationPolicyInput &&
@@ -1871,7 +1853,6 @@ async function placeBindleDeployment(
 					throw new Error("budget execution claim could not be verified");
 				budgetReservation = claimed;
 				budgetExecutionClaimed = true;
-				// A durable claim may wait for a database writer past quote expiry.
 				validateHostingQuote(hostingQuote, financial.now());
 				if (!paidContextCurrent())
 					throw new Error(
@@ -2031,8 +2012,6 @@ async function placeBindleDeployment(
 			)
 				throw new Error("generation quota changed before provider operation");
 			if (inspectGenerationOnly || currentQuotaClaim?.status === "ready") {
-				// The claim may have committed before a lost provider acknowledgement.
-				// Reopening a saga must inspect that operation rather than provision again.
 				genResult = await selectedInspect.call(
 					selectedConnector,
 					genDecision.plan.attemptId,
@@ -2334,7 +2313,6 @@ async function placeBindleDeployment(
 		);
 	}
 
-	// Camp placement inside selected yard.
 	const campId = selectOrGenerateCamp(request, yard.yardId);
 	if (campId === undefined) {
 		append(
@@ -2352,7 +2330,6 @@ async function placeBindleDeployment(
 		);
 	}
 
-	// Resolvers constrained to yard provider (includes event-store slot).
 	let pins: ReturnType<typeof composeResolverPins>["pins"];
 	try {
 		({ pins } = composeResolverPins({
@@ -2369,7 +2346,6 @@ async function placeBindleDeployment(
 		);
 	}
 
-	// Residual resources: all under selected yard provider only (no cross-yard split).
 	let placements = placeResourcesUnderYard(
 		request,
 		yard.providerId,
@@ -2513,7 +2489,6 @@ async function placeBindleDeployment(
 		requestId: request.requestId,
 		brokerId: deps.brokerId,
 		selectionMode: request.yard.selectionMode,
-		// SAFETY: assertion required at this I/O or test boundary.
 		requestedLayoutHash: contentHashOf(
 			request.yard.requestedLayout,
 		) as ContentHash,
@@ -2546,7 +2521,6 @@ async function placeBindleDeployment(
 
 	const receipt: YardPlacementReceipt = Object.freeze({
 		...receiptBody,
-		// SAFETY: assertion required at this I/O or test boundary.
 		contentHash: contentHashOf(receiptBody) as ContentHash,
 	});
 

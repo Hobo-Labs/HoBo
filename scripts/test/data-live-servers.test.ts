@@ -40,6 +40,9 @@ import {
 	stopLiveServers,
 	sweep,
 } from "../ci/data-live-servers.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("packages/internal/{ci,economics,fleet}/**/test/**/*.ts");
 
 const DIGEST = "a".repeat(64);
 const POSTGRES = `postgres:16@sha256:${DIGEST}`;
@@ -732,6 +735,7 @@ describe("the workflow lane and the script agree", () => {
 		for (const [name, dir] of [
 			["@hobo/economics-broker", "packages/internal/economics/broker"],
 			["@hobo/ci-core", "packages/internal/ci/core"],
+			["@hobo/fleet-network", "packages/internal/fleet/network"],
 		] as const) {
 			const selected = new RegExp(`--filter ${name} test ([^&]+)`, "u")
 				.exec(script)?.[1]

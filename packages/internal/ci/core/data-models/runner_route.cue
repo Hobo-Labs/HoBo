@@ -4,7 +4,6 @@ import "list"
 
 #RunnerStepKey: string & =~"^[a-z0-9][a-z0-9_-]{0,79}$"
 
-// A `runs-on` label: one label, never a comma-separated list.
 #RunnerLabel:         string & =~"^[A-Za-z0-9][A-Za-z0-9_.:=/@+-]{0,199}$"
 #ConcreteRunnerLabel: #RunnerLabel & !="auto"
 
@@ -24,7 +23,6 @@ import "list"
 	autoSizeVcpus?: 2 | 4 | 8 | 16 | 32
 }
 
-// `auto` asks for the order's size; it is never mixed with a written label.
 #RunnerRelayInput: {key: #RunnerStepKey, labels: ["auto"]} | {key: #RunnerStepKey, labels: [#ConcreteRunnerLabel, ...#ConcreteRunnerLabel] & list.MaxItems(16)}
 
 #RunnerRouteRequest: {
@@ -55,7 +53,4 @@ import "list"
 
 #RunnerRouteRecord: #RunnerOrder | #RunnerRouteRequest | #RunnerRouteDecision
 
-// Fixtures under fixtures/runner_route are runner-route records; the
-// package-wide fixtures are #Ci records and are vetted against this definition
-// too.
 #RunnerRoute: *#RunnerRouteRecord | #Ci

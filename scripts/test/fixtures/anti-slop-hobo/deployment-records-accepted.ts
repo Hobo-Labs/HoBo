@@ -1,7 +1,7 @@
 import type {
 	deploymentViewProjection,
 	topologyViewProjection,
-} from "@hobo/control-plane";
+} from "#hobo/control-plane";
 import type { DeploymentRecords } from "./deployment-records.js";
 
 export type View = ReturnType<typeof deploymentViewProjection.get>;

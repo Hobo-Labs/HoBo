@@ -1,0 +1,33 @@
+---
+import { type CommunityApp, communityFacts } from "../lib/examples/app-listings";
+import "../styles/nod-data-path.css";
+import AppFacts from "./AppFacts.astro";
+
+interface Props {
+	app: CommunityApp;
+}
+const { app } = Astro.props;
+const links = [
+	{ title: `Made by ${app.contributor.name}`, url: app.contributor.url },
+	...app.notices.map(({ subject, license, url }) => ({ title: `${subject}: ${license} license`, url })),
+	{ title: `Get help with ${app.title}`, url: app.support },
+];
+---
+
+<details data-app-details={app.id} class="data-path">
+	<summary>How to install it and what it needs</summary>
+	<p>Installing this app runs the contributor’s code on your computer.</p>
+	<AppFacts facts={communityFacts(app)} />
+	<p>
+		{
+			links.map(({ title, url }, i) => (
+				<>
+					{i > 0 && "· "}
+					<a href={url} target="_blank" rel="noreferrer nofollow">
+						{title}
+					</a>{" "}
+				</>
+			))
+		}
+	</p>
+</details>

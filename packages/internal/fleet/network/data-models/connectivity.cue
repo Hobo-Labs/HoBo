@@ -35,7 +35,7 @@ package connectivity
 	local_endpoint: string & !=""
 	target_ref:     string & !=""
 	expires_at:     string & !=""
-	has_credential: true
+	has_credential: bool
 	isolation:      "shared" | "per-tenant" | "per-workload"
 	tenant_id?:     string
 	workload_id?:   string

@@ -97,7 +97,7 @@ oracleProperty({
 		statement:
 			"Renewing a published, zero-credit Sandbox price changes only its expiry. A second reservation needs the full time window and enough money after the first hold and recorded spend at both ceilings.",
 		authority:
-			"packages/ci-gh-actions/README.md, rate reattestation and Apply routing and budgets",
+			"packages/internal/providers/ci/gh-actions/README.md, rate reattestation and Apply routing and budgets",
 		limits:
 			"One native payer, a two-minute job, two slots, one live SQLite hold and a second independent job. Publication freshness, expiry, entitlement, identity, revision and funding are varied independently.",
 	},
@@ -397,7 +397,7 @@ oracleProperty({
 		statement:
 			"A published provider observation fixes its native prices, usage, allowance, expiry and source. The operator may raise the bootstrap estimate immediately. Lowering it or replacing native evidence requires a newer observation at or before publication.",
 		authority:
-			"packages/internal/ci/README.md, Sandbox pricing; packages/ci-gh-actions/README.md, observation freshness; LeaseStore.configure policy for the operator bootstrap estimate",
+			"packages/internal/ci/core/README.md, Sandbox pricing; packages/internal/providers/ci/gh-actions/README.md, observation freshness; LeaseStore.configure policy for the operator bootstrap estimate",
 		limits:
 			"One native payer, one configuration replacement and journal rebuild. The observation instants are one nanosecond apart, with an equivalent spelling at UTC+02:00.",
 	},
@@ -630,7 +630,7 @@ oracleProperty({
 		statement:
 			"Renewal begins at an existing positive configuration revision. Each committed revision and both journal events retain its full receipt timestamp after replay. A stale writer or exhausted counter leaves the price, revision and journal intact.",
 		authority:
-			"packages/internal/ci/README.md, Apply routing and budgets and ConfigurationState; packages/internal/ci/data-models/ci.cue, #ConfigurationState; CI protobuf uint32 revision",
+			"packages/internal/ci/core/README.md, Apply routing and budgets and ConfigurationState; packages/internal/ci/core/data-models/ci.cue, #ConfigurationState; CI protobuf uint32 revision",
 		limits:
 			"A fresh SQLite store or a replayed checkpoint covers initial, stale, zero, last-available and exhausted revisions while the native rate attestation itself remains valid.",
 	},

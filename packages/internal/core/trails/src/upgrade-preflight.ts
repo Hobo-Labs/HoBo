@@ -1,20 +1,3 @@
-/**
- * Upgrade & Migration Engine — M1 Dogfood/Alpha evidence surface.
- *
- * Canonical home of the promoted `upgrade-rollback-dry-run-contract` draft
- * proof (HOBO-499; scope record HOBO-430 M0 in
- * docs/design/upgrade-migration-engine.md). Delivers the four outstanding
- * rows of the "Evidence Required For M1" table as production code:
- *
- * - compatibility-input-matrix — `parseCompatibilityInputs` (the 11-field
- *   minimum input set) + `COMPATIBILITY_INPUT_MATRIX` reference fixture, one
- *   row per upgrade path class.
- * - migration-dry-run-contract — `evaluateUpgradeDryRun` + the four
- *   deterministic fixtures (clean / blocked / failed-migration /
- *   rollback-ready). A dry-run is evidence, not execution.
- * - rollback-evidence-fixture — `parseRollbackEvidence`; rollback evidence is
- *   required before an upgrade path may be described as recoverable.
- */
 import { createHash } from "node:crypto";
 import {
 	isJsonObject,
@@ -49,11 +32,6 @@ export type BackupPrerequisite =
 	| "optional-local-snapshot-present"
 	| "not-required";
 
-/**
- * The 11-field minimum compatibility input set from
- * docs/design/upgrade-migration-engine.md#compatibility-inputs. The future
- * compatibility-matrix engine consumes exactly these fields.
- */
 export interface CompatibilityInputs {
 	readonly currentVersion: string;
 	readonly targetVersion: string;
@@ -83,7 +61,6 @@ export interface RollbackEvidence {
 	readonly escalationOwner: string;
 }
 
-/** Release-notes / support handoff record (#service-ux-security-support boundaries). */
 export interface SupportHandoffRecord {
 	readonly owner: string;
 	readonly handoff: string;
@@ -344,10 +321,6 @@ export const COMPATIBILITY_INPUT_MATRIX: readonly CompatibilityInputs[] =
 		).map((row) => parseCompatibilityInputs(row)),
 	);
 
-/**
- * Scope-boundary register (policy fixture): the six Scope-Out categories from
- * HOBO-430 M0, each routed to its owning initiative.
- */
 export const UPGRADE_SCOPE_BOUNDARIES = Object.freeze([
 	Object.freeze({
 		id: "no-upgrade-execution",

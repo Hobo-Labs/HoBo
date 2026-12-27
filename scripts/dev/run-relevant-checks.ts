@@ -2,6 +2,10 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 
 import { lintPrScope } from "../checks/pr-scope.mts";
+import {
+	diskSkillTree,
+	stateMachineSelection,
+} from "../ci/state-machine-scope.mts";
 import { isCommit, reachRemedy } from "../lib/base-ref.ts";
 import {
 	type CommandInvocation,
@@ -317,6 +321,10 @@ const { checks, scopes } = wholeRepoOnly
 			includeBroadSweeps: all || finalValidation,
 			workspaceTestsCoveredExternally: externalWorkspaceTests,
 			promotion: args.has("--promotion"),
+			proofs:
+				staged || args.has("--promotion")
+					? undefined
+					: stateMachineSelection(files, diskSkillTree()),
 			pluginCheckCoveredExternally: mainCiPluginAttestationCovered,
 			pluginBuildCompleted:
 				args.has("--promotion") &&

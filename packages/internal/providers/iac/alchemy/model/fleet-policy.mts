@@ -234,7 +234,9 @@ function clockContract(source: string) {
 		const clock = pending.get(name);
 		if (clock === undefined) continue;
 		pending.delete(name);
-		const ctor = entry.heritageClauses?.[0]?.types[0]?.expression;
+		const heritage = entry.heritageClauses?.[0]?.types[0];
+		ok(heritage && ts.isExpressionWithTypeArguments(heritage));
+		const ctor = heritage.expression;
 		ok(ctor && ts.isCallExpression(ctor));
 		strictEqual(ctor.expression.getText(), "Domain.Command");
 		strictEqual(ctor.arguments[0]?.getText(), JSON.stringify(name));

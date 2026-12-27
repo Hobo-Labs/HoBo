@@ -157,7 +157,7 @@ describe("account signing keys from a supplied list (L41)", () => {
 		expect(claims.nats.authorization?.xkey).toBe(keys.xkey.getPublicKey());
 	});
 
-	it("gives the provisioned account exactly the derived scoped keys", async () => {
+	it("gives the provisioned account exactly the derived signing keys", async () => {
 		const seed = operatorSeed();
 		const keys = tenantKeys(seed, TENANT);
 		const provisioned: ClaimsData<Account> = decode(
@@ -165,7 +165,7 @@ describe("account signing keys from a supplied list (L41)", () => {
 		);
 		const supplied: ClaimsData<Account> = decode(
 			await mintAccountWithSigningKeys(keys, TENANT, seed, {
-				account: [],
+				account: [keys.accountSigning.getPublicKey()],
 				scoped: {
 					observer: [keys.scoped.observer.getPublicKey()],
 					executor: [keys.scoped.executor.getPublicKey()],

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { requireLocalDeploymentOwner } from "@hobo/cli/local-container-maintenance";
 
 import {
 	digest,
@@ -134,6 +135,7 @@ async function main() {
 	if (outbound.proxied) useProxy(outbound.variables);
 
 	const projectDir = await realpath(import.meta.dirname);
+	await requireLocalDeploymentOwner(projectDir);
 	const composePath = join(projectDir, "local.compose.json");
 	const compose = JSON.parse(await readFile(composePath, "utf8"));
 	const home = resolve(values.home);

@@ -30,7 +30,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -113,6 +113,7 @@ let projects = 0;
 function runProbes(
 	files: Readonly<Record<string, string>>,
 	env: NodeJS.ProcessEnv = {},
+	globalSetup: readonly string[] = [GLOBAL_SETUP],
 ): ProbeRun {
 	projects += 1;
 	const project = join(scratch, `project-${projects}`);
@@ -125,7 +126,7 @@ function runProbes(
 	}
 	writeFileSync(
 		join(project, "vitest.config.mjs"),
-		`export default { test: { globals: true, isolate: false, pool: "threads", fileParallelism: false, maxWorkers: 1, include: ["*.probe.test.mjs"], sequence: { sequencer: class { async shard(files) { return files; } async sort(files) { return [...files].sort((x, y) => (x.moduleId < y.moduleId ? -1 : 1)); } } }, globalSetup: [${JSON.stringify(GLOBAL_SETUP)}], setupFiles: [${JSON.stringify(SETUP)}] } };\n`,
+		`export default { test: { globals: true, isolate: false, pool: "threads", fileParallelism: false, maxWorkers: 1, include: ["*.probe.test.mjs"], sequence: { sequencer: class { async shard(files) { return files; } async sort(files) { return [...files].sort((x, y) => (x.moduleId < y.moduleId ? -1 : 1)); } } }, globalSetup: ${JSON.stringify(globalSetup)}, setupFiles: [${JSON.stringify(SETUP)}] } };\n`,
 	);
 	const vitest = join(
 		dirname(createRequire(import.meta.url).resolve("vitest/package.json")),
@@ -156,7 +157,7 @@ function runProbes(
 		status: run.status,
 		seen: readFileSync(seenFile, "utf8").split("\n").filter(Boolean),
 		temp,
-		left: readdirSync(temp).filter((name) => name.startsWith("hobo-test-home")),
+		left: readdirSync(temp),
 	};
 }
 
@@ -166,10 +167,7 @@ const WRITES = `it("writes to its home", () => { record("file"); appendFileSync(
 /** "<label> <a home inside the run's root> true" for a run whose TMPDIR is `temp`. */
 function inRoot(label: string, temp: string): RegExp {
 	const dir = temp.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-	return new RegExp(
-		`^${label} ${dir}/hobo-test-homes-[^/ ]+/home-[^/ ]+ true$`,
-		"u",
-	);
+	return new RegExp(`^${label} ${dir}/ht-[^/ ]+/home-[^/ ]+ true$`, "u");
 }
 
 describe("the throwaway HOBO_HOME", () => {
@@ -238,5 +236,33 @@ describe("the throwaway HOBO_HOME", () => {
 		expect(seen).toEqual([`file ${own} true`, `file ${own} true`]);
 		expect(existsSync(join(scratch, "ambient"))).toBe(false);
 		expect(left).toEqual([]);
+	}, 120_000);
+});
+
+const LEAKS = `import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+it("leaves a folder behind", () => {
+	const folder = mkdtempSync(join(tmpdir(), "leaked-"));
+	writeFileSync(join(folder, "key"), "x");
+	appendFileSync(process.env.SEEN_FILE, folder + "\\n");
+});
+`;
+
+describe("a temporary folder a test never removes", () => {
+	it("is gone once the run ends", () => {
+		const { status, seen, temp, left } = runProbes({ a: LEAKS });
+		expect(status).toBe(0);
+		expect(seen).toHaveLength(1);
+		expect(relative(temp, String(seen[0]))).toMatch(
+			/^ht-[^/]{6}\/leaked-[^/]{6}$/u,
+		);
+		expect(left).toEqual([]);
+	}, 120_000);
+
+	it("outlives a run without the shared setup", () => {
+		const { status, seen, temp, left } = runProbes({ a: LEAKS }, {}, []);
+		expect(status).toBe(0);
+		expect(left).toContain(relative(temp, String(seen[0])));
 	}, 120_000);
 });

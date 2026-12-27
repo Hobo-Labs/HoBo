@@ -8,8 +8,6 @@ package vercel
 	...
 }
 
-// A verified delivery on the intake topic (ADR-0179). rawBody is the signed
-// body, base64 (protobuf JSON for bytes); at most 1 MiB before encoding.
 #HostedQueueDelivery: {
 	kind!:          "delivery"
 	deliveryId:     string & =~"^[A-Za-z0-9-]{1,100}$"
@@ -30,7 +28,6 @@ package vercel
 	isolatedRequired?: bool
 }
 
-// One lease step on the lease-steps topic.
 #HostedLeaseStep: {
 	kind!:   "lease-step"
 	leaseId: string & =~"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

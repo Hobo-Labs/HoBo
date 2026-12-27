@@ -22,3 +22,7 @@ A conditional create protects each digest from concurrent writers. Uploads over 
 | S3 outcome unknown (timeouts, resets) | `artifact-backend-unavailable` "outcome is unknown" | Retry: conditional create makes a repeated put safe. Abandoned multipart uploads are aborted by the store; add a bucket lifecycle rule (`AbortIncompleteMultipartUpload` after 1 day) as a backstop. |
 | `artifact-credential-unavailable` | — | The resolver returned no `accessKeyId`/`secretAccessKey` for `credentialRef`. Fix the secret mapping. |
 | `artifact-too-large` on S3 | — | Blobs over 256 MiB cannot cross the text `HttpTransport`. Use the filesystem backend for such artifacts or reference them in their registry. |
+
+## Testing
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.

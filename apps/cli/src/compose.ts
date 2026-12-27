@@ -125,11 +125,13 @@ import {
 	requireOpenSesameSurrogate,
 	usesOpenSesameCredentials,
 } from "./credentials-opensesame.js";
+import { openHomeCatalogs } from "./home-catalogs.js";
 import { planBoundHostingAuthority } from "./hosted-billing.js";
 import {
 	createProductionHostingExecution,
 	type ProductionHostingExecutionOptions,
 } from "./hosting-execution.js";
+import { createBareMetalProvider } from "./local-provider.js";
 import { ownedTempDir } from "./owned-temp-dir.js";
 import { ownerKeys, PULUMI_STATE_KEY } from "./owner-key-vault.js";
 import {
@@ -221,6 +223,7 @@ export interface DefaultYardRuntimeOptions {
 	// inspect the event log across runs. Callers that create the runtime directly
 	// own closing `runtime.store` when done.
 	readonly dataDir?: string;
+	readonly hoboHome?: string;
 	// The @hobo/iac-pulumi adapter the deploy path drives. Defaults to a fresh
 	// real `createPulumiAutomationAdapter()` (in-memory backend). Injectable so a
 	// test can observe/spy the real adapter the composed `up`/`down` runs.
@@ -502,15 +505,6 @@ function hostCredentialResolver(
 	};
 }
 
-// The Vercel team the environment names: `VERCEL_TEAM_ID` (the name
-// `scripts/staging-cutover-demo.mts` already uses), else `VERCEL_ORG_ID`
-// (the Vercel CLI's) when it is a team id. Each is trimmed and taken as unset
-// when blank, the rule `createVercelClient` and `createVercelDeployProvider`
-// apply to their own `teamId`; `undefined` when neither names a team. The
-// Vercel resolver plane reads it, and the resolvers compare it with the
-// canonical `team_…` accountId Vercel returns, so a slug or bare `team_`
-// here would read as a different team on every later read: refuse it now,
-// before anything is sent, instead of after a create succeeded.
 function vercelTeamIdOf(
 	env: Record<string, string | undefined>,
 ): string | undefined {
@@ -710,6 +704,7 @@ function createYardRuntimeOverStore(
 			}),
 		}),
 		broker: createInProcessCredentialBroker(),
+		catalogs: openHomeCatalogs(store, options.hoboHome),
 		// Base (in-code) providers PLUS whatever `hobo add` has installed and
 		// approved in the durable registry stream — the read model the Planner
 		// matches against, rebuildable from zero (HOBO-710). The cloud verbs
@@ -718,9 +713,15 @@ function createYardRuntimeOverStore(
 			store,
 			streamId: REGISTRY_STREAM,
 			base: createRegistryFromProviders([toRegistrableProvider(cloudflare)]),
+			builtIn: defaultProviders().map(({ id }) => id),
 		}),
 	};
 }
+
+export const defaultProviders = (): readonly RegistrableProvider[] => [
+	toRegistrableProvider(createCloudflareProvider()),
+	createBareMetalProvider(),
+];
 
 export interface ProductionYardRuntimeOptions
 	extends DefaultYardRuntimeOptions {

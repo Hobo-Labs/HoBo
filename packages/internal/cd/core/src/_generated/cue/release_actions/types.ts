@@ -101,6 +101,7 @@ observedAt: number
 operationId?: ActionDigest
 reason: ReleaseActionReason
 remediation: string
+safeSetId?: string
 subjectId?: (ActionName | ActionDigest)
 v: 1
 }

@@ -58,7 +58,7 @@ function portOf(address: AddressInfo | string | null): number {
 	return address.port;
 }
 
-const root = mkdtempSync(join(tmpdir(), "hobo-l38-drivers-"));
+const root = mkdtempSync(join(tmpdir(), "d-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const logged: string[] = [];
@@ -77,7 +77,7 @@ const images = {
 function driver(
 	tier: SandboxTier,
 	oci: OciCalls = createRecordingOci(),
-	workRoot = mkdtempSync(join(root, "work-")),
+	workRoot = mkdtempSync(join(root, "w-")),
 ): SandboxDriver {
 	return createOciSandboxDriver({
 		tier,
@@ -175,7 +175,7 @@ describe("createOciSandboxDriver", () => {
 	it("removes a forwarder whose start failed", async () => {
 		const oci = createRecordingOci();
 		const removed: string[] = [];
-		const workRoot = mkdtempSync(join(root, "work-"));
+		const workRoot = mkdtempSync(join(root, "w-"));
 		await expect(
 			driver(
 				SandboxTier.S1_CONTAINER,
@@ -201,7 +201,7 @@ describe("createOciSandboxDriver", () => {
 	it("keeps a sandbox's directory when the runtime could not remove it, so recovery finds it", async () => {
 		const oci = createRecordingOci();
 		let broken = true;
-		const workRoot = mkdtempSync(join(root, "work-"));
+		const workRoot = mkdtempSync(join(root, "w-"));
 		const sandbox = await driver(
 			SandboxTier.S1_CONTAINER,
 			{
@@ -405,7 +405,7 @@ describe("createOciSandboxDriver", () => {
 
 	it("removes the container, stops the forwarder and deletes its directory on destroy", async () => {
 		const oci = createRecordingOci();
-		const workRoot = mkdtempSync(join(root, "work-"));
+		const workRoot = mkdtempSync(join(root, "w-"));
 		const make = createOciSandboxDriver({
 			tier: SandboxTier.S1_CONTAINER,
 			runtime: "recording",
@@ -429,7 +429,7 @@ describe("createOciSandboxDriver", () => {
 	});
 
 	it("cleans up when the runtime cannot start the container", async () => {
-		const workRoot = mkdtempSync(join(root, "work-"));
+		const workRoot = mkdtempSync(join(root, "w-"));
 		const make = createOciSandboxDriver({
 			tier: SandboxTier.S1_CONTAINER,
 			runtime: "recording",
@@ -579,7 +579,7 @@ describe("the forwarder container (D58)", () => {
 			cgroups: { mode: "delegated", parent: "/hobo-fleet" },
 			calls: oci,
 			images,
-			workRoot: mkdtempSync(join(root, "work-")),
+			workRoot: mkdtempSync(join(root, "w-")),
 			rootless: { uid: 1000, gid: 1000 },
 			log,
 		});
@@ -610,7 +610,7 @@ describe("createOciSandboxDrivers", () => {
 			cgroups: { mode: "sentry" },
 			calls: oci,
 			images,
-			workRoot: mkdtempSync(join(root, "work-")),
+			workRoot: mkdtempSync(join(root, "w-")),
 			rootless: { uid: 1000, gid: 1000 },
 			log,
 		});

@@ -1576,7 +1576,11 @@ the same build to both Camps. Promote to the source first, then use
 `--source-camp` for the destination. Trails verifies the copy before
 handover. Hold during soak until the operator can authorize finalization
 or reversal. After cutover an application rollback requires evidence of
-lossless data rollback and restored authority.
+lossless data rollback and restored authority. Once the handover is
+finalized, `hobo cd rollback --to` and a reviewed `recover` can move the
+destination between the Set that ran the migration and the Sets promoted after
+it, while both grants and the route are unchanged. Neither can return to a Set
+from before the migration.
 
 For a registered traffic route, CD rechecks that the destination is
 serving all traffic before shifting reads, flipping authority or retiring
@@ -2007,9 +2011,14 @@ For example, to recover A after A → B → C, keep `predecessorId` and both
 gate revisions at C, select release A and use A’s Set ID as `restoreSetId`.
 Review a new plan with the incident operator. CD verifies A’s service
 Trails, current grants, bindings and the intervening Sets. Keep the same
-traffic route and retain migration permissions. If write authority moved,
-restore the source losslessly and verify its authority before recovering
-the application. Recovery appends a new Set after C and preserves A, B
+traffic route and retain migration permissions. If write authority moved
+and the handover is not finalized, restore the source losslessly and verify
+its authority before recovering the application. If B finalized a migration,
+recover B or a later Set. A recovery to A answers `RECOVERY_UNAVAILABLE`, and
+`safeSetId` names the nearest safe Set. Without `safeSetId`, no earlier Set is
+known to be safe: promote a fixed build instead. A started contract that has not
+finished, or whose result cannot be read, gives the same answer; finish it or
+restore access to its Trails journal first. Recovery appends a new Set after C and preserves A, B
 and C with their original approvals. If another operation holds the Camp,
 the recovery stays pending and C keeps running. Run `recover` again until
 it finishes; each run checks the approval again. If the Camp’s current Set is

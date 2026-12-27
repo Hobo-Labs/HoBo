@@ -217,6 +217,11 @@ Residency tags must use a recognized jurisdiction and, when present, a
 recognized classification. A Yard repeating an invalid tag does not make it
 valid; correct such requests and attestations before retrying. A valid explicit
 attestation is still trusted host evidence, not independent proof of location.
+A requested residency entry is a jurisdiction (`eu`) or a classification and
+jurisdiction (`pii:eu`). A Yard meets it by listing that exact entry in its own
+`residency`, or when every region it declares lies inside the jurisdiction. A Yard
+with no matching entry and no declared regions cannot attest its location and is
+refused.
 The Yard deployment request and quote-preparation paths reject invalid tags
 before a generation hold or provider call. The generation planner, plans and
 saga accept only a `RequestedYardLayout`, whose residency entries are
@@ -790,6 +795,9 @@ The host remains responsible for truthful policy, connector and provider facts;
 these checks cannot detect a change restored between observations or control
 what a remote provider actually does.
 
+The broker checks the quote's expiry again after the budget execution claim,
+because a durable claim can wait for a database writer past that expiry.
+
 The bounded generation identity projection hides 32 same-state steps and assumes
 the other policy, quote and readiness checks succeed. The [Yard generation
 identity and readiness skill](../../../../.agents/skills/verify-yard-generation-state/)
@@ -1071,6 +1079,22 @@ independent ledgers may not duplicate a provider account's free allocation.
 protected in every reserve calculation. `reservedMicros` is exclusively the
 authority's journal-derived holds; external commitments use their separate field.
 
+Zero in a ledger limit is a hard zero allowance, never unlimited. `unresolvedMicros`
+excludes this authority's held reservations. While `unboundedExposureCount` is
+nonzero, the ledger's monetary counters are only known lower bounds. On a held or
+uncertain reservation with `unboundedExposure`, `reservedMicros` and the account
+amounts are neither estimates nor upper bounds.
+
+A `HostingQuote` is the complete incremental quote for one unsplittable request:
+setup, execution, cleanup, network, overlap or migration, and applicable credits.
+Without `liabilityBoundMicros` it is an estimate only. Do not assign field 17 of
+`BudgetReservation`; it is allocated to shared subscopes.
+
+`BudgetAdmissionDeniedError` means a definite refusal before the refused operation
+writes anything. When `claimExecution` throws it, the earlier reservation still
+stands and must be released or reconciled. Transport, replay, identity, invalid-evidence and persistence
+failures keep their own errors.
+
 The synchronous commit callback must finish its durable append before returning.
 An object or function return is refused because it could represent unfinished
 work; incidental primitive returns are ignored. After an ambiguous return or any
@@ -1095,6 +1119,10 @@ period rollover refuses while journal-owned work remains outstanding. Reducing
 external unresolved/committed exposure requires reconciliation evidence.
 Zero-cash holds also block rollover: fully credited work still owns its allocation.
 Spent account watermarks cannot disappear within a financial period.
+Retired periods and entitlement observations are derived from the whole journal,
+including snapshots that no longer list a bucket. Settlement may reduce a live
+bucket at its existing observation. A configuration change or a reintroduced
+bucket needs a newer observation to change the allocation, unit or expiry.
 
 `claimExecution` atomically binds a gateway's existing financial reservation to one
 transition digest. Replay of that same execution reuses the hold; another execution
@@ -1326,6 +1354,18 @@ signatures, the subject, expiry and terms with `verifyAcceptance` from
 `@hobo/manifest-recipes`. After resolving and before provisioning, it must
 compare the selected providers with the accepted offer and stop on a mismatch.
 A request without `consent` behaves as before.
+
+### Guest resolution evidence
+
+Guest evidence (ADR-0151) records what a person was told, and what authority HoBo
+held for them, before they own any provider account. It is absent from an owned
+deployment. It carries references, digests, counts and deadlines, never bearer
+material: claim URLs, temporary API tokens and database passwords stay in the
+secret plane. `assertGuestEvidenceMatchesOffer` refuses evidence whose digests
+differ from the accepted offer, because the consent was given for another
+deployment. A claim deadline is required with claim actions so that a person can
+be shown when to act. A placement with `unknown` creator authority must not be
+presented as owner-controlled.
 
 Yard-first quote preparation can describe an unpriced resource when exactly one
 eligible definition exists for that resource. The resulting work digest includes
@@ -1684,6 +1724,22 @@ data are read by own property only, so keys such as `__proto__` or
 `constructor` stay data and never resolve to inherited members. Parsed
 connector settings are built with `Object.fromEntries`, so a `__proto__` setting
 is kept rather than dropped.
+
+## Yard event-store resolvers
+
+A provider's `YardEventStoreFoldResolver` turns its control-plane signals into
+`yard.*` events before the provider-neutral fold. `normalize` must never emit
+credentials. A resolver that wraps `fold` may only add annotations scoped to its
+provider. The broker picks the resolver by the Yard's provider, never by a Bindle
+pin, and uses the `local` resolver when that provider has none.
+
+The inventory snapshot sorts Yards by ID before it is hashed, so arrival order does
+not change their order in the hash. A `registrationSeq` of zero means absent and
+is filled from the event sequence; otherwise Yards registered without one would
+tie. The Yard layout hash is part of the generation idempotency key.
+An empty string in `providerId` or `runtimeId` hashes like an omitted field.
+Whitespace-only strings are preserved. `parseCampLayout` keeps an empty
+Camp `id` to preserve existing content hashes.
 
 ## Policy semantics
 

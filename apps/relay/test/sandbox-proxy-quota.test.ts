@@ -9,8 +9,6 @@ const token = randomBytes(32).toString("base64url");
 const digest = createHash("sha256").update(token).digest("hex");
 function setup() {
 	const store = {
-		// The store is handed the raw bearer token: the relay cache store
-		// checks a derived token's MAC, and a digest-keyed store hashes it.
 		authenticateSandboxProxy: vi.fn(async (presented: string) =>
 			constantTimeEqual(presented, token)
 				? { accountId: "tenant", leaseId, proxySessionId: "sbx_proxy" }

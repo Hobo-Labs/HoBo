@@ -6,6 +6,9 @@ import {
 	type Tree,
 	trackedEmptyTestCommandFindings,
 } from "../checks/empty-test-commands.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/vitest*.config.ts", "**/cucumber.yaml");
 
 const contents = {
 	"scripts/test/a.test.ts": "",

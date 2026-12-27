@@ -330,6 +330,7 @@ export class FakePipelines implements PipelineController {
 type StoredSet = { set: SetRecord; resolved: ResolvedDeploymentSet };
 
 export class FakeDesired implements DesiredStateReader, DeltaLedger {
+	constructor(private readonly now: () => number = () => 0) {}
 	readonly sets = new Map<string, StoredSet>();
 	readonly currentByCamp = new Map<string, string>();
 	readonly deltas = new Map<
@@ -374,6 +375,7 @@ export class FakeDesired implements DesiredStateReader, DeltaLedger {
 			predecessorSetId: predecessor,
 			gateDecisionId,
 			origin,
+			createdAt: new Date(this.now()).toISOString(),
 		});
 		this.nextSet += 1;
 		this.sets.set(set.setId, { set, resolved });
@@ -875,3 +877,5 @@ export class FakeCampPolicy implements CampPolicy {
 		return { ok: true as const, value: next };
 	}
 }
+
+export const unfinished = async () => "in-progress" as const;

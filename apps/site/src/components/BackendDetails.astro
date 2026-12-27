@@ -1,0 +1,32 @@
+---
+import { type AppBackend, backendFeatures } from "../lib/examples/app-listings";
+
+interface Props {
+	backend: AppBackend;
+}
+const { backend } = Astro.props;
+---
+
+<details class="data-path" data-backend={backend.id}>
+	<summary>{backend.name}</summary>
+	<p>{backend.summary}</p>
+	<ul>
+		{
+			backendFeatures(backend).map(({ name, label, how, detail, source }) => (
+				<li>
+					<strong>
+						{name}: {label}
+					</strong>
+					<span>{how}</span>
+					<span>{detail}</span>
+					<span>
+						<a href={source.url} target="_blank" rel="noreferrer">
+							{backend.name} documentation: {name}
+						</a>
+						, read on {source.read}
+					</span>
+				</li>
+			))
+		}
+	</ul>
+</details>
