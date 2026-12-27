@@ -3327,6 +3327,26 @@ before closing an incident.
 
 ## Pair a browser for relay delivery
 
+From a trusted desktop, fetch `origin/main`, check out that revision in a clean
+HoBo workspace and build the CLI and relay. Run this in a private terminal
+at the repository root.
+
+```sh
+pnpm -C apps/cli run relay:desktop
+```
+
+HoBo opens the invitation in the local browser without a hosted preview or
+ChatGPT sign-in. Keep the terminal open. Select **Start pairing**, then
+**Pair browser**. Review the revision and both Vercel targets before approving.
+HoBo checks the previous store choice first. Add `--reuse-only` to stop before
+pairing if this checkout has no saved sign-in. An authorized store and a
+qualified preview are still required for production.
+
+If the desktop stops before pairing, run the command again from the same
+checkout and OS account. A new invitation replaces the expired one. If a
+deployment may have started, reconcile the delivery journal with Vercel
+before retrying. A desktop session cannot serve as a persistent workload reader.
+
 A trusted host can import `runOwnerDevice` from `@hobo/cli/owner-device`.
 Supply an owner-only HTTPS `origin` forwarding to an isolated `port`, the
 clean relay checkout’s `apps/relay` directory as `cwd`, and the 40-character
