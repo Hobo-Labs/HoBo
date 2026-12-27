@@ -35,7 +35,7 @@ interface FetchInitBag {
 
 interface FetchCall {
 	url: string;
-	init?: FetchInitBag;
+	init: FetchInitBag | undefined;
 }
 
 interface FetchResponseFixture {
