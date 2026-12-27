@@ -14,6 +14,7 @@ import { mergeQueueEntry } from "./pr-fabric-reuse.mts";
 import { turboCacheEmpty } from "./turbo-invoke.mts";
 import { validationPart, withoutDocker } from "./validation-pool.mts";
 import {
+	PR_GATE_PACKAGES,
 	providerInstallDirs,
 	verificationInstallDirs,
 } from "./verification-install-scope.mts";
@@ -22,7 +23,6 @@ import { planVerification, verificationContext } from "./workflow.mts";
 const DEFAULT_TIMEOUT_SECONDS = 180;
 const KILL_GRACE_MS = 2_000;
 const DIAGNOSTIC_LIMIT = 65_536;
-const PLUGIN_BUILD_PACKAGES = ["@hobo/cli", "@hobo/agent-skills"];
 
 export type SpawnedInstall = EventEmitter &
 	Readonly<{
@@ -446,11 +446,7 @@ if (
 		} else if (process.env.HOBO_CI_PLUGIN_DEPENDENCIES_ONLY === "true") {
 			if (process.env.HOBO_CI_SCOPE_INSTALL === "true")
 				lanes = ["pr-gate-validation"];
-			const packages = selectBuild(
-				readWorkspace(),
-				PLUGIN_BUILD_PACKAGES,
-				true,
-			);
+			const packages = selectBuild(readWorkspace(), PR_GATE_PACKAGES, true);
 			args.push("--filter", ".");
 			for (const pkg of packages) args.push("--filter", `./${pkg.dir}`);
 		} else if (

@@ -178,6 +178,11 @@ export function affectedInstallSeeds(
 }
 
 const SCHEMA_TOOLS = "@hobo/schema-tools";
+export const PR_GATE_PACKAGES = [
+	"@hobo/cli",
+	"@hobo/agent-skills",
+	SCHEMA_TOOLS,
+] as const;
 
 function runsSchemaTools(scripts: Record<string, string>): boolean {
 	return AFFECTED_TASKS.some((task) =>
@@ -384,8 +389,7 @@ export function verificationInstallDirs(
 				break;
 			}
 			case "pr-gate-validation": {
-				seeds.add("@hobo/cli");
-				seeds.add("@hobo/agent-skills");
+				for (const name of PR_GATE_PACKAGES) seeds.add(name);
 				if (files.length === 0) break;
 				if (mainGateScope(files, undefined, readRoot).mode === "repo-wide")
 					return undefined;
