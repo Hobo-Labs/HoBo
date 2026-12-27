@@ -90,6 +90,7 @@ function world(change: Partial<ReleaseWatchOptions> = {}) {
 		asked: [] as string[],
 		withdrawn: [] as string[],
 		refuseNotices: 0,
+		readTakesMs: 0,
 		refuseWithdrawal: false,
 		transferOnRead: false,
 		hangReads: false,
@@ -136,6 +137,7 @@ function world(change: Partial<ReleaseWatchOptions> = {}) {
 				},
 				live: async () => (w.live ? subject : undefined),
 				errors: async (buildId, atMs) => {
+					w.now += w.readTakesMs;
 					if (w.hangReads) await new Promise(() => {});
 					if (w.fault === "blackout") return undefined;
 					const bad =
@@ -479,6 +481,44 @@ it.each([15, 45, 58])(
 		await step();
 		expect(await minutes(12)).toBe("watching");
 		expect(w.notices).toEqual([]);
+	},
+);
+
+it.each([
+	[22, 1000],
+	[28, 1000],
+	[28, 5000],
+])(
+	"stays quiet when a start at second %i has to catch up at %i ms a read",
+	async (seconds, readTakesMs) => {
+		const { w, minutes, step, skip } = world();
+		w.now += 5 * MINUTE + seconds * 1000;
+		w.readTakesMs = readTakesMs;
+		await step();
+		await step();
+		w.readTakesMs = 0;
+		expect(await minutes(12)).toBe("watching");
+		expect(w.notices).toEqual([]);
+		skip(3);
+		await minutes(1);
+		expect(w.notices).toMatchObject([{ signal: "telemetry-gap" }]);
+	},
+);
+
+it.each([10, 60])(
+	"reports one gap after a late start and a %i-minute outage",
+	async (outage) => {
+		const { w, step, skip, restart } = world();
+		w.now += 5 * MINUTE + 45_000;
+		await step();
+		expect(w.notices).toEqual([]);
+		skip(outage);
+		restart();
+		await step();
+		expect(w.notices).toMatchObject([{ signal: "telemetry-gap" }]);
+		restart();
+		await step();
+		expect(w.notices).toMatchObject([{ signal: "telemetry-gap" }]);
 	},
 );
 
