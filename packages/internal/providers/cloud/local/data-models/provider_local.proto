@@ -7,11 +7,6 @@ package hobo.provider.local;
 // reuses verbatim from @hobo/cloud's registry. Not compiled at runtime; the
 // TypeScript declarations in src/definition.ts are the executable view and
 // must stay reconciled with these shapes.
-//
-// There is deliberately no message here for resource state, credentials, or
-// lifecycle effects. This package owns no engine: @hobo/runtime-local does,
-// and a record that could carry local resource state would let a projection
-// describe apply work this layer never performed.
 
 // One claimed localhost seed product, projected for denominator accounting.
 message LocalDefinitionClaimRecord {
@@ -41,4 +36,14 @@ message LocalPhysicalNameRecord {
   string seed_product_id = 1;
   string logical_id = 2;     // bounded slug; path-shaped ids are refused
   string physical_name = 3;  // "hobo-local--<product>--<logical>"
+}
+
+message LocalRemainingResourceRecord {
+  string physical_name = 1;
+  string reason = 2;
+}
+
+message LocalDownReportRecord {
+  repeated string revoked = 1;
+  repeated LocalRemainingResourceRecord remaining = 2;
 }
