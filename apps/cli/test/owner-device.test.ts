@@ -888,158 +888,200 @@ it("resumes a pending form, rotates the encrypted ticket and keeps the original 
 	expect(device.signal.aborted).toBe(true);
 });
 
-it.skipIf(!supportsOwnerGuard())(
-	"restores an approved CI store on a fresh host without showing sign-in again",
-	async () => {
-		const cwd = await mkdtemp(join(tmpdir(), "paired-cache-"));
-		vi.stubEnv("XDG_STATE_HOME", cwd);
-		vi.stubEnv("XDG_CONFIG_HOME", cwd);
-		const port = createMemorySecretsPort({ id: "fixture" });
-		for (const [name, value] of Object.entries({
-			...ownerApp,
-			...relaySettings(ownerTarget.origin),
-		}))
-			if (name !== "HOBO_CI_GITHUB_APP_CLIENT_SECRET")
-				await port.put(name, value);
-		const secret = "synthetic-stored-test-session";
-		let opens = 0;
-		let revoked = false;
-		const create = () =>
-			composeHoboMcp({
-				projectDir: cwd,
-				output: new PassThrough(),
-				remote: true,
-				ephemeralOwner: true,
-				ownerSignIn: async ({ vault }) => {
-					if (opens++ === 0) vault.put("BWS_ACCESS_TOKEN", secret);
-					else if (vault.reveal("BWS_ACCESS_TOKEN") !== secret)
-						throw Error("Missing scoped selection.");
-					if (revoked) throw Error("Provider rejected the saved session.");
-					return {
-						kind: "owner",
-						owner: {
-							id: "bitwarden",
-							chosen: true,
-							missing: [],
-							handOffSignIn: undefined,
-							opened: {
-								id: "bitwarden",
-								port,
-								withWriteLock: async (operation) => operation(),
-								reference: (name) => `owner://${name}`,
-							},
-							infisicalFolder: undefined,
-							unopened: undefined,
-							stage: async () => {
-								throw Error();
-							},
-						},
-					};
-				},
-			});
-		const request = vi.fn(async (_method: string, params: JsonObject) => {
-			const schema = params.requestedSchema;
-			if (!isJsonObject(schema) || !isJsonObject(schema.properties))
-				throw Error("No schema");
-			if (params.ownerApp === true) {
-				if (schema.properties.save)
-					return { action: "accept", content: { save: true } };
-				expect(Object.keys(schema.properties)).toEqual([
-					"HOBO_CI_GITHUB_APP_CLIENT_SECRET",
-				]);
-				return {
-					action: "accept",
-					content: {
-						HOBO_CI_GITHUB_APP_CLIENT_SECRET:
-							ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
-					},
-				};
-			}
-			if (schema.properties.approved && schema.properties.rememberStore) {
-				expect(schema.required).toEqual(["approved"]);
-				return {
-					action: "accept",
-					content: { approved: true, rememberStore: true },
-				};
-			}
-			if (schema.properties.approved)
-				return { action: "accept", content: { approved: true } };
-			if (schema.properties.store)
-				return { action: "accept", content: { store: "bitwarden" } };
-			if (schema.properties.BWS_SERVER)
-				return { action: "accept", content: { BWS_SERVER: "us" } };
-			throw Error("Unexpected authentication request");
-		});
-		async function run(policy?: "remember" | "reuse-only" | "ephemeral") {
-			const mcp = create();
-			try {
-				const calls = vi
-					.spyOn(mcp.server, "callTool")
-					.mockImplementation(async (_name, args) =>
-						promoted(
-							JSON.stringify(args).includes("production")
-								? "production"
-								: "preview",
-						),
-					);
-				await runPairedOperations(
-					mcp,
-					{ cwd, family: "ci" },
-					request,
-					new AbortController().signal,
-					"a".repeat(40),
-					vi.fn(),
-					async () => {},
-					policy,
-					ownerChecks,
-				);
-				expect(calls).toHaveBeenCalledTimes(2);
-				expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
-				expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
-				expect(JSON.stringify(request.mock.calls)).not.toContain(secret);
-			} finally {
-				await mcp.close();
-			}
-		}
-		try {
-			request.mockResolvedValueOnce({
+function approvals() {
+	return vi.fn(async (_method: string, params: JsonObject) => {
+		const schema = params.requestedSchema;
+		if (!isJsonObject(schema) || !isJsonObject(schema.properties))
+			throw Error("No schema");
+		if (params.ownerApp === true) {
+			if (schema.properties.save)
+				return { action: "accept", content: { save: true } };
+			expect(Object.keys(schema.properties)).toEqual([CLIENT_SECRET]);
+			return {
 				action: "accept",
-				content: { approved: false, rememberStore: true },
-			});
-			await expect(run()).rejects.toMatchObject({
-				code: "HOBO_OWNER_CONSENT_DECLINED",
-			});
-			expect(opens).toBe(0);
-			expect(hasDeviceStore(cwd)).toBe(false);
-			request.mockClear();
-			request.mockResolvedValueOnce({
+				content: {
+					HOBO_CI_GITHUB_APP_CLIENT_SECRET:
+						ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+				},
+			};
+		}
+		if (schema.properties.approved && schema.properties.rememberStore) {
+			expect(schema.required).toEqual(["approved"]);
+			return {
 				action: "accept",
 				content: { approved: true, rememberStore: true },
-			});
-			await run("ephemeral");
-			expect(request).toHaveBeenCalledTimes(5);
-			expect(
-				await port.access("HOBO_CI_GITHUB_APP_CLIENT_SECRET"),
-			).toMatchObject({
-				status: "ok",
-				material: ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
-			});
-			expect(JSON.stringify(request.mock.calls)).not.toContain(
-				ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+			};
+		}
+		if (schema.properties.approved)
+			return { action: "accept", content: { approved: true } };
+		if (schema.properties.store)
+			return { action: "accept", content: { store: "bitwarden" } };
+		if (schema.properties.BWS_SERVER)
+			return { action: "accept", content: { BWS_SERVER: "us" } };
+		throw Error("Unexpected authentication request");
+	});
+}
+
+const CLIENT_SECRET = "HOBO_CI_GITHUB_APP_CLIENT_SECRET";
+type StorePolicy = "remember" | "reuse-only" | "ephemeral";
+async function withApprovedStore(
+	missing: readonly string[],
+	use: (fixture: {
+		cwd: string;
+		port: ReturnType<typeof createMemorySecretsPort>;
+		request: ReturnType<typeof approvals>;
+		run: (policy?: StorePolicy) => Promise<void>;
+		opens: () => number;
+		revoke: () => void;
+		acceptNewSignIn: () => void;
+	}) => Promise<void>,
+) {
+	const cwd = await mkdtemp(join(tmpdir(), "paired-cache-"));
+	vi.stubEnv("XDG_STATE_HOME", cwd);
+	vi.stubEnv("XDG_CONFIG_HOME", cwd);
+	const port = createMemorySecretsPort({ id: "fixture" });
+	for (const [name, value] of Object.entries({
+		...ownerApp,
+		...relaySettings(ownerTarget.origin),
+	}))
+		if (!missing.includes(name)) await port.put(name, value);
+	const secret = "synthetic-stored-test-session";
+	let opens = 0;
+	let revoked = false;
+	const create = () =>
+		composeHoboMcp({
+			projectDir: cwd,
+			output: new PassThrough(),
+			remote: true,
+			ephemeralOwner: true,
+			ownerSignIn: async ({ vault }) => {
+				if (opens++ === 0) vault.put("BWS_ACCESS_TOKEN", secret);
+				else if (vault.reveal("BWS_ACCESS_TOKEN") !== secret)
+					throw Error("Missing scoped selection.");
+				if (revoked) throw Error("Provider rejected the saved session.");
+				return {
+					kind: "owner",
+					owner: {
+						id: "bitwarden",
+						chosen: true,
+						missing: [],
+						handOffSignIn: undefined,
+						opened: {
+							id: "bitwarden",
+							port,
+							withWriteLock: async (operation) => operation(),
+							reference: (name) => `owner://${name}`,
+						},
+						infisicalFolder: undefined,
+						unopened: undefined,
+						stage: async () => {
+							throw Error();
+						},
+					},
+				};
+			},
+		});
+	const request = approvals();
+	async function run(policy?: StorePolicy) {
+		const mcp = create();
+		try {
+			const calls = vi
+				.spyOn(mcp.server, "callTool")
+				.mockImplementation(async (_name, args) =>
+					promoted(
+						JSON.stringify(args).includes("production")
+							? "production"
+							: "preview",
+					),
+				);
+			await runPairedOperations(
+				mcp,
+				{ cwd, family: "ci" },
+				request,
+				new AbortController().signal,
+				"a".repeat(40),
+				vi.fn(),
+				async () => {},
+				policy,
+				ownerChecks,
 			);
-			expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
-				"properties.rememberStore",
-			);
-			expect(hasDeviceStore(cwd)).toBe(false);
-			opens = 0;
-			request.mockClear();
+			expect(calls).toHaveBeenCalledTimes(2);
+			expect(mcp.sessions.status(cwd, "ci").established).toBe(true);
+			expect(mcp.sessions.status(cwd, "cd").established).toBe(false);
+			expect(JSON.stringify(request.mock.calls)).not.toContain(secret);
+		} finally {
+			await mcp.close();
+		}
+	}
+	try {
+		await use({
+			cwd,
+			port,
+			request,
+			run,
+			opens: () => opens,
+			revoke: () => {
+				revoked = true;
+			},
+			acceptNewSignIn: () => {
+				revoked = false;
+				opens = 0;
+			},
+		});
+	} finally {
+		vi.unstubAllEnvs();
+		await rm(cwd, { recursive: true, force: true });
+	}
+}
+
+it.skipIf(!supportsOwnerGuard())(
+	"remembers no CI store when the owner declines or approves one run",
+	() =>
+		withApprovedStore(
+			[CLIENT_SECRET],
+			async ({ cwd, port, request, run, opens }) => {
+				request.mockResolvedValueOnce({
+					action: "accept",
+					content: { approved: false, rememberStore: true },
+				});
+				await expect(run()).rejects.toMatchObject({
+					code: "HOBO_OWNER_CONSENT_DECLINED",
+				});
+				expect(opens()).toBe(0);
+				expect(hasDeviceStore(cwd)).toBe(false);
+				request.mockClear();
+				request.mockResolvedValueOnce({
+					action: "accept",
+					content: { approved: true, rememberStore: true },
+				});
+				await run("ephemeral");
+				expect(request).toHaveBeenCalledTimes(5);
+				expect(await port.access(CLIENT_SECRET)).toMatchObject({
+					status: "ok",
+					material: ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+				});
+				expect(JSON.stringify(request.mock.calls)).not.toContain(
+					ownerApp.HOBO_CI_GITHUB_APP_CLIENT_SECRET,
+				);
+				expect(request.mock.calls[0]?.[1].requestedSchema).not.toHaveProperty(
+					"properties.rememberStore",
+				);
+				expect(hasDeviceStore(cwd)).toBe(false);
+			},
+		),
+);
+
+it.skipIf(!supportsOwnerGuard())(
+	"restores an approved CI store on a fresh host without showing sign-in again",
+	() =>
+		withApprovedStore([], async ({ cwd, request, run, opens }) => {
 			await run("remember");
 			expect(hasDeviceStore(cwd)).toBe(true);
 			expect(request).toHaveBeenCalledTimes(3);
 			request.mockClear();
 			await run("reuse-only");
 			expect(request).toHaveBeenCalledOnce();
-			expect(opens).toBe(2);
+			expect(opens()).toBe(2);
 			request.mockClear();
 			await run();
 			expect(request).toHaveBeenCalledOnce();
@@ -1047,20 +1089,28 @@ it.skipIf(!supportsOwnerGuard())(
 				"existing store connection",
 			);
 			expect(hasDeviceStore(cwd)).toBe(true);
-			expect(opens).toBe(3);
-			revoked = true;
+			expect(opens()).toBe(3);
+		}),
+);
+
+it.skipIf(!supportsOwnerGuard())(
+	"refuses a revoked or forgotten CI store without announcing a sign-in",
+	() =>
+		withApprovedStore([], async ({ cwd, request, run, opens, revoke }) => {
+			await run("remember");
+			revoke();
 			for (const policy of [undefined, "reuse-only", "remember"] as const) {
 				request.mockClear();
 				await expect(run(policy)).rejects.toThrow("No reusable sign-in");
 				expect(request).toHaveBeenCalledOnce();
 			}
-			expect(opens).toBe(6);
+			expect(opens()).toBe(4);
 			forgetDeviceStore(cwd);
 			expect(hasDeviceStore(cwd)).toBe(false);
 			request.mockClear();
 			await expect(run("reuse-only")).rejects.toThrow("No reusable sign-in");
 			expect(request).toHaveBeenCalledOnce();
-			expect(opens).toBe(6);
+			expect(opens()).toBe(4);
 			const announce = vi.fn(() => {
 				throw Error("Unexpected announcement");
 			});
@@ -1075,20 +1125,29 @@ it.skipIf(!supportsOwnerGuard())(
 				}),
 			).rejects.toThrow("No reusable sign-in");
 			expect(announce).not.toHaveBeenCalled();
-			revoked = false;
-			opens = 0;
-			request.mockClear();
-			await run();
-			expect(hasDeviceStore(cwd)).toBe(true);
-			expect(request).toHaveBeenCalledTimes(3);
-			request.mockClear();
-			await run();
-			expect(request).toHaveBeenCalledOnce();
-		} finally {
-			vi.unstubAllEnvs();
-			await rm(cwd, { recursive: true, force: true });
-		}
-	},
+		}),
+);
+
+it.skipIf(!supportsOwnerGuard())(
+	"signs in again after a revoked CI store is forgotten",
+	() =>
+		withApprovedStore(
+			[],
+			async ({ cwd, request, run, revoke, acceptNewSignIn }) => {
+				await run("remember");
+				revoke();
+				await expect(run()).rejects.toThrow("No reusable sign-in");
+				forgetDeviceStore(cwd);
+				acceptNewSignIn();
+				request.mockClear();
+				await run();
+				expect(hasDeviceStore(cwd)).toBe(true);
+				expect(request).toHaveBeenCalledTimes(3);
+				request.mockClear();
+				await run();
+				expect(request).toHaveBeenCalledOnce();
+			},
+		),
 );
 
 it.skipIf(!supportsOwnerGuard())(
