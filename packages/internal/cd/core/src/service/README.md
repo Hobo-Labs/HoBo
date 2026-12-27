@@ -193,6 +193,7 @@ commands (`data-models/delivery_actions.cue`). The composition exposes it as
 | `abort` | `promotions.abort` | promotion id, reason |
 | `retry-verification` | `verificationCommands.rerun` | verification id, reason, idempotency key |
 | `rollback` | `promotions.rollback` | Camp, reason, idempotency key, optional Set |
+| `canary-trial` | records the grant for one [staging canary trial](../rollout/README.md#staging-canary-trial); only an agent can propose it | promotion id, Camp, mode, scope, reason, idempotency key |
 
 An agent, or anyone acting for one, may only propose. `promote-origin` then
 starts a promotion that waits for approval. The other changes are journaled as
@@ -385,3 +386,13 @@ to disable observation.
 Inspect the `release-observation` check separately from service readiness.
 Reading or completing a pass does not establish release health. The observer
 queues incident work without invoking inference or changing traffic.
+
+### Staging canary trials
+
+Pass `canaryTrials` to `createCdService` to run bounded
+[canary trials](../rollout/README.md#staging-canary-trial) on staging Camps. It
+is off by default. Each trial has its own timer, so a slow delivery step cannot
+hold up its deadline. Read the `canary-trial:<camp>` check for its state. It
+does not change service readiness. `watching` means that the release was judged
+and needs no trial. `unassessed` means that it could not be judged, because a
+gate is closed or five complete minutes of errors are not available.

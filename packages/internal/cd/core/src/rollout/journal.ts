@@ -40,6 +40,11 @@ export const ROLLOUT_LEDGER = Object.freeze({
 	held: "rollout.Held",
 	released: "rollout.Released",
 	advanced: "rollout.Advanced",
+	trialStarted: "rollout.TrialStarted",
+	trialShifted: "rollout.TrialShifted",
+	trialRestoring: "rollout.TrialRestoring",
+	trialEnded: "rollout.TrialEnded",
+	trialVoided: "rollout.TrialVoided",
 	rollbackStarted: "rollout.RollbackStarted",
 	rollbackDeltaOpened: "rollout.RollbackDeltaOpened",
 	finished: "rollout.Finished",
@@ -99,6 +104,7 @@ export type CampStageState = Readonly<{
 	idleVerificationId?: string;
 	idleVerdict?: VerificationVerdict;
 	verificationId?: string;
+	verifySinceMs?: number;
 	verdict?: VerificationVerdict;
 	approvalRequestId?: string;
 	advanced: boolean;
@@ -111,6 +117,22 @@ export type RollbackState = Readonly<{
 	deltas: ReadonlyMap<string, string>;
 	settled: ReadonlyMap<string, string>;
 }>;
+
+export type TrialPhase = "reduce" | "restore";
+
+export type OpenTrial = Readonly<{
+	campId: string;
+	receipt: string;
+	servingPlanId: string;
+	reducePlanId: string;
+	restorePlanId: string;
+	percent: number;
+	deadlineAtMs: number;
+	restoring: boolean;
+	acknowledged: ReadonlySet<TrialPhase>;
+}>;
+
+export type TrialOutcome = "open" | "restored" | "superseded" | "voided";
 
 export type RolloutLedgerState = Readonly<{
 	rolloutId: RolloutId;
@@ -125,6 +147,10 @@ export type RolloutLedgerState = Readonly<{
 	stages: ReadonlyMap<string, CampStageState>;
 	exposure: ReadonlyMap<string, number>;
 	observedExposure: ReadonlyMap<string, number>;
+	serving: ReadonlyMap<string, string>;
+	trial?: OpenTrial;
+	superseded?: OpenTrial;
+	trials: ReadonlyMap<string, TrialOutcome>;
 	hold?: ReasonRecord;
 	rollback?: RollbackState;
 	finished?: Readonly<{
@@ -324,6 +350,38 @@ export const bodies = Object.freeze({
 		stageIndex,
 		at: iso(atMs),
 	}),
+	trialStarted: (
+		trial: Omit<OpenTrial, "restoring" | "acknowledged">,
+		atMs: number,
+	): JsonObject => ({
+		campId: trial.campId,
+		receipt: trial.receipt,
+		servingPlanId: trial.servingPlanId,
+		reducePlanId: trial.reducePlanId,
+		restorePlanId: trial.restorePlanId,
+		percent: trial.percent,
+		deadlineAt: iso(trial.deadlineAtMs),
+		at: iso(atMs),
+	}),
+	trialShifted: (
+		receipt: string,
+		phase: TrialPhase,
+		realized: string,
+		atMs: number,
+	): JsonObject => ({ receipt, phase, realized, at: iso(atMs) }),
+	trialRestoring: (receipt: string, atMs: number): JsonObject => ({
+		receipt,
+		at: iso(atMs),
+	}),
+	trialVoided: (receipt: string, atMs: number): JsonObject => ({
+		receipt,
+		at: iso(atMs),
+	}),
+	trialEnded: (receipt: string, planId: string, atMs: number): JsonObject => ({
+		receipt,
+		planId,
+		at: iso(atMs),
+	}),
 	rollbackStarted: (why: ReasonRecord, atMs: number): JsonObject => ({
 		reason: reasonJson(why),
 		at: iso(atMs),
@@ -382,6 +440,8 @@ function decodeLowered(
 		stages: new Map(),
 		exposure: new Map(),
 		observedExposure: new Map(),
+		serving: new Map(),
+		trials: new Map(),
 		lastProgressAtMs: plannedAtMs,
 		seq,
 	};
@@ -426,6 +486,60 @@ function applyShift(
 		const shift = update(prev.shift);
 		return shift ? { ...prev, shift } : prev;
 	});
+}
+
+function openTrial(
+	state: RolloutLedgerState,
+	data: JsonObject,
+): RolloutLedgerState {
+	const deadlineAtMs = msOf(data.deadlineAt);
+	const receipt = text(data.receipt);
+	if (
+		state.trial ||
+		state.trials.has(receipt) ||
+		deadlineAtMs === undefined ||
+		!receipt
+	)
+		return state;
+	return {
+		...state,
+		trials: new Map(state.trials).set(receipt, "open"),
+		trial: {
+			campId: text(data.campId),
+			receipt,
+			servingPlanId: text(data.servingPlanId),
+			reducePlanId: text(data.reducePlanId),
+			restorePlanId: text(data.restorePlanId),
+			percent: num(data.percent) ?? 0,
+			deadlineAtMs,
+			restoring: false,
+			acknowledged: new Set(),
+		},
+	};
+}
+
+function withTrial(
+	state: RolloutLedgerState,
+	data: JsonObject,
+	update: (trial: OpenTrial) => OpenTrial,
+): RolloutLedgerState {
+	return state.trial?.receipt === text(data.receipt)
+		? { ...state, trial: update(state.trial) }
+		: state;
+}
+
+function closeTrial(
+	state: RolloutLedgerState,
+	outcome: "restored" | "superseded",
+): RolloutLedgerState {
+	const { trial, ...rest } = state;
+	return trial
+		? {
+				...rest,
+				...(outcome === "superseded" && { superseded: trial }),
+				trials: new Map(state.trials).set(trial.receipt, outcome),
+			}
+		: state;
 }
 
 function step(
@@ -488,7 +602,9 @@ function step(
 					0;
 				const observedExposure = new Map(observed.observedExposure);
 				observedExposure.set(campId, percent);
-				return { ...observed, observedExposure };
+				const serving = new Map(observed.serving);
+				serving.set(campId, text(data.planId));
+				return { ...observed, observedExposure, serving };
 			}
 			case ROLLOUT_LEDGER.verificationStarted:
 				return withStage(state, campId, stageIndex, (prev) =>
@@ -520,12 +636,50 @@ function step(
 					...prev,
 					advanced: true,
 				}));
+			case ROLLOUT_LEDGER.trialStarted:
+				return openTrial(state, data);
+			case ROLLOUT_LEDGER.trialShifted: {
+				const phase = text(data.phase);
+				const landed = ["full", "partial"].includes(text(data.realized));
+				return phase === "reduce" || (phase === "restore" && landed)
+					? withTrial(state, data, (trial) => ({
+							...trial,
+							acknowledged: new Set(trial.acknowledged).add(phase),
+						}))
+					: state;
+			}
+			case ROLLOUT_LEDGER.trialRestoring:
+				return withTrial(state, data, (trial) => ({
+					...trial,
+					restoring: true,
+				}));
+			case ROLLOUT_LEDGER.trialVoided: {
+				const receipt = text(data.receipt);
+				return state.trials.has(receipt)
+					? state
+					: { ...state, trials: new Map(state.trials).set(receipt, "voided") };
+			}
+			case ROLLOUT_LEDGER.trialEnded: {
+				const { trial } = state;
+				if (trial?.receipt !== text(data.receipt)) return state;
+				const serving = new Map(state.serving);
+				serving.set(trial.campId, text(data.planId));
+				return withStage(
+					closeTrial({ ...state, serving }, "restored"),
+					trial.campId,
+					0,
+					({ verificationId: _stale, ...stage }) => ({
+						...stage,
+						verifySinceMs: atMs,
+					}),
+				);
+			}
 			case ROLLOUT_LEDGER.rollbackStarted: {
 				if (state.rollback) return state;
 				const why =
 					reasonOf(data.reason) ??
 					create(ReasonRecordSchema, { code: "rollback-requested" });
-				const { hold: _cleared, ...rest } = state;
+				const { hold: _cleared, ...rest } = closeTrial(state, "superseded");
 				return {
 					...rest,
 					rollback: {

@@ -65,6 +65,7 @@ import type {
 	RolloutOrchestrator,
 	RolloutSnapshot,
 	RolloutStatus,
+	RolloutTrials,
 	RunbookExecutor,
 	SetId,
 	SetResolver,
@@ -690,6 +691,13 @@ export class FakeRollouts implements RolloutOrchestrator {
 	passingVerificationFor?: NonNullable<
 		RolloutOrchestrator["passingVerificationFor"]
 	>;
+	readonly trials: RolloutTrials = {
+		target: async () => undefined,
+		outcome: async () => undefined,
+		void: async () => "voided",
+		reduce: async () => false,
+		restore: async () => "superseded",
+	};
 	readonly plans: RolloutPlanRecord[] = [];
 	readonly rollbacks: string[] = [];
 	status: RolloutStatus = "promoted";

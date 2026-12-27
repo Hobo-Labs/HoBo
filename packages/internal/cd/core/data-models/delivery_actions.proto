@@ -12,6 +12,8 @@ message DeliveryAction {
   optional string to_set_id = 7;
   optional string reason = 8;
   optional string idempotency_key = 9;
+  optional string mode = 10;
+  optional string scope = 11;
 }
 
 message DeliveryActionProposed {
