@@ -586,6 +586,16 @@ export function createReleaseIncidents(
 		]);
 	}
 
+	function catchingUp(track: Track, watch: Watch, minute: number): boolean {
+		const rows = track.minutes.filter(
+			({ subject }) => watchOf(track, subject) === watch,
+		);
+		return (
+			(rows.at(-1)?.readAtMs ?? 0) >= minute * MINUTE_MS &&
+			rows.every((row) => row.late || row.minute < row.watchedFrom)
+		);
+	}
+
 	async function judge(
 		track: Track,
 		watch: Watch,
@@ -881,7 +891,7 @@ export function createReleaseIncidents(
 		const now = ctx.now();
 		const target = Math.floor((now - SETTLE_MS) / MINUTE_MS);
 		const first = firstMinute(subject);
-		const watchedFrom =
+		let watchedFrom =
 			last && lastWatch === watch
 				? last.watchedFrom
 				: Math.max(
@@ -905,6 +915,8 @@ export function createReleaseIncidents(
 			);
 			askedAtMs = reading ? Number.NEGATIVE_INFINITY : now;
 			if (!reading) break;
+			if (reading.late && next >= watchedFrom && catchingUp(track, watch, next))
+				watchedFrom = next + 1;
 			const row: Minute = {
 				minute: next,
 				watchedFrom,
