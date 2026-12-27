@@ -2703,6 +2703,36 @@ metadata lands under a reserved `hobo.resolver.` namespace:
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
 
+### One project, one id
+
+`hobo up` saves a project id in `.hobo/project.json`; commit it. A moved, renamed or
+cloned project keeps its id and its resources. HoBo also notes in
+`<HoBo home>/projects/<id>` which folder on this machine deployed an id last, and
+`up`, `down`, `erase` and `import` refuse, without changing anything, when:
+
+| Code | What HoBo found | What to do |
+| --- | --- | --- |
+| `HOBO_PROJECT_COPIED` | Another folder holds the same id: elsewhere in this git checkout, or the folder that deployed it last when that is not a clone of this repository | Delete `.hobo/project.json` in the copy; its next `hobo up` gives it an id of its own |
+| `HOBO_PROJECT_ID_LOST` | This folder was deployed, but its file is gone | Restore the file; the message names the id |
+| `HOBO_PROJECT_ID_UNCOMMITTED` | The CI checkout lacks the current id in HEAD (Yard deployments outside trials) | Run `hobo up` once locally and commit the file |
+| `HOBO_PROJECT_ID_MISSING` | Resources are recorded under the folder name | `hobo import` |
+
+Two folders are clones when their git `origin` is the same or, if one has no
+`origin`, when they share the first commit. The CD and CI projects that HoBo ships
+are one project in every installation.
+
+Only the owning account can import a deployment recorded under a folder name.
+If it has a hosting budget, resolve the reservation with its Yard supervisor
+before assigning a new id. Otherwise, `hobo import` gives the project its
+id and prints the owner mark to set on each of them (`ownerMark` with `--json`). It
+changes no resource. `hobo up` refuses a resource that still has the old mark. A
+resource whose provider keeps no marks can be named in `HOBO_IMPORT_RESOURCES`. IaC state named after the folder is
+refused with `HOBO_IMPORT_FOLDER_NAMED_ESTATE`.
+
+HoBo cannot tell a copied repository from a clone when both keep the id and the
+copy is deployed from a machine that never deployed the original, under the same
+tenant. Delete the file when you start a project from a copy.
+
 ### HONEST SCOPE (resolver deploy lane)
 
 - **Nothing here has run against a live provider.** The whole module is proven
@@ -2737,8 +2767,10 @@ refused rather than shadowed.
   write on what they create and require back before a change or delete. It also
   carries the `physicalId` of the last recorded apply of the same product, until
   a recorded destroy clears it. An id the resolver reported as `unproven` is kept
-  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
-  two projects with the same folder name under one tenant share an owner.
+  under `hobo.resolver.unproven` and never pinned. The deployment id is the project id in
+  `.hobo/project.json` ("Project id" in the
+  [commands README](../../packages/internal/core/commands/README.md#project-id)),
+  so two projects never share an owner, whatever their folders are called.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.

@@ -349,6 +349,11 @@ async function startCallout(
 	runtime: AuthorityRuntime,
 ): Promise<Subscription | undefined> {
 	const xkey = await readSecretText(adapters.secrets, config.calloutXkeySecret);
+	const accountSigning = await readActiveKey(
+		adapters.secrets,
+		config.secretPrefix,
+		"account-signing",
+	);
 	const seeds = {
 		observer: await readActiveKey(
 			adapters.secrets,
@@ -369,6 +374,7 @@ async function startCallout(
 	if (
 		!xkey.ok ||
 		xkey.value === undefined ||
+		!accountSigning.ok ||
 		!seeds.observer.ok ||
 		!seeds.executor.ok ||
 		!seeds.dispatcher.ok
@@ -377,7 +383,7 @@ async function startCallout(
 			component: "callout",
 			status: "not-started",
 			reason:
-				"the callout xkey or a scoped signing key is not in the secret store",
+				"the callout xkey, the account signing key or a scoped signing key is not in the secret store; run hobo fleet ops provision",
 		});
 		return undefined;
 	}
@@ -390,6 +396,7 @@ async function startCallout(
 		servers: config.record.natsUrls,
 		credentials: credentials.value,
 		xkeySeed: xkey.value,
+		accountSigningSeed: accountSigning.value.seed,
 		scopedSeeds: {
 			observer: seeds.observer.value.seed,
 			executor: seeds.executor.value.seed,

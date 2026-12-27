@@ -90,6 +90,7 @@ async function fixture(
 	if (options.withCallout !== false) {
 		await secrets.put("hobo-fleet/acme/callout-xkey", "XKEYSEED");
 		for (const which of [
+			"account-signing",
 			"scoped-observer",
 			"scoped-executor",
 			"scoped-dispatcher",
@@ -142,6 +143,7 @@ async function fixture(
 			seen.callout = {
 				xkey: input.xkeySeed,
 				observer: input.scopedSeeds.observer,
+				accountSigning: input.accountSigningSeed ?? "",
 				incarnation: String(input.incarnation),
 			};
 			calloutLog = input.log;
@@ -324,6 +326,8 @@ describe("composing the authority from one configuration", () => {
 			incarnation: "3",
 		});
 		expect(f.seen.callout?.observer).toMatch(/.+/u);
+		expect(f.seen.callout?.accountSigning).toMatch(/.+/u);
+		expect(f.seen.callout?.accountSigning).not.toBe(f.seen.callout?.observer);
 		const log = f.callout();
 		log?.("hobo_fleet_callout_refused", {
 			check: "member-state",
@@ -382,15 +386,19 @@ describe("composing the authority from one configuration", () => {
 		await composed.value.stop();
 	});
 
-	it("keeps serving without a callout when its keys are not provisioned", async () => {
-		const f = await fixture({ withCallout: false });
-		const composed = await composeAuthority(f.config, f.adapters);
-		if (!composed.ok) throw new Error(composed.error.message);
-		await composed.value.start();
-		expect(f.seen.callout).toBeUndefined();
-		expect(f.logs).toContain("hobo_fleet_bus_status");
-		await composed.value.stop();
-	});
+	it.each(["account-signing", "scoped-executor"])(
+		"keeps serving without a callout when %s is not provisioned",
+		async (which) => {
+			const f = await fixture();
+			await f.secrets.put(`hobo-fleet/acme/${which}`, "{}");
+			const composed = await composeAuthority(f.config, f.adapters);
+			if (!composed.ok) throw new Error(composed.error.message);
+			await composed.value.start();
+			expect(f.seen.callout).toBeUndefined();
+			expect(f.logs).toContain("hobo_fleet_bus_status");
+			await composed.value.stop();
+		},
+	);
 
 	it("refuses to compose without the authority's NATS credentials or record-signing key", async () => {
 		const f = await fixture();

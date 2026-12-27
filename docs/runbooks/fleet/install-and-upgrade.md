@@ -26,15 +26,17 @@ HoBo Fleet.
    token as `deploy/fleet/README.md` lists; edit `config/*.json` (issuer
    origin, tenant, NATS and relay URLs, OpenBao address).
 4. **NATS.** Start NATS (one server standalone, three in high availability).
-   Run 2.15.3, the version tested here. Do not move to 2.15.4: it
-   refuses every device connection, because it no longer accepts an
-   authorization response signed by a scoped key, which is how the callout
-   signs it. Never run a version below 2.14.3.
+   Run 2.15.4, the version tested here. Moving an existing fleet to it has an
+   order: see [Moving to NATS 2.15.4](#moving-to-nats-2154). Never run a
+   version below 2.14.3.
 5. **Provision once.** `docker compose -f deploy/fleet/compose.<profile>.yml
    run --rm provision`, or apply the kustomization and let the
    `hobo-fleet-provision` job run. This is `hobo fleet ops provision
    [--replicas 1|3]`, an operator task; no service holds the provisioner's
-   credentials.
+   credentials. Provisioning uses the authority's configured
+   `calloutXkeySecret`, `natsCredentialsSecret`, `natsSentinelCredentialsSecret`
+   and `witnessNatsCredentialsSecret`. Omitted or empty names use the defaults
+   under `secretPrefix`. Give each secret a distinct path.
 6. **Start the rest:** the authority (two or more replicas in high
    availability), the witness (another OS account standalone, another host in
    high availability), the relays. `GET /readyz` on the authority must answer
@@ -45,6 +47,24 @@ HoBo Fleet.
 8. **Enroll devices** ([enroll, suspend, unlock, revoke](./enroll-suspend-unlock-revoke.md)).
    On the CI box: drain and stop the worker, enroll it with a token, start the
    new worker.
+
+## Moving to NATS 2.15.4
+
+2.15.4 refuses every device whose callout answer is signed by a scoped key,
+which is how authorities before this version signed it. Change the keys first,
+while the old server still runs; it accepts both.
+
+1. Install the new `hobo` CLI and authority image.
+2. Run `hobo fleet ops provision` again with the replica count you use. It
+   adds the account signing key to the account and stores it with the callout's
+   xkey. Rotated keys are kept.
+3. Restart every authority replica. The log must not show component `callout`
+   with status `not-started`, and a restarted device must reconnect.
+4. Move NATS to 2.15.4. In high availability move one server at a time, and
+   check that a device reconnects through it before you move the next.
+
+If devices are refused after step 4, step 2 or 3 was skipped; follow
+[callout outage](./callout-outage.md).
 
 ## Moving an existing relay's cache fleet
 

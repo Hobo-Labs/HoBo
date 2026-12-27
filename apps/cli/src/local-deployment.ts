@@ -17,6 +17,7 @@ import {
 	type CommandResult,
 	componentHostExecution,
 	deploymentIdFor,
+	folderNamedRefusal,
 	hasHostingCustody,
 	loadProjectManifest,
 	withExecution,
@@ -94,6 +95,7 @@ import {
 	localDeploymentHidden,
 	localStarter,
 	openLocalDeploymentEvents,
+	projectScope,
 	projectStateDirectory,
 	secureProjectState,
 	visibleDeployment,
@@ -977,7 +979,13 @@ export function createLocalDeploymentDownCommand(
 				? undefined
 				: await readLocalDeployment(projectDir);
 			const deploymentId = deploymentIdFor(projectDir);
-			const { hidden, events } = await visibleDeployment(store, projectDir);
+			const scope = await projectScope(projectDir);
+			const { hidden, events } = await visibleDeployment(
+				store,
+				projectDir,
+				deploymentId,
+				async () => scope,
+			);
 			if (
 				localHidden &&
 				events.length === 0 &&
@@ -1026,6 +1034,15 @@ export function createLocalDeploymentDownCommand(
 				};
 			}
 			if (!receipt) {
+				if (cloud && !hidden && events.length === 0) {
+					const refusal = await folderNamedRefusal(
+						store,
+						projectDir,
+						scope,
+						"down",
+					);
+					if (refusal) return refusal;
+				}
 				const cleanup =
 					input.flags.whatIf || localHidden
 						? "none"

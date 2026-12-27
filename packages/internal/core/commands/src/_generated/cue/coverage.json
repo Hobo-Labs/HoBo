@@ -1,6 +1,6 @@
 {
-  "supported": 8,
-  "total": 9,
+  "supported": 10,
+  "total": 11,
   "definitions": [
     {
       "name": "CanonicalVerb",
@@ -36,6 +36,18 @@
       "name": "ExitCode",
       "file": "cli_envelope.cue",
       "line": 35,
+      "supported": true
+    },
+    {
+      "name": "ProjectId",
+      "file": "project.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "ProjectFile",
+      "file": "project.cue",
+      "line": 5,
       "supported": true
     },
     {

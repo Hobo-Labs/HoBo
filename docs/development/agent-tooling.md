@@ -44,8 +44,12 @@ PR check still examines the full diff against its base.
 [`scripts/checks/comment-free-packages.json`](../../scripts/checks/comment-free-packages.json)
 lists the packages that hold no explanatory comments. A changed file in a listed
 package is checked whole, so an existing comment there is refused too, and a
-change to the list checks every file of every listed package. Add a package to
-the list once its comments are gone, and update its entry when it moves. An edit to an existing
+change to the list checks every file of every listed package. In a listed
+package, state a constraint that the code does not show in a name, a type, a CUE
+rule or a test, or in the package README. Add a package to the list once its
+comments are gone, and update its entry when it moves.
+
+An edit to an existing
 planning or design document passes when it only removes lines or repoints
 existing links, with their text unchanged, to Linear or to a commit-pinned
 `https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
