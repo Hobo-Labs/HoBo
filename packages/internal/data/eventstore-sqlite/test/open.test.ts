@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Worker } from "node:worker_threads";
 import { installSqliteProvider, sqliteProvider } from "@hobo/core/sqlite";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createMemoryNodeSqliteDriver,
 	createNodeSqliteDriver,
@@ -133,6 +133,8 @@ async function heldByAnotherThread(
 	}
 }
 const current = `${JOURNAL_SCHEMA_SQL} PRAGMA user_version=2;`;
+const spilledChange =
+	"PRAGMA cache_size=1; BEGIN IMMEDIATE; WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<200) INSERT INTO app_rows SELECT zeroblob(4000) FROM n";
 describe("current SQLite journal format", () => {
 	it("rolls back an interrupted initialization before publishing the schema stamp", () => {
 		const db = createMemoryNodeSqliteDriver();
@@ -297,6 +299,12 @@ describe("current SQLite journal format", () => {
 			"BEGIN IMMEDIATE",
 			undefined,
 		],
+		[
+			"has spilled an uncommitted change into the file",
+			"CREATE TABLE app_rows(id)",
+			spilledChange,
+			"-journal",
+		],
 	])(
 		"opens a journal while another connection %s",
 		async (_label, base, begin, sidecar) => {
@@ -345,18 +353,31 @@ describe("current SQLite journal format", () => {
 			journal.close();
 		}
 	});
-	it("refuses a rollback journal that a crashed writer left, without replaying it", () => {
+	function crashedAfter(change: string) {
 		const original = disk("CREATE TABLE app_rows(id)");
 		const path = join(directory(), "journal.sqlite");
 		const writer = new DatabaseSync(original);
 		try {
-			writer.exec("BEGIN IMMEDIATE; INSERT INTO app_rows VALUES (1)");
+			writer.exec(change);
 			for (const s of ["", "-journal"]) copyFileSync(original + s, path + s);
 		} finally {
 			writer.close();
 		}
-		refused(path);
+		return path;
+	}
+	it("refuses a rollback journal that a crashed writer left, without replaying it", () => {
+		refused(crashedAfter("BEGIN IMMEDIATE; INSERT INTO app_rows VALUES (1)"));
 	}, 15_000);
+	it("refuses a crashed writer's journal that needs replay without waiting for the lock timeout", () => {
+		const path = crashedAfter(spilledChange);
+		const pauses = vi.spyOn(Atomics, "wait");
+		try {
+			refused(path);
+			expect(pauses).toHaveBeenCalledTimes(1);
+		} finally {
+			pauses.mockRestore();
+		}
+	});
 	it("still refuses an unsupported journal that another connection never stops writing", () => {
 		const path = disk("CREATE TABLE events(id,data)");
 		whileWriting(path, () => {
