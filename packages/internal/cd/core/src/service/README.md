@@ -342,8 +342,9 @@ stays `running` while nothing was sent. The host records no stop, reports the
 redacted cause on its `promotions` step, and checks again on the next pass. If
 the plan expires first, the operation ends as `cancelled` with `STALE_PLAN`. A
 direct action answers `AUTHORITY_UNAVAILABLE` or `CANCELLED` with status 503:
-inspect the release, then submit the action again. Only `REVOKED` needs renewed
-authority.
+inspect the release, then submit a new request. The same idempotency key returns
+the recorded answer, and a proposal derives its key from its reason, so give the
+new proposal a different reason. Only `REVOKED` needs renewed authority.
 
 A `rolloutStatus` of `NOT_STARTED` means the host stopped before it sent
 anything, and the journal proves it: no step has a result, and no Camp was

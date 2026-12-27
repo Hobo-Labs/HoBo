@@ -37,12 +37,12 @@ it("reports how long a regression, provider fault, blackout and worker restart t
 		}
 		const subject = await trialSubject(host);
 		let observedAt = 0;
-		return async () => {
+		return async (exposedAtMs = subject.exposedAtMs) => {
 			if (Date.now() - observedAt >= 30 * SECOND_MS) {
 				await conductor.reconcileOnce(campId, host.ctx);
 				observedAt = Date.now();
 			}
-			return (await trial.advise(subject, host.ctx)).action;
+			return (await trial.advise({ ...subject, exposedAtMs }, host.ctx)).action;
 		};
 	};
 	let advise = await start();
@@ -72,6 +72,11 @@ it("reports how long a regression, provider fault, blackout and worker restart t
 		await during?.();
 		await until(actions);
 		const detected = (Date.now() - from) / SECOND_MS;
+		if (health === "regression") {
+			expect(await advise(from)).toBe("reverse");
+			expect(await advise(from + 1)).toBe("hold");
+			expect(await advise(Date.now() - 30 * SECOND_MS)).toBe("hold");
+		}
 		nextMinute();
 		w.faults.push({ fromMs: Date.now(), health: "healthy" });
 		return { detected, recovered: await until(["promote"]) };
@@ -97,6 +102,30 @@ it("reports how long a regression, provider fault, blackout and worker restart t
 		workerRestart: { detected: 302, recovered: 302 },
 	});
 }, 60_000);
+
+it("keeps a return to 5% pending when the Station cannot confirm health", async () => {
+	const w = await canaryWorld("manual", onTestFinished);
+	const host = await w.open(Date.now);
+	const { cd, ctx } = host;
+	const { rolloutId } = await trialSubject(host);
+	const trial = { rolloutId, receipt: "e".repeat(64), owned: () => true };
+	await cd.rollouts.trials.reduce(
+		{
+			...trial,
+			campId,
+			durationMs: 20_000,
+			deadlineAtMs: Date.now() + 20_000,
+		},
+		ctx,
+	);
+	await w.loseHealth();
+	expect(await cd.rollouts.trials.restore(trial, ctx)).toBe("pending");
+	const restarted = await w.open(Date.now);
+	expect(await restarted.cd.rollouts.trials.restore(trial, restarted.ctx)).toBe(
+		"pending",
+	);
+	expect((await w.shifts()).map(({ percent }) => percent)).toEqual([5, 0, 5]);
+});
 
 it.each([
 	["both trial shifts", true, [5, 0, 5], [5, 0, 5, 5, 5]],

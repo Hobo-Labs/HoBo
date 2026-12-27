@@ -147,10 +147,8 @@ async function routeOwner(
 ) {
 	const id = planId.split(":")[0] ?? "";
 	if (!isRollout(id)) throw new Error("Unknown Station route owner.");
-	const rollout = foldRollout(
-		id,
-		await ledger(scope, ROLLOUT_LEDGER.stream(id)),
-	);
+	const entries = await ledger(scope, ROLLOUT_LEDGER.stream(id));
+	const rollout = foldRollout(id, entries);
 	if (
 		!rollout ||
 		rollout.refused ||
@@ -164,7 +162,7 @@ async function routeOwner(
 	const progress = foldPromotion(promotionId, events)?.camps.get(camp);
 	if (progress?.steps.get(STEP.applied)?.handle !== set.setId)
 		throw new Error("The Station route belongs to another Set.");
-	return { rollout, progress, promotionSeq: events.at(-1)?.seq };
+	return { rollout, entries, progress, promotionSeq: events.at(-1)?.seq };
 }
 
 async function rollbackSource(
@@ -247,7 +245,7 @@ async function requestedStage(
 	set: SetRecord,
 	observe: boolean,
 ) {
-	const { rollout, progress, promotionSeq } = await routeOwner(
+	const { rollout, entries, progress, promotionSeq } = await routeOwner(
 		scope,
 		camp,
 		set,
@@ -261,7 +259,22 @@ async function requestedStage(
 		routes: ownedRoutes(rollout, camp),
 	};
 	const trial = requestedTrial(rollout, camp, planId, observe);
-	if (trial && !progress.terminal) return { ...owned, ...trial };
+	if (trial && !progress.terminal) {
+		if (observe && trial.percent > 0) {
+			const receipt = (rollout.trial ?? rollout.superseded)?.receipt;
+			const verified = entries.some(
+				({ type, data }) =>
+					type === ROLLOUT_LEDGER.trialShifted &&
+					isJsonObject(data) &&
+					data.receipt === receipt &&
+					data.phase === "restore" &&
+					data.realized === "full",
+			);
+			if (!verified)
+				throw new Error("The Station has not verified the canary restoration.");
+		}
+		return { ...owned, ...trial };
+	}
 	const shift = rollout.rollback
 		? rollout.rollback.zero.get(camp)
 		: [...rollout.stages.values()].find(

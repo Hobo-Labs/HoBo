@@ -943,6 +943,9 @@ describe("scoped release operators", () => {
 		const reviews: string[] = [];
 		let revoked = false;
 		let switchDuringReview = false;
+		let failDuringReview = false;
+		let sessionsDown = false;
+		let cutoverDown = false;
 		let signalPartial: ((signal: AbortSignal) => void) | undefined;
 		const intent = {
 			app,
@@ -970,9 +973,13 @@ describe("scoped release operators", () => {
 			const operators: CdReleaseOperators = {
 				cutover: {
 					administer: async () => ({ ok: false, reason: "RELEASE_HOLD" }),
-					admitted: async (command, ctx) =>
-						command.subject.tenant === ctx.tenant &&
-						command.subject.planDigest === plan.planDigest,
+					admitted: async (command, ctx) => {
+						if (cutoverDown) throw new Error("cutover store closed");
+						return (
+							command.subject.tenant === ctx.tenant &&
+							command.subject.planDigest === plan.planDigest
+						);
+					},
 				},
 				reprice: async () => ({
 					planDigest: plan.planDigest,
@@ -983,6 +990,7 @@ describe("scoped release operators", () => {
 				}),
 				cursorKey: createSecretKey(randomBytes(32)),
 				async authenticate({ kind, value }, signal) {
+					if (sessionsDown) throw new Error("session store closed");
 					if (
 						kind !== "bearer" ||
 						revoked ||
@@ -1038,6 +1046,7 @@ describe("scoped release operators", () => {
 						},
 						authorize: async () => {
 							if (switchDuringReview) revoked = true;
+							if (failDuringReview) sessionsDown = true;
 							return { allowed: true, reason: "AUTHORIZED" };
 						},
 						providerEvidence: async () => ({ status: "unknown" }),
@@ -1166,6 +1175,27 @@ describe("scoped release operators", () => {
 			expect(reviews).toHaveLength(1);
 			switchDuringReview = false;
 			revoked = false;
+			failDuringReview = true;
+			expect(
+				await post("propose", { ...proposal, idempotencyKey: "unread" }),
+			).toMatchObject({ status: 503, value: { reason: "UNAVAILABLE" } });
+			expect(reviews).toHaveLength(1);
+			failDuringReview = false;
+			sessionsDown = false;
+			cutoverDown = true;
+			expect(
+				await post("execute", {
+					...intent,
+					subjectId: plan.assignments[0]?.targetId ?? "",
+					idempotencyKey: "unread-cutover",
+					params: { planDigest: plan.planDigest },
+				}),
+			).toMatchObject({
+				status: 503,
+				value: { reason: "AUTHORITY_UNAVAILABLE" },
+			});
+			expect(writes).toHaveLength(0);
+			cutoverDown = false;
 			const partial = new Promise<AbortSignal>((resolve) => {
 				signalPartial = resolve;
 			});

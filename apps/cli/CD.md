@@ -487,13 +487,19 @@ hobo cd status --yard ./hobo.yards.ts
 hobo cd approve <proposal-id> --yard ./hobo.yards.ts
 ```
 
-A regression needs five complete minutes above `limit` on the new version while
-the old one stays below it. Errors on both versions start nothing. The host
-reads its state in the `canary-trial` check of `GET /readyz`. At the deadline it
-restores the split without asking the metrics, the approval or the advisor. If the
-Station's health gate refuses the new version then, the rollout rolls back. If
-the host is killed, the next one restores it from the journal and does not
-reduce again. While no host runs, all traffic stays on the old version.
+A regression needs five complete minutes after this canary starts. The error
+rate must stay above `limit` on the new version and below it on the old one.
+Errors on both versions start nothing. Read the trial state in the
+`canary-trial` check of `GET /readyz`.
+
+At the deadline the host restores the split without waiting for metrics,
+approval or the advisor. If the Station's health gate refuses the new version,
+the rollout rolls back. If the route changes without a recorded health
+confirmation, the rollout stays pending and rolls back at its progress deadline.
+
+If the host stops during the reduction, the next host restores the split from
+the journal and does not reduce again. Until then all traffic stays on the old
+version.
 [Staging canary trial](../../packages/internal/cd/core/src/rollout/README.md#staging-canary-trial)
 describes the states.
 
@@ -2292,8 +2298,11 @@ hobo cd rollback --camp south/production --to set-1 --reason settle --idempotenc
 
 For a policy mismatch or expired approval, read the current plan again. After
 `STALE_PLAN`, prepare a new proposal and obtain a fresh independent decision.
-After `REVOKED`, renew the scoped session or stop. The repeat read below uses
-the same fixture identifiers.
+After `REVOKED`, renew the scoped session or stop. `AUTHORITY_UNAVAILABLE` means
+that a dependency failed before the check finished, and `CANCELLED` that the
+request ended first. Neither says that approval was withdrawn, and neither
+permits the action. Inspect the release, restore the dependency, and submit the
+action again. The repeat read below uses the same fixture identifiers.
 
 ```sh
 hobo cd operations show sha256:03ef78c8ee9fd5a78e487df81a5c219d35a027c8dbe23e11af71528a00d37d08 --wait 60 --json

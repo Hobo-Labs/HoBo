@@ -43,6 +43,7 @@ const Accepted = z.object({
  */
 export interface McpOwnerChannel extends OwnerChannel {
 	readonly jobs: OwnerJobs;
+	readonly askPrivateForm?: OwnerChannel["askForm"];
 	/** Hold a value the owner submitted through the capture form. */
 	deposit(name: string, value: string): void;
 	/** The link the waiting run gave for a value, to show before its form. */
@@ -85,6 +86,7 @@ export function createMcpOwnerChannel(
 		readonly form?: (
 			params: JsonObject,
 		) => Promise<JsonValue | undefined> | undefined;
+		readonly privateForm?: OwnerChannel["askForm"];
 		readonly canConfirm?: () => boolean;
 		/**
 		 * Open the capture form for a value the waiting run needs now (its
@@ -324,6 +326,7 @@ export function createMcpOwnerChannel(
 		},
 		canConfirm: () => options.canConfirm?.() === true,
 		askForm: async (params) => options.form?.(params),
+		askPrivateForm: options.privateForm,
 		async choose({ title = "Organization", message, choices }) {
 			if (options.canConfirm?.() !== true || choices.length === 0)
 				return undefined;
@@ -500,19 +503,30 @@ export function createOwnerCaptureApp(options: {
 	readonly owner: McpOwnerChannel;
 	readonly connector: SecretStoreConnector;
 	readonly remote: boolean;
+	readonly canElicit?: () => boolean;
 	readonly elicit: (params: JsonObject) => Promise<JsonValue | undefined>;
 	readonly notify?: (method: string, params: JsonValue) => void;
 }): SecretCaptureApp {
-	return createSecretCaptureApp({
+	const app = createSecretCaptureApp({
 		specs: [...RELAY_SECRET_CAPTURE_SPECS, ...OWNER_HANDOFF_SPECS],
 		handoffFor: (name) => options.owner.handoffFor(name),
 		onEnd: () => options.owner.cancelAll(),
-		// The owner is elsewhere: no page on this box's 127.0.0.1 for them;
-		// the host's own elicitation form asks when it shows no MCP App.
 		remote: options.remote,
 		linkFor: (name) => options.owner.linkFor(name),
 		elicit: options.elicit,
 		connector: options.connector,
 		...(options.notify !== undefined ? { notify: options.notify } : undefined),
 	});
+	return {
+		...app,
+		callTool(tool, args, support) {
+			return app.callTool(
+				tool,
+				args,
+				options.canElicit?.() === false
+					? { ...support, formElicitation: false }
+					: support,
+			);
+		},
+	};
 }

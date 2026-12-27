@@ -221,8 +221,10 @@ export function canaryTrialOptions(
 	async function minutesOf(
 		cohorts: NonNullable<Awaited<ReturnType<typeof builds>>>,
 		now: number,
+		exposedAtMs: number,
 	) {
 		const toMs = Math.floor(now / MINUTE_MS) * MINUTE_MS;
+		if (toMs - COVERAGE * MINUTE_MS < exposedAtMs) return [];
 		const wanted = Array.from({ length: COVERAGE }, (_, index) => {
 			const atMs = toMs - (COVERAGE - 1 - index) * MINUTE_MS;
 			return {
@@ -322,7 +324,11 @@ export function canaryTrialOptions(
 			layer: "application",
 			metric: "errors",
 		});
-		for (const { atMs, ...minute } of await minutesOf(cohorts, ctx.now()))
+		for (const { atMs, ...minute } of await minutesOf(
+			cohorts,
+			ctx.now(),
+			subject.exposedAtMs,
+		))
 			for (const cohort of ["baseline", "candidate"] as const)
 				await monitor[cohort](
 					{

@@ -82,6 +82,8 @@ function active() {
 	return initial.plan;
 }
 
+const now = () => load("clock.json") ?? Date.now();
+
 const port = {
 	provider: "simple",
 	async apply(plan) {
@@ -90,7 +92,7 @@ const port = {
 		save("route.json", plan);
 		appendFileSync(
 			file("shifts.jsonl"),
-			`${JSON.stringify({ atMs: Date.now(), percent, planId: plan.planId })}\n`,
+			`${JSON.stringify({ atMs: now(), percent, planId: plan.planId })}\n`,
 		);
 		if (percent === 0 && existsSync(file("lose-acknowledgement")))
 			await new Promise(() => setInterval(() => {}, 1000));
@@ -116,7 +118,7 @@ const port = {
 
 const healthy = async ({ backendId, plan }) => ({
 	healthy: true,
-	observedAt: new Date().toISOString(),
+	observedAt: new Date(now()).toISOString(),
 	backendId,
 	planId: plan.planId,
 	observationId: plan.planId,
@@ -176,10 +178,14 @@ export const traffic = [
 				stableBackendId: resolve(stable.physicalIdHash),
 				candidateBackendId: resolve(candidate.physicalIdHash),
 				beforeApply: async () => {},
-				healthGate: async (input) => ({
-					...(await healthy(input)),
-					healthy: !existsSync(file("fail-gate")),
-				}),
+				healthGate: async (input) => {
+					if (existsSync(file("unknown-gate")))
+						throw new Error("No health sample.");
+					return {
+						...(await healthy(input)),
+						healthy: !existsSync(file("fail-gate")),
+					};
+				},
 				restorationHealthGate: healthy,
 			};
 		},

@@ -292,6 +292,36 @@ lists above 250 entries and changes during pagination.
 The TypeScript host stays in process. The catalog tests exercise the consumer
 through the existing CUE observation page. No Protobuf messages change.
 
+### Clients that read governance state
+
+`hobo-mcp --govern <owner>` shows one Camp of the CD journal to MCP clients.
+This table shows which other clients read the same state, and the code that a
+client answers with when it does not.
+
+| Client | Drift | Health | Violations | Approvals | Budget | Camp IDs with `/` |
+| --- | --- | --- | --- | --- | --- | --- |
+| MCP: `hobo-mcp --govern` | yes | yes | yes | yes | refuses: `MCP_SCOPE_DENIED` | yes |
+| API: `hobo serve cd` | yes | yes | yes | yes | refuses: `route-unknown` | refuses: `query-invalid` |
+| API: hosted CD mount, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `route-unknown` | refuses: `cd-operator-read-denied` |
+| SDK: `releaseOperator().governance()` | yes | yes | yes | yes | refuses: `unsupported` | refuses: `query-invalid` |
+| CLI: `hobo cd` | yes | yes | yes | yes | refuses: `HOBO_CD_USAGE` | yes |
+| Dashboard, operator reads allowed | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` |
+| Dashboard, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` |
+
+- Only the MCP server records proposals. `hobo cd camp show <camp>` lists them.
+- `hobo-mcp --govern` has no reader for policies, denials or the budget. An MCP
+  client gets `MCP_SCOPE_DENIED` for each of them.
+- Topology files declare Camps as `<yard>/<camp>`, and the CD read API refuses
+  an ID with `/`. Read such a Camp over MCP or with the CLI.
+- The SDK row reads `hobo serve cd`. Against the hosted mount's default it
+  returns `INVALID_RESPONSE`.
+- The CLI reads approvals with `hobo cd status --camp <camp>` and violations
+  with `hobo cd compliance show <camp>`.
+- For a promotion to several Camps, MCP reports whether this Camp waits. The
+  other clients report the promotion's least advanced Camp.
+- `hobo cd status` lists the newest 20 promotions and the API the newest 100.
+  Raise `--limit` or `limit` so that an older approval is not left out.
+
 ### Delegation and private approval
 
 Monitoring snapshots the acting identity and up to eight delegating principals.
@@ -445,6 +475,18 @@ imports nothing, so it loads before the CLI does. The early answer and the full
 server both use its `initializeResult`. `test/launch.test.ts` holds that order and
 that a server which cannot start exits 1 and logs why.
 
+The stdio server supports the 2025-06-18 and 2025-11-25 `initialize` revisions.
+It offers 2025-11-25 when the requested revision is unsupported. A client
+that cannot use that revision should disconnect.
+
+Agents can list tools before choosing a provider. Identify the operation and
+target first. The host knows which provider connections it has registered.
+Confirm permission to inspect a connection, verify its account and target,
+then confirm the intended use. A declined connection ends that attempt.
+For owner store operations, call `choose_secret_store` first with the project
+directory as `cwd`. It reuses a valid session or starts private setup. Only
+`established` confirms that the store is ready.
+
 ## Scripts
 
 - `pnpm --filter @hobo/mcp run build` — `tsc`
@@ -517,7 +559,9 @@ in this order:
 3. Otherwise HoBo opens that page in the owner's browser itself, through the
    composition's `openOwnerPage(url)`. It resolves to `false` when no browser
    opened; a launcher still running after 3 seconds counts as opened.
-4. When there is no opener or it fails, the host's own elicitation form asks.
+4. A trusted embedding can supply its own private owner input callback.
+   Only use this callback for an out-of-band handoff that the embedding
+   controls. Never connect it to standard MCP form elicitation.
 5. A host with none of these gets `SECRET_CAPTURE_NO_OWNER_FORM`.
 
 `channel: "loopback-page"` skips step 1 and puts step 3 before step 2. With
@@ -527,14 +571,11 @@ second page; `replace: true` closes it and opens a new one. A call that arrives
 while another is still finding a channel for the same name waits for it.
 
 A client offers form elicitation with an empty `elicitation` capability (MCP
-2025-06-18) or with `elicitation.form` (2025-11-25). A malformed capability counts
-as absent. The capture's result reports what the host can show in `hostSupport`.
-The elicitation message is a single line, because one host did not show forms
-whose message had several. When the value comes from a link, such as a sign-in to
-complete first, the link is a prefilled field of the form with `format: "uri"`,
-because a host may show forms and have no link prompt. The `linkShown` argument
-is accepted and has no effect. A value of the wrong shape is asked for again with
-the reason.
+2025-06-18) or with `elicitation.form` (2025-11-25). Use ordinary forms for
+non-sensitive choices and confirmations. The capability alone cannot authorize
+credential capture. The capture result reports available channels in
+`hostSupport`. For browser-based sign-in, use URL elicitation when supported
+and ensure the page is reachable from the owner's browser.
 
 The completion notification and the `onEvent` audit sink cannot fail a capture.
 If the notification does not arrive, `secret_capture_status` still answers. An
@@ -640,12 +681,10 @@ HoBo's own forms (steps 1 to 3) seal the value in transit. MCP Apps asks hosts t
 log the calls a form makes, so the host relays and logs only ciphertext. Each
 ticket has its own key pair, and its private key never leaves this process. The
 ticket ID is the HKDF salt, and `<ticketId>:<name>` is the associated data, so a
-sealed value does not open for another ticket or name. The host's
-elicitation form (step 4) does not: the host returns it in plain text in its
-`elicitation/create` answer, so the host and anything logging its MCP traffic
-can read it; it still never enters a tool result. After that the value exists
-only as a `CapturedSecret` (prints `[redacted secret]`) in this process until
-the connector's single `reveal()`.
+sealed value does not open for another ticket or name. The private callback
+in step 4 handles plaintext in the trusted process. Never serialize its return
+value to the MCP client. HoBo wraps the value in a `CapturedSecret` (prints
+`[redacted secret]`) until the connector's single `reveal()`.
 Results are tickets, then `{ticketId, name, stored, status}`; refusals carry a
 code and a reason. Store coordinates and values do not appear in results or
 audit events. Nothing in `src/secret-capture/` writes a log line.

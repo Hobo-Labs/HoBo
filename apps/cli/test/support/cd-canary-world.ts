@@ -215,7 +215,7 @@ export async function canaryWorld(
 		JSON.stringify([declaration(endpoint, mode)]),
 	);
 
-	let now = Date.now() - 40 * MINUTE_MS;
+	let now = Date.now() - 29 * MINUTE_MS;
 	const hosts: Awaited<ReturnType<typeof open>>[] = [];
 	const open = async (clock = () => now) => {
 		const result = await openCdRuntime({
@@ -323,7 +323,13 @@ export async function canaryWorld(
 	expect(applied.ok, JSON.stringify(applied)).toBe(true);
 	now += 11 * MINUTE_MS;
 	await deploy("2", { strategy: "canary", pipeline: "shipping", node: "live" });
-	await runtime.close();
+	await writeFile(at("clock.json"), JSON.stringify(now));
+	try {
+		await trialSubject(runtime);
+	} finally {
+		await rm(at("clock.json"));
+		await runtime.close();
+	}
 
 	const children: ChildProcess[] = [];
 	const logs: (() => string)[] = [];
@@ -402,6 +408,7 @@ export async function canaryWorld(
 			return host;
 		},
 		loseAcknowledgement: () => writeFile(at("lose-acknowledgement"), ""),
+		loseHealth: () => writeFile(at("unknown-gate"), ""),
 		failGate: () => writeFile(at("fail-gate"), ""),
 		passGate: () => rm(at("fail-gate")),
 		keepAcknowledgement: () => rm(at("lose-acknowledgement")),
