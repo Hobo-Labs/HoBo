@@ -633,9 +633,10 @@ the shipped plane (real deliver events for logs; real A2H/self-heal dispositions
   apply or destroy, through the injected `IacProvider`. It runs in the host process
   and isolates nothing. It never reads `process.env`. It refuses credential-like
   names only in the `ambientEnv` that the caller passes, and undeclared targets only
-  in `egressAttempts`. The resource actor passes neither, so
-  `ambientCredentials: false` in a result does not show that the host environment
-  is clean. `createInProcessCredentialBroker` is for development: a credential ID
+  in `egressAttempts`. The resource actor passes neither.
+  A result states `sandbox.ambientCredentials` only for a run that was given an
+  `ambientEnv`: `true` when a credential-like name was found, `false` when none
+  was. Without one the field is absent and the output line says `unchecked`. `createInProcessCredentialBroker` is for development: a credential ID
   is derived from its scope, so it repeats, and `ttlSeconds` is not enforced.
 
 ### Records: parse, don't validate
