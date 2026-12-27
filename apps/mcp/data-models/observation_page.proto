@@ -19,6 +19,7 @@ message ObservationRow {
   optional string baseline_ref = 14;
   optional string metric = 15;
   optional string agent_phase = 16;
+  optional string finding_ref = 17;
 }
 
 message ObservationQuery {

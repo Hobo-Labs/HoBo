@@ -7,6 +7,7 @@ import type { AuthContext } from "./auth.js";
 import type { ObservationProjections } from "./observations.js";
 
 type Read<T> = (signal: AbortSignal) => Promise<T>;
+type Occurrence = { occurrence: string };
 type Pack = { id: string; version: string; rules: readonly { id: string }[] };
 
 export type GovernanceHost<P extends Pack = Pack> = Readonly<{
@@ -19,12 +20,12 @@ export type GovernanceHost<P extends Pack = Pack> = Readonly<{
 	approvals?: Read<
 		readonly { status: string; requestId: string; requestedAtMs: number }[]
 	>;
-	health?: Read<{ health?: string } | undefined>;
-	drift?: Read<{ resources: readonly unknown[] } | undefined>;
+	health?: Read<({ health?: string } & Occurrence) | undefined>;
+	drift?: Read<({ resources: readonly unknown[] } & Occurrence) | undefined>;
 	compliance?: Read<
-		{ state: string; findings: readonly unknown[] } | undefined
+		({ state: string; findings: readonly unknown[] } & Occurrence) | undefined
 	>;
-	measures?: Read<{ overCost: boolean | null } | undefined>;
+	measures?: Read<({ overCost: boolean | null } & Occurrence) | undefined>;
 }>;
 
 function bounded<T>(rows: readonly T[]) {
@@ -69,8 +70,11 @@ export function createGovernanceProjections<P extends Pack>(
 		ref: string,
 		at = observedAtMs,
 		amount?: number,
+		occurrence?: string,
 	) {
-		return { state, ref, observedAtMs: at, amount };
+		if (occurrence !== undefined && !occurrence.trim())
+			throw new Error("Governance occurrence unavailable");
+		return { state, ref, observedAtMs: at, amount, occurrence };
 	}
 	function bind(
 		source: ObservationSource,
@@ -103,7 +107,7 @@ export function createGovernanceProjections<P extends Pack>(
 			fingerprint = digest;
 			const rows = records
 				.slice(after, after + limit)
-				.map(({ ref, state, observedAtMs, amount }, index) => {
+				.map(({ ref, state, observedAtMs, amount, occurrence }, index) => {
 					const seq = after + index + 1;
 					const evidence = createHash("sha256")
 						.update(
@@ -120,6 +124,18 @@ export function createGovernanceProjections<P extends Pack>(
 						.digest("hex");
 					const row: ObservationRow = { seq, state, observedAtMs, evidence };
 					if (amount !== undefined) row.amount = amount;
+					if (occurrence !== undefined)
+						row.findingRef = createHash("sha256")
+							.update(
+								JSON.stringify([
+									auth.tenant,
+									grant.cwd,
+									grant.camp,
+									source,
+									occurrence,
+								]),
+							)
+							.digest("hex");
 					return row;
 				});
 			return { rows, more: records.length > after + rows.length };
@@ -163,15 +179,21 @@ export function createGovernanceProjections<P extends Pack>(
 		bind("governance-approvals", async (signal) =>
 			bounded(await approvals(signal))
 				.filter((a) => a.status === "pending")
-				.map((a) => fact("pending", a.requestId, a.requestedAtMs)),
+				.map((a) =>
+					fact("pending", a.requestId, a.requestedAtMs, undefined, a.requestId),
+				),
 		);
 	if (health)
 		bind("governance-health", async (signal) => {
-			const state = (await health(signal))?.health;
+			const record = await health(signal);
+			const state = record?.health;
 			return [
 				fact(
 					state === "healthy" || state === "unhealthy" ? state : "unknown",
 					"release",
+					observedAtMs,
+					undefined,
+					record?.occurrence,
 				),
 			];
 		});
@@ -188,6 +210,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"drift",
 					observedAtMs,
 					record?.resources.length,
+					record?.occurrence,
 				),
 			];
 		});
@@ -205,6 +228,7 @@ export function createGovernanceProjections<P extends Pack>(
 					"posture",
 					observedAtMs,
 					record?.findings.length,
+					record?.occurrence,
 				),
 			];
 		});
@@ -219,6 +243,9 @@ export function createGovernanceProjections<P extends Pack>(
 							? "healthy"
 							: "unknown",
 					"measures",
+					observedAtMs,
+					undefined,
+					cost?.occurrence,
 				),
 			];
 		});

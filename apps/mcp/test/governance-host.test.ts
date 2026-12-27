@@ -29,9 +29,18 @@ function fixture() {
 		observationBudget: createObservationBudget(),
 		host: {
 			observedAtMs: 1000,
-			drift: vi.fn(async () => ({ resources: ["private"] })),
-			health: vi.fn(async () => ({ health: "healthy" })),
-			measures: vi.fn(async () => ({ overCost: true })),
+			drift: vi.fn(async () => ({
+				resources: ["private"],
+				occurrence: "drift-1",
+			})),
+			health: vi.fn(async () => ({
+				health: "healthy",
+				occurrence: "health-1",
+			})),
+			measures: vi.fn(async () => ({
+				overCost: true,
+				occurrence: "measures-1",
+			})),
 		},
 		schedule,
 		proposeOnce: vi.fn(async () => {}),
@@ -84,7 +93,7 @@ it("refuses empty or revoked schedules and never releases a result after revocat
 	expect(options.schedule).not.toHaveBeenCalled();
 	options.host.drift.mockImplementationOnce(async () => {
 		revoke();
-		return { resources: ["private"] };
+		return { resources: ["private"], occurrence: "drift-1" };
 	});
 	const stop = startGovernanceObserver(options);
 	await expect(tick()).rejects.toThrow(/revoked/);
@@ -93,4 +102,84 @@ it("refuses empty or revoked schedules and never releases a result after revocat
 	expect(options.proposeOnce).not.toHaveBeenCalled();
 	expect(() => startGovernanceObserver(options)).toThrow();
 	stop();
+});
+
+async function proposed(input: {
+	version: string;
+	observedAtMs: number;
+	occurrence: string;
+	requestId: string;
+	camp?: string;
+}) {
+	const auth = restrictMonitoring(
+		authGranting([
+			"governance-drift",
+			"governance-health",
+			"governance-violations",
+			"governance-budget",
+			"governance-approvals",
+		]),
+		{
+			profile: "governance-observer",
+			camp: input.camp ?? "prod",
+			cwd: "/yard",
+			version: input.version,
+			isCurrent: () => true,
+		},
+	);
+	const { occurrence } = input;
+	const ids = new Map<string, string>();
+	let tick: ((signal: AbortSignal) => Promise<void>) | undefined;
+	const stop = startGovernanceObserver({
+		auth,
+		owner: "platform",
+		now: () => input.observedAtMs,
+		cli: createHoboCli(),
+		auditSink: () => {},
+		observationBudget: createObservationBudget(),
+		host: {
+			observedAtMs: input.observedAtMs,
+			drift: async () => ({ resources: ["private"], occurrence }),
+			health: async () => ({ health: "unhealthy", occurrence }),
+			compliance: async () => ({
+				state: "noncompliant",
+				findings: ["private"],
+				occurrence,
+			}),
+			measures: async () => ({ overCost: true, occurrence }),
+			approvals: async () => [
+				{ status: "pending", requestId: input.requestId, requestedAtMs: 1 },
+			],
+		},
+		schedule: (run) => {
+			tick = run;
+			return () => {};
+		},
+		proposeOnce: async ({ id, source }) => {
+			ids.set(source, id);
+		},
+	});
+	await tick?.(new AbortController().signal);
+	stop();
+	return ids;
+}
+it("keeps a finding's proposal ID across restarts, grant versions and later snapshots", async () => {
+	const day = 86400000;
+	const seen = {
+		version: "1",
+		observedAtMs: day * 2,
+		occurrence: "first",
+		requestId: "a",
+	};
+	const first = await proposed(seen);
+	expect(new Set(first.values()).size).toBe(5);
+	expect(
+		await proposed({ ...seen, version: "2", observedAtMs: day * 3 }),
+	).toEqual(first);
+	const others = await Promise.all([
+		proposed({ ...seen, occurrence: "second", requestId: "b" }),
+		proposed({ ...seen, camp: "staging" }),
+	]);
+	for (const other of others)
+		for (const [source, id] of other) expect(id).not.toBe(first.get(source));
 });

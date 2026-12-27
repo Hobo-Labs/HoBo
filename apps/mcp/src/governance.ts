@@ -135,7 +135,7 @@ export function scheduleGovernanceObserver(options: {
 								grant.cwd,
 								grant.camp,
 								source,
-								row.evidence,
+								row.findingRef ?? row.evidence,
 							]),
 						)
 						.digest("hex");

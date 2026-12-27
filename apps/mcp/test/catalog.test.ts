@@ -61,10 +61,18 @@ it("projects a scoped snapshot without returning policy contents, release detail
 		approvals: async () => [
 			{ status: "pending", requestedAtMs: 5, requestId: secret },
 		],
-		health: async () => ({ health: "healthy", releaseId: secret }),
-		drift: async () => ({ resources: [secret] }),
-		compliance: async () => ({ state: "noncompliant", findings: [secret] }),
-		measures: async () => ({ overCost: null, overWait: false }),
+		health: async () => ({ health: "healthy", occurrence: secret }),
+		drift: async () => ({ resources: [secret], occurrence: secret }),
+		compliance: async () => ({
+			state: "noncompliant",
+			findings: [secret],
+			occurrence: secret,
+		}),
+		measures: async () => ({
+			overCost: null,
+			overWait: false,
+			occurrence: secret,
+		}),
 	});
 	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
 	const read = async (name: string, args: string[] = []) =>
@@ -164,10 +172,14 @@ it.each([
 		observedAtMs: 1,
 		policy: async () => ({ id: "policy", version: "1", rules: [] }),
 		evaluate: () => ({ decision: { effect: String(value) } }),
-		health: async () => ({ health: String(value) }),
-		compliance: async () => ({ state: String(value), findings: [] }),
-		measures: async () => ({ overCost: value === true }),
-		drift: async () => ({ resources: [] }),
+		health: async () => ({ health: String(value), occurrence: "1" }),
+		compliance: async () => ({
+			state: String(value),
+			findings: [],
+			occurrence: "1",
+		}),
+		measures: async () => ({ overCost: value === true, occurrence: "1" }),
+		drift: async () => ({ resources: [], occurrence: "1" }),
 	});
 	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
 	const answer = await server.callTool(`governance-${name}`, {}, auth);
@@ -190,4 +202,16 @@ it("refuses a snapshot over its read budget and observations without a grant", a
 			observedAtMs: 1,
 		}),
 	).toThrow("Missing monitoring grant");
+});
+
+it("refuses an observation whose occurrence is blank", async () => {
+	const auth = observer();
+	const projections = createGovernanceProjections(auth, {
+		observedAtMs: 1,
+		health: async () => ({ health: "unhealthy", occurrence: " " }),
+	});
+	const server = createHoboMcpServer({ cli: createHoboCli(), projections });
+	expect((await server.callTool("governance-health", {}, auth)).code).toBe(
+		"MCP_INVALID_PROJECTION",
+	);
 });
