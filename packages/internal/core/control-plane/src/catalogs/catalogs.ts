@@ -12,6 +12,7 @@ import type {
 	UnlistedState,
 } from "../_generated/cue/catalogs/types.js";
 import { parsePrincipal } from "../_generated/cue/organizations/parse.js";
+import { reviewRefusal } from "../capability-review/standing.js";
 import { organizationPermits } from "../organizations/access.js";
 import { OrganizationError } from "../organizations/errors.js";
 import type {
@@ -22,6 +23,7 @@ import type {
 import { authorized, readOrganizations } from "../organizations/journal.js";
 import {
 	installedProviders,
+	offeredProviders,
 	type PlannerRegistry,
 } from "../registry/catalog.js";
 import { providerEntry, readableDefinitions } from "./entry.js";
@@ -37,8 +39,10 @@ import {
 } from "./events.js";
 import {
 	type DecisionId,
+	governorOf,
 	ownDecision,
 	ownEntries,
+	ownEntryRefusal,
 	rulingOf,
 } from "./ruling.js";
 import { type EntryStanding, sharedStanding } from "./standing.js";
@@ -51,6 +55,7 @@ export type ListedEntry = EntryStanding &
 		title: string;
 		summary: string;
 		provides: readonly string[];
+		refusedInReview: boolean;
 		digest?: string;
 		content?: string;
 	}>;
@@ -167,7 +172,22 @@ export function openCatalogs({
 			const organization = await permitted(id, "read");
 			const { catalogs } = await readCatalogs(store, tenant);
 			const catalog = catalogs.get(id) ?? emptyCatalog(id);
-			const shared = [...(await sharedProviders())].map(
+			const governor = await governorOf(store, tenant, organization, catalog);
+			const provided = await sharedProviders();
+			const unreviewed = new Set(
+				[...offeredProviders(registry)]
+					.filter(
+						([offered, version]) =>
+							reviewRefusal(
+								organization.name,
+								offered,
+								version,
+								governor.reviews.get(offered),
+							) !== undefined,
+					)
+					.map(([offered]) => decisionId(offered)),
+			);
+			const shared = [...provided].map(
 				([provider, provides]): ListedEntry => ({
 					...sharedStanding(catalog, { kind: "provider", id: provider }),
 					source: "shared",
@@ -176,6 +196,7 @@ export function openCatalogs({
 					title: provider,
 					summary: "",
 					provides,
+					refusedInReview: unreviewed.has(provider),
 				}),
 			);
 			const own = catalog.private.map(
@@ -186,6 +207,7 @@ export function openCatalogs({
 					reason,
 					decided: state !== "proposed",
 					provides: readableDefinitions(entry).map(({ port }) => port),
+					refusedInReview: ownEntryRefusal(governor, entry) !== undefined,
 				}),
 			);
 			return {
@@ -195,12 +217,14 @@ export function openCatalogs({
 			};
 		},
 		async rule(id, provider) {
-			const { name } = await permitted(id, "read");
+			const organization = await permitted(id, "read");
 			const { catalogs } = await readCatalogs(store, tenant);
 			const catalog = catalogs.get(id) ?? emptyCatalog(id);
 			await registry.refresh?.();
-			const governors = [{ id, name, catalog }];
-			const shared = new Set(registry.providers());
+			const governors = [
+				await governorOf(store, tenant, organization, catalog),
+			];
+			const shared = offeredProviders(registry);
 			const own = ownEntries(governors, installedProviders(registry)).filter(
 				({ entry }) => readableDefinitions(entry).length > 0,
 			);
