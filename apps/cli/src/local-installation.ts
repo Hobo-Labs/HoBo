@@ -1,12 +1,7 @@
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fromJson } from "@bufbuild/protobuf";
-import {
-	type CommandModule,
-	type CommandResult,
-	deploymentIdFor,
-	type YardRuntime,
-} from "@hobo/commands";
+import type { CommandModule, CommandResult, YardRuntime } from "@hobo/commands";
 import { parseArgv } from "@hobo/commands/argv";
 import type {
 	ApplicationInstallation,
@@ -19,7 +14,6 @@ import {
 } from "./_generated/composition_pb.js";
 import { parseLocalInstallationEvent } from "./_generated/cue/hobo/parse.js";
 import { createBrokerAwareUpCommand } from "./broker-up-command.js";
-import { createDeploymentRecords } from "./deployment-records.js";
 import { deploymentRecordSources } from "./deployment-records-adapter.js";
 import { cloneAsJson, isJsonObject } from "./json.js";
 import { approvedContainerRun } from "./local-container-admission.js";
@@ -227,11 +221,9 @@ export function openLocalInstallation(input: {
 	}
 
 	async function localReceipt() {
-		const { records } = await createDeploymentRecords({
-			...deploymentRecordSources({ store }),
-			promotions: async () => [],
-		}).read(projectDir, deploymentIdFor(projectDir));
-		return records.find((record) => record.mode === "local")?.receipt;
+		return deploymentRecordSources({ store })
+			.local(projectDir)
+			.catch(() => undefined);
 	}
 
 	async function deployment(last: Awaited<ReturnType<typeof latest>>["last"]) {

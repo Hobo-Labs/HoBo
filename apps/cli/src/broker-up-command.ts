@@ -104,7 +104,11 @@ import {
 	type JsonValue,
 } from "./json.js";
 import { LocalCredentialRefusal } from "./local-container-credentials.js";
-import type { LocalContainerHost } from "./local-container-engine.js";
+import {
+	type LocalContainerHost,
+	LocalContainerQuarantineError,
+} from "./local-container-engine.js";
+import { recoverySteps } from "./local-container-isolation.js";
 import {
 	containerProjectIdentity,
 	declaresLocalVolumes,
@@ -1135,6 +1139,15 @@ export function createBrokerAwareUpCommand(
 						},
 					};
 				}
+				if (error instanceof LocalContainerQuarantineError)
+					return {
+						ok: false,
+						status: "needs-human",
+						code: "HOBO_LOCAL_CONTAINERS_QUARANTINED",
+						message: `hobo up: ${error.message}`,
+						remediation: recoverySteps(error.drift.commands),
+						data: { command: "up", projectDir, hoboHome, ...warning },
+					};
 				const message =
 					ownerAbsent && askingBroker
 						? "the broker request failed."

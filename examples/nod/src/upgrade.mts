@@ -7,7 +7,10 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
+import {
+	openLocalContainerMaintenance,
+	requireLocalDeploymentOwner,
+} from "@hobo/cli/local-container-maintenance";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import { isJsonObject, isJsonString, parseJsonValue } from "@hobo/core/json";
 import { withSqliteLease } from "@hobo/data-sqlite";
@@ -930,6 +933,17 @@ async function newPath(name: string, value: string | undefined) {
 	return join(await realpath(dirname(path)), basename(path));
 }
 
+export async function readOwnUpgrades(home: string, folder: string) {
+	const report = await readUpgradeReport(home);
+	const folders = report.attempts.flatMap(({ started }) => [
+		started.folder,
+		started.recoveryFolder,
+	]);
+	for (const each of new Set([folder, ...folders]))
+		await requireLocalDeploymentOwner(each);
+	return report;
+}
+
 async function main(args: readonly string[]) {
 	const { positionals, values } = parseArgs({
 		args: args.filter((arg) => arg !== "--"),
@@ -955,8 +969,9 @@ async function main(args: readonly string[]) {
 			"Use: pnpm --silent upgrade <canary|prepare|run|report> --home <absolute HoBo home>",
 		);
 	const home = await realpath(absolute("home", values.home));
+	const recorded = await readOwnUpgrades(home, toolFolder);
 	if (action === "report") {
-		console.log(describeUpgrades(await readUpgradeReport(home)));
+		console.log(describeUpgrades(recorded));
 		return;
 	}
 	if (action === "canary") {

@@ -16,6 +16,7 @@ import {
 } from "./local-container-destination.js";
 import { dockerCommand } from "./local-container-engine.js";
 import {
+	ExposedLocalNetworkError,
 	type LocalContainerPlan,
 	publishedPort,
 	readApprovedCompose,
@@ -103,7 +104,14 @@ export async function inspectLocalContainers(
 		images = [...new Set(ids)];
 		if (!images.length) return approvalRequired;
 		checks.approved = true;
-	} catch {
+	} catch (error) {
+		if (error instanceof ExposedLocalNetworkError)
+			return {
+				status: "network_exposed",
+				checks,
+				summary: error.message,
+				remediation: error.remediation,
+			};
 		return approvalRequired;
 	}
 

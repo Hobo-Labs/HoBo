@@ -20,6 +20,7 @@ import {
 	readContainerApproval,
 	socketPath,
 } from "../src/local-container-plan.js";
+import { isolatedNetwork } from "./support/local-container-project.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -82,7 +83,7 @@ const db = {
 };
 const plan = {
 	services: { web, db },
-	networks: { entry: {}, internal: { internal: true } },
+	networks: { entry: {}, internal: isolatedNetwork },
 	volumes: { state: {} },
 };
 
@@ -101,8 +102,12 @@ async function fixture() {
 	const local = join(snapshot, "config.txt");
 	await writeFile(data, "owner data");
 	await writeFile(local, "project config");
-	async function approve(services: JsonObject, overrides: JsonObject = {}) {
-		const raw = JSON.stringify({ ...plan, services });
+	async function approve(
+		services: JsonObject,
+		overrides: JsonObject = {},
+		networks: JsonObject = plan.networks,
+	) {
+		const raw = JSON.stringify({ ...plan, services, networks });
 		await writeFile(compose, raw);
 		const policy = JSON.stringify({
 			schemaVersion: "hobo.local-containers/v1",
@@ -290,6 +295,18 @@ it.each<[string, JsonObject]>([
 	const app = await fixture();
 	await app.approve({ web: { ...web, ...changed }, db });
 	await expect(app.load()).rejects.toThrow();
+});
+
+it("refuses an approved private network that this host can reach", async () => {
+	const app = await fixture();
+	await app.approve(
+		plan.services,
+		{},
+		{ entry: {}, internal: { internal: true } },
+	);
+	await expect(app.load()).rejects.toThrow(
+		"Network internal in local.compose.json does not keep other accounts",
+	);
 });
 
 it("refuses direct host mounts and paths outside the approved snapshot", async () => {

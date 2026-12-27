@@ -18,6 +18,7 @@ import {
 	readContainerApproval,
 } from "../src/local-container-plan.js";
 import { stopAbandonedLocalContainers } from "../src/local-containers.js";
+import { isolatedNetwork } from "./support/local-container-project.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -72,7 +73,7 @@ async function owner(
 				healthcheck,
 			},
 		},
-		networks: { entry: {}, private: { internal: true } },
+		networks: { entry: {}, private: isolatedNetwork },
 		volumes: { data: {}, ...(extraVolume && { cache: {} }) },
 	});
 	await writeFile(join(project, "local.compose.json"), raw);
@@ -103,6 +104,7 @@ function sharedHost() {
 		image: "linux/amd64",
 		imageStorage: JSON.stringify({ id: image, config: {} }),
 		inspected: "",
+		engineVersion: "29.0.0",
 		firewall: "enabled" as "enabled" | "disabled" | "unknown",
 		emulated: [] as string[],
 		workerRunning: false,
@@ -133,7 +135,7 @@ function sharedHost() {
 					OSType: "linux",
 					Architecture: state.architecture,
 					DockerRootDir: "/engine",
-					ServerVersion: "29.0.0",
+					ServerVersion: state.engineVersion,
 				});
 			case "image":
 				return args.includes("{{.Os}}/{{.Architecture}}")
@@ -599,6 +601,19 @@ describe.runIf(process.platform === "linux")("local destination", () => {
 		expect(await blockers(target)).toMatchObject([{ id: "insufficient-disk" }]);
 		await install(target);
 		expect(await blockers(target)).toEqual([]);
+	});
+
+	it("refuses an engine that would ignore the network isolation", async () => {
+		const { state, blockers } = sharedHost();
+		state.engineVersion = "27.5.1";
+		expect(await blockers(await owner("app"))).toEqual([
+			{
+				id: "unsupported-engine",
+				instruction: expect.stringContaining(
+					"Update Docker Engine to version 28 or later",
+				),
+			},
+		]);
 	});
 
 	it("refuses another architecture and an engine without firewall rules", async () => {

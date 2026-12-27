@@ -20,6 +20,7 @@ import {
 	type DeploymentRecords,
 	isLiveDeployment,
 	liveDeploymentKeys,
+	localStanding,
 	unhandledDeploymentMode,
 } from "./deployment-records.js";
 import { openDeploymentRecords } from "./deployment-records-adapter.js";
@@ -79,7 +80,7 @@ function withoutIacState(
 				ok: true,
 				status: "local",
 				code: "HOBO_OK",
-				message: `hobo drift: ${record.receipt.bindleName} runs locally at ${record.receipt.primaryUrl}; a local deployment holds no IaC state to compare.`,
+				message: `hobo drift: ${record.receipt.bindleName} is ${localStanding(record).line}. A local deployment holds no IaC state to compare.`,
 				data: { ...data, mode: "local", primaryUrl: record.receipt.primaryUrl },
 			};
 		case "promotion":

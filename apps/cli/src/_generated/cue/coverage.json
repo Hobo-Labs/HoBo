@@ -1,6 +1,6 @@
 {
-  "supported": 127,
-  "total": 136,
+  "supported": 130,
+  "total": 139,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -887,6 +887,24 @@
       "name": "VercelGitDeploymentPlan",
       "file": "vercel_git_deployment.cue",
       "line": 77,
+      "supported": true
+    },
+    {
+      "name": "IsolatedLocalNetwork",
+      "file": "isolated_local_network.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "PublishedLocalNetwork",
+      "file": "isolated_local_network.cue",
+      "line": 11,
+      "supported": true
+    },
+    {
+      "name": "IsolatingDockerVersion",
+      "file": "isolating_docker_version.cue",
+      "line": 3,
       "supported": true
     },
     {

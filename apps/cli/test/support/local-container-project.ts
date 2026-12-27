@@ -16,6 +16,15 @@ import { createDefaultYardRuntime } from "../../src/compose.js";
 import type { LocalContainerHost } from "../../src/local-container-engine.js";
 import type { startLocalDeployment } from "../../src/local-deployment.js";
 
+const gatewayMode = "com.docker.network.bridge.gateway_mode";
+export const isolatedNetwork = {
+	internal: true,
+	driver_opts: {
+		[`${gatewayMode}_ipv4`]: "isolated",
+		[`${gatewayMode}_ipv6`]: "isolated",
+	},
+};
+
 function sha256(value: string) {
 	return createHash("sha256").update(value).digest("hex");
 }
