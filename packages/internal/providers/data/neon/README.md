@@ -364,6 +364,8 @@ boundary contract in `contracts/provider-neon-boundary.pact.json`, the
 protobuf + CUE boundary shapes in `data-models/`, and the credential scan in
 `test/no-secret-leak.test.ts`.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Hosting budget execution
 
 Claimable Neon documents no server-side idempotency key. A production
