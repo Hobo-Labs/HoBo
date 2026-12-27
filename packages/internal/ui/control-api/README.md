@@ -659,7 +659,7 @@ The second argument adds a "Your organizations" section to each entry that is no
 
 ### Catalog pages
 
-`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
+`catalogPages(open)` from `@hobo/ui-control-api/console-pages` returns the pages where an organization chooses the providers that its projects may use and keeps private providers and apps of its own. `open(session)` must return the organizations and catalogs of that session's tenant and person:
 
 ```ts
 import { openCatalogs } from "@hobo/control-plane/catalogs";
@@ -674,5 +674,7 @@ const pages = catalogPages((member) => ({
 `organizationsOf` opens the organizations as for the organization pages. `registry` must hold the providers that deployments plan with. The pages only record decisions. Pass `openCatalogAuthority({ store })` to the gateway that plans, or the decisions have no effect.
 
 The private provider proposal form accepts up to 192 KiB so a browser can send a 20,000-character YAML manifest after URL encoding. Other forms keep their own limits.
+
+The same form takes an app listing in the [contributed app format](../../manifest/contribution/README.md). A refused listing is answered with the field to fix. An app always shows "Not verified by HoBo", also after an owner allows it. Its page then shows the command that installs it. The command that removes it is always there, also after an owner refuses the app. The pages never run either. A decision on an app tells members what the owner decided. It doesn't stop anyone from running the commands.
 
 An owner decides on providers, an operator can only propose a private one, and a viewer only reads. Everyone else gets "not found". A decision on a private provider applies to the content that the page showed. If the content changed since then, the page refuses it and asks for a new review.
