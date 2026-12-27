@@ -126,3 +126,7 @@ Pure planning today; the host still owns the CQRS loop that will surround execut
 `pack_better_auth.cue` and the better-auth contract's CUE with the pinned cue
 from `cueBinary()` in `@hobo/repo-root`, and reaches the contract's
 `data-models` through `repoPath`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
