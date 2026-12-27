@@ -56,6 +56,13 @@ export function unchecked<T>(
 		: new AuthorityUnchecked("AUTHORITY_UNAVAILABLE", safeCause(error));
 }
 
+export function lapsedLease(): AuthorityUnchecked {
+	return new AuthorityUnchecked(
+		"AUTHORITY_UNAVAILABLE",
+		"the controller no longer holds the Camp lease",
+	);
+}
+
 export async function checked<T>(
 	ctx: Pick<CdContext, "signal">,
 	check: () => Promise<T>,

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../../artifacts/digest.js";
+import { assertActive, checked } from "../../authz/unchecked.js";
 import type { CdContext, Digest } from "../../ports.js";
 import type { ReleaseActionIntent } from "../../service/release-actions.js";
 import {
@@ -241,7 +242,8 @@ export function createReleaseCutover(
 		}
 	}
 	async function admitted(command: ReleaseActionIntent, ctx: CdContext) {
-		try {
+		return checked(ctx, async () => {
+			assertActive(ctx);
 			const { subject, request } = command;
 			const capability = subject.operation;
 			if (
@@ -270,10 +272,10 @@ export function createReleaseCutover(
 				return false;
 			const review = await compare(cohort, ctx);
 			const state = await gate.observe(cohort, ctx);
+			assertActive(ctx);
 			const now = ctx.now();
 			if (
 				!review ||
-				ctx.signal?.aborted ||
 				state.version !== grant.version ||
 				grant.generation !== review.generation ||
 				compareInstants(instant(grant.expiresAt), instant(now)) <= 0 ||
@@ -293,9 +295,7 @@ export function createReleaseCutover(
 				review.canEnable &&
 				review.comparison === state.comparison
 			);
-		} catch {
-			return false;
-		}
+		});
 	}
 	return { administer, admitted };
 }
