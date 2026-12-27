@@ -47,7 +47,6 @@ import {
 	decodeSeed,
 	encodePublic,
 	encodeSeed,
-	freshCurveSeed,
 	publicOfSeed,
 } from "../src/fleet-nkeys.js";
 import {
@@ -233,7 +232,7 @@ describe("nkeys", () => {
 		expect(account.startsWith("SA")).toBe(true);
 		expect(publicOfSeed(account)).toBe(encodePublic("account", seed));
 		expect(encodePublic("account", seed).startsWith("A")).toBe(true);
-		const curve = freshCurveSeed();
+		const curve = encodeSeed("curve", seed);
 		expect(curve.startsWith("SX")).toBe(true);
 		expect(publicOfSeed(curve)?.startsWith("X")).toBe(true);
 		expect(decodeSeed(account)?.seed).toEqual(seed);
@@ -249,18 +248,58 @@ describe("ops provision", () => {
 		natsUrls: ["nats://n:4222"],
 	});
 
-	it("stores the static users, the scoped slots and a callout xkey", async () => {
+	const seedOf = (byte: number) =>
+		encodeSeed("account", new Uint8Array(32).fill(byte));
+	const publicOf = (byte: number) => publicOfSeed(seedOf(byte)) ?? "";
+	const keySlot = (which: string, bytes: readonly number[], active = 1) =>
+		JSON.stringify({
+			v: 1,
+			active: `${which}#${active}`,
+			keys: bytes.map((byte, index) => ({
+				kid: `${which}#${index + 1}`,
+				seed: seedOf(byte),
+				publicKey: publicOf(byte),
+			})),
+		});
+	const xkeySeed = encodeSeed("curve", new Uint8Array(32).fill(6));
+	const provisioned = {
+		accountPublicKey: "AACC",
+		staticCredentials: {
+			authority: "a",
+			witness: "w",
+			provisioner: "p",
+			sentinel: "s",
+		},
+		scopedSeeds: {
+			observer: seedOf(2),
+			executor: seedOf(3),
+			dispatcher: seedOf(4),
+		},
+		calloutSeeds: { xkeySeed, accountSigningSeed: seedOf(5) },
+		signingKeys: {
+			account: [publicOf(5)],
+			scoped: {
+				observer: [publicOf(2)],
+				executor: [publicOf(3)],
+				dispatcher: [publicOf(4)],
+			},
+		},
+	};
+	const ceremony = async () => {
 		const secrets = createMemorySecretsPort();
-		const operator = encodeSeed("account", new Uint8Array(32).fill(1));
 		await secrets.put(
 			"hobo-fleet/acme/operator-signing",
-			JSON.stringify({
-				v: 1,
-				active: "operator-signing#1",
-				keys: [{ kid: "operator-signing#1", seed: operator, publicKey: "O" }],
-			}),
+			keySlot("operator-signing", [1]),
 		);
-		const scoped = encodeSeed("account", new Uint8Array(32).fill(2));
+		const read = async (name: string) => {
+			const value = await secrets.access(`hobo-fleet/acme/${name}`);
+			return value.status === "ok" ? value.material : undefined;
+		};
+		return { secrets, read };
+	};
+
+	it("stores the static users, the key slots and the xkey the account names", async () => {
+		const { secrets, read } = await ceremony();
 		const seen: string[] = [];
 		const result = await provisionWith({
 			configText: config,
@@ -268,50 +307,68 @@ describe("ops provision", () => {
 			replicas: 3,
 			provision: async (input) => {
 				seen.push(
-					`${input.tenant}:${input.replicas}:${input.operatorSigningSeed === operator}`,
+					`${input.tenant}:${input.replicas}:${input.operatorSigningSeed === seedOf(1)}`,
 				);
-				return {
-					accountPublicKey: "AACC",
-					staticCredentials: {
-						authority: "a",
-						witness: "w",
-						provisioner: "p",
-						sentinel: "s",
-					},
-					scopedSeeds: {
-						observer: scoped,
-						executor: scoped,
-						dispatcher: scoped,
-					},
-				};
+				return provisioned;
 			},
 		});
 		expect(result.ok).toBe(true);
 		expect(seen).toEqual(["acme:3:true"]);
-		const read = async (name: string) => {
-			const value = await secrets.access(name);
-			return value.status === "ok" ? value.material : undefined;
-		};
-		expect(await read("hobo-fleet/acme/nats-authority")).toBe("a");
-		expect(await read("hobo-fleet/acme/nats-sentinel")).toBe("s");
-		const slot = JSON.parse(
-			(await read("hobo-fleet/acme/scoped-executor")) ?? "{}",
+		expect(await read("nats-authority")).toBe("a");
+		expect(await read("nats-sentinel")).toBe("s");
+		expect(await read("account-signing")).toBe(keySlot("account-signing", [5]));
+		expect(await read("scoped-executor")).toBe(keySlot("scoped-executor", [3]));
+		expect(await read("callout-xkey")).toBe(xkeySeed);
+	});
+
+	it("replaces an xkey and a slot the account does not name and keeps a rotated slot", async () => {
+		const { secrets, read } = await ceremony();
+		const rotated = keySlot("scoped-observer", [2, 8], 2);
+		await secrets.put("hobo-fleet/acme/scoped-observer", rotated);
+		await secrets.put(
+			"hobo-fleet/acme/scoped-executor",
+			keySlot("scoped-executor", [9]),
 		);
-		expect(slot).toEqual({
-			v: 1,
-			active: "scoped-executor#1",
-			keys: [
-				{
-					kid: "scoped-executor#1",
-					seed: scoped,
-					publicKey: publicOfSeed(scoped),
+		await secrets.put(
+			"hobo-fleet/acme/callout-xkey",
+			encodeSeed("curve", new Uint8Array(32).fill(7)),
+		);
+		const result = await provisionWith({
+			configText: config,
+			secrets,
+			replicas: 1,
+			provision: async () => ({
+				...provisioned,
+				signingKeys: {
+					...provisioned.signingKeys,
+					scoped: {
+						...provisioned.signingKeys.scoped,
+						observer: [publicOf(8)],
+					},
 				},
-			],
+			}),
 		});
-		expect((await read("hobo-fleet/acme/callout-xkey"))?.startsWith("SX")).toBe(
-			true,
+		expect(result.ok).toBe(true);
+		expect(await read("scoped-observer")).toBe(rotated);
+		expect(await read("scoped-executor")).toBe(keySlot("scoped-executor", [3]));
+		expect(await read("callout-xkey")).toBe(xkeySeed);
+	});
+
+	it("names the slot to restore when the account lists only keys it does not hold", async () => {
+		const { secrets, read } = await ceremony();
+		const result = await provisionWith({
+			configText: config,
+			secrets,
+			replicas: 1,
+			provision: async () => ({
+				...provisioned,
+				signingKeys: { ...provisioned.signingKeys, account: [publicOf(8)] },
+			}),
+		});
+		expect(!result.ok && result.error.message).toContain(
+			"hobo-fleet/acme/account-signing; restore that slot",
 		);
-		expect(result.ok && result.value).toContain("Callout xkey");
+		expect(await read("account-signing")).toBeUndefined();
 	});
 
 	it("publishes a rotated account key through publishAccountSigningKeys when the rotation cannot", async () => {
@@ -333,6 +390,10 @@ describe("ops provision", () => {
 		await secrets.put(
 			"hobo-fleet/acme/operator-signing",
 			slot("operator-signing", [1]),
+		);
+		await secrets.put(
+			"hobo-fleet/acme/account-signing",
+			slot("account-signing", [6]),
 		);
 		await secrets.put(
 			"hobo-fleet/acme/scoped-observer",
@@ -377,7 +438,7 @@ describe("ops provision", () => {
 				tenant: "acme",
 				operator: true,
 				signingKeys: {
-					account: [],
+					account: [key(6)],
 					scoped: {
 						observer: [key(2), key(3)],
 						executor: [key(4)],
@@ -464,15 +525,16 @@ describe("ops provision", () => {
 			expect(result.ok).toBe(false);
 			return publish.mock.calls.length;
 		};
-		const stored = async () => {
+		const stored = async (absent?: string) => {
 			const secrets = createMemorySecretsPort();
 			for (const name of names)
-				await secrets.put(`hobo-fleet/acme/${name}`, slot);
+				if (name !== absent) await secrets.put(`hobo-fleet/acme/${name}`, slot);
 			return secrets;
 		};
 		expect(await rotated(await stored())).toBe(1);
 		expect(await rotated(await stored(), "[")).toBe(0);
 		for (const name of names) {
+			expect(await rotated(await stored(name)), `${name} absent`).toBe(0);
 			const sealed = await stored();
 			const closed: typeof sealed = {
 				...sealed,
@@ -551,7 +613,11 @@ describe("ops provision", () => {
 			provision: fail,
 		});
 		expect(!failed.ok && failed.error.message).toContain("nats down");
-		for (const sealed of ["operator-signing", "callout-xkey"]) {
+		for (const sealed of [
+			"operator-signing",
+			"account-signing",
+			"scoped-executor",
+		]) {
 			const closed = await provisionWith({
 				configText: config,
 				secrets: {
@@ -562,16 +628,7 @@ describe("ops provision", () => {
 							: secrets.access(name),
 				},
 				replicas: 1,
-				provision: async () => ({
-					accountPublicKey: "AACC",
-					staticCredentials: {
-						authority: "a",
-						witness: "w",
-						provisioner: "p",
-						sentinel: "s",
-					},
-					scopedSeeds: { observer: "", executor: "", dispatcher: "" },
-				}),
+				provision: async () => provisioned,
 			});
 			expect(!closed.ok && closed.error.message).toContain(
 				`${sealed}: access-denied`,

@@ -45,10 +45,12 @@ to co-sign a checkpoint while a registry change has no audit entry.
 
 ## Known limit
 
-The NATS signing-key publication (`operator-signing`, `account-signing`,
-`scoped-*`) answers `unavailable` in the shipped composition, so those
-rotations stop at `add`: publishing an account's signing keys needs an entry
-point `@hobo/fleet-nats` does not have, and the operator JWT needs the
-ceremony's two shares. Until that is built, rotate those keys with the NATS
-operator tools by hand: add the new key to the account JWT, push, let the
-grace period pass, remove the old one, push.
+Rotations of the NATS signing keys stop at `add` and answer `unavailable`.
+For `account-signing` and `scoped-*` the account is published with the old
+and the new key, and the old one keeps signing; what is missing is the
+rotation recording that publication, so it never switches. `operator-signing`
+is not published at all, because the operator JWT needs the ceremony's two
+shares. Until that is built, finish those rotations with the NATS operator
+tools by hand: push the account JWT with the new key, let the grace period
+pass, remove the old one, push. `hobo fleet ops provision` never undoes a
+rotation: it keeps every key the account still lists.

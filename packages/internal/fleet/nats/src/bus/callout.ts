@@ -16,7 +16,7 @@ import type { DeviceTemplate } from "./templates.js";
 export type CalloutDeps = Readonly<{
 	xkey: KeyPair;
 	accountPublicKey: string;
-	accountSigningSeed: string | undefined;
+	accountSigningSeed: string;
 	scopedSeeds: Readonly<Record<DeviceTemplate, string>>;
 	registry: RegistryView;
 	replay: ReplayStore;
@@ -96,7 +96,7 @@ export async function answerCallout(
 			userNkey,
 			serverId,
 			accountPublicKey: deps.accountPublicKey,
-			signerSeed: deps.accountSigningSeed ?? signerSeed,
+			signerSeed: deps.accountSigningSeed,
 			answer: { jwt },
 			nowMs,
 		});
@@ -115,7 +115,7 @@ export async function answerCallout(
 			userNkey,
 			serverId,
 			accountPublicKey: deps.accountPublicKey,
-			signerSeed: deps.accountSigningSeed ?? deps.scopedSeeds.observer,
+			signerSeed: deps.accountSigningSeed,
 			answer: { error: `refused: ${verdict.check}` },
 			nowMs,
 		});
