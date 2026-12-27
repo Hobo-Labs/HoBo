@@ -23,7 +23,7 @@ import {
 } from "vitest";
 import { catalogPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/catalogs";
@@ -354,59 +354,46 @@ it.each([
 	"governs a catalog by keyboard on a %s",
 	async (_device, width, height, colorScheme) => {
 		const { id } = await open(ADA).organizations.create("Acme");
-		const context = await browser.newContext({
-			viewport: { width, height },
-			colorScheme,
-		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
+		const visitor = await openVisitor(browser, { width, height, colorScheme });
+		const { page, problems, follow, heading, inspect } = visitor;
 		const decide = async (state: string, reason: string) => {
 			await page.getByLabel("Decision").focus();
-			await page.keyboard.type(state);
-			await page.keyboard.press("Tab");
-			await page.keyboard.type(reason);
-			await page.keyboard.press("Enter");
+			await visitor.type(state);
+			await visitor.tabTo("Reason, shown when a deployment is refused");
+			await visitor.type(reason);
+			await visitor.enter();
 			await page.getByText(`: ${reason}`).waitFor();
 		};
-		await page.goto(`${world.origin}${LIST}`);
+		await visitor.open(`${world.origin}${LIST}`);
 		await follow("Continue with example");
 		await heading("Catalogs");
 		await follow("Acme");
 		await heading("Catalog of Acme");
-		await inspect(page, width);
+		await inspect();
 		await follow(SHARED);
 		await heading(SHARED);
 		await decide("Not allowed", "No contract");
-		await inspect(page, width);
+		await inspect();
 		await follow("Catalog of Acme");
 		await heading("Catalog of Acme");
 		await page.getByLabel("Manifest or listing").focus();
-		await page.keyboard.insertText(manifest("racks"));
+		await visitor.paste(manifest("racks"));
 		await follow("Propose entry");
 		await heading("Our racks");
 		await page.getByText("Awaiting approval").waitFor();
-		await inspect(page, width);
+		await inspect();
 		await follow("Save decision");
 		await page.getByText("Awaiting approval").waitFor();
 		await decide("Allowed", "Reviewed");
 		await follow("Catalog of Acme");
 		await heading("Catalog of Acme");
-		await inspect(page, width);
+		await inspect();
 		expect(problems).toEqual([]);
 		expect((await open(ADA).catalogs.get(id)).entries).toMatchObject([
 			{ id: SHARED, state: "blocked", reason: "No contract" },
 			{ id: "racks", state: "approved", reason: "Reviewed" },
 		]);
-		await context.close();
+		await visitor.close();
 	},
 	60_000,
 );
