@@ -74,5 +74,6 @@ import "list"
 	subjectId?:    #ActionName | #ActionDigest
 	operationId?:  #ActionDigest
 	evidenceRefs!: [...#ActionDigest] & list.MaxItems(64)
+	safeSetId?:    string & =~"^set_[0-9a-f]{32}$"
 	observedAt:    int & >=0 & <=9007199254740991
 }

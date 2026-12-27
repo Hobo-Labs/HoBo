@@ -15,22 +15,15 @@ import type {
 } from "../budget-authority.js";
 import type { OfferConsent } from "../offer-consent.js";
 
-// public-contract: yard instance registration schema id.
 export const YARD_INSTANCE_SCHEMA = "hobo.yard-instance/v1" as const;
-// public-contract: yard inventory snapshot schema id.
 export const YARD_INVENTORY_SCHEMA = "hobo.yard-inventory/v1" as const;
-// public-contract: yard runtime registration schema id.
 export const YARD_RUNTIME_SCHEMA = "hobo.yard-runtime/v1" as const;
-// public-contract: yard runtime catalog schema id.
 export const YARD_RUNTIME_CATALOG_SCHEMA =
 	"hobo.yard-runtime-catalog/v1" as const;
-// public-contract: yard generation plan schema id.
 export const YARD_GENERATION_PLAN_SCHEMA =
 	"hobo.yard-generation-plan/v1" as const;
-// public-contract: bindle deployment request schema id.
 export const BINDLE_DEPLOYMENT_REQUEST_SCHEMA =
 	"hobo.bindle-deployment-request/v1" as const;
-// public-contract: yard placement receipt schema id.
 export const YARD_PLACEMENT_RECEIPT_SCHEMA =
 	"hobo.yard-placement-receipt/v1" as const;
 
@@ -53,7 +46,7 @@ export interface CampLayout {
 	readonly runtimeRequirements: readonly string[];
 }
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface YardLayout {
 	readonly providerId?: string;
 	readonly runtimeId?: string;
@@ -76,7 +69,7 @@ export type RequestedYardLayout = Omit<YardLayout, "residency"> & {
 	readonly residency: readonly YardResidencyTag[];
 };
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface YardPlacementRequest {
 	readonly requestId: string;
 	readonly selectionMode: YardSelectionMode;
@@ -95,7 +88,7 @@ export type YardInstanceStatus =
 	| "draining"
 	| "offline";
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface YardInstanceRegistration {
 	readonly schemaVersion: typeof YARD_INSTANCE_SCHEMA;
 	readonly yardId: string;
@@ -121,7 +114,7 @@ export interface YardInstanceRegistration {
 	readonly registrationSeq: number;
 }
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface YardInventorySnapshot {
 	readonly schemaVersion: typeof YARD_INVENTORY_SCHEMA;
 	readonly brokerId: string;
@@ -130,7 +123,7 @@ export interface YardInventorySnapshot {
 	readonly contentHash: ContentHash;
 }
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface YardRuntimeRegistration {
 	readonly schemaVersion: typeof YARD_RUNTIME_SCHEMA;
 	readonly runtimeId: string;
@@ -250,7 +243,7 @@ export interface BindleRequirementsView {
 	readonly labels: Readonly<Record<string, string>>;
 }
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 export interface BindleDeploymentRequest {
 	readonly schemaVersion: typeof BINDLE_DEPLOYMENT_REQUEST_SCHEMA;
 	readonly requestId: string;
@@ -354,7 +347,7 @@ export type YardFundingDisclosure =
 			readonly hostingPolicyProof?: never;
 	  };
 
-// domain-view: planning/placement domain type (wire form in broker.proto when present).
+// domain-view:
 interface YardPlacementReceiptBase {
 	readonly schemaVersion: typeof YARD_PLACEMENT_RECEIPT_SCHEMA;
 	readonly requestId: string;
@@ -385,23 +378,15 @@ export function contentHashOf<T>(value: T): ContentHash {
 
 export function emptyYardLayout(): YardLayout {
 	return Object.freeze({
-		// SAFETY: assertion required at this I/O or test boundary.
 		regions: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		require: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		prefer: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		residency: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		isolation: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		network: Object.freeze([] as string[]),
-		// SAFETY: assertion required at this I/O or test boundary.
 		componentHosts: Object.freeze([] as string[]),
 		labels: Object.freeze({}),
 		properties: Object.freeze({}),
-		// SAFETY: assertion required at this I/O or test boundary.
 		camps: Object.freeze([] as CampLayout[]),
 	});
 }
@@ -411,7 +396,6 @@ export function parseYardLayout(input: JsonValue | undefined): YardLayout {
 	if (!isJsonObject(input) || Array.isArray(input)) {
 		throw new TypeError("yard layout must be an object");
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const raw = input as JsonObject;
 	const base = emptyYardLayout();
 	return Object.freeze({
@@ -439,16 +423,12 @@ export function parseYardLayout(input: JsonValue | undefined): YardLayout {
 export function parseCampLayout(input: JsonValue | undefined): CampLayout {
 	if (!isJsonObject(input) || input === null || Array.isArray(input)) {
 		return Object.freeze({
-			// SAFETY: assertion required at this I/O or test boundary.
 			require: Object.freeze([] as string[]),
-			// SAFETY: assertion required at this I/O or test boundary.
 			prefer: Object.freeze([] as string[]),
 			labels: Object.freeze({}),
-			// SAFETY: assertion required at this I/O or test boundary.
 			runtimeRequirements: Object.freeze([] as string[]),
 		});
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const raw = input as JsonObject;
 	return Object.freeze({
 		...(isJsonString(raw.id) ? { id: raw.id } : undefined),

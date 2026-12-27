@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
+import {
+	type ProofSelection,
+	proofSelection,
+} from "../checks/proof-scripts.mts";
 import type { Outcome } from "./manual-lanes.mts";
 import type { Verdict } from "./signal-issues.mts";
-import {
-	diskSkillTree,
-	type StateMachineSelection,
-	stateMachineSelection,
-} from "./state-machine-scope.mts";
 
 export const PROOF_LANE = "state-machine-verification";
 
@@ -60,8 +59,7 @@ export function changedSince(sha: string, directory = "."): readonly string[] {
 export function proofInputsVerdict(
 	lane: Readonly<{ id: string; pass: Outcome | undefined; command: string }>,
 	changesSince: (sha: string) => readonly string[] = changedSince,
-	select: (changed: readonly string[]) => StateMachineSelection = (changed) =>
-		stateMachineSelection(changed, diskSkillTree()),
+	select: (changed: readonly string[]) => ProofSelection = proofSelection,
 ): Verdict {
 	const { id, pass } = lane;
 	const run = `Run them: \`${lane.command}\``;
@@ -81,13 +79,14 @@ export function proofInputsVerdict(
 			summary: `no input of a formal proof changed on main ${since}`,
 			evidence: [files],
 		};
-	const { reason, skills } = selection;
+	const { reason, skills, scripts } = selection;
+	const proofs = skills === "all" ? [] : [...skills, ...scripts];
 	return {
 		state: "breach",
-		summary: `formal proofs: inputs of ${skills === "all" ? "every proof" : `${skills.length} proof(s)`} changed on main ${since}`,
+		summary: `formal proofs: inputs of ${skills === "all" ? "every proof" : `${proofs.length} proof(s)`} changed on main ${since}`,
 		evidence: [
 			`${files}: ${reason}`,
-			...(skills === "all" ? [] : skills.map((skill) => `\`${skill}\``)),
+			...proofs.map((proof) => `\`${proof}\``),
 			run,
 		],
 	};

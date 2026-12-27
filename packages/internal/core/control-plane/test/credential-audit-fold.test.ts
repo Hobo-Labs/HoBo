@@ -1,24 +1,3 @@
-/**
- * The CredentialAudit projection answers one question: which agent reached which
- * resource, as which user, when. It answers it by folding six event families
- * into a per-correlation row, and the fold is the only thing standing between a
- * complete audit trail and a plausible-looking but wrong one.
- *
- * `credential-audit.test.ts` walks a full brokered-deploy trail through a real
- * store. That covers the happy path and the store integration; it does not cover
- * the fold's edges, which are where an audit quietly loses fidelity:
- *
- *   - the correlation key's fallback chain, which decides whether two events
- *     land in the same row at all;
- *   - out-of-order and duplicate events, since the log is authoritative and a
- *     replay makes no ordering promises the fold can lean on;
- *   - the revoked-status precedence, because a token used after revocation must
- *     not read as merely "used";
- *   - the fail-closed refusal when an event claims to carry plaintext.
- *
- * These tests drive the fold directly over hand-built envelopes, which is the
- * only way to produce those shapes deliberately.
- */
 import type { EventEnvelope, PrincipalRef } from "@hobo/core";
 import { describe, expect, test } from "vitest";
 
@@ -38,14 +17,12 @@ const CORRELATION = "run:deploy-1";
 
 let nextSeq = 0;
 
-/** Build one envelope. `seq` auto-increments unless pinned. */
 function envelope(
 	type: string,
 	data: Record<string, JsonValue>,
 	overrides: Partial<EventEnvelope> = {},
 ): EventEnvelope {
 	nextSeq += 1;
-	// SAFETY: The surrounding parser, protocol branch, or fixture establishes this asserted shape.
 	return {
 		id: `evt-${nextSeq}`,
 		type,
@@ -61,7 +38,6 @@ function envelope(
 	} as EventEnvelope;
 }
 
-/** Fold a list of envelopes and return the row for the default correlation. */
 function rowOf(events: readonly EventEnvelope[], key = CORRELATION) {
 	const snapshot = credentialAuditProjection.fold(events);
 	return credentialAuditProjection.get(snapshot, key);
@@ -69,8 +45,6 @@ function rowOf(events: readonly EventEnvelope[], key = CORRELATION) {
 
 describe("the audit event classifier", () => {
 	test("it accepts every family the projection folds", () => {
-		// The classifier drives compaction. A family it failed to recognise would
-		// have its events silently compacted away despite the never-compact rule.
 		for (const type of Object.values(CREDENTIAL_AUDIT_EVENTS)) {
 			expect(isCredentialAuditEvent(envelope(type, {}))).toBe(true);
 		}
@@ -91,16 +65,12 @@ describe("the audit event classifier", () => {
 	});
 
 	test("the match is on a prefix, not a substring", () => {
-		// `my.identity.Issued` is somebody else's event. Treating it as an audit
-		// event would exempt an unrelated stream from compaction forever.
 		expect(isCredentialAuditEvent(envelope("my.identity.Issued", {}))).toBe(
 			false,
 		);
 	});
 
 	test("the retention descriptor is never-compact", () => {
-		// This constant is duplicated from @hobo/identity to avoid an inward
-		// dependency edge; if the two drift, one side stops protecting the audit.
 		expect(CREDENTIAL_AUDIT_RETENTION.neverCompact).toBe(true);
 		expect(CREDENTIAL_AUDIT_RETENTION.class).toBe("security-audit");
 	});
@@ -129,8 +99,6 @@ describe("the correlation key", () => {
 	});
 
 	test("a correlationId in the data is used when the envelope has none", () => {
-		// Events minted by an adapter that does not set the envelope field still
-		// have to join the right row, or one logical run splits into several.
 		const row = rowOf(
 			[
 				envelope(
@@ -145,8 +113,6 @@ describe("the correlation key", () => {
 	});
 
 	test("the grantId is the next fallback", () => {
-		// A token event with neither correlation still belongs with its grant —
-		// this is what keeps grant → use → revoke together.
 		const row = rowOf(
 			[
 				envelope(
@@ -167,8 +133,6 @@ describe("the correlation key", () => {
 	});
 
 	test("the streamId is the last resort", () => {
-		// Better a row keyed by stream than an event dropped on the floor: an
-		// audit that loses events is worse than one that groups them coarsely.
 		const row = rowOf(
 			[
 				envelope(
@@ -230,25 +194,18 @@ describe("the grant lifecycle", () => {
 	});
 
 	test("a use after a revoke does not downgrade the status", () => {
-		// The guard is `if (g.status !== "revoked")`. Without it, a token used
-		// after revocation would read as an ordinary "used" grant — which is the
-		// single most interesting thing a security reviewer could be looking for.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenRevoked, { grantId: "g1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenUsed, { grantId: "g1" }),
 		]);
 		expect(row?.grants.g1?.status).toBe("revoked");
-		// The use is still counted and timestamped — suppressed status must not
-		// mean a suppressed record.
 		expect(row?.grants.g1?.useCount).toBe(1);
 		expect(row?.grants.g1?.usedAt).toBeDefined();
 		expect(row?.useCount).toBe(1);
 	});
 
 	test("a use with no preceding grant is folded anomaly-tolerantly", () => {
-		// A truncated or out-of-order log must not lose the use. Synthesising the
-		// grant row is what keeps the event visible for review.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenUsed, { grantId: "orphan" }),
 		]);
@@ -280,8 +237,6 @@ describe("the grant lifecycle", () => {
 	});
 
 	test("several grants on one correlation are tracked independently", () => {
-		// A deploy takes more than one credential; collapsing them would make it
-		// impossible to say which scope was actually exercised.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g2" }),
@@ -294,8 +249,6 @@ describe("the grant lifecycle", () => {
 	});
 
 	test("optional grant fields are omitted rather than set undefined", () => {
-		// The row is serialised to a proto wire form; an explicit undefined is a
-		// different thing from an absent field there.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g1" }),
 		]);
@@ -327,16 +280,12 @@ describe("the grant lifecycle", () => {
 		]);
 		expect(Object.keys(row?.grants ?? {})).toEqual(["g1"]);
 		expect(row?.grants.g1?.tokenRef).toBe("second");
-		// The count is of grant *events*, not distinct grants — pinning that so a
-		// reader does not mistake it for a cardinality.
 		expect(row?.grantCount).toBe(2);
 	});
 });
 
 describe("identity and session tracking", () => {
 	test("identity ids are deduplicated across issue and rotate", () => {
-		// A rotation names the same identity; counting it twice would suggest two
-		// principals were involved where there was one.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityIssued, { identityId: "i1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityRotated, { identityId: "i1" }),
@@ -395,8 +344,6 @@ describe("identity and session tracking", () => {
 	});
 
 	test("a token grant carrying a connection id records the connection too", () => {
-		// This is the join between the Connection aggregate and the token trail;
-		// without it a connection-backed token has no visible provenance.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, {
 				grantId: "g1",
@@ -449,9 +396,6 @@ describe("the migration event family", () => {
 	];
 
 	test("every migration event type is folded", () => {
-		// A migration moves principals between identity adapters. A type the fold
-		// silently ignored would leave a gap in exactly the record that proves
-		// the move was authorised.
 		const row = rowOf(
 			MIGRATION_TYPES.map((type) => envelope(type, { migrationId: "m1" })),
 		);
@@ -460,8 +404,6 @@ describe("the migration event family", () => {
 	});
 
 	test("migration ids are deduplicated but the event count is not", () => {
-		// The id set answers "which migrations touched this run"; the count
-		// answers "how much migration activity happened". Both are needed.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.MigrationStarted, { migrationId: "m1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.DualLinked, { migrationId: "m1" }),
@@ -472,14 +414,9 @@ describe("the migration event family", () => {
 	});
 
 	test("a migration event with no id still lands on the timeline", () => {
-		// The event happened; losing it because a field was missing would be the
-		// wrong trade for an audit.
 		const row = rowOf([envelope(CREDENTIAL_AUDIT_EVENTS.MigrationStarted, {})]);
 		expect(row?.migrationIds).toEqual([]);
 		expect(row?.timeline).toHaveLength(1);
-		// The counter is bumped inside the id guard, so an id-less event does not
-		// increment it. Pinned deliberately: migrationEventCount counts *events
-		// carrying an id*, not migration events.
 		expect(row?.migrationEventCount).toBe(0);
 	});
 });
@@ -526,9 +463,6 @@ describe("config resolution and secret access", () => {
 	});
 
 	test("a secret access claiming plaintext is refused by the fold", () => {
-		// The conformance rule: a secret event may carry a reference and a version
-		// id, never a value. Folding one that admits to plaintext would write the
-		// claim into a never-compacted stream, so the fold refuses instead.
 		expect(() =>
 			credentialAuditProjection.fold([
 				envelope(CREDENTIAL_AUDIT_EVENTS.SecretAccessed, {
@@ -540,8 +474,6 @@ describe("config resolution and secret access", () => {
 	});
 
 	test("plaintextPresent false or absent folds normally", () => {
-		// The check is `=== true`, so a merely falsy field must not be read as a
-		// violation — that would make the fold refuse ordinary events.
 		expect(() =>
 			credentialAuditProjection.fold([
 				envelope(CREDENTIAL_AUDIT_EVENTS.SecretAccessed, {
@@ -578,9 +510,6 @@ describe("the timeline", () => {
 	});
 
 	test("it records the events in fold order even when sequences are out of order", () => {
-		// The timeline is append-order, not sorted by seq. Worth pinning: a
-		// reviewer reading it must know it reflects the order the fold saw, and
-		// the `seq` field is what they sort by if they need log order.
 		const row = rowOf([
 			envelope(
 				CREDENTIAL_AUDIT_EVENTS.TokenUsed,
@@ -597,7 +526,6 @@ describe("the timeline", () => {
 	});
 
 	test("token events carry their grant id, identity events do not", () => {
-		// The grant id is what links a timeline entry back to a row in `grants`.
 		const row = rowOf([
 			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityIssued, { identityId: "i1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g1" }),
@@ -607,8 +535,6 @@ describe("the timeline", () => {
 	});
 
 	test("unrelated event types are not folded at all", () => {
-		// The projection's read-set is `Object.keys(on)`. An event outside it must
-		// not create a row, or every deploy event would materialise an empty audit.
 		const snapshot = credentialAuditProjection.fold([
 			envelope("deploy.Started", { deployId: "d1" }),
 		]);
@@ -624,9 +550,6 @@ describe("the timeline", () => {
 
 describe("the fold as a pure function", () => {
 	test("folding the same events twice gives the same row", () => {
-		// The log is authoritative and the projection is rebuildable from zero;
-		// a fold that carried hidden state would make a rebuild diverge from the
-		// live materialisation.
 		const events = [
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenGranted, { grantId: "g1" }),
 			envelope(CREDENTIAL_AUDIT_EVENTS.TokenUsed, { grantId: "g1" }),
@@ -635,8 +558,6 @@ describe("the fold as a pure function", () => {
 	});
 
 	test("folding does not mutate a previously produced row", () => {
-		// `base()` copies every array and the grants map. Without those copies a
-		// second fold would retroactively edit the first one's result.
 		const first = [
 			envelope(CREDENTIAL_AUDIT_EVENTS.IdentityIssued, { identityId: "i1" }),
 		];
@@ -678,8 +599,6 @@ describe("compaction against the retention floor", () => {
 	const NOW = Date.parse("2026-08-21T00:00:00.000Z");
 
 	test("audit events survive compaction no matter how old", () => {
-		// The whole point of NFR-018: a compaction pass over an audit stream drops
-		// nothing, so a grant from years ago is still answerable today.
 		const events = [
 			old("identity.Issued"),
 			old("token.Granted"),
@@ -701,7 +620,6 @@ describe("compaction against the retention floor", () => {
 		);
 		expect(result.droppedCount).toBe(1);
 		expect(result.retained).toHaveLength(1);
-		// Nothing auditable was in the stream, so the guarantee still holds.
 		expect(result.auditPreserved).toBe(true);
 	});
 
@@ -713,9 +631,6 @@ describe("compaction against the retention floor", () => {
 	});
 
 	test("an event exactly at the floor is retained", () => {
-		// The comparison is `<=`, so the boundary is inclusive. An exclusive
-		// boundary would drop an event on the exact day its retention expires,
-		// which is a day early by the letter of the policy.
 		const ts = new Date(
 			NOW - CREDENTIAL_AUDIT_RETENTION_FLOOR_MS,
 		).toISOString();
@@ -727,8 +642,6 @@ describe("compaction against the retention floor", () => {
 	});
 
 	test("a custom retention floor is honoured", () => {
-		// Tests and short-lived environments need a shorter floor; ignoring the
-		// option would make the behaviour untestable at any realistic timescale.
 		const result = compactCredentialAuditStream([recent("deploy.Started")], {
 			now: NOW,
 			retentionFloorMs: 1000,

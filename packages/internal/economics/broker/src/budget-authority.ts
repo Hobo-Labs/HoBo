@@ -93,8 +93,6 @@ export type BudgetAdmissionDeniedCode =
 	| "entitlement.exhausted"
 	| "policy.denied";
 
-/** Definitive allowance refusal before any admission write. Transport, replay,
- * identity, invalid evidence and persistence failures must retain their errors. */
 export class BudgetAdmissionDeniedError extends Error {
 	readonly code: BudgetAdmissionDeniedCode;
 
@@ -206,7 +204,7 @@ const nativePromiseSpecies =
 		? initialPromiseSpecies.get
 		: undefined;
 
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: host verifier results and callable ports cross a runtime authority boundary. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
 function synchronousVerdict(value: unknown): boolean {
 	if (value === true) return true;
 	try {
@@ -547,9 +545,6 @@ export function assertBudgetQuoteCapacity(
 		);
 }
 
-/** The host supplies ONE authoritative transactional implementation per budget.
- * Reserve must recheck identity, current exposure and sequence atomically.
- * An uncertain external effect must retain its reservation until reconciled. */
 export interface BudgetAdmissionAuthority {
 	readonly persistence: "memory" | "durable-cas";
 	read(now: string): BudgetLedgerSnapshot;
@@ -558,7 +553,6 @@ export interface BudgetAdmissionAuthority {
 		reservationId: string;
 		requestDigest: string;
 		executionDigest: string;
-		/** Head used to revalidate policy and exposure immediately before execution. */
 		expectedSeq?: number;
 
 		now?: string;
@@ -568,7 +562,6 @@ export interface BudgetAdmissionAuthority {
 		requestDigest: string;
 		quote: HostingQuote;
 		identity: BudgetIdentity;
-		/** Installed and authenticated at initial admission; never added later. */
 		fenceSettlementGuard?: BudgetFenceGuardRequest;
 		iacPricingPin?: IacPricingPin;
 		expectedSeq: number;
@@ -613,8 +606,6 @@ export interface BudgetAdmissionAuthority {
 		evidence: BudgetSettlementEvidence,
 	): BudgetReservation;
 	uncertain(reservationId: string): BudgetReservation;
-	/** Only a reservation never claimed for execution can be released as unused.
-	 * Claimed work requires final usage settlement, including verified zero usage. */
 	release(
 		reservationId: string,
 		confirmedUnused: true,
@@ -622,14 +613,9 @@ export interface BudgetAdmissionAuthority {
 	): BudgetReservation;
 }
 
-/** Single-writer authority. Persist every event with a synchronous durable CAS
- * in `commit` before acknowledgement, or use this explicitly as an in-memory
- * authority. Reopen by supplying its recorded events. No network I/O in commit.
- * Independent process writers require a shared transactional port adapter. */
 export function createBudgetAdmissionAuthority(options: {
 	snapshot: BudgetLedgerSnapshot;
 	priorEvents?: readonly BudgetAuthorityEvent[];
-	/** Independently enrolled receiver and financial signing authorities. */
 	fenceTrust?: BudgetFenceTrust;
 	unpricedScopeTrust?: IacUnpricedScopeTrust;
 	iacPricedSettlementTrust?: IacPricedSettlementTrust;
@@ -675,8 +661,6 @@ export function createBudgetAdmissionAuthority(options: {
 				.sort(),
 		});
 	const policyBindings = new Map<string, string>();
-	// Derived from the complete journal, including snapshots that no longer expose
-	// a bucket. Dropping a projection row must never erase its financial history.
 	const retiredPeriods = new Set<string>();
 	type EntitlementHistory = Pick<
 		BudgetLedgerSnapshot["entitlements"][number],
@@ -730,8 +714,6 @@ export function createBudgetAdmissionAuthority(options: {
 			type === "budget.PolicyRevised" || type === "budget.PeriodReset";
 		for (const bucket of next.entitlements) {
 			const previous = resolveEntitlementPrevious(bucket);
-			// Settlement legitimately reduces a live bucket at its existing observation.
-			// Configuration and any reintroduced bucket must respect the retained fence.
 			if (
 				!previous ||
 				(!configuration &&

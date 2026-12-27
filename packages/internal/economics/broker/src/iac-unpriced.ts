@@ -107,7 +107,7 @@ function uncertain(
 	return result;
 }
 
-/* oxlint-disable anti-slop/no-runtime-typeof -- SAFETY: external request fields are checked before access or authority work. */
+/* oxlint-disable anti-slop/no-runtime-typeof */
 export async function admitUnpricedIacTarget(
 	input: {
 		requestId: string;

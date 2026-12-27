@@ -350,7 +350,7 @@ printf 'ready %s\\n' "$HOBO_FORMAL_BUILT_PACKAGES" >>"$TRACE"`,
 			shell,
 			/^\tSTATE_MACHINE_SKILLS_OUT="\$skills_file" bash "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/state-machine-verification\.scope\.sh"$/mu,
 		);
-		assert.equal(verification.shards, 3);
+		assert.equal(verification.shards, 6);
 		assert.doesNotMatch(shell, /FORMAL_SHARD/u);
 		assert.match(
 			shell,

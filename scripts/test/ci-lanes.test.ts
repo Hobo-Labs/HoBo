@@ -264,9 +264,12 @@ describe("ci-lanes planning", () => {
 				"release-integration:1/4",
 				"release-integration:2/4",
 				"release-integration:3/4",
-				"state-machine-verification:0/3",
-				"state-machine-verification:1/3",
-				"state-machine-verification:2/3",
+				"state-machine-verification:0/6",
+				"state-machine-verification:1/6",
+				"state-machine-verification:2/6",
+				"state-machine-verification:3/6",
+				"state-machine-verification:4/6",
+				"state-machine-verification:5/6",
 			]);
 			assert.deepEqual(
 				planWith("--coalesce-state-machines", "--coalesce-release-integration"),
