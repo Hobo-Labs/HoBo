@@ -544,18 +544,18 @@ export function createSecretCaptureApp(
 				options.openOwnerPage === undefined
 					? "This server has no way to open a browser on this machine"
 					: "No browser opened on this machine"
-			}, and this host shows no elicitation, so the local page cannot take ${spec.name}.`,
+			}. HoBo cannot collect ${spec.name} on this page.`,
 			support.apps
 				? `Call ${CAPTURE_SECRET_TOOL} again with channel auto: this host shows HoBo's own form.`
-				: "Do not ask for it in the chat. Run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
+				: "Use a host with MCP Apps or the private HoBo owner workflow. Keep credentials out of chat and standard MCP forms.",
 		);
 	}
 
 	function refuseNoForm(spec: ParsedSecretCaptureSpec): never {
 		throw new SecretCaptureError(
 			"SECRET_CAPTURE_NO_OWNER_FORM",
-			`The owner is not at this machine, and this host shows neither HoBo's form (MCP Apps) nor its own elicitation form, so nothing can take ${spec.name} from them safely.`,
-			"Do not send the owner to a page, a preview or the chat for it. Tell them this host cannot collect it, and run the ceremony from a host that shows MCP Apps or elicitation forms (Claude Code, Claude Desktop, VS Code).",
+			`This host cannot collect ${spec.name} privately.`,
+			"Use a host with MCP Apps or the private HoBo owner workflow. Keep credentials out of chat, previews and standard MCP forms.",
 		);
 	}
 
