@@ -2,7 +2,6 @@ export {
 	type CreateDeploymentInput,
 	type CreateGitDeploymentInput,
 	createVercelClient,
-	isProjectNotFound,
 	type SetProjectEnvInput,
 	VercelApiError,
 	type VercelClient,
