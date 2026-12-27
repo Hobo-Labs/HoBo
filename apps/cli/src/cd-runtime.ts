@@ -92,6 +92,7 @@ import {
 	STEP,
 } from "@hobo/cd-core/promotion";
 import { createDriftPolicy } from "@hobo/cd-core/reconcile";
+import type { CanaryTrialOptions } from "@hobo/cd-core/rollout";
 import { foldCampStatus } from "@hobo/cd-core/sets";
 import { definitionDigest } from "@hobo/cd-core/sources";
 import { artifactRegistryVerifiers } from "@hobo/cd-package-registries/artifacts";
@@ -158,6 +159,7 @@ import {
 	applicationRealizer,
 	type PlayContext,
 } from "./cd-application-target.js";
+import { canaryTrialOptions, canaryTrialRefusal } from "./cd-canary-trial.js";
 import {
 	declaredRailCatalog,
 	loadDeclaredRails,
@@ -350,6 +352,7 @@ export type CdRuntime = Readonly<{
 	publishedUpdates?: ReturnType<typeof createPublishedUpdateAdapter>;
 	cd: ComposedContinuousDelivery;
 	escalations?: Escalations;
+	canaryTrials?: readonly CanaryTrialOptions[];
 	releaseRetention?: ApplicationSources["retention"];
 	hostedRelease?: (
 		plan: Parameters<typeof bindHostedRelease>[1],
@@ -581,6 +584,19 @@ async function openComposedCdRuntime(
 			"cd-topology-invalid",
 			"The release host cannot run action executors.",
 			"Declare actionExecutors for a host that hobo serve cd runs.",
+		);
+	const canaryTrials = declared.canaryTrials ?? [];
+	const trialRefusal = canaryTrialRefusal(canaryTrials, {
+		camps: declared.value,
+		routes: declared.routes,
+		simulate: config.simulate,
+		enrolled: enrollment !== undefined,
+	});
+	if (trialRefusal)
+		return refusal(
+			"cd-topology-invalid",
+			trialRefusal,
+			"Declare canaryTrials only for managed staging Camps with a Station traffic route, on a host that hobo serve cd runs.",
 		);
 	if (
 		enrollment &&
@@ -1243,6 +1259,22 @@ async function openComposedCdRuntime(
 				return region ? { region } : undefined;
 			},
 			...(escalations ? { escalations } : undefined),
+			...(canaryTrials.length > 0 && {
+				canaryTrials: canaryTrials.flatMap((trial) => {
+					const route = declared.routes?.get(trial.camp);
+					return route
+						? [
+								canaryTrialOptions(trial, {
+									cd,
+									principal: `hobo-serve-cd:${config.stationId}`,
+									route,
+									http,
+									credentials,
+								}),
+							]
+						: [];
+				}),
+			}),
 			...(enrollment &&
 				yardResolver && {
 					productionYard: {

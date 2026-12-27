@@ -1,6 +1,6 @@
 {
-  "supported": 134,
-  "total": 143,
+  "supported": 138,
+  "total": 147,
   "definitions": [
     {
       "name": "HttpsOrigin",
@@ -204,6 +204,30 @@
       "name": "MachineEnrollment",
       "file": "cd_machine_enrollment.cue",
       "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CdTrialPrincipal",
+      "file": "cd_canary_trial.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "CdTrialMinuteQuery",
+      "file": "cd_canary_trial.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "CdTrialTrafficQuery",
+      "file": "cd_canary_trial.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "CdCanaryTrial",
+      "file": "cd_canary_trial.cue",
+      "line": 7,
       "supported": true
     },
     {
