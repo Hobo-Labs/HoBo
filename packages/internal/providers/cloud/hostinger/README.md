@@ -97,7 +97,8 @@ resource. The proof is one of:
 - `ref.physicalId` names the resource, because an earlier reconcile returned
   that id and the caller recorded it, or the operator pinned it.
 - The resource's name is exactly the one HoBo generates for this owner,
-  `hobo-<resourceOwnerNameMark(owner)>`.
+  `hobo-<resourceOwnerNameMark(owner)>`. A MySQL database never matches, because
+  Hostinger puts the account in front of its name.
 - The operator imported its name (`ResolveRequest.imports`).
 
 | Product | What the rule means |
@@ -117,8 +118,9 @@ owner it only reports what it sees.
 Limits:
 
 - If the response to a website or database create is lost before the id is
-  recorded, the retry finds the resource and refuses it, unless it has
-  the generated name. Record the id or delete the resource yourself.
+  recorded, the retry finds the resource and refuses it, unless it is
+  a website with the generated name. Record the id or delete the resource
+  yourself.
 - The id of a site, zone or database contains only names. If you delete one that HoBo
   recorded and make another with the same name, HoBo takes it for the recorded
   one.
