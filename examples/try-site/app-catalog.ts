@@ -1,6 +1,10 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
+import { CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES } from "@hobo/cloud-cloudflare";
 import { STANDARD_RECIPE_TERMS } from "@hobo/cloud-defaults/deployment-recipes";
 import { CueConstraintError, type CueViolation } from "@hobo/core/cue";
 import {
@@ -16,16 +20,16 @@ import {
 import {
 	isJsonArray,
 	isJsonObject,
-	isJsonString,
 	type JsonObject,
 	type JsonValue,
 } from "@hobo/core/json";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/redaction";
 import {
-	containsProviderCredential,
-	DATABASE_CREDENTIAL_URL,
-	PREFIXED_ACCESS_TOKEN,
-} from "@hobo/secrets-locators/credential-patterns";
+	type AppCommands,
+	appCommands,
+	type ContributedApp,
+	credentialProblems,
+	readContributedApp,
+} from "@hobo/manifest-contribution";
 
 import {
 	checkAppListing,
@@ -40,17 +44,8 @@ import {
 
 const LISTING_VERSION = "hobo.app-listing/v1";
 const LISTINGS = "examples/try-site/listings";
+const COMMUNITY = "examples/try-site/community";
 const RUNS = "examples/try-site/test-runs";
-const credentialPatterns = [
-	PREFIXED_ACCESS_TOKEN,
-	DATABASE_CREDENTIAL_URL,
-	/\b(?:ASIA[A-Z0-9]{16}|AIza[\w-]{35}|npm_[A-Za-z0-9]{36})/u,
-	/:\/\/[^\s/@]+@/u,
-	/\bbearer\s+(?=\S*\d)\S{8,}/iu,
-	/(?:password|secret|token|key)["']?\s*[:=]\s*["']?(?!owner:\/\/)(?=\S*\d)\S{6,}/iu,
-	JWT_DETECTOR,
-	PRIVATE_KEY_DETECTOR,
-];
 const recipeIds: ReadonlySet<string> = new Set(
 	STANDARD_RECIPE_TERMS.map(({ id }) => id),
 );
@@ -76,12 +71,34 @@ export type CatalogTarget = Omit<
 	readonly version?: string;
 	readonly run?: ParsedTestRun;
 };
-export type CatalogApp = Omit<ParsedAppListing, "targets"> & {
+export type OwnershipTerm = {
+	readonly recipe: string;
+	readonly provider: string;
+	readonly claimWithinMinutes: number;
+	readonly unclaimed:
+		| (typeof STANDARD_RECIPE_TERMS)[number]["yards"][number]["lease"]["cleanupPolicy"]
+		| "provider-deletes";
+};
+export type CatalogApp = Omit<ParsedAppListing, "targets" | "developer"> & {
 	readonly targets: readonly CatalogTarget[];
+	readonly developer?: NonNullable<ParsedAppListing["developer"]> & {
+		readonly ownership: readonly OwnershipTerm[];
+	};
+};
+export type CommunitySource = {
+	readonly directory: string;
+	readonly text: string | undefined;
+	readonly files: readonly string[];
+	readonly refused: readonly string[];
+};
+export type CommunityApp = ContributedApp & {
+	readonly directory: string;
+	readonly commands: AppCommands;
 };
 export type AppCatalog = {
 	readonly schemaVersion: "hobo.app-catalog/v1";
 	readonly apps: readonly CatalogApp[];
+	readonly community: readonly CommunityApp[];
 };
 
 export class AppCatalogError extends Error {
@@ -99,23 +116,6 @@ export class AppCatalogError extends Error {
 }
 
 type Report = (path: string, message: string) => void;
-
-function reportSecrets(value: JsonValue, at: string, report: Report): void {
-	if (isJsonString(value)) {
-		if (
-			containsProviderCredential(value) ||
-			credentialPatterns.some((pattern) => value.search(pattern) !== -1)
-		)
-			report(
-				at,
-				"looks like a credential; keep it in the owner store and write owner://NAME here",
-			);
-		return;
-	}
-	if (!isJsonArray(value) && !isJsonObject(value)) return;
-	for (const [key, child] of Object.entries(value))
-		reportSecrets(child, `${at}/${key}`, report);
-}
 
 function headingAnchors(markdown: string): ReadonlySet<string> {
 	return new Set(
@@ -140,6 +140,28 @@ function reportRepeats(
 			report(at(index), `repeats "${value}" from ${at(first)}`);
 	}
 }
+
+const claimWindowMinutes: ReadonlyMap<string, number> = new Map([
+	["cloudflare", CLOUDFLARE_DOCUMENTED_CLAIM_WINDOW_MINUTES],
+]);
+
+const ownershipTerms = (recipes: readonly string[]): OwnershipTerm[] =>
+	STANDARD_RECIPE_TERMS.filter(({ id }) => recipes.includes(id)).flatMap(
+		({ id, yards }) =>
+			yards.map(({ providerId, lease }) => {
+				const leaseMinutes = lease.claimByMsFromStart / 60_000;
+				const providerMinutes = claimWindowMinutes.get(providerId) ?? Infinity;
+				return {
+					recipe: id,
+					provider: providerId,
+					claimWithinMinutes: Math.min(providerMinutes, leaseMinutes),
+					unclaimed:
+						providerMinutes <= leaseMinutes
+							? "provider-deletes"
+							: lease.cleanupPolicy,
+				};
+			}),
+	);
 
 function parseTargets(
 	listing: ParsedAppListing,
@@ -303,12 +325,9 @@ function parseJson(text: string, report: Report): JsonValue | undefined {
 }
 
 function hasSecrets(value: JsonValue, report: Report): boolean {
-	let leaked = false;
-	reportSecrets(value, "", (at, message) => {
-		leaked = true;
-		report(at, message);
-	});
-	return leaked;
+	const problems = credentialProblems(value);
+	for (const { path: at, message } of problems) report(at, message);
+	return problems.length > 0;
 }
 
 function parseListing(
@@ -413,12 +432,73 @@ async function withRuns(
 	return { ...app, targets };
 }
 
+const listingFile = (directory: string) => `${directory}/listing.json`;
+
+function communityApp(
+	{ directory, files, refused, text }: CommunitySource,
+	report: Report,
+): ListedCommunityApp | undefined {
+	for (const file of refused)
+		report("", `needs a regular file here, not a link: ${file}`);
+	if (text === undefined) {
+		report("", "is missing");
+		return undefined;
+	}
+	const check = readContributedApp(text);
+	if (!check.ok) {
+		for (const { path: at, message } of check.problems) report(at, message);
+		return undefined;
+	}
+	const { app } = check;
+	const name = path.posix.basename(directory);
+	if (app.id !== name) report("/id", `must match its folder, ${name}`);
+	if (app.source)
+		report("/source", "isn’t used here; keep the app in this folder");
+	const root = `${path.posix.join(directory, app.folder)}/`;
+	if (!files.some((file) => file.startsWith(root)))
+		report("/folder", `has no files: ${root}`);
+	return {
+		file: listingFile(directory),
+		app: {
+			...app,
+			directory,
+			commands: appCommands(app, "pnpm hobo", directory),
+		},
+	};
+}
+
 type ListedApp = { readonly file: string; readonly app: CatalogApp };
+type ListedCommunityApp = {
+	readonly file: string;
+	readonly app: CommunityApp;
+};
+
+type PublicName = {
+	readonly file: string;
+	readonly at: string;
+	readonly value: string;
+};
+
+function repeatedNames(
+	names: readonly PublicName[],
+	taken: readonly PublicName[] = [],
+): CatalogProblem[] {
+	const firstFile = new Map<string, string>();
+	for (const { file, value } of taken) firstFile.set(value, file);
+	return names.flatMap(({ file, at, value }) => {
+		const first = firstFile.get(value);
+		if (first !== undefined)
+			return [{ file, path: at, message: `repeats "${value}" from ${first}` }];
+		firstFile.set(value, file);
+		return [];
+	});
+}
 
 export async function buildAppCatalog(
 	sources: readonly ListingSource[],
 	readDocument: ReadDocument,
 	recorded: RecordedRuns,
+	contributed: readonly CommunitySource[] = [],
 ): Promise<AppCatalog> {
 	const problems: CatalogProblem[] = [];
 	const listed: ListedApp[] = [];
@@ -428,33 +508,55 @@ export async function buildAppCatalog(
 		const listing = parseListing(text, report);
 		if (!listing) continue;
 		await checkReferences(listing, readDocument, report);
+		const { developer, ...described } = listing;
 		listed.push({
 			file,
-			app: { ...listing, targets: parseTargets(listing, report) },
+			app: {
+				...described,
+				targets: parseTargets(listing, report),
+				...(developer && {
+					developer: {
+						...developer,
+						ownership: ownershipTerms(listing.recipes),
+					},
+				}),
+			},
 		});
 	}
-	const reportShared = (at: string, key: (app: CatalogApp) => string): void => {
-		const firstFile = new Map<string, string>();
-		for (const { file, app } of listed) {
-			const value = key(app);
-			const first = firstFile.get(value);
-			if (first === undefined) firstFile.set(value, file);
-			else
-				problems.push({
-					file,
-					path: at,
-					message: `repeats "${value}" from ${first}`,
-				});
-		}
-	};
-	reportShared("/id", ({ id }) => id);
-	reportShared("/page/anchor", ({ page }) => page.anchor);
+	const community = contributed.flatMap((source) => {
+		const app = communityApp(source, (at, message) =>
+			problems.push({
+				file: listingFile(source.directory),
+				path: at,
+				message,
+			}),
+		);
+		return app ? [app] : [];
+	});
+	const ids = listed.map(({ file, app }) => ({
+		file,
+		at: "/id",
+		value: app.id,
+	}));
+	const anchors = listed.map(({ file, app }) => ({
+		file,
+		at: "/page/anchor",
+		value: app.page.anchor,
+	}));
+	problems.push(
+		...repeatedNames(ids),
+		...repeatedNames(anchors),
+		...repeatedNames(
+			community.map(({ file, app }) => ({ file, at: "/id", value: app.id })),
+			[...ids, ...anchors],
+		),
+	);
 	const report = (file: string, at: string, message: string) => {
 		problems.push({ file, path: at, message });
 	};
 	const targetFiles = new Set(
-		listed.flatMap(({ app }) =>
-			app.targets.map((target) => runFile(app.id, target.id)),
+		listed.flatMap(({ app: { id, targets } }) =>
+			targets.map((target) => runFile(id, target.id)),
 		),
 	);
 	const runs = new Map<string, ParsedTestRun>();
@@ -473,20 +575,30 @@ export async function buildAppCatalog(
 		apps: apps.sort(
 			(a, b) => a.page.order - b.page.order || (a.id < b.id ? -1 : 1),
 		),
+		community: community
+			.map(({ app }) => app)
+			.sort((a, b) => (a.id < b.id ? -1 : 1)),
 	};
+}
+
+const isMissing = (error: Error) => "code" in error && error.code === "ENOENT";
+
+async function readNames(directory: string): Promise<string[]> {
+	try {
+		return await readdir(directory);
+	} catch (error) {
+		if (error instanceof Error && isMissing(error)) return [];
+		throw error;
+	}
 }
 
 async function readJsonFiles(
 	repoRoot: string,
 	directory: string,
 ): Promise<ListingSource[]> {
-	const names = await readdir(path.join(repoRoot, directory)).catch(
-		(error: NodeJS.ErrnoException) => {
-			if (error.code === "ENOENT") return [];
-			throw error;
-		},
-	);
-	const files = names.filter((file) => file.endsWith(".json")).sort();
+	const files = (await readNames(path.join(repoRoot, directory)))
+		.filter((name) => name.endsWith(".json"))
+		.sort();
 	return Promise.all(
 		files.map(async (file) => ({
 			file: `${directory}/${file}`,
@@ -495,21 +607,96 @@ async function readJsonFiles(
 	);
 }
 
+const readText = (file: string) =>
+	readFile(file, "utf8").catch(() => undefined);
+
+const run = promisify(execFile);
+
+async function sharedFiles(
+	repoRoot: string,
+	directory: string,
+): Promise<string[]> {
+	if (!existsSync(path.join(repoRoot, directory))) return [];
+	const { stdout } = await run(
+		"git",
+		[
+			"ls-files",
+			"-z",
+			"--cached",
+			"--others",
+			"--exclude-standard",
+			"--",
+			directory,
+		],
+		{
+			cwd: repoRoot,
+			env: Object.fromEntries(
+				Object.entries(process.env).filter(
+					([name]) => !name.startsWith("GIT_"),
+				),
+			),
+			maxBuffer: 64 * 1024 * 1024,
+		},
+	);
+	return [...new Set(stdout.split("\0").filter(Boolean))].sort();
+}
+
+async function readCommunity(repoRoot: string): Promise<CommunitySource[]> {
+	const shared = await sharedFiles(repoRoot, COMMUNITY);
+	const kinds = await Promise.all(
+		shared.map(async (file) => {
+			try {
+				const found = await lstat(path.join(repoRoot, file));
+				return { file, regular: found.isFile() };
+			} catch (error) {
+				if (error instanceof Error && isMissing(error)) return undefined;
+				throw error;
+			}
+		}),
+	);
+	const present = kinds.filter((kind) => kind !== undefined);
+	const directories = new Set(
+		present.map(({ file }) => file.split("/").slice(0, 4).join("/")),
+	);
+	return Promise.all(
+		[...directories].map(async (directory) => {
+			const inside = present.filter(
+				({ file }) => file === directory || file.startsWith(`${directory}/`),
+			);
+			const files = inside
+				.filter(({ regular }) => regular)
+				.map(({ file }) => file);
+			const listing = listingFile(directory);
+			return {
+				directory,
+				files,
+				refused: inside
+					.filter(({ regular }) => !regular)
+					.map(({ file }) => file),
+				text: files.includes(listing)
+					? await readText(path.join(repoRoot, listing))
+					: undefined,
+			};
+		}),
+	);
+}
+
 const digestFile = (file: string) =>
 	readFile(file).then(sha256, () => undefined);
 
 export async function loadAppCatalog(repoRoot: string): Promise<AppCatalog> {
-	const [listings, runs] = await Promise.all([
+	const [listings, runs, community] = await Promise.all([
 		readJsonFiles(repoRoot, LISTINGS),
 		readJsonFiles(repoRoot, RUNS),
+		readCommunity(repoRoot),
 	]);
 	return buildAppCatalog(
 		listings,
-		(file) =>
-			readFile(path.join(repoRoot, file), "utf8").catch(() => undefined),
+		(file) => readText(path.join(repoRoot, file)),
 		{
 			runs,
 			digestSource: (file) => digestFile(path.join(repoRoot, file)),
 		},
+		community,
 	);
 }

@@ -18,6 +18,9 @@ import {
 	readSources,
 	renderCatalog,
 } from "../ci/error-catalog.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.ts");
 
 const repoRoot = resolve(import.meta.dirname, "../..");
 

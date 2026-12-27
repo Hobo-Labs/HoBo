@@ -233,6 +233,8 @@ never from the environment. It is read-only and skips visibly until HoBo MCP's
 `HOBO_NPM_LIVE_PROMOTE_TAG=<scratch tag>` (scoped package) opts into one real
 dist-tag move through the unescaped route.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Runbook
 
 | Symptom | Meaning | Action |

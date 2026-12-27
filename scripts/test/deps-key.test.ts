@@ -23,6 +23,9 @@ import {
 	listWorkspaceImporters,
 	readDepsContextFiles,
 } from "../lib/deps-key.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const lockfile = `lockfileVersion: '9.0'
 importers:

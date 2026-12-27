@@ -64,6 +64,7 @@ import { type LocalTrialReader, stopTrialContainers } from "./local-trial.js";
 import { startWithinTrial } from "./local-trial-end.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { localDeploymentHidden } from "./project-ownership.js";
+import { systemClock } from "./system-clock.js";
 
 type Scope = ApplicationObservation["scope"];
 type Fact = Readonly<{
@@ -220,6 +221,7 @@ export async function openLocalApplication(
 	await mkdir(records, { recursive: true, mode: 0o700 });
 	const store = createRuntimeLocalEventStore({
 		dataDir: join(records, `${id}.operations`),
+		clock: systemClock,
 	});
 	const installer =
 		localInstallation &&
@@ -517,7 +519,7 @@ export async function openLocalApplication(
 			actions: offered,
 			...(installer && { installer }),
 			application: {
-				clock: { now: () => new Date().toISOString() },
+				clock: systemClock,
 				observe: watched,
 				history,
 				support,

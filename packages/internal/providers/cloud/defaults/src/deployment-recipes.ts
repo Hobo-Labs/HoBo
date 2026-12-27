@@ -4,6 +4,10 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM = HOUR;
+const VERCEL_TRANSFER_CODE_CLAIM = DAY;
+const PRISMA_TEMPORARY_DATABASE_CLAIM = DAY;
+
 const CLAIM_CONSENTS = [
 	"claim.deadline-understood",
 	"claim.ownership-transfer",
@@ -25,7 +29,7 @@ const claimableWebhookInbox = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "delete",
 				renewable: false,
-				claimByMsFromStart: DAY,
+				claimByMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 			},
 		},
 	],
@@ -43,7 +47,7 @@ const claimableWebhookInbox = {
 				mode: "account-claim",
 				atomicity: "single-resource",
 				actionCount: 1,
-				deadlineMsFromStart: DAY,
+				deadlineMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["revoke-bootstrap-authority", "rotate-binding"],
 			},
@@ -96,7 +100,7 @@ const claimableIssueTracker = {
 				bootstrapClass: "sponsor",
 				cleanupPolicy: "transfer",
 				renewable: false,
-				claimByMsFromStart: 2 * DAY,
+				claimByMsFromStart: VERCEL_TRANSFER_CODE_CLAIM,
 			},
 		},
 		{
@@ -108,7 +112,7 @@ const claimableIssueTracker = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "retain-until-provider-expiry",
 				renewable: false,
-				claimByMsFromStart: 2 * DAY,
+				claimByMsFromStart: PRISMA_TEMPORARY_DATABASE_CLAIM,
 			},
 		},
 	],
@@ -126,7 +130,7 @@ const claimableIssueTracker = {
 				mode: "project-transfer",
 				atomicity: "provider-bundled",
 				actionCount: 1,
-				deadlineMsFromStart: 2 * DAY,
+				deadlineMsFromStart: VERCEL_TRANSFER_CODE_CLAIM,
 				creatorAuthorityAfterClaim: "reauthorization-required",
 				postClaimActions: ["reauthorize-agent", "rotate-binding"],
 			},
@@ -142,7 +146,7 @@ const claimableIssueTracker = {
 				mode: "resource-claim",
 				atomicity: "provider-bundled",
 				actionCount: 1,
-				deadlineMsFromStart: 2 * DAY,
+				deadlineMsFromStart: PRISMA_TEMPORARY_DATABASE_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["rotate-binding"],
 			},
@@ -191,7 +195,7 @@ const portableSqlApi = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "delete",
 				renewable: false,
-				claimByMsFromStart: DAY,
+				claimByMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 			},
 		},
 		{
@@ -221,7 +225,7 @@ const portableSqlApi = {
 				mode: "account-claim",
 				atomicity: "single-resource",
 				actionCount: 1,
-				deadlineMsFromStart: DAY,
+				deadlineMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["revoke-bootstrap-authority", "rotate-binding"],
 			},
@@ -293,7 +297,7 @@ const liveLeaderboard = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "delete",
 				renewable: false,
-				claimByMsFromStart: DAY,
+				claimByMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 			},
 		},
 		{
@@ -323,7 +327,7 @@ const liveLeaderboard = {
 				mode: "account-claim",
 				atomicity: "single-resource",
 				actionCount: 1,
-				deadlineMsFromStart: DAY,
+				deadlineMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["revoke-bootstrap-authority", "rotate-binding"],
 			},
@@ -444,7 +448,7 @@ const cloudflareGeneratedReport = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "delete",
 				renewable: false,
-				claimByMsFromStart: HOUR,
+				claimByMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 			},
 		},
 	],
@@ -462,7 +466,7 @@ const cloudflareGeneratedReport = {
 				mode: "account-claim",
 				atomicity: "single-resource",
 				actionCount: 1,
-				deadlineMsFromStart: HOUR,
+				deadlineMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["revoke-bootstrap-authority"],
 			},
@@ -560,7 +564,7 @@ const polyglotSaas = {
 				bootstrapClass: "anonymous-claimable",
 				cleanupPolicy: "delete",
 				renewable: false,
-				claimByMsFromStart: DAY,
+				claimByMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 			},
 		},
 		{
@@ -602,7 +606,7 @@ const polyglotSaas = {
 				mode: "account-claim",
 				atomicity: "single-resource",
 				actionCount: 1,
-				deadlineMsFromStart: DAY,
+				deadlineMsFromStart: CLOUDFLARE_TEMPORARY_ACCOUNT_CLAIM,
 				creatorAuthorityAfterClaim: "rotatable",
 				postClaimActions: ["revoke-bootstrap-authority", "rotate-binding"],
 			},

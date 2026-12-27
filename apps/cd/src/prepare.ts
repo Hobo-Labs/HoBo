@@ -650,7 +650,10 @@ async function prepareVercelWithVault(
 					(await viaForm(job.link, job.code)) ?? awaiting(job.link, job.code)
 				);
 			jobs.forget(key);
-			if (job?.state === "failed")
+			if (
+				job?.state === "failed" &&
+				job.code !== "HOBO_CD_VERCEL_DEVICE_EXPIRED"
+			)
 				return refused(job.code, job.message, [
 					"Run hobo cd up --hand-off again for a new code.",
 				]);

@@ -1,6 +1,6 @@
 {
-  "supported": 5,
-  "total": 5,
+  "supported": 19,
+  "total": 19,
   "definitions": [
     {
       "name": "BrowserStationRequest",
@@ -12,6 +12,90 @@
       "name": "BrowserStationResponse",
       "file": "browser_station.cue",
       "line": 11,
+      "supported": true
+    },
+    {
+      "name": "RecordingDay",
+      "file": "first_use_recording.cue",
+      "line": 3,
+      "supported": true
+    },
+    {
+      "name": "RecordingTime",
+      "file": "first_use_recording.cue",
+      "line": 4,
+      "supported": true
+    },
+    {
+      "name": "RecordingMs",
+      "file": "first_use_recording.cue",
+      "line": 5,
+      "supported": true
+    },
+    {
+      "name": "RecordingCount",
+      "file": "first_use_recording.cue",
+      "line": 6,
+      "supported": true
+    },
+    {
+      "name": "RecordingLine",
+      "file": "first_use_recording.cue",
+      "line": 7,
+      "supported": true
+    },
+    {
+      "name": "RecordingRevision",
+      "file": "first_use_recording.cue",
+      "line": 8,
+      "supported": true
+    },
+    {
+      "name": "RecordingDigest",
+      "file": "first_use_recording.cue",
+      "line": 9,
+      "supported": true
+    },
+    {
+      "name": "RecordingStepId",
+      "file": "first_use_recording.cue",
+      "line": 10,
+      "supported": true
+    },
+    {
+      "name": "RecordingStep",
+      "file": "first_use_recording.cue",
+      "line": 12,
+      "supported": true
+    },
+    {
+      "name": "RecordingCut",
+      "file": "first_use_recording.cue",
+      "line": 19,
+      "supported": true
+    },
+    {
+      "name": "RecordingFile",
+      "file": "first_use_recording.cue",
+      "line": 25,
+      "supported": true
+    },
+    {
+      "name": "RecordingReview",
+      "file": "first_use_recording.cue",
+      "line": 30,
+      "supported": true
+    },
+    {
+      "name": "RecordingWalkthrough",
+      "file": "first_use_recording.cue",
+      "line": 40,
+      "supported": true
+    },
+    {
+      "name": "FirstUseRecording",
+      "file": "first_use_recording.cue",
+      "line": 53,
       "supported": true
     },
     {

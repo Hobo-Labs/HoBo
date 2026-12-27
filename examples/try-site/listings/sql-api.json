@@ -1,0 +1,141 @@
+{
+	"schemaVersion": "hobo.app-listing/v1",
+	"id": "sql-api",
+	"title": "SQL API",
+	"outcome": "Save a record over HTTP and read it back from a SQL database.",
+	"page": {
+		"anchor": "sql-api",
+		"group": "web",
+		"order": 80,
+		"icon": "code",
+		"source": "SQL API",
+		"heading": "Save and read a record",
+		"intro": "A small HTTP API creates one sample record and returns it.",
+		"startNote": "Runs on your computer from a copy of the HoBo repository."
+	},
+	"sample": {
+		"input": "Repair the drawer",
+		"result": "Record 1, saved and read back."
+	},
+	"data": [
+		{
+			"what": "Records",
+			"goes": "Stay in Docker on your computer until you run the reset command. The demo command keeps them in memory only."
+		},
+		{
+			"what": "Downloads",
+			"goes": "The first start gets a database container from Docker Hub, which sees your IP address."
+		}
+	],
+	"requirements": [
+		"A copy of the HoBo repository with its dependencies installed.",
+		"Node.js 24 and pnpm.",
+		"Docker, running on the same computer. The demo command doesn’t need it."
+	],
+	"minimumResources": {
+		"status": "not-tested",
+		"note": "No minimum has been measured for this app. HoBo’s PostgreSQL pack asks for half a CPU and 512 MB of memory."
+	},
+	"setup": [
+		{
+			"question": "Which database should it use?",
+			"options": [
+				"PostgreSQL on your computer",
+				"A hosted database, once HoBo has run the hosted recipe"
+			],
+			"standard": "PostgreSQL on your computer"
+		}
+	],
+	"health": {
+		"status": "probed",
+		"probes": [
+			{
+				"target": "computer",
+				"path": "/health",
+				"status": 200
+			}
+		]
+	},
+	"credentials": [],
+	"firstUse": [
+		"Run the demo command to see the answers without Docker.",
+		"Run the start command, then create a record and read it back.",
+		"Stop it, start it again and check that the record is still there."
+	],
+	"how": "The API runs in Node.js and talks to PostgreSQL in a container with no password that only your computer can reach. The hosted recipe puts the API on a Cloudflare Worker and the database on Neon.",
+	"links": [
+		{
+			"title": "Neon’s claimable databases, read 2026-12-26",
+			"url": "https://neon.com/docs/reference/claimable-neon"
+		}
+	],
+	"support": {
+		"path": "examples/try-site/README.md",
+		"section": "sql-api"
+	},
+	"recipes": [
+		"recipe.cloudflare-neon.portable-sql-api/v1"
+	],
+	"targets": [
+		{
+			"id": "computer",
+			"name": "Your computer",
+			"offer": "A real database",
+			"evidence": {
+				"mode": "local",
+				"availability": "available"
+			}
+		},
+		{
+			"id": "hosted",
+			"name": "Hosted services",
+			"offer": "Not verified",
+			"evidence": {
+				"mode": "live",
+				"availability": "unknown"
+			}
+		}
+	],
+	"developer": {
+		"start": [
+			"pnpm exec turbo run build --filter=@hobo/example-try-site^...",
+			"pnpm -C examples/try-site sql-api demo",
+			"pnpm -C examples/try-site sql-api start"
+		],
+		"cleanup": [
+			"pnpm -C examples/try-site sql-api reset"
+		],
+		"endpoints": [
+			{
+				"request": "GET /records/1",
+				"result": "404 {\"error\":\"There is no record 1.\"}"
+			},
+			{
+				"request": "POST /records {\"title\":\"Repair the drawer\"}",
+				"result": "201 {\"id\":1,\"title\":\"Repair the drawer\"}"
+			},
+			{
+				"request": "GET /records/1",
+				"result": "200 {\"id\":1,\"title\":\"Repair the drawer\"}"
+			}
+		],
+		"failures": [
+			{
+				"when": "You start it with --store=d1, Cloudflare’s SQLite database.",
+				"shows": "PROFILE_INCOMPATIBLE: does not implement data.postgres/v1",
+				"fix": "Use --store=postgres, or rewrite the API for SQLite."
+			},
+			{
+				"when": "The database stops while the API is running.",
+				"shows": "503 {\"error\":\"store-unavailable\"}",
+				"fix": "Start the database again. The API reconnects and the records are still there."
+			}
+		],
+		"cost": "Free on your computer. The hosted recipe spends none of HoBo’s money. Get current prices from both providers before you keep it.",
+		"portability": [
+			"The API needs PostgreSQL. A SQLite database won’t work.",
+			"To move to another PostgreSQL server, export the records with pg_dump. HoBo doesn’t copy them for you.",
+			"Neon deletes an unclaimed database after 72 hours. It holds up to 100 MB."
+		]
+	}
+}

@@ -34,8 +34,11 @@ import {
 	activeMergeGroups,
 	plannerTiming,
 } from "../ci/workflow.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 import { withFields } from "./support/json-overlay.ts";
+
+readsLiveTree("**/package.json");
 
 const workflow = workflowDocument(
 	readFileSync(

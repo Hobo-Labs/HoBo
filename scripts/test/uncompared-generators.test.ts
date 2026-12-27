@@ -9,6 +9,9 @@ import {
 	uncomparedGeneratorFindings,
 } from "../checks/uncompared-generators.mts";
 import { ciCallers } from "../checks/unreached-commands.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts}");
 
 const rootScripts: Record<string, string> = JSON.parse(
 	readFileSync("package.json", "utf8"),

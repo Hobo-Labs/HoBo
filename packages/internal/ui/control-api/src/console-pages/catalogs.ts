@@ -97,8 +97,8 @@ const entryPath = (
 ): ConsolePath =>
 	`${catalogPath(organization)}/entry?${new URLSearchParams({ source, id })}`;
 
-const standing = ({ state, reason }: ListedEntry) =>
-	markup`<strong>${STATES[state]}</strong>${reason === "" ? undefined : markup`: ${reason}`}`;
+const standing = ({ state, reason, refusedInReview }: ListedEntry) =>
+	markup`<strong>${STATES[state]}</strong>${reason === "" ? undefined : markup`: ${reason}`}${refusedInReview ? markup`<br>The capability review does not allow the version that was added to HoBo. Owners and operators find it under Capabilities.` : undefined}`;
 
 function rows(
 	organization: string,

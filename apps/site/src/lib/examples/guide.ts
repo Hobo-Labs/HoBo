@@ -471,9 +471,9 @@ export async function startGuide() {
 		status("ready", "", actions());
 	}
 	function showStory(id: string) {
-		story = get(`[data-story=${id}]`);
+		story = get(`[data-story="${id}"]`);
 		get("[data-app-name]").textContent = get(
-			`[data-pick=${id}] strong`,
+			`[data-pick="${id}"] strong`,
 		).textContent;
 		for (const tool of root.querySelectorAll<HTMLElement>("[data-tools]"))
 			tool.hidden = tool.dataset.tools !== id;

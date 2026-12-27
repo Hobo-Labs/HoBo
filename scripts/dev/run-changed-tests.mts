@@ -1,5 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+} from "node:fs";
 import { createRequire, isBuiltin } from "node:module";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, posix, resolve } from "node:path";
@@ -637,6 +643,18 @@ export function testStepEnvironment(
 	return gitEnvironment(sanitizeNodeOptions(env));
 }
 
+export function clearOutdatedVitestCache(repo: string): void {
+	const cache = join(repo, "node_modules", ".vitest-cache");
+	const lockfile = statSync(join(repo, "pnpm-lock.yaml"), {
+		throwIfNoEntry: false,
+	});
+	const metadata = statSync(join(cache, "_metadata.json"), {
+		throwIfNoEntry: false,
+	});
+	if (lockfile && metadata && lockfile.mtimeMs > metadata.mtimeMs)
+		rmSync(cache, { recursive: true, force: true });
+}
+
 function runStep(step: Step): Promise<number> {
 	console.log(
 		`\n▶ ${step.cwd === undefined ? "" : `(${step.cwd}) `}${step.label}`,
@@ -698,6 +716,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
 		);
 		process.exit(2);
 	}
+	clearOutdatedVitestCache(root);
 	if (plan.mode === "all") {
 		const scope = broadScope(changes, selectionWorkspaces());
 		if (scope.length === 0) {

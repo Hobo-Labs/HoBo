@@ -12,6 +12,9 @@ import {
 	scanWorkflow,
 	sparseCovers,
 } from "../checks/sparse-checkout-closure.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts,sh}");
 
 const root = join(import.meta.dirname, "..", "..");
 const fixture =

@@ -802,11 +802,13 @@ export {
 	resourceOwnerNameMark,
 } from "./ports/resource-ownership.js";
 export type {
+	RegisteredResolver,
 	ResolvedResourceRef,
 	ResolveOutcome,
 	ResolveRequest,
 	ResolverAction,
 	ResolverErrorCode,
+	ResolverRegistry,
 	ResourceResolver,
 } from "./ports/resource-resolver.js";
 export {

@@ -10,6 +10,9 @@ import {
 	planUnits,
 	readRepo,
 } from "../ci/dependent-tests.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.{ts,tsx,mts,mjs}", "**/*.json");
 
 const workflow = readFileSync(
 	join(
@@ -22,6 +25,8 @@ const workflow = readFileSync(
 );
 
 describe("main workspace affected-only", () => {
+	const repo = readRepo();
+
 	it("runs repo-wide workspace tests only when the gate widens", () => {
 		assert.deepEqual(
 			mainGateScope(["packages/internal/core/kernel/src/x.ts"]).mode,
@@ -48,7 +53,6 @@ describe("main workspace affected-only", () => {
 	});
 
 	it("keeps a private redaction test and its readers out of unrelated CLI suites", () => {
-		const repo = readRepo();
 		const path = "tools/redaction-test-harness/test/linear-time.test.ts";
 		const selected = planDependentTests([path], repo);
 		assert.equal(selected.mode, "scoped");
@@ -61,7 +65,6 @@ describe("main workspace affected-only", () => {
 	});
 
 	it("intersects a fat planner closure with turbo affected directories", () => {
-		const repo = readRepo();
 		const fat = planDependentTests(
 			["tools/redaction-test-harness/src/index.ts"],
 			repo,
@@ -83,7 +86,6 @@ describe("main workspace affected-only", () => {
 	});
 
 	it("plans one package and turbo dependents for a single-package test edit", () => {
-		const repo = readRepo();
 		const path = "packages/internal/ci/agent/test/daemon-config.test.ts";
 		const raw = planDependentTests([path], repo);
 		assert.equal(raw.mode, "scoped");

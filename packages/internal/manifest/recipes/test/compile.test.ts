@@ -25,6 +25,8 @@ import {
 	VERIFIER,
 } from "./fixtures.js";
 
+const HOUR = 60 * 60 * 1000;
+
 function requireRecipe(id: string): SolutionRecipe {
 	const recipe = findStandardRecipe(id);
 	if (recipe === undefined) throw new Error(`missing fixture recipe ${id}`);
@@ -48,6 +50,9 @@ function codes(compilation: RecipeCompilation): readonly string[] {
 
 const inbox = requireRecipe("recipe.cloudflare.claimable-webhook-inbox/v1");
 const sqlApi = requireRecipe("recipe.cloudflare-neon.portable-sql-api/v1");
+const leaderboard = requireRecipe(
+	"recipe.cloudflare-upstash.live-leaderboard/v1",
+);
 const issueTracker = requireRecipe(
 	"recipe.vercel-prisma.claimable-issue-tracker/v1",
 );
@@ -99,10 +104,12 @@ describe("compileRecipe", () => {
 		expect(result.claims.actionCount).toBe(2);
 		expect(result.claims.providerCount).toBe(2);
 		expect(result.claims.atomicity).toBe("best-effort-saga");
-		expect(result.claims.earliestDeadlineMs).toBe(NOW + 24 * 60 * 60 * 1000);
-		expect(result.claims.items.map((item) => item.claimId)).toEqual([
-			"claim/api",
-			"claim/db",
+		expect(result.claims.earliestDeadlineMs).toBe(NOW + HOUR);
+		expect(
+			result.claims.items.map((item) => [item.claimId, item.deadlineMs]),
+		).toEqual([
+			["claim/api", NOW + HOUR],
+			["claim/db", NOW + 24 * HOUR],
 		]);
 	});
 
@@ -129,12 +136,26 @@ describe("compileRecipe", () => {
 
 	it("emits one guest lease per Yard with an absolute claim-by instant", () => {
 		const result = accepted(compileRecipe(compileInputFor(sqlApi)));
-		expect(result.guestLeases.map((lease) => lease.leaseId)).toEqual([
-			"lease/data",
-			"lease/edge",
+		expect(
+			result.guestLeases.map((lease) => [lease.leaseId, lease.claimByMs]),
+		).toEqual([
+			["lease/data", NOW + 24 * HOUR],
+			["lease/edge", NOW + HOUR],
 		]);
-		for (const lease of result.guestLeases) {
-			expect(lease.claimByMs).toBe(NOW + 24 * 60 * 60 * 1000);
+	});
+
+	it("reports the shortest deadline of all parts as the overall one", () => {
+		for (const recipe of STANDARD_SOLUTION_RECIPES) {
+			const { claims, guestLeases } = accepted(
+				compileRecipe(compileInputFor(recipe)),
+			);
+			if (claims.items.length === 0) continue;
+			expect(claims.earliestDeadlineMs).toBe(
+				Math.min(
+					...claims.items.map((item) => item.deadlineMs ?? Infinity),
+					...guestLeases.map((lease) => lease.claimByMs),
+				),
+			);
 		}
 	});
 
@@ -261,6 +282,27 @@ describe("compileRecipe", () => {
 		expect(codes(compilation)).toContain("BINDING_UNAVAILABLE");
 	});
 
+	it("names the binding a leaderboard needs when nothing connects its store", () => {
+		const withoutRest = {
+			list: () => connectivity.list(),
+			resolve: (query: Parameters<typeof connectivity.resolve>[0]) =>
+				connectivity
+					.resolve(query)
+					.filter(({ id }) => id !== "cloudflare.redis.upstash-rest/v1"),
+		};
+		const compilation = compileRecipe(
+			compileInputFor(leaderboard, { connectivity: withoutRest }),
+		);
+		expect(compilation.ok).toBe(false);
+		expect(compilation.rejections).toContainEqual(
+			expect.objectContaining({
+				code: "BINDING_UNAVAILABLE",
+				detail: expect.stringContaining("cloudflare.redis.upstash-rest/v1"),
+			}),
+		);
+		accepted(compileRecipe(compileInputFor(leaderboard)));
+	});
+
 	it("rejects a cross-Yard dependency that no edge wires up", () => {
 		const unwired = parseSolutionRecipe({
 			...sqlApi,
@@ -329,7 +371,7 @@ describe("compileRecipe", () => {
 			"recipe.netlify.claimable-generated-report/v1",
 		);
 		const result = accepted(compileRecipe(compileInputFor(report)));
-		expect(result.claims.earliestDeadlineMs).toBe(NOW + 60 * 60 * 1000);
+		expect(result.claims.earliestDeadlineMs).toBe(NOW + HOUR);
 	});
 
 	it("refuses two different evidence records for one product", () => {

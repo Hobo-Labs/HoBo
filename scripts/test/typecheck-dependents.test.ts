@@ -21,6 +21,9 @@ import {
 	typecheckClosure,
 } from "../ci/typecheck-dependents.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const module = pathToFileURL(resolve("scripts/ci/typecheck-dependents.mts"));
 const installModule = pathToFileURL(
