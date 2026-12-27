@@ -3424,6 +3424,9 @@ three times, including at startup. It discards partial results between
 attempts. Expiry, a changed selection or provider rejection stops recovery.
 The retry covers only the saved selection read. It cannot repeat a provider
 sign-in, approval or deployment.
+`test/owner-device.test.ts` gives each saved sign-in behavior its own test. The
+write guard syncs every parent directory each time it opens, so one long test
+ran out of time on a busy disk.
 Set `storePolicy: "ephemeral"` to skip saved pairing lookup for a new process.
 Use
 `storePolicy: "remember"` on a private, trusted host only with the owner's
