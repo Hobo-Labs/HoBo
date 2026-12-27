@@ -292,6 +292,36 @@ lists above 250 entries and changes during pagination.
 The TypeScript host stays in process. The catalog tests exercise the consumer
 through the existing CUE observation page. No Protobuf messages change.
 
+### Clients that read governance state
+
+`hobo-mcp --govern <owner>` shows one Camp of the CD journal to MCP clients.
+This table shows which other clients read the same state, and the code that a
+client answers with when it does not.
+
+| Client | Drift | Health | Violations | Approvals | Budget | Camp IDs with `/` |
+| --- | --- | --- | --- | --- | --- | --- |
+| MCP: `hobo-mcp --govern` | yes | yes | yes | yes | refuses: `MCP_SCOPE_DENIED` | yes |
+| API: `hobo serve cd` | yes | yes | yes | yes | refuses: `route-unknown` | refuses: `query-invalid` |
+| API: hosted CD mount, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `route-unknown` | refuses: `cd-operator-read-denied` |
+| SDK: `releaseOperator().governance()` | yes | yes | yes | yes | refuses: `unsupported` | refuses: `query-invalid` |
+| CLI: `hobo cd` | yes | yes | yes | yes | refuses: `HOBO_CD_USAGE` | yes |
+| Dashboard, operator reads allowed | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` | refuses: `400` |
+| Dashboard, default | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` | refuses: `cd-operator-read-denied` |
+
+- Only the MCP server records proposals. `hobo cd camp show <camp>` lists them.
+- `hobo-mcp --govern` has no reader for policies, denials or the budget. An MCP
+  client gets `MCP_SCOPE_DENIED` for each of them.
+- Topology files declare Camps as `<yard>/<camp>`, and the CD read API refuses
+  an ID with `/`. Read such a Camp over MCP or with the CLI.
+- The SDK row reads `hobo serve cd`. Against the hosted mount's default it
+  returns `INVALID_RESPONSE`.
+- The CLI reads approvals with `hobo cd status --camp <camp>` and violations
+  with `hobo cd compliance show <camp>`.
+- For a promotion to several Camps, MCP reports whether this Camp waits. The
+  other clients report the promotion's least advanced Camp.
+- `hobo cd status` lists the newest 20 promotions and the API the newest 100.
+  Raise `--limit` or `limit` so that an older approval is not left out.
+
 ### Delegation and private approval
 
 Monitoring snapshots the acting identity and up to eight delegating principals.
