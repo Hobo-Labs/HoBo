@@ -63,7 +63,9 @@ function backend(file: ts.SourceFile) {
 		(n) => ts.isClassDeclaration(n) && n.name?.text === "TrafficRoutingBackend",
 	);
 	ok(declaration && ts.isClassDeclaration(declaration));
-	const call = declaration.heritageClauses?.[0]?.types[0]?.expression;
+	const heritage = declaration.heritageClauses?.[0]?.types[0];
+	ok(heritage && ts.isExpressionWithTypeArguments(heritage));
+	const call = heritage.expression;
 	ok(
 		call &&
 			ts.isCallExpression(call) &&

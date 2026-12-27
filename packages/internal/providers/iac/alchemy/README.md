@@ -104,7 +104,9 @@ cap of the 2-vCPU CI test shards, and five test files each ran one. Run
 Build, typecheck and the pretest type checks use the workspace-pinned
 `tsrs`. The no-emit checks keep the separate domain, yard, capability, secret
 and model projects and their negative type assertions. Recheck their file
-lists and diagnostics when updating the compiler. The two production projects
+lists and diagnostics when updating the compiler. The model project includes
+every `model/**/*.mts`, most of which no test runs, so a compiler or API change
+that breaks a proof script fails `typecheck` and `pretest`. The two production projects
 retain the original partition and the historical tsc heap measurements below.
 `tsconfig.build.json` (the non-domain modules, about 1.3 GB of heap) and
 `tsconfig.domain-build.json` (`src/domain` and `src/host`, about 0.6 GB).
