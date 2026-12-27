@@ -138,3 +138,5 @@ Tests:
 
 The flow was also driven in Chromium through real clicks with no console
 errors.
+
+The package `typecheck` covers every file under `test/`.
