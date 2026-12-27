@@ -24,3 +24,7 @@ topology port, `describeFleetClusterTopology`, because the cluster runner talks
 to its database rather than to an HTTP API. Each interaction's request body is a
 topology input and its response is the parsed topology or the typed rejection.
 `test/topology-pact.test.ts` replays every interaction against the function.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
