@@ -18,7 +18,7 @@ import {
 	createFixtureRecordEngine,
 	createTracker,
 } from "../src/tracker.js";
-import { REPLAY_SCHEMA_VERSION } from "../src/types.js";
+import { REPLAY_SCHEMA_VERSION, type RrwebEvent } from "../src/types.js";
 
 function mustSession<T>(session: T | undefined): T {
 	assert(session, "expected the tracker to have ended a session");
@@ -180,9 +180,7 @@ describe("tracker + dual fixtures", () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-replay-erase-"));
 		try {
 			const service = createReplayService({ rootDir: dir });
-			const record = async (
-				seedEvents: { type: number; timestamp: number; data: object }[],
-			) => {
+			const record = async (seedEvents: readonly RrwebEvent[]) => {
 				const tracker = service.startRecording({ seedEvents });
 				await tracker.flush();
 				await tracker.stop();
