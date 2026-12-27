@@ -15,7 +15,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { organizationPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/organizations";
@@ -214,54 +214,44 @@ it.each([
 		const { id, organization } = await staffed("viewer");
 		const enter = async (person: string) => {
 			world.state.person = person;
-			const context = await browser.newContext({
-				viewport: { width, height },
+			const visitor = await openVisitor(browser, {
+				width,
+				height,
 				colorScheme,
 			});
-			const page = await context.newPage();
-			page.on("console", (message) => {
-				if (message.type() === "error") problems.push(message.text());
-			});
-			const follow = async (name: string) => {
-				await tabTo(page, name);
-				await page.keyboard.press("Enter");
-			};
-			const heading = (name: string) =>
-				page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-			await page.goto(`${world.origin}${LIST}`);
-			await follow("Continue with example");
-			await heading("Organizations");
-			return { page, follow, heading, close: () => context.close() };
+			await visitor.open(`${world.origin}${LIST}`);
+			await visitor.follow("Continue with example");
+			await visitor.heading("Organizations");
+			return visitor;
 		};
-		const problems: string[] = [];
 		const owner = await enter("ada");
-		await owner.page.goto(`${world.origin}${organization}`);
+		await owner.open(`${world.origin}${organization}`);
 		await owner.follow("Manage members");
 		await owner.heading("Members");
-		await inspect(owner.page, width);
-		await tabTo(owner.page, `Role of ${BO}`);
-		await owner.page.keyboard.type("Op");
+		await owner.inspect();
+		await owner.tabTo(`Role of ${BO}`);
+		await owner.type("Op");
 		await owner.follow(`Save role of ${BO}`);
 		await owner.page.getByText("operator", { exact: true }).waitFor();
 		await owner.follow("Create invitation code");
 		await owner.heading("Invitation code");
-		await inspect(owner.page, width);
+		await owner.inspect();
 		const code = (await owner.page.locator("code").textContent()) ?? "";
 
 		const guest = await enter("di");
 		await guest.follow("Join with an invitation code");
 		await guest.heading("Join an organization");
-		await inspect(guest.page, width);
-		await tabTo(guest.page, "Invitation code");
-		await guest.page.keyboard.type(code);
-		await guest.page.keyboard.press("Enter");
+		await guest.inspect();
+		await guest.tabTo("Invitation code");
+		await guest.type(code);
+		await guest.enter();
 		await guest.heading("Acme <Shipping>");
 		await guest.close();
 
 		await owner.follow("Back to members");
 		await owner.page.getByRole("heading", { name: DI }).waitFor();
 		await owner.follow(`Remove ${DI}`);
-		await inspect(owner.page, width);
+		await owner.inspect();
 		await owner.follow(`Confirm removal of ${DI}`);
 		await owner.page
 			.getByRole("heading", { name: DI })
@@ -276,10 +266,10 @@ it.each([
 		await owner.page
 			.getByRole("heading", { name: `${reference}: viewer` })
 			.waitFor();
-		await inspect(owner.page, width);
+		await owner.inspect();
 		await owner.follow(`Cancel invitation ${reference}`);
 		await owner.page.getByText("No open invitations.").waitFor();
-		expect(problems).toEqual([]);
+		expect([...owner.problems, ...guest.problems]).toEqual([]);
 		expect(await ada().get(id)).toMatchObject({
 			members: [
 				{ principal: ADA, role: "owner" },

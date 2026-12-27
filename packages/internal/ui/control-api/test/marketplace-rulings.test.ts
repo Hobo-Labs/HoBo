@@ -16,7 +16,7 @@ import {
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { marketplacePages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 import { openSignedRegistry } from "./support/signed-registry.js";
 
@@ -230,18 +230,20 @@ it("fits a narrow screen and stays accessible", async () => {
 	const browser = await openBrowser();
 	try {
 		world.state.person = "ada";
-		const context = await browser.newContext({
-			viewport: { width: 320, height: 640 },
+		const visitor = await openVisitor(browser, {
+			width: 320,
+			height: 640,
 			colorScheme: "dark",
 		});
-		const page = await context.newPage();
-		await page.goto(`${world.origin}${ENTRY}`);
-		await page.getByRole("link", { name: "Continue with example" }).click();
-		await page.goto(`${world.origin}${ENTRY}`);
-		const region = page.getByRole("region", { name: "Your organizations" });
+		await visitor.open(`${world.origin}${ENTRY}`);
+		await visitor.follow("Continue with example");
+		await visitor.open(`${world.origin}${ENTRY}`);
+		const region = visitor.page.getByRole("region", {
+			name: "Your organizations",
+		});
 		expect(await region.getByRole("listitem").count()).toBe(3);
 		await region.getByText("No <deal>").waitFor();
-		await inspect(page, 320);
+		await visitor.inspect();
 	} finally {
 		await browser.close();
 	}

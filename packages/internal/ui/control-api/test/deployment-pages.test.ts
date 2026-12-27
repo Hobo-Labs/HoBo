@@ -31,7 +31,7 @@ import type { Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { deploymentPages } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/deployments";
@@ -636,37 +636,28 @@ it.each([
 		]);
 		await assign(ADA, "shop", "stuck");
 		now += 60 * MINUTE;
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const follow = async (name: string) => {
-			await tabTo(page, name);
-			await page.keyboard.press("Enter");
-		};
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		await page.goto(`${world.origin}${LIST}`);
-		await follow("Continue with example");
-		await heading("Deployments");
-		await inspect(page, width);
-		await follow("shop");
-		await heading("shop");
-		await inspect(page, width);
-		await follow("db");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${LIST}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Deployments");
+		await visitor.inspect();
+		await visitor.follow("shop");
+		await visitor.heading("shop");
+		await visitor.inspect();
+		await visitor.follow("db");
 		await page.locator("#stage-0:target").waitFor();
-		await follow("All deployments");
-		await heading("Deployments");
-		await follow("stuck");
-		await heading("stuck");
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.follow("All deployments");
+		await visitor.heading("Deployments");
+		await visitor.follow("stuck");
+		await visitor.heading("stuck");
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );
