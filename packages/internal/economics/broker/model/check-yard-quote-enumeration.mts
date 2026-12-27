@@ -15,21 +15,23 @@ const check = createModelCheck(scratch, "YardQuoteEnumeration");
 
 try {
 	check("YardQuoteEnumeration", model, config);
-	for (const [index, [before, after, invariant]] of [
-		["Cardinality(first) * Cardinality(second) <= Limit", "TRUE", "Bounded"],
+	for (const [index, [before, after, invariant]] of (
 		[
-			String.raw`plans' = first \X second`,
-			String.raw`plans' = {CHOOSE p \in first \X second: TRUE}`,
-			"Complete",
-		],
-		[
-			String.raw`Reject == /\ phase = "ready"
+			["Cardinality(first) * Cardinality(second) <= Limit", "TRUE", "Bounded"],
+			[
+				String.raw`plans' = first \X second`,
+				String.raw`plans' = {CHOOSE p \in first \X second: TRUE}`,
+				"Complete",
+			],
+			[
+				String.raw`Reject == /\ phase = "ready"
           /\ Cardinality(first) * Cardinality(second) > Limit`,
-			String.raw`Reject == /\ phase = "ready"
+				String.raw`Reject == /\ phase = "ready"
           /\ TRUE`,
-			"NoFalseRejection",
-		],
-	].entries()) {
+				"NoFalseRejection",
+			],
+		] as const
+	).entries()) {
 		if (model.split(before).length !== 2)
 			throw new Error("model mutation target changed");
 		check(
