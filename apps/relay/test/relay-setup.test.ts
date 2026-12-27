@@ -15,12 +15,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import {
 	createHttpEntry,
+	http,
 	RELAY_START_STATES,
 	type RelaySetupHost,
 	relaySetupGaps,
 	relaySetupOrigin,
 } from "../src/entry.js";
-import { RelayRuntimeConfigError } from "../src/relay-runtime-config.js";
+import * as runtimeConfig from "../src/relay-runtime-config.js";
 import {
 	acceptRelaySetupValue,
 	createInfisicalRelaySetupWriter,
@@ -40,19 +41,30 @@ const INFISICAL_PACT = parsePactDocument(
 	),
 );
 const ORIGIN = "https://relay.example";
+const binding = parseInfisicalBinding({
+	siteUrl: "https://store.example",
+	projectId: "proj-1",
+	environment: "prod",
+	secretPath: "/owner-setup",
+});
 const MISSING = ["HOBO_CI_CONFIG_JSON", "HOBO_CI_GITHUB_APP_PRIVATE_KEY"];
 const closers: Array<() => Promise<void>> = [];
 afterEach(async () => {
 	while (closers.length) await closers.pop()?.();
 	vi.restoreAllMocks();
+	vi.unstubAllEnvs();
 });
 
 function incomplete(): Promise<never> {
 	return Promise.reject(
-		new RelayRuntimeConfigError("invalid relay configuration", MISSING, {
-			missing: MISSING,
-			invalid: [],
-		}),
+		new runtimeConfig.RelayRuntimeConfigError(
+			"invalid relay configuration",
+			MISSING,
+			{
+				missing: MISSING,
+				invalid: [],
+			},
+		),
 	);
 }
 
@@ -112,17 +124,52 @@ function setupHost(write?: () => Promise<void>): RelaySetupHost {
 }
 
 describe("the relay's setup mode on the Vercel entry", () => {
-	it("offers a form for an incomplete folder with a configured writer", async () => {
+	const initialize = {
+		protocolVersion: "2025-11-25",
+		capabilities: { elicitation: {} },
+		clientInfo: { name: "claude-ai", version: "1" },
+	};
+
+	it("keeps public setup read-only across requests even with a bound store", async () => {
+		vi.stubEnv("VERCEL_PROJECT_PRODUCTION_URL", "relay.example");
+		vi.spyOn(runtimeConfig, "relayConfigSourceFromEnv").mockReturnValue({
+			kind: "infisical",
+			binding,
+			read: incomplete,
+		});
+		const first = await serve(http);
+		const second = await serve(http);
+		const opened = await rpc(first, "initialize", initialize);
+		expect(opened.status).toBe(200);
+		expect(opened.session).toBeUndefined();
+		const tools = await rpc(second, "tools/list", {});
+		expect(tools.result).toMatchObject({
+			tools: [
+				{ name: RELAY_SETUP_STATUS_TOOL, annotations: { readOnlyHint: true } },
+			],
+		});
+		const status = await rpc(second, "tools/call", {
+			name: RELAY_SETUP_STATUS_TOOL,
+			arguments: {},
+		});
+		expect(status.result).toMatchObject({
+			structuredContent: {
+				state: RELAY_START_STATES.notConfigured,
+				missing: MISSING,
+				invalid: [],
+				providable: [],
+				writable: false,
+			},
+		});
+	});
+
+	it("preserves an explicitly injected host's configured writer", async () => {
 		const write = vi.fn(async () => undefined);
 		const host = setupHost(write);
 		const base = await serve(
 			createHttpEntry(incomplete, { setup: () => host }),
 		);
-		const opened = await rpc(base, "initialize", {
-			protocolVersion: "2025-11-25",
-			capabilities: { elicitation: {} },
-			clientInfo: { name: "claude-ai", version: "1" },
-		});
+		const opened = await rpc(base, "initialize", initialize);
 		expect(opened.status).toBe(200);
 		expect(opened.session).toBeDefined();
 		const tools = await rpc(base, "tools/list", {}, opened.session);
@@ -244,12 +291,6 @@ describe("what setup mode accepts", () => {
 });
 
 describe("the setup writer", () => {
-	const binding = parseInfisicalBinding({
-		siteUrl: "https://store.example",
-		projectId: "proj-1",
-		environment: "prod",
-		secretPath: "/owner-setup",
-	});
 	const VALUE = "relay-config-fixture";
 
 	function store() {

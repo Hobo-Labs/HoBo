@@ -9,7 +9,6 @@ import {
 	createRelaySetupMcp,
 	isRelayMcpPath,
 	type RelaySetupGaps,
-	type RelaySetupMcp,
 	reportRelayFailure,
 	setRelayFailureEvents,
 } from "@hobo/ci-gh-actions";
@@ -44,11 +43,7 @@ import {
 	type RelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
 } from "./relay-runtime-config.js";
-import {
-	acceptRelaySetupValue,
-	createInfisicalRelaySetupWriter,
-	RELAY_SETUP_ENTRIES,
-} from "./relay-setup.js";
+import { createInfisicalRelaySetupWriter } from "./relay-setup.js";
 import { streamsBody } from "./relay-streams.js";
 import {
 	composeStatelessRelay,
@@ -294,29 +289,17 @@ export function relaySetupOrigin(
 	return `https://${host}`;
 }
 
-let setupMcp: RelaySetupMcp | undefined;
 function relaySetup(): RelaySetupHost | undefined {
 	const origin = relaySetupOrigin(process.env);
 	if (origin === undefined) return undefined;
-	if (setupMcp === undefined) {
-		let binding: RelayConfigSource["binding"];
-		try {
-			binding = configLoader().binding;
-		} catch {
-			binding = undefined;
-		}
-		setupMcp = createRelaySetupMcp({
-			publicOrigin: origin,
-			gaps: () => relaySetupGaps(() => withRelay(async () => undefined)),
-			entries: RELAY_SETUP_ENTRIES,
-			accept: acceptRelaySetupValue,
-			write:
-				binding === undefined
-					? undefined
-					: createInfisicalRelaySetupWriter(binding),
-		});
-	}
-	return { origin, handle: setupMcp.handle };
+	const { handle } = createRelaySetupMcp({
+		publicOrigin: origin,
+		gaps: () => relaySetupGaps(() => withRelay(async () => undefined)),
+		entries: [],
+		accept: () => undefined,
+		write: undefined,
+	});
+	return { origin, handle };
 }
 
 export function createHttpEntry(
