@@ -402,12 +402,28 @@ export async function checkRelayDeployment(
 				"HOBO_CI_RELAY_PLACEMENT_INVALID",
 				"The relay has no deployment Yard.",
 			);
-		const entries = ownerEntries();
-		const store = entries ? ownerSecretStoreBindingStore(entries) : undefined;
+		const { relayProviders } = await import("./mcp-relay-providers.js");
+		const access = await relayProviders(cwd, "production");
+		if ("code" in access) return reject(access.code, access.message);
+		const entries = access.store ? undefined : ownerEntries();
+		const store =
+			access.store ??
+			(entries ? ownerSecretStoreBindingStore(entries) : undefined);
 		const text = await readSecretStoreBindingText(store);
 		const binding =
 			text === undefined ? undefined : parseBitwardenBinding(text);
-		if (text !== undefined && !binding) parseOwnerStoreBinding(text);
+		const team =
+			binding?.vercelTeamId ??
+			(text ? parseOwnerStoreBinding(text).vercelTeamId : undefined);
+		if (
+			access.identity &&
+			((team && access.identity.team !== team) ||
+				(binding && access.identity.projectId !== binding.vercelProjectId))
+		)
+			return reject(
+				"HOBO_PROVIDER_TARGET_MISMATCH",
+				"The connection does not match the bound team or project.",
+			);
 		const placement = resolveRelayPlacement(
 			yard,
 			"production",
@@ -419,10 +435,37 @@ export async function checkRelayDeployment(
 		);
 		const blocked = await relayPreflight({ placement, store, text });
 		if (blocked) return blocked;
-		const resolver = ownerCredentials?.();
+		if (access.recheck && !(await access.recheck()))
+			return reject(
+				"HOBO_PROVIDER_CHANGED",
+				"Recheck the selected connection.",
+			);
+		if (access.deployment) return;
+		const resolver = access.credentials ?? ownerCredentials?.();
 		const credential = await readRelayDeployToken(
 			resolver ? { ownerCredentials: resolver } : {},
 		);
+		if (credential.ok && access.identity) {
+			const { createVercelClient } = await import(
+				"@hobo/cloud-vercel/deployment-client"
+			);
+			try {
+				const project = await createVercelClient({
+					token: credential.token,
+					teamId: access.identity.team,
+				}).readProject(access.identity.project);
+				if (project.id !== access.identity.projectId)
+					return reject(
+						"HOBO_PROVIDER_TARGET_MISMATCH",
+						"The credential belongs to another project.",
+					);
+			} catch {
+				return reject(
+					"HOBO_PROVIDER_UNAVAILABLE",
+					"Could not confirm access to the selected project.",
+				);
+			}
+		}
 		return credential.ok
 			? undefined
 			: reject(credential.code, credential.message);

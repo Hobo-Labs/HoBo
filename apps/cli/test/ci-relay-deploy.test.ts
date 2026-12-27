@@ -1362,3 +1362,91 @@ describe("hobo ci deploy --dry-run names its delivery through @hobo/cd-core", ()
 		expect(sent).toEqual([]);
 	});
 });
+
+it("delivers preview through three approved host ports without reading an owner token", async () => {
+	const { withProviderHost } = await import("../src/mcp-provider-host.js");
+	const { ownerSecretStoreBindingStore } = await import(
+		"../src/ci-secret-store.js"
+	);
+	const { createVercelClient } = await import(
+		"@hobo/cloud-vercel/deployment-client"
+	);
+	const vercel = prebuiltVercel();
+	const client = createVercelClient({
+		token: TOKEN,
+		teamId: TEAM,
+		fetch: vercel.fetch,
+	});
+	const choices = ["vault", "allow", "repo", "allow", "hosting", "allow"];
+	const check = vi.fn(async () => true);
+	const ran = await withProviderHost(
+		{
+			projectDir: relayFixtureDir,
+			discover: async (target) => {
+				const probe = async () => ({
+					...target,
+					account: "owner",
+					revision: "one",
+					team: TEAM,
+					projectId: "prj_relay",
+				});
+				return [
+					{
+						kind: "store",
+						name: "vault",
+						source: "mcp",
+						probe,
+						bind: async () => ({
+							kind: "store",
+							store: ownerSecretStoreBindingStore({
+								...ownerStoreEntries(OWNER_STORE),
+								inspectRelay: async () => ({ missing: [], invalid: [] }),
+							}),
+						}),
+					},
+					{
+						kind: "github",
+						name: "repo",
+						source: "mcp",
+						probe,
+						bind: async () => ({ kind: "github", check }),
+					},
+					{
+						kind: "deployment",
+						name: "hosting",
+						source: "mcp",
+						probe,
+						bind: async () => ({
+							kind: "deployment",
+							provider: "vercel",
+							client,
+							build: fakeVercelBuild(vercel).run,
+							provision: async () => {
+								throw Error("unexpected provision");
+							},
+						}),
+					},
+				];
+			},
+		},
+		async () => ({
+			action: "accept",
+			content: { choice: choices.shift() ?? "" },
+		}),
+		undefined,
+		() =>
+			deploy(["--ref", "main", "--sha", SHA, "--wait"], {
+				ownerSession: false,
+				...steppingClock(),
+			}),
+	);
+	expect(ran.exitCode, ran.stdout).toBe(0);
+	expect(ran.data.delivery).toMatchObject({
+		node: "preview",
+		state: "PROMOTED",
+	});
+	expect(ran.credentialReads).toBe(0);
+	expect(check).toHaveBeenCalled();
+	expect(choices).toEqual([]);
+	expect(ran.stdout).not.toContain(TOKEN);
+});

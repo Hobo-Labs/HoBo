@@ -1,0 +1,285 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { realpathSync } from "node:fs";
+import type { CredentialResolver } from "@hobo/cd-core";
+import type { VercelClient } from "@hobo/cloud-vercel/deployment-client";
+import { z } from "zod";
+import type { VercelCliRunner } from "./ci-relay-provision.js";
+import type { SecretStoreBindingStore } from "./ci-secret-store.js";
+import type { ClientRequest } from "./mcp-store-choice.js";
+import type { VercelBuildRunner } from "./vercel-prebuilt.js";
+
+export type ProviderTarget = Readonly<{
+	provider: string;
+	project: string;
+	repository: string;
+	environment: string;
+	operation: "check" | "deploy";
+	team?: string;
+	projectId?: string;
+	revisionId?: string;
+	effects?: "production-provision-and-settings" | "production-settings";
+}>;
+export type ProviderIdentity = ProviderTarget &
+	Readonly<{
+		account: string;
+		revision: string;
+		team: string;
+		projectId: string;
+	}>;
+export type ProviderBinding =
+	| {
+			kind: "store";
+			store: SecretStoreBindingStore;
+	  }
+	| { kind: "github"; check: () => Promise<boolean> }
+	| {
+			kind: "deployment";
+			provider: "vercel";
+			client: VercelClient;
+			build: VercelBuildRunner;
+			provision: VercelCliRunner;
+	  }
+	| { kind: "credential"; credentials: CredentialResolver };
+export interface ProviderOffer {
+	readonly kind: ProviderBinding["kind"];
+	readonly name: string;
+	readonly source: "mcp" | "token" | "session";
+	probe(
+		target: ProviderTarget,
+		signal: AbortSignal,
+	): Promise<ProviderIdentity | undefined>;
+	bind(
+		identity: ProviderIdentity,
+		signal: AbortSignal,
+	): Promise<ProviderBinding>;
+}
+export interface ProviderHost {
+	readonly projectDir: string;
+	discover(
+		target: ProviderTarget,
+		signal: AbortSignal,
+	): Promise<readonly ProviderOffer[]>;
+}
+interface Context {
+	host: ProviderHost;
+	request: ClientRequest;
+	signal: AbortSignal;
+}
+const calls = new AsyncLocalStorage<Context>();
+export function providerHostFor(cwd: string) {
+	const host = calls.getStore()?.host;
+	return host && realpathSync(cwd) === realpathSync(host.projectDir)
+		? host
+		: undefined;
+}
+export function currentProviderHost() {
+	return calls.getStore()?.host;
+}
+export async function withProviderHost<T>(
+	host: ProviderHost,
+	request: ClientRequest,
+	signal: AbortSignal | undefined,
+	run: () => Promise<T>,
+) {
+	const lifetime = new AbortController();
+	try {
+		return await calls.run(
+			{
+				host,
+				request,
+				signal: signal
+					? AbortSignal.any([signal, lifetime.signal])
+					: lifetime.signal,
+			},
+			run,
+		);
+	} finally {
+		lifetime.abort();
+	}
+}
+const response = z.object({
+	action: z.literal("accept"),
+	content: z.object({ choice: z.string() }).strict(),
+});
+const label = /^[a-zA-Z0-9][a-zA-Z0-9_.@/-]{0,127}$/u;
+async function choose(ctx: Context, message: string, choices: string[]) {
+	ctx.signal.throwIfAborted();
+	const result = response.safeParse(
+		await ctx.request("elicitation/create", {
+			mode: "form",
+			message,
+			requestedSchema: {
+				type: "object",
+				properties: {
+					choice: { type: "string", title: "Connection", enum: choices },
+				},
+				required: ["choice"],
+			},
+		}),
+	);
+	ctx.signal.throwIfAborted();
+	return result.success && choices.includes(result.data.content.choice)
+		? result.data.content.choice
+		: undefined;
+}
+type Access = {
+	store?: SecretStoreBindingStore;
+	credentials?: CredentialResolver;
+	github?: () => Promise<boolean>;
+	deployment?: Extract<ProviderBinding, { kind: "deployment" }>;
+	identity?: ProviderIdentity;
+	recheck?: () => Promise<boolean>;
+};
+const decline = {
+	code: "HOBO_PROVIDER_DECLINED",
+	message:
+		"No connection was approved. Retry to choose another connection or native HoBo setup.",
+};
+const mismatch = {
+	code: "HOBO_PROVIDER_TARGET_MISMATCH",
+	message:
+		"The connection does not match this deployment. Choose another connection or verify the account and target.",
+};
+const unavailable = {
+	code: "HOBO_PROVIDER_UNAVAILABLE",
+	message:
+		"The connection could not be verified. Retry or select native HoBo setup.",
+};
+
+export async function selectProviders(
+	cwd: string,
+	target: ProviderTarget,
+): Promise<Access | typeof decline> {
+	const ctx = calls.getStore();
+	if (!ctx) return {};
+	try {
+		if (!providerHostFor(cwd)) return {};
+		if (!Object.values(target).every((value) => label.test(value)))
+			return mismatch;
+		const { signal } = ctx;
+		signal.throwIfAborted();
+		const offers = await ctx.host.discover(
+			Object.freeze({ ...target }),
+			signal,
+		);
+		const access: Access = {};
+		const checks: Array<() => Promise<boolean>> = [];
+		for (const role of ["store", "github", "deployment"]) {
+			const items = offers.filter(
+				(o) =>
+					o.kind === role || (role === "deployment" && o.kind === "credential"),
+			);
+			if (!items.length) continue;
+			const names = items.map((item) => item.name);
+			if (
+				names.some((name) => !label.test(name) || name === "native") ||
+				new Set(names).size !== names.length
+			)
+				return unavailable;
+			const destination = [
+				target.provider,
+				target.team,
+				target.project,
+				target.environment,
+				target.repository,
+				target.revisionId,
+				target.effects === "production-provision-and-settings"
+					? "May provision production resources and update production settings"
+					: target.effects
+						? "May update production settings"
+						: undefined,
+			]
+				.filter(Boolean)
+				.join(" · ");
+			const selected = await choose(
+				ctx,
+				`Inspect a ${role} connection for ${destination}? ${items.map((o) => `${o.name} (${o.source})`).join(", ")}. Choose native for HoBo's existing workflow.`,
+				[...names, "native"],
+			);
+			if (selected === "native") {
+				continue;
+			}
+			const item = items.find((o) => o.name === selected);
+			if (!item) return decline;
+			const inspect = () => item.probe(Object.freeze({ ...target }), signal);
+			const found = await inspect();
+			if (
+				!found ||
+				!Object.entries(target).every(
+					([k, v]) => Reflect.get(found, k) === v,
+				) ||
+				![found.account, found.team, found.projectId, found.revision].every(
+					(v) => typeof v === "string" && label.test(v),
+				)
+			)
+				return mismatch;
+			const identity = Object.freeze({ ...found });
+			if (
+				access.identity &&
+				(access.identity.team !== identity.team ||
+					access.identity.projectId !== identity.projectId)
+			)
+				return mismatch;
+			if (
+				(await choose(
+					ctx,
+					`Allow ${item.name} as ${identity.account} for this ${target.operation} only? Confirm ${destination}, team ${identity.team}, project ${identity.projectId}.`,
+					["allow", "cancel"],
+				)) !== "allow"
+			)
+				return decline;
+			const check = async () => {
+				if (signal.aborted) return false;
+				const next = await inspect().catch(() => undefined);
+				return (
+					!signal.aborted &&
+					!!next &&
+					Object.entries(identity).every(
+						([key, value]) => Reflect.get(next, key) === value,
+					)
+				);
+			};
+			if (!(await check())) return mismatch;
+			const port = await item.bind(identity, signal);
+			signal.throwIfAborted();
+			if (port.kind !== item.kind) return mismatch;
+			switch (port.kind) {
+				case "store":
+					access.store = port.store;
+
+					break;
+				case "credential":
+					access.credentials = port.credentials;
+					break;
+				case "github":
+					access.github = () => port.check();
+					if (!(await port.check())) return mismatch;
+					break;
+				case "deployment":
+					if (
+						port.provider !== target.provider ||
+						typeof port.build !== "function" ||
+						typeof port.provision !== "function" ||
+						typeof port.client.createDeployment !== "function" ||
+						typeof port.client.promoteDeployment !== "function" ||
+						(await port.client.readProject(target.project)).id !==
+							identity.projectId
+					)
+						return mismatch;
+					access.deployment = port;
+					break;
+			}
+			access.identity = identity;
+			checks.push(check);
+		}
+		signal.throwIfAborted();
+		if (checks.length)
+			access.recheck = async () => {
+				for (const check of checks) if (!(await check())) return false;
+				return !access.github || (await access.github().catch(() => false));
+			};
+		return access;
+	} catch {
+		return unavailable;
+	}
+}

@@ -197,6 +197,7 @@ function waitForReadOnlyPreparation<T>(
  * and store choice apps; and the session they share.
  */
 export function composeHoboMcp(options: {
+	readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 	readonly operations?: OperationResolver;
 	/** Where the server writes (its notifications go here too). */
 	readonly output: NodeJS.WritableStream;
@@ -1192,6 +1193,7 @@ export function composeHoboMcp(options: {
 		}),
 	);
 	if (cli.delegatedCd) session.delegatedCd = true;
+	else if (options.providerHost) session.providerHost = options.providerHost;
 	const ready = capture;
 	return {
 		...(projection
@@ -1385,6 +1387,7 @@ function withDirectLoopback(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export async function serveHoboMcp(
 	io: {
+		readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 		readonly input: NodeJS.ReadableStream;
 		readonly output: NodeJS.WritableStream;
 	} = { input: process.stdin, output: process.stdout },
@@ -1444,6 +1447,7 @@ export async function serveHoboMcp(
 	const sources = [...LOCAL_OBSERVATION_SOURCES, ...(signals?.sources ?? [])];
 	const composed = composeHoboMcp({
 		output: io.output,
+		...(io.providerHost && !monitor ? { providerHost: io.providerHost } : {}),
 		workingDir,
 		yardRuntime: await openHomeRuntime(prepareHoboHome(process.env), {}),
 		ownerAccess: process.argv.includes("--separate-owner-stores")
@@ -1514,6 +1518,7 @@ export async function runHoboMcp(): Promise<number> {
 
 /** The full server on the given streams, reporting a credential refusal as `hobo:` and 1. */
 export function serveHoboMcpOn(io: {
+	readonly providerHost?: import("./mcp-provider-host.js").ProviderHost;
 	readonly input: NodeJS.ReadableStream;
 	readonly output: NodeJS.WritableStream;
 }): Promise<number> {

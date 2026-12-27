@@ -109,7 +109,10 @@ describe("MCP provider context", () => {
 			{},
 			{
 				...owner,
-				principal: { ...owner.principal, delegatedBy: owner.principal },
+				principal: {
+					...owner.principal,
+					delegatedBy: { kind: "user", id: "other-owner" },
+				},
 			},
 		);
 		await call(
