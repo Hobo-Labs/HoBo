@@ -284,7 +284,14 @@ export default defineConfig({
 				},
 			],
 			rules: {
+				"anti-slop-hobo/no-compile-into-dist-in-test": "error",
 				"anti-slop-hobo/require-isolated-git-fixture": "error",
+			},
+		},
+		{
+			files: ["scripts/test/fixtures/anti-slop-hobo/**"],
+			rules: {
+				"anti-slop-hobo/no-compile-into-dist-in-test": "off",
 			},
 		},
 		{

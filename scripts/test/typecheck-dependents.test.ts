@@ -134,7 +134,7 @@ describe("a merge group that changes an exported signature", () => {
 		git("commit", "-qm", "change");
 	};
 	const typechecks = (name: string) =>
-		spawnSync(tsrs, ["-p", "tsconfig.json"], {
+		spawnSync(tsrs, ["--noEmit", "-p", "tsconfig.json"], {
 			cwd: join(root, "packages/internal/core", name),
 			encoding: "utf8",
 		});

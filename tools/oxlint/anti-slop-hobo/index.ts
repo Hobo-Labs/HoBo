@@ -1,5 +1,6 @@
 import { eslintCompatPlugin } from "@oxlint/plugins";
 import { noAmbientAiProviderKeyRule } from "./rules/no-ambient-ai-provider-key.ts";
+import { noCompileIntoDistInTestRule } from "./rules/no-compile-into-dist-in-test.ts";
 import { noDirectDeploymentRecordReadRule } from "./rules/no-direct-deployment-record-read.ts";
 import { noEnvironmentCredentialRule } from "./rules/no-environment-credential.ts";
 import { noFailOpenDecisionRule } from "./rules/no-fail-open-decision.ts";
@@ -24,6 +25,7 @@ const antiSlopHoboPlugin = eslintCompatPlugin({
 	meta: { name: "anti-slop-hobo" },
 	rules: {
 		"no-direct-deployment-record-read": noDirectDeploymentRecordReadRule,
+		"no-compile-into-dist-in-test": noCompileIntoDistInTestRule,
 		"no-ambient-ai-provider-key": noAmbientAiProviderKeyRule,
 		"no-environment-credential": noEnvironmentCredentialRule,
 		"no-fail-open-decision": noFailOpenDecisionRule,
