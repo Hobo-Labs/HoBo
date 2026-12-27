@@ -21,6 +21,7 @@ import { createSimulatedRealizer } from "@hobo/cd-core/compose";
 import { APPLICATION_DECLARATION_HASH } from "@hobo/cd-core/ingest";
 import { STATIC_SITE_TREE_CONTRACT } from "@hobo/cloud-github";
 import { NETLIFY_STATIC_DEPLOY_PRODUCT_ID } from "@hobo/cloud-netlify";
+import { saveProjectId } from "@hobo/commands";
 import { createRegistryFromProviders } from "@hobo/control-plane";
 import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import {
@@ -150,6 +151,7 @@ describe("composed @hobo/cd-core through the hobo host", () => {
 		const store = base.store as RuntimeLocalEventStore;
 		try {
 			await mkdir(join(home, ".hobo"));
+			saveProjectId(home);
 			await writeFile(
 				join(home, "hobo.bindle.json"),
 				JSON.stringify({

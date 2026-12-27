@@ -25,6 +25,7 @@ import {
 	type RegisteredResolver,
 	type ResolveOutcome,
 	type ResolveRequest,
+	resourceOwnerMark,
 } from "@hobo-labs/core";
 import {
 	cloneAsJson,
@@ -343,6 +344,20 @@ export function deploymentOwner(tenant: string, deploymentId: string): string {
 		deploymentId,
 	]);
 	return `sha256:${createHash("sha256").update(identity).digest("hex")}`;
+}
+
+export function deploymentOwnerMark(
+	tenant: string,
+	deploymentId: string,
+): string {
+	const { owner } = parseResolveRequest({
+		ref: { slot: "service", productId: "owner", logicalId: "owner" },
+		desired: {},
+		credentialRef: "owner://OWNER",
+		owner: deploymentOwner(tenant, deploymentId),
+	});
+	if (owner === undefined) throw new Error("a deployment always has an owner");
+	return resourceOwnerMark(owner);
 }
 
 function recordedPhysicalId(

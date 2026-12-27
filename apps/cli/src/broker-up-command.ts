@@ -40,6 +40,7 @@ import {
 	hasHostingCustody,
 	loadBindleDefinition,
 	loadProjectManifest,
+	readProjectId,
 	withExecution,
 	type YardRuntime,
 } from "@hobo/commands";
@@ -165,6 +166,7 @@ import {
 	otherTenantRemediation,
 	yardDeployStanding,
 } from "./project-ownership.js";
+import { guardProjectPlace } from "./project-place.js";
 import { releaseUnchecked } from "./release-operations.js";
 import {
 	inspectStaticSite,
@@ -274,6 +276,7 @@ export interface BrokerAwareUpCommandDeps {
 	readonly approvedContainers?: `sha256:${string}`;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
+	readonly unattended?: boolean;
 	readonly trialRuntime?: YardRuntime;
 	readonly ownershipStore?: YardRuntime["store"] | undefined;
 	readonly localContainerHost?: LocalContainerHost | undefined;
@@ -294,10 +297,14 @@ export function createBrokerAwareUpCommand(
 	const presenter = deps.presenter ?? createCredentialPresenter();
 	const yardUp =
 		deps.runtime !== undefined && deps.localYardReady !== false
-			? createUpCommand({
-					runtime: deps.runtime,
-					...(deps.execution && { execution: deps.execution }),
-				})
+			? guardProjectPlace(
+					"up",
+					createUpCommand({
+						runtime: deps.runtime,
+						...(deps.execution && { execution: deps.execution }),
+					}),
+					{ unattended: deps.unattended === true },
+				)
 			: null;
 	const { runtime: planRuntime } = deps;
 	const offerPlan =
@@ -661,7 +668,7 @@ export function createBrokerAwareUpCommand(
 								if (refusal) return refusal;
 								attempt = await offer.requested(
 									LOCAL_YARD,
-									deploymentIdFor(projectDir),
+									readProjectId(projectDir),
 								);
 							}
 						}
