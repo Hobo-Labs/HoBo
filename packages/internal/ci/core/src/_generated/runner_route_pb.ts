@@ -27,9 +27,6 @@ export type RunnerOrderStep = Message<"hobo.ci.RunnerOrderStep"> & {
   minutesLimitPercent: number;
 
   /**
-   * Hosted providers only: use it while the account has spent less than this
-   * many whole US dollars on it this calendar month.
-   *
    * @generated from field: uint32 spend_limit_usd = 3;
    */
   spendLimitUsd: number;
@@ -43,9 +40,6 @@ export const RunnerOrderStepSchema: GenMessage<RunnerOrderStep> = /*@__PURE__*/
   messageDesc(file_runner_route, 0);
 
 /**
- * When a routed job that failed for a reason outside its own steps is run
- * again, and where.
- *
  * @generated from message hobo.ci.RunnerRetryPolicy
  */
 export type RunnerRetryPolicy = Message<"hobo.ci.RunnerRetryPolicy"> & {
@@ -55,16 +49,11 @@ export type RunnerRetryPolicy = Message<"hobo.ci.RunnerRetryPolicy"> & {
   enabled: boolean;
 
   /**
-   * `any` walks the order as written, `same` tries the failed step first,
-   * `other` tries it last.
-   *
    * @generated from field: string runner = 2;
    */
   runner: string;
 
   /**
-   * Retries per run: 1 or 2.
-   *
    * @generated from field: uint32 max = 3;
    */
   max: number;
@@ -78,9 +67,6 @@ export const RunnerRetryPolicySchema: GenMessage<RunnerRetryPolicy> = /*@__PURE_
   messageDesc(file_runner_route, 1);
 
 /**
- * The ordered runner preference of an account or a repository. A job takes the
- * first step it named that can run it now.
- *
  * @generated from message hobo.ci.RunnerOrder
  */
 export type RunnerOrder = Message<"hobo.ci.RunnerOrder"> & {
@@ -90,8 +76,6 @@ export type RunnerOrder = Message<"hobo.ci.RunnerOrder"> & {
   steps: RunnerOrderStep[];
 
   /**
-   * Skip a hosted runner type that stopped starting jobs. Absent means on.
-   *
    * @generated from field: optional bool skip_unhealthy = 2;
    */
   skipUnhealthy?: boolean | undefined;
@@ -102,8 +86,6 @@ export type RunnerOrder = Message<"hobo.ci.RunnerOrder"> & {
   retry?: RunnerRetryPolicy | undefined;
 
   /**
-   * vCPUs an `auto` relay input asks for. Zero means the default size.
-   *
    * @generated from field: uint32 auto_size_vcpus = 4;
    */
   autoSizeVcpus: number;
@@ -117,8 +99,6 @@ export const RunnerOrderSchema: GenMessage<RunnerOrder> = /*@__PURE__*/
   messageDesc(file_runner_route, 2);
 
 /**
- * What a relay job allows for one step: the labels it would ask that step for.
- *
  * @generated from message hobo.ci.RunnerRelayInput
  */
 export type RunnerRelayInput = Message<"hobo.ci.RunnerRelayInput"> & {
@@ -141,8 +121,6 @@ export const RunnerRelayInputSchema: GenMessage<RunnerRelayInput> = /*@__PURE__*
   messageDesc(file_runner_route, 3);
 
 /**
- * One relay job's question: which runner should the job behind it ask for.
- *
  * @generated from message hobo.ci.RunnerRouteRequest
  */
 export type RunnerRouteRequest = Message<"hobo.ci.RunnerRouteRequest"> & {
@@ -157,8 +135,6 @@ export type RunnerRouteRequest = Message<"hobo.ci.RunnerRouteRequest"> & {
   private: boolean;
 
   /**
-   * The run's head is a fork of the repository.
-   *
    * @generated from field: optional bool fork = 3;
    */
   fork?: boolean | undefined;
@@ -179,8 +155,6 @@ export type RunnerRouteRequest = Message<"hobo.ci.RunnerRouteRequest"> & {
   runAttempt: number;
 
   /**
-   * The relay job's id in its workflow file.
-   *
    * @generated from field: string job = 7;
    */
   job: string;
@@ -214,8 +188,6 @@ export const RunnerRouteRequestSchema: GenMessage<RunnerRouteRequest> = /*@__PUR
   messageDesc(file_runner_route, 4);
 
 /**
- * A step the walk passed over, and why.
- *
  * @generated from message hobo.ci.RunnerRouteSkip
  */
 export type RunnerRouteSkip = Message<"hobo.ci.RunnerRouteSkip"> & {
@@ -230,8 +202,6 @@ export type RunnerRouteSkip = Message<"hobo.ci.RunnerRouteSkip"> & {
   reason: string;
 
   /**
-   * The measured value behind the reason, when there is one.
-   *
    * @generated from field: string detail = 3;
    */
   detail: string;
@@ -245,16 +215,10 @@ export const RunnerRouteSkipSchema: GenMessage<RunnerRouteSkip> = /*@__PURE__*/
   messageDesc(file_runner_route, 5);
 
 /**
- * The answer, kept so "where did this job run, and why" can be read later.
- *
  * @generated from message hobo.ci.RunnerRouteDecision
  */
 export type RunnerRouteDecision = Message<"hobo.ci.RunnerRouteDecision"> & {
   /**
-   * `routed`: `runner` can take the job now. `waiting`: every runner that fits
-   * is busy, so the job queues on `runner`. `none`: nothing can take it and
-   * `reason` says why.
-   *
    * @generated from field: string outcome = 1;
    */
   outcome: string;
@@ -280,8 +244,6 @@ export type RunnerRouteDecision = Message<"hobo.ci.RunnerRouteDecision"> & {
   skipped: RunnerRouteSkip[];
 
   /**
-   * Steps the relay named that the order leaves out; they are never tried.
-   *
    * @generated from field: repeated string not_in_order = 6;
    */
   notInOrder: string[];
@@ -292,8 +254,6 @@ export type RunnerRouteDecision = Message<"hobo.ci.RunnerRouteDecision"> & {
   reason: string;
 
   /**
-   * Every later step refused, so a runner type skipped as unhealthy took the job.
-   *
    * @generated from field: bool unhealthy_fallback = 8;
    */
   unhealthyFallback: boolean;

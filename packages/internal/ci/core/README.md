@@ -382,6 +382,13 @@ execution identity, so Dagger caches are not reused across them; a replay keeps
 its original identity and never invokes another provider. Native pipeline IDs are
 distinct from repository-scoped GitHub job keys.
 
+No backend call can come before `ci.PipelineStarted`. `LeaseStore.recover`
+therefore cancels pipeline leases that are only reserved, so the coordinator can
+admit them again under current policy, and marks leases that were further along
+`uncertain`. Opening the store does not call it: a host that reopens a store after
+a restart must do so. The completion of the original job never releases
+a host reservation.
+
 Control-plane policy and setup operations use the generated `ConfigurationState`,
 `ControlRecord`, `AccountState`, `RepositorySetupRequest`, `ReconcileRequest` and
 credential-binding messages. The SQLite actor commits configuration CAS and audit
@@ -893,6 +900,14 @@ hobo fleet, ARC, a local box and GitHub-hosted. `memoryAdmitHeadroom` and
 `memoryAdmitParallelCount` (`src/admission/memory.ts`) answer whether a job's
 memory fits a host now. The generated parts of the docs site's runner routing
 pages come from `@hobo/ci-runner-catalog`'s `scripts/runner-routing-docs.ts`.
+
+A runner model says only what the vendor documents. An absent
+`RunnerCapabilities` limit or model `concurrency` means the vendor publishes no
+figure, never that there is no limit, and an absent `capabilities` means nobody
+has read the vendor's limits yet. `customImage`, `outboundInternet`,
+`egressControl` and `selfHostable` are `false` both when the vendor rules the
+ability out and when it does not mention it. A payer that backs several
+providers has its spend counted once.
 
 This package's tests never import a provider package. They use fixtures under
 `test/fixtures/`: `hosted-runner-providers.ts` (the registered provider contracts
