@@ -5,7 +5,10 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { openLocalContainerMaintenance } from "@hobo/cli/local-container-maintenance";
+import {
+	openLocalContainerMaintenance,
+	requireLocalDeploymentOwner,
+} from "@hobo/cli/local-container-maintenance";
 
 import { ensureAsset } from "./assets.mts";
 import { openBackup, type ReceiveItem } from "./backup-archive.mts";
@@ -401,6 +404,7 @@ export async function keepBackingUp(
 }
 
 export async function nodBackupJournal(home: string, projectDir: string) {
+	await requireLocalDeploymentOwner(projectDir);
 	const id = createHash("sha256")
 		.update(await realpath(projectDir))
 		.digest("hex");
