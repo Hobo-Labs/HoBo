@@ -1,4 +1,5 @@
 import { generateKeyPairSync, sign } from "node:crypto";
+import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -233,8 +234,7 @@ it("serializes a native fence release against operation claims from a worker", a
 	const engine = createSqliteEngine({ path, operationReceivers: receivers });
 	onTestFinished(() => engine.close());
 	await engine.datasets.ensureDataset(schema);
-	const { Worker } = await import("node:worker_threads"),
-		{ once } = await import("node:events");
+	const { Worker } = await import("node:worker_threads");
 	const worker = new Worker(
 		`
 		const { parentPort, workerData } = require('node:worker_threads');
@@ -301,7 +301,6 @@ it("opens an engine while another connection briefly holds a write lock", async 
 	const initial = createSqliteEngine({ path, operationReceivers: receivers });
 	await initial.close();
 	const { Worker } = await import("node:worker_threads");
-	const { once } = await import("node:events");
 	const worker = new Worker(
 		`
 		const { parentPort, workerData } = require('node:worker_threads');

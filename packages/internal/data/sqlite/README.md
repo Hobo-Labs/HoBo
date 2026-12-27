@@ -319,6 +319,8 @@ calls therefore cannot exceed the configured capacity. The finite
 work and pending asynchronous decisions; it assumes the synchronous callback
 returns control to the event loop.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Hold a local recovery lease
 
 Use `withSqliteLease(path, run)` for exclusive recovery work on one host. Configure a filesystem SQLite provider and a dedicated absolute path ending in `.lease.sqlite` below an existing private canonical directory. All participants must use the same file on a local filesystem with working SQLite locks. Never replace the file, remove it while in use, share it with an application database, or use network storage.
