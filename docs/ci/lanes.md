@@ -235,7 +235,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
     real Docker engine, the container conformance cases of
     `@hobo/packs-postgres-oci`, the `storage.litestream` pattern of
     `@hobo/patterns` with a file replica and a NATS replica, and the Service
-    resolver of `@hobo/cloud-kubernetes` against a k3s API server.
+    and Deployment resolvers of `@hobo/cloud-kubernetes` against a one-node
+    k3s cluster that runs the Deployment's Pods.
   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
     form the recovery chain described under **Gate**.
   - `required-checks` is `PR impact gate`, the only check the `main`
