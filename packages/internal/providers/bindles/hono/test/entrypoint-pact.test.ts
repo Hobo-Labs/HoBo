@@ -42,7 +42,7 @@ it.each(pact.interactions)("$description", async ({ request, response }) => {
 	const answered = await honoEntrypoint(app)()(
 		new Request(url, {
 			method: request.method,
-			headers: request.headers,
+			...(request.headers && { headers: request.headers }),
 			body: JSON.stringify(request.body),
 		}),
 	);
