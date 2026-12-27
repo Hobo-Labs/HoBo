@@ -15,14 +15,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JsonObject } from "../src/json.js";
 import { slow } from "./support/slow.js";
 
-// The Vercel deploy path deploys first. Create Deployment names its project, and
-// on an account with no project by that name Vercel refuses it:
-//   404 {"error":{"code":"not_found","message":"Project not found"}}
-// Only then does the provider create the project (POST /v9/projects {name}; a 409
-// means someone made it meanwhile) and deploy once more. A deploy to an existing
-// project is one request, with no project call, and needs no project-read scope.
-// NO network: every request goes to a scripted transport.
-
 type SentInit = Parameters<VercelFetch>[1];
 
 interface Sent {
@@ -1299,7 +1291,7 @@ describe("createVercelClient's teamId (scripted transport, no network)", () => {
 		["empty", "", ""],
 		["padded", " team_x ", "?teamId=team_x"],
 	])(
-		"takes a %s teamId as the provider does: trimmed, and blank as none",
+		"trims a %s teamId and treats a blank value as absent",
 		async (_case, teamId, query) => {
 			const { fetch, sent } = scripted({
 				[CREATE]: [reply(200, { id: "prj_fresh", name: "fresh" })],

@@ -166,26 +166,26 @@ export async function runVercelHelloBindle(input: {
 	const { token, teamId, runId, clock = systemClock } = input;
 	const fetch: VercelFetch = input.fetch ?? boundedFetch;
 	const projectName = `hobo-hello-bindle-${runId}`;
-	const project = async (method: "GET" | "DELETE") => {
+	const project = async (method: "GET" | "DELETE", ref: string) => {
 		const { ok, status } = await fetch(
-			`https://api.vercel.com/v9/projects/${projectName}?teamId=${encodeURIComponent(teamId)}`,
+			`https://api.vercel.com/v9/projects/${encodeURIComponent(ref)}?teamId=${encodeURIComponent(teamId)}`,
 			{ method, headers: { Authorization: `Bearer ${token}` } },
 		);
 		if (!ok && status !== 404)
 			throw new Error(`Vercel answered ${status} to ${method} project`);
 		return ok;
 	};
-	if (await project("GET"))
+	if (await project("GET", projectName))
 		throw new Error(`the Vercel project ${projectName} already exists`);
 	const client = createVercelClient({ token, teamId, fetch });
-	let created = true;
+	const made = await client.createProject(projectName);
+	if (!made.created)
+		throw new Error(`the Vercel project ${projectName} already exists`);
 	await withTeardown(
 		async () => {
-			({ created } = await client.createProject(projectName));
-			if (!created)
-				throw new Error(`the Vercel project ${projectName} already exists`);
 			const { id } = await client.createDeployment({
 				name: projectName,
+				project: made.id,
 				files: VERCEL_FILES.map(([file, source]) => ({
 					file,
 					data: Buffer.from(source).toString("base64"),
@@ -204,12 +204,11 @@ export async function runVercelHelloBindle(input: {
 			);
 		},
 		async () => {
-			if (!created) return;
 			await until(
 				`the Vercel project ${projectName} was not deleted`,
 				async () => {
-					await project("DELETE");
-					return !(await project("GET"));
+					await project("DELETE", made.id);
+					return !(await project("GET", made.id));
 				},
 				clock,
 			);
