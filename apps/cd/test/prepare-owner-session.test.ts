@@ -7,7 +7,7 @@ import {
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { prepareVercelConnection } from "../src/index.js";
 
@@ -114,5 +114,82 @@ describe("hobo cd up: the owner session's currency after the ceremony", () => {
 				remediation: ["Run hobo cd up again for the selected store."],
 			},
 		});
+	});
+});
+
+describe("hobo cd up: a Bitwarden sign-in in the server's environment", () => {
+	const SIGN_IN = {
+		BWS_ACCESS_TOKEN: "example-access-token",
+		BITWARDEN_ACCESS_TOKEN: "example-access-token-alias",
+		BW_CLIENTID: "example-client-id",
+		BW_CLIENTSECRET: "example-client-secret",
+	};
+	const left = () => Object.keys(process.env).filter((name) => name in SIGN_IN);
+
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
+	it.each([
+		["the store was chosen in the session", { hasSessionChoice: () => true }],
+		["the session needs a new choice", { requiresOwnerChoice: () => true }],
+	])("is removed and unused when %s", async (_case, choice) => {
+		for (const [name, value] of Object.entries(SIGN_IN))
+			vi.stubEnv(name, value);
+		vi.stubEnv("HOBO_UNRELATED_SETTING", "kept");
+		const lines: string[] = [];
+		const held: (string | undefined)[] = [];
+		const input = handOff();
+		const outcome = await prepareVercelConnection(
+			{
+				...input,
+				run: { ...input.run, emitProgress: (line) => lines.push(line) },
+			},
+			{
+				vault: signedIn(),
+				locator: { ...mcpSessionLocator(SAVED).locator, ...choice },
+				openStore: async (_id, _coordinates, signIn) => {
+					held.push(...Object.keys(SIGN_IN).map((name) => signIn.reveal(name)));
+					return { ok: false, message: "unreachable", remediation: [] };
+				},
+				startPage: noPage,
+			},
+		);
+		expect(left()).toEqual([]);
+		expect(Object.keys(process.env)).toContain("HOBO_UNRELATED_SETTING");
+		expect(held.filter((value) => value !== undefined)).toEqual([]);
+		expect(lines.join("\n")).toContain("BWS_ACCESS_TOKEN");
+		for (const value of Object.values(SIGN_IN))
+			expect(JSON.stringify([lines, outcome])).not.toContain(value);
+	});
+
+	it("is handed to the next run that reads its store from the environment", async () => {
+		vi.stubEnv("BWS_ACCESS_TOKEN", SIGN_IN.BWS_ACCESS_TOKEN);
+		const signIns: (string | undefined)[] = [];
+		const run = (locator: OwnerSettingsStore) =>
+			prepareVercelConnection(handOff(), {
+				locator,
+				openStore: async (_id, _coordinates, signIn) => {
+					signIns.push(signIn.reveal("BWS_ACCESS_TOKEN"));
+					return { ok: false, message: "unreachable", remediation: [] };
+				},
+				fetch: async () => {
+					throw new Error("offline");
+				},
+				startPage: noPage,
+			});
+		await run({
+			...mcpSessionLocator(SAVED).locator,
+			hasSessionChoice: () => true,
+		});
+		expect(left()).toEqual([]);
+		signIns.length = 0;
+		const bitwarden = {
+			HOBO_SECRET_STORE: "bitwarden",
+			BWS_ORGANIZATION_ID: "00000000-0000-4000-8000-000000000001",
+			BWS_PROJECT_ID: "00000000-0000-4000-8000-000000000002",
+		};
+		await run(mcpSessionLocator(bitwarden).locator);
+		expect(signIns[0]).toBe(SIGN_IN.BWS_ACCESS_TOKEN);
 	});
 });
