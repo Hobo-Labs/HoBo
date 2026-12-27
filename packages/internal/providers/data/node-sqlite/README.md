@@ -66,3 +66,7 @@ process uses. sql.js has no file storage and returns 64-bit integers as lossy nu
 it stores databases in OPFS, through the `@hobo/data-wasm-sqlite` plugin. libsql 0.5.29 aborts
 the process when a blob is bound. Any of them can be installed as a provider
 once it passes `contracts/sqlite-provider-port.pact.json`.
+
+## Testing
+
+The package `typecheck` covers the TypeScript files under `test/` and `contracts/`.
