@@ -68,3 +68,7 @@ promotion gate); the Yard's eval actor owns grading cadence and calls this
 grader; trajectories are read from and rewards/grades appended to the platform
 event store, and the eval projection folds `eval.*` events into per-metric
 score series for champion/challenger comparison.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

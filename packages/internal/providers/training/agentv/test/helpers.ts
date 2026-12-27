@@ -86,14 +86,20 @@ export function judged(
 	});
 	return {
 		kind: "custom",
-		run: (candidate) =>
-			grader.evaluate({
+		run: async (candidate) => {
+			const { score, verdict, assertions } = await grader.evaluate({
 				evalCase: { id: "judged", criteria },
 				candidate,
 				provider,
 				attempt: 0,
 				promptInputs: { question: criteria },
 				now: new Date(0),
-			} as EvaluationContext),
+			} as EvaluationContext);
+			return {
+				score,
+				verdict,
+				assertions: assertions.map(({ text, passed }) => ({ text, passed })),
+			};
+		},
 	};
 }
