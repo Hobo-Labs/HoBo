@@ -6,7 +6,11 @@ import {
 	parseResolveOutcome,
 	type ResourceMutationJournal,
 } from "@hobo/core";
-import { type JsonObject, parseJsonObject } from "@hobo/core/json";
+import {
+	type JsonObject,
+	type JsonValue,
+	parseJsonObject,
+} from "@hobo/core/json";
 import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
 import { parsePactDocument } from "@hobo/testing-contract-harness";
 import {
@@ -432,7 +436,7 @@ describe("account-owned Neon PostgreSQL", () => {
 
 	it("serializes concurrent create attempts with different retry keys for one resource", async () => {
 		const f = fixture();
-		const digests = new Map<string, string>();
+		const digests = new Map<string, JsonValue | undefined>();
 		let firstClaimed: () => void = () => undefined;
 		const firstClaim = new Promise<void>((resolve) => {
 			firstClaimed = resolve;

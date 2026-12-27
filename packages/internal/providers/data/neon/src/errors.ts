@@ -115,7 +115,7 @@ export class NeonProviderError extends Error {
 	}
 }
 
-export function isProviderError(value: Error): value is NeonProviderError {
+export function isProviderError<T>(value: T): value is T & NeonProviderError {
 	return value instanceof NeonProviderError;
 }
 
