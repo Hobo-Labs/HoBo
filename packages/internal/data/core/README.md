@@ -720,6 +720,8 @@ test data. The suite creates and removes databases and tables. Existing
 `HOBO_TEST_POSTGRES_URL` and `HOBO_TEST_MONGODB_URL` values override the local
 defaults, so point them only at dedicated test servers.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Atomic document engine
 
 `createAtomicDocumentEngine` implements the canonical dataset and record SPI
