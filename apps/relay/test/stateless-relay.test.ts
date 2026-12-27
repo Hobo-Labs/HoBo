@@ -13,12 +13,10 @@ import {
 const JOB = 4001;
 const MINUTE = 60_000;
 
-/** The lease ids in flight for the fixture's account, through the store's own read. */
 async function leases(h: Awaited<ReturnType<typeof openStatelessRelay>>) {
 	return h.relay.store.accountLeases("hobo-labs");
 }
 
-/** The account's change ring, as MCP's `wait_for_events` reads it. */
 async function feed(h: Awaited<ReturnType<typeof openStatelessRelay>>) {
 	const page = await h.relay.store.eventsSince({
 		accountId: "hobo-labs",
@@ -27,7 +25,6 @@ async function feed(h: Awaited<ReturnType<typeof openStatelessRelay>>) {
 	return page.events.map((entry) => entry.event?.type);
 }
 
-/** Run the repair tick once so a fresh cache's holds are known (priced Sandbox offers admit). */
 async function warm(h: Awaited<ReturnType<typeof openStatelessRelay>>) {
 	await h.relay.run({
 		kind: "repair",
@@ -48,8 +45,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 			runnerId: null,
 		});
 
-		// The webhook is verified, enqueued keyed by its delivery id, and
-		// acknowledged; nothing is admitted before the queue delivers it.
 		const queued = await h.webhook("queued", JOB);
 		expect(queued.response.status).toBe(202);
 		expect(await queued.response.json()).toEqual({ status: "accepted" });
@@ -66,9 +61,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		]);
 		expect(await leases(h)).toEqual([]);
 
-		// The consumer admits the job and the Sandbox host launches it at once:
-		// reserve, dispatch (proxy and guest VMs), claim (JIT registration) and
-		// start, each a transition of one lease record.
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 		const [lease] = await leases(h);
 		if (!lease) throw new Error("no lease");
@@ -77,8 +69,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		expect(h.sandbox.creates).toBe(1);
 		expect(h.github.jitRegistrations).toBe(1);
 
-		// The proxy VM was handed the lease's derived token, nothing stored:
-		// the quota endpoint takes the raw bearer and the store checks its MAC.
 		expect(h.sandbox.quotaTokens).toEqual([
 			h.relay.store.sandboxProxyToken(lease.id),
 		]);
@@ -97,8 +87,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		);
 		expect(quota.status).toBe(204);
 
-		// Each step chain the lease entered has its first rung on the queue,
-		// keyed by lease, step and rung; nothing scans other leases.
 		const steps = h.queued
 			.filter((entry) => entry.topic === RELAY_QUEUE_TOPICS.steps)
 			.map((entry) => entry.key);
@@ -108,7 +96,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 			`${lease.id}:reconcile:0`,
 		]);
 
-		// GitHub assigns the job to the Sandbox's runner.
 		const github = h.github.job(JOB);
 		github.status = "in_progress";
 		github.runnerName = lease.runnerName;
@@ -117,8 +104,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 		expect((await h.relay.store.get(lease.id))?.actualJobId).toBe(JOB);
 
-		// A minute on: the dispatch and claim checks find the lease running and
-		// end their chains; the reconcile step finds the runner still busy.
 		await h.after(MINUTE);
 		expect((await h.relay.store.get(lease.id))?.state).toBe("running");
 		expect(h.sandbox.stops).toBe(0);
@@ -128,7 +113,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 				.map((entry) => entry.key),
 		).toEqual([`${lease.id}:reconcile:1`]);
 
-		// The job finishes: the runner exits and GitHub says completed.
 		github.status = "completed";
 		const vm = h.vms.get(`hobo-${lease.id}`);
 		if (!vm) throw new Error("no guest vm");
@@ -136,8 +120,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		expect((await h.webhook("completed", JOB)).response.status).toBe(202);
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 
-		// The next reconcile step stops both VMs, deletes the runner and
-		// settles from the measured usage.
 		await h.after(2 * MINUTE);
 		const settled = await h.relay.store.get(lease.id);
 		expect(settled?.state).toBe("completed");
@@ -150,7 +132,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 			),
 		).toEqual([]);
 
-		// The ring holds what MCP follows: state changes, not every write.
 		expect(await feed(h)).toEqual([
 			"ci.JobQueued",
 			"ci.LeaseReserved",
@@ -161,7 +142,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 			"ci.HostSettled",
 		]);
 
-		// The chain ends: the step after settlement reads the lease and stops.
 		await h.after(10 * MINUTE);
 		expect(
 			h.queued.filter((entry) => entry.topic === RELAY_QUEUE_TOPICS.steps),
@@ -179,25 +159,20 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		});
 		const first = await h.webhook("queued", JOB, "delivery-a");
 		expect(first.response.status).toBe(202);
-		// GitHub delivers the same delivery again before the queue ran it.
 		const again = await h.webhook("queued", JOB, "delivery-a");
 		expect(again.response.status).toBe(202);
-		// The platform delivers the intake message at least once: twice here.
 		const message = h.queued.find(
 			(entry) => entry.topic === RELAY_QUEUE_TOPICS.intake,
 		);
 		if (!message) throw new Error("no intake message");
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 		await h.redeliver(message.payload);
-		// A redelivery from GitHub's history arrives under a new delivery id.
 		await h.webhook("queued", JOB, "delivery-b");
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 
 		expect((await leases(h)).map((lease) => lease.state)).toEqual(["running"]);
 		expect(h.sandbox.creates).toBe(1);
 		expect(h.github.jitRegistrations).toBe(1);
-		// The intake send for "delivery-a" happened once; the duplicate POST
-		// was answered from the delivery marker.
 		expect(
 			h.sent.filter(
 				(entry) =>
@@ -225,22 +200,16 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		github.runnerName = lease.runnerName;
 		github.runnerId = 31;
 
-		// The cache is gone: no lease, no job record, no index, no ring.
 		h.wipeCache();
 		expect(await h.relay.store.get(lease.id)).toBeUndefined();
 		expect(await h.relay.store.accountsAwaitingRebuild()).toEqual([
 			"hobo-labs",
 		]);
 
-		// A late queued delivery (GitHub's redelivery, new id) finds the job in
-		// progress at GitHub and admits nothing.
 		await h.webhook("queued", JOB);
 		await h.drain(RELAY_QUEUE_TOPICS.intake);
 		expect(h.sandbox.creates).toBe(1);
 
-		// The lease's step messages survived in the queue. The first one due
-		// finds no record and rebuilds it by name: GitHub shows the job on the
-		// lease's runner, Vercel the Sandbox under the lease's name.
 		await h.after(MINUTE);
 		const rebuilt = await h.relay.store.get(lease.id);
 		expect(rebuilt?.state).toBe("uncertain");
@@ -262,8 +231,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 				outcome: "rebuilt",
 			}),
 		);
-		// It holds capacity again; the repair tick's rebuild pass lists what
-		// GitHub has in flight and marks the account's holds known.
 		await h.relay.run({
 			kind: "repair",
 			source: "static",
@@ -272,18 +239,12 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		expect(await h.relay.store.accountsAwaitingRebuild()).toEqual([]);
 		expect((await leases(h)).map((entry) => entry.id)).toEqual([lease.id]);
 
-		// GitHub's runner is still running the job: the rebuilt lease is
-		// adopted, not stopped, and nothing is provisioned twice.
 		await h.after(5 * MINUTE);
 		expect(h.sandbox.stops).toBe(0);
 		expect(h.sandbox.creates).toBe(1);
 		expect(h.github.jitRegistrations).toBe(1);
 		expect(h.failures).toEqual([]);
 
-		// Once GitHub reports the job finished, both VMs are stopped (the proxy
-		// found by its name). The relay's proxy counters went with the cache,
-		// but the proxy VM kept its own: it is read back before the VM stops,
-		// the runner GitHub assigned is deleted, and the lease settles.
 		h.sandbox.proxyMeters.set(`hobo-proxy-${lease.id}`, {
 			bytes: 262_144,
 			calls: 4,
@@ -338,7 +299,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		const busy = await settle({ bytes: 500_000, calls: 40 });
 		expect(idle?.state).toBe("completed");
 		expect(busy?.state).toBe("completed");
-		// The proxy's bytes and calls are priced in: more traffic, a larger charge.
 		expect(busy?.paidMicros ?? 0).toBeGreaterThan(idle?.paidMicros ?? 0);
 	});
 
@@ -367,7 +327,6 @@ describe("the stateless relay, end to end on the in-memory cache", () => {
 		if (guest) guest.exitCode = 0;
 		await h.after(15 * MINUTE);
 		expect(h.vms.get(`hobo-proxy-${lease.id}`)?.stopped).toBe(true);
-		// Fail closed for money: it holds its capacity until its record lapses.
 		expect((await h.relay.store.get(lease.id))?.state).toBe("uncertain");
 		expect(h.failures.map((failure) => failure.message)).toContain(
 			"sandbox proxy meter missing",
@@ -467,7 +426,6 @@ describe("the stateless relay's probes", () => {
 			configService: true,
 			cache: false,
 		});
-		// Liveness does not depend on the cache.
 		expect(
 			(await h.relay.handle(new Request(`${ORIGIN}/healthz`))).status,
 		).toBe(200);
@@ -612,14 +570,6 @@ describe("the stateless relay's cache commands per Sandbox job", () => {
 		await phase("step: stop and settle", () => h.after(2 * MINUTE));
 		await phase("step: chain end", () => h.after(10 * MINUTE));
 		expect((await h.relay.store.get(lease.id))?.state).toBe("completed");
-		// Every delivery costs its markers (3); the launch is a run of lease
-		// transitions, each one compare-and-set plus the routing check a held
-		// state takes, with a ring append per state change; a step reads one
-		// lease. The usage counter adds one command per relay-clock minute in
-		// which a call was made (the fleet's flush follows the relay's clock),
-		// so a phase that crosses a minute carries one more.
-		// Settling reads the proxy VM's own meter before stopping it and keeps
-		// it (3: the lease, the meter, its write).
 		expect(cost).toEqual({
 			"webhook queued": 3,
 			"intake: queue, reserve, launch": 64,
@@ -665,7 +615,6 @@ describe("the stateless relay's repair scanners, on the cache", () => {
 			platformSchedule: false,
 		});
 		expect(h.redeliveries).toEqual([71]);
-		// After the 15-minute cooldown GitHub's history still shows it failed.
 		h.clock.advance(16 * MINUTE);
 		await h.relay.run({
 			kind: "repair",
@@ -709,7 +658,6 @@ describe("the stateless relay's repair scanners, on the cache", () => {
 			runnerName: null,
 			runnerId: null,
 		});
-		// No webhook: the queued scan finds the job at GitHub within a few ticks.
 		for (let tick = 0; tick < 4 && (await leases(h)).length === 0; tick++) {
 			h.clock.advance(15 * MINUTE);
 			await h.relay.run({
@@ -721,11 +669,6 @@ describe("the stateless relay's repair scanners, on the cache", () => {
 		const [lease] = await leases(h);
 		expect(lease?.jobId).toBe(JOB);
 		expect(h.sandbox.creates).toBe(1);
-		// The cache is lost before GitHub assigned the job. The rebuild pass
-		// finds the Sandbox by name; the host cannot tell an idle runner from a
-		// busy one without the lost record, so it stops both VMs, deletes the
-		// runner and settles from the proxy VM's meter; the job, still queued,
-		// is admitted once more under the next generation. Never two live VMs.
 		if (!lease) throw new Error("no lease");
 		h.wipeCache();
 		for (let tick = 0; tick < 2; tick++) {
@@ -780,7 +723,6 @@ describe("the stateless relay's repair scanners, on the cache", () => {
 			platformSchedule: false,
 		});
 		expect(await ready()).toEqual({ ready: false, workers: "failing" });
-		// A lost cache forgets the failure too: no evidence reads as starting.
 		h.wipeCache();
 		expect((await ready()).workers).toBe("starting");
 	});
@@ -804,8 +746,6 @@ describe("the stateless relay's onboarding, on the cache", () => {
 				.find((entry) => entry.startsWith("__Host-hobo_ci_bootstrap="))
 				?.split(";")[0] ?? "";
 		expect((await start()).status).toBe(403);
-		// The owner session stands for the onboarding control token on the
-		// same-origin owner routes; nothing reaches the browser.
 		const policy = await h.relay.handle(
 			new Request(`${ORIGIN}/ci/accounts/self/policy`, {
 				headers: {
@@ -816,7 +756,6 @@ describe("the stateless relay's onboarding, on the cache", () => {
 			}),
 		);
 		expect(policy.status).toBe(200);
-		// App creation in the relay is gone: `hobo ci` creates the App.
 		const create = await h.relay.handle(
 			new Request(`${ORIGIN}/ci/app-bootstrap/callback?state=x&code=y`),
 		);
