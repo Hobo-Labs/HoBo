@@ -172,6 +172,9 @@ export const CI_DEPLOY_OPTIONS = [
 export { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
 
 export interface CiRelayDeployInput {
+	readonly nativeConnection?: () => Promise<
+		{ team: string | undefined } | undefined
+	>;
 	// The relay's project directory: the one that holds `src/bindle.ts`.
 	readonly cwd: string;
 	// The parsed `hobo ci` options.
@@ -567,6 +570,56 @@ export async function runCiRelayDeploy(
 		);
 	if (!GIT_SHA.test(sha))
 		return usage("--sha must be a full 40-character lowercase commit sha.");
+	const { relayProviders } = await import("./mcp-relay-providers.js");
+	const wait = values.wait === true;
+	const productionNeedsWait =
+		target === "production" && !wait && values["dry-run"] !== true;
+	const promote = target === "production" && !stagedProduction;
+	const explicitTeam = text("team");
+	const explicitProject = text("project");
+	const access =
+		values["dry-run"] === true || productionNeedsWait
+			? {}
+			: await relayProviders(input.cwd, target, {
+					revisionId: sha,
+					effects: promote
+						? values.provision === true
+							? "production-provision-and-promotion"
+							: "production-promotion"
+						: values.provision === true
+							? "production-provision-and-settings"
+							: "production-settings",
+					...(explicitTeam ? { team: explicitTeam } : undefined),
+					...(explicitProject ? { project: explicitProject } : undefined),
+					...(repoFlag ? { repository: repoFlag } : undefined),
+				}).catch(() => ({
+					code: "HOBO_PROVIDER_UNAVAILABLE",
+					message: "Recheck the Yard and registered connections.",
+				}));
+	if ("code" in access) return refused(access.code, access.message);
+	let nativeTeam: string | undefined;
+	if (
+		input.nativeConnection &&
+		!access.credentials &&
+		!access.deployment &&
+		values["dry-run"] !== true
+	) {
+		const native = await input.nativeConnection();
+		if (!native)
+			return refused(
+				"HOBO_CI_UP_VERCEL_NOT_CONNECTED",
+				"Connect the native deployment account or select a registered connection.",
+			);
+		nativeTeam = native.team;
+	}
+	if (access.store || access.credentials)
+		input = {
+			...input,
+			...(access.store ? { bindingStore: access.store } : undefined),
+			...(access.credentials
+				? { ownerCredentials: access.credentials }
+				: undefined),
+		};
 	let storeBindingText: string | undefined;
 	try {
 		storeBindingText = await readSecretStoreBindingText(input.bindingStore);
@@ -600,8 +653,21 @@ export async function runCiRelayDeploy(
 	}
 	const teamId =
 		text("team") ??
+		nativeTeam ??
 		bitwarden?.vercelTeamId ??
-		(storeBinding?.vercelTeamId || env.VERCEL_TEAM_ID || undefined);
+		(storeBinding?.vercelTeamId ||
+			access.identity?.team ||
+			env.VERCEL_TEAM_ID ||
+			undefined);
+	if (
+		access.identity &&
+		(teamId !== access.identity.team ||
+			(bitwarden && bitwarden.vercelProjectId !== access.identity.projectId))
+	)
+		return refused(
+			"HOBO_PROVIDER_TARGET_MISMATCH",
+			"The selected connection does not match the bound team or project.",
+		);
 	if (teamId !== undefined && !TEAM_ID.test(teamId))
 		return usage(
 			"The Vercel team must be the canonical team id (team_ and the rest), from --team, the secret store binding or VERCEL_TEAM_ID; a slug or a name selects no team.",
@@ -676,6 +742,15 @@ export async function runCiRelayDeploy(
 			"hobo ci deploy needs --project <name>: the Vercel project (or a Yard whose properties name it).",
 		);
 
+	if (
+		access.identity &&
+		(project !== access.identity.project ||
+			repository !== access.identity.repository)
+	)
+		return refused(
+			"HOBO_PROVIDER_TARGET_MISMATCH",
+			"The Yard changed during provider selection.",
+		);
 	let declared: readonly DeclaredSetting[];
 	try {
 		declared = await declaredSettings(input.cwd, definition);
@@ -831,8 +906,7 @@ export async function runCiRelayDeploy(
 			},
 		};
 
-	const wait = values.wait === true;
-	if (target === "production" && !wait)
+	if (productionNeedsWait)
 		return usage(
 			"Production delivery requires --wait to verify the deployed commit and relay readiness.",
 		);
@@ -887,22 +961,36 @@ export async function runCiRelayDeploy(
 		fetch: input.credentialFetch,
 	});
 	if (blocked) return blocked;
-	const deployToken = await readRelayDeployToken(input);
-	if (!deployToken.ok)
+	const connected = access.deployment;
+	const deployToken = connected ? undefined : await readRelayDeployToken(input);
+	if (deployToken && !deployToken.ok)
 		return {
 			ok: false,
 			status: "authentication-required",
 			code: deployToken.code,
 			message: deployToken.message,
 		};
-	const token = deployToken.token;
-	input.emitProgress("deploy token read from the owner's store session");
+	const token = deployToken?.token;
+	if (access.recheck && !(await access.recheck()))
+		return refused("HOBO_PROVIDER_CHANGED", "Recheck the selected connection.");
+	input.emitProgress(
+		connected || access.credentials
+			? "using the approved deployment connection"
+			: "deploy token read from the owner's store session",
+	);
 	const authorizePublication = async () => {
 		const gap = await relayPreflight(runtime);
 		if (gap) return gap;
+		if (access.recheck && !(await access.recheck()))
+			return {
+				ok: false as const,
+				code: "HOBO_PROVIDER_CHANGED",
+				message: "Recheck the selected connection.",
+			};
+		if (connected) return;
 		const current = await readRelayDeployToken(input);
 		if (!current.ok) return current;
-		if (!constantTimeEqual(current.token, token))
+		if (!token || !constantTimeEqual(current.token, token))
 			return {
 				ok: false as const,
 				code: "HOBO_CI_DEPLOY_AUTH_REQUIRED",
@@ -913,17 +1001,34 @@ export async function runCiRelayDeploy(
 	};
 	// Whatever a result says, it does not say the token: a Vercel answer is
 	// redacted where it is read, and this is the last line before the terminal.
-	const withoutToken = (value: string) => value.split(token).join("[redacted]");
+	const withoutToken = (value: string) =>
+		token ? value.split(token).join("[redacted]") : value;
 
 	input.emitProgress(
 		`delivering ${definition.name} to Vercel project ${project} (${target}, Camp ${placement.camp}) from ${org}/${repo}@${sha} through @hobo/cd-core`,
 	);
-	const client = service.createClient({
-		token,
-		...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
-		...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),
-		...(teamId !== undefined ? { teamId } : undefined),
-	});
+	const client =
+		connected?.client ??
+		service.createClient({
+			token: token ?? "",
+			...(input.fetch !== undefined ? { fetch: input.fetch } : undefined),
+			...(input.sleep !== undefined ? { sleep: input.sleep } : undefined),
+			...(teamId !== undefined ? { teamId } : undefined),
+		});
+	if (access.identity) {
+		try {
+			if ((await client.readProject(project)).id !== access.identity.projectId)
+				return refused(
+					"HOBO_PROVIDER_TARGET_MISMATCH",
+					"The credential belongs to a different project.",
+				);
+		} catch {
+			return refused(
+				"HOBO_PROVIDER_UNAVAILABLE",
+				"Could not confirm access to the target project.",
+			);
+		}
+	}
 	interface CreatedDeployment {
 		deploymentId?: string;
 		commit?: string;
@@ -945,7 +1050,9 @@ export async function runCiRelayDeploy(
 				if (retryableRead(error.status)) return undefined;
 				throw new RelayDeploymentReadRefusal(
 					error.status,
-					withoutToken(error.message),
+					connected
+						? "The approved connection failed. Check the delivery record before retrying."
+						: withoutToken(error.message),
 				);
 			}
 			if (error instanceof VercelTransportError) return undefined;
@@ -1081,11 +1188,12 @@ export async function runCiRelayDeploy(
 			);
 		}
 		const run =
+			connected?.build ??
 			input.runVercelBuild ??
 			vercelBuildRunnerFrom(
 				relayVercelExecutable(env),
 				vercelBuildEnvironment(env, {
-					VERCEL_TOKEN: token,
+					VERCEL_TOKEN: token ?? "",
 					VERCEL_PROJECT_ID: read.id,
 					...(teamId !== undefined ? { VERCEL_ORG_ID: teamId } : undefined),
 				}),
@@ -1163,9 +1271,10 @@ export async function runCiRelayDeploy(
 									project,
 									target: "production",
 									run:
+										connected?.provision ??
 										input.runVercelCli ??
 										vercelCliFrom(relayVercelExecutable(env), env, {
-											VERCEL_TOKEN: token,
+											VERCEL_TOKEN: token ?? "",
 											VERCEL_ORG_ID: team,
 											VERCEL_PROJECT_ID: project,
 										}),
@@ -1218,7 +1327,9 @@ export async function runCiRelayDeploy(
 					if (!retryableRead(error.status))
 						throw new RelayDeploymentReadRefusal(
 							error.status,
-							withoutToken(error.message),
+							connected
+								? "The approved connection failed. Check the delivery record before retrying."
+								: withoutToken(error.message),
 						);
 				}
 				if (!serving) return "PROMOTING";
@@ -1619,7 +1730,7 @@ export async function runCiRelayDeploy(
 								note: ` Automatic rollback to ${previousProduction} did not restore production${
 									rollbackError === undefined
 										? ""
-										: `: ${withoutToken(rollbackError.message)}`
+										: `: ${connected ? "Check rollback status in the delivery record." : withoutToken(rollbackError.message)}`
 								}; promote it by hand.`,
 							};
 						};
@@ -1857,7 +1968,10 @@ export async function runCiRelayDeploy(
 				dryRun: false,
 				plan: planJson,
 				outputs: safe,
-				deployTokenSource: deployToken.source,
+				deployTokenSource:
+					connected || access.credentials
+						? "approved-host"
+						: deployToken?.source,
 				...deliveryData,
 			},
 		};

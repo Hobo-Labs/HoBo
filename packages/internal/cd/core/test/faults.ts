@@ -33,9 +33,10 @@ export async function everyFault(
 		fault: Fault,
 		at: number,
 	) => Promise<void>,
+	faults: readonly Fault[] = FAULTS,
 ): Promise<number> {
 	let scenarios = 0;
-	for (const fault of FAULTS)
+	for (const fault of faults)
 		for (let at = 0; ; at++) {
 			const plan = faultAt(at, fault);
 			await run(plan, fault, at);

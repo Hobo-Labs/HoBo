@@ -3547,3 +3547,45 @@ build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
 
 The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.
+
+## Reuse connections from an agent host
+
+An embedding host can pass `providerHost` to `serveHoboMcpOn` from
+`@hobo/cli/owner-host`. Use `registeredProviders(relayDirectory, registrations)`
+to scope offers to a canonical project directory, Yard provider, project,
+repository and environment. Each registration contains a `target` and an
+`offer`. Standard MCP does not expose a list of sibling servers. The host
+maps its trusted clients to these ports. Tool arguments cannot register a
+connection. Unmodified hosts keep the native flow.
+
+For relay `can-deploy`, `ci deploy` and the preview delivery in `ci up`,
+HoBo asks the owner which available connection it may inspect. The host's
+`discover` must only list metadata. Its `probe` must use read-only checks
+to verify the account, repository, environment, immutable project and team
+IDs and operation permissions. Return no identity on a mismatch. Use a
+non-secret revision that changes on reconnect or permission changes.
+The second form confirms that identity and the effects of this call.
+A preview may update production settings. A production delivery may
+switch traffic to the build and roll back if verification fails.
+A host registered for another directory or with no matching offers
+leaves native repository and project overrides in place.
+Only then may `bind` supply the approved operation. Honor the abort signal
+and scope each operation to that identity. Use public labels and sanitized
+errors. Never include credentials in labels, forms, logs or tool results.
+
+- A store offer supplies the existing runtime binding operations. Register
+  deployment credentials separately, even if they use the same store.
+- A GitHub offer checks the repository and installation with the selected
+  account. It cannot mint the App's private key or satisfy runtime signing.
+- A Vercel deployment offer supplies a scoped client and build and provisioning
+  runners. Read-only project access alone cannot deliver a release.
+  Alternatively, `vercelCredentialOffer` adapts a trusted credential resolver
+  with an explicit account, team, project ID and revision callback. HoBo
+  checks the project through that credential. It never scans the environment
+  for tokens.
+
+Choose `native` independently for each role to use the existing owner
+session. A decline, changed identity or failed target check ends this attempt
+without switching credentials. Retry with a different connection. If a write
+might already have succeeded, reconcile the delivery journal first.
+Other Bindles do not acquire a Vercel requirement.

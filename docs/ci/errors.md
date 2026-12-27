@@ -183,7 +183,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_UP_PLATFORM_DRIFT`](#hobo_ci_up_platform_drift) | `apps/cli/src/ci-up-relay.ts` |
 | [`HOBO_CI_UP_SOURCE_UNAVAILABLE`](#hobo_ci_up_source_unavailable) | `apps/cli/src/ci-up-relay.ts` |
 | [`HOBO_CI_UP_UNCOMMITTED`](#hobo_ci_up_uncommitted) | `apps/cli/src/ci-up-relay.ts` |
-| [`HOBO_CI_UP_VERCEL_NOT_CONNECTED`](#hobo_ci_up_vercel_not_connected) | `apps/cli/src/ci-up-relay.ts` |
+| [`HOBO_CI_UP_VERCEL_NOT_CONNECTED`](#hobo_ci_up_vercel_not_connected) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-up-relay.ts` |
 | [`HOBO_CI_WAIT_TIMEOUT`](#hobo_ci_wait_timeout) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_WORKFLOWS_UNREADABLE`](#hobo_ci_workflows_unreadable) | `apps/cli/src/ci-init.ts` |
 
@@ -2485,9 +2485,13 @@ What to do:
 
 ### HOBO_CI_UP_VERCEL_NOT_CONNECTED
 
-Returned from `apps/cli/src/ci-up-relay.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-up-relay.ts`.
 
-Message:
+Messages:
+
+```text
+Connect the native deployment account or select a registered connection.
+```
 
 ```text
 The relay deploys to the Vercel project hobo-ci, and no Vercel connection is in your secret store.
