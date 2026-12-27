@@ -60,10 +60,8 @@
 							"server_type": {
 								"name": "cx22"
 							},
-							"datacenter": {
-								"location": {
-									"name": "fsn1"
-								}
+							"location": {
+								"name": "fsn1"
 							},
 							"public_net": {
 								"ipv4": {
@@ -112,10 +110,8 @@
 							"server_type": {
 								"name": "cx22"
 							},
-							"datacenter": {
-								"location": {
-									"name": "fsn1"
-								}
+							"location": {
+								"name": "fsn1"
 							},
 							"public_net": {
 								"ipv4": {
@@ -164,10 +160,8 @@
 							"server_type": {
 								"name": "cx22"
 							},
-							"datacenter": {
-								"location": {
-									"name": "ash"
-								}
+							"location": {
+								"name": "ash"
 							},
 							"public_net": {
 								"ipv4": {
@@ -251,10 +245,8 @@
 						"server_type": {
 							"name": "cx22"
 						},
-						"datacenter": {
-							"location": {
-								"name": "fsn1"
-							}
+						"location": {
+							"name": "fsn1"
 						},
 						"public_net": {
 							"ipv4": {
@@ -308,10 +300,8 @@
 						"server_type": {
 							"name": "cx22"
 						},
-						"datacenter": {
-							"location": {
-								"name": "fsn1"
-							}
+						"location": {
+							"name": "fsn1"
 						},
 						"public_net": {
 							"ipv4": {
@@ -1232,10 +1222,8 @@
 							"server_type": {
 								"name": "cx22"
 							},
-							"datacenter": {
-								"location": {
-									"name": "fsn1"
-								}
+							"location": {
+								"name": "fsn1"
 							},
 							"public_net": {
 								"ipv4": {
@@ -1287,10 +1275,8 @@
 							"server_type": {
 								"name": "cx22"
 							},
-							"datacenter": {
-								"location": {
-									"name": "fsn1"
-								}
+							"location": {
+								"name": "fsn1"
 							},
 							"public_net": {
 								"ipv4": {
@@ -1439,10 +1425,8 @@
 						"server_type": {
 							"name": "cx22"
 						},
-						"datacenter": {
-							"location": {
-								"name": "fsn1"
-							}
+						"location": {
+							"name": "fsn1"
 						},
 						"public_net": {
 							"ipv4": {
@@ -1492,10 +1476,8 @@
 						"server_type": {
 							"name": "cx22"
 						},
-						"datacenter": {
-							"location": {
-								"name": "fsn1"
-							}
+						"location": {
+							"name": "fsn1"
 						},
 						"public_net": {
 							"ipv4": {

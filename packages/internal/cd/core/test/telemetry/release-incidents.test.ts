@@ -90,6 +90,8 @@ function world(change: Partial<ReleaseWatchOptions> = {}) {
 		asked: [] as string[],
 		withdrawn: [] as string[],
 		refuseNotices: 0,
+		refuseWithdrawal: false,
+		transferOnRead: false,
 		hangReads: false,
 		requests: 600,
 		limit: 0.05,
@@ -169,8 +171,16 @@ function world(change: Partial<ReleaseWatchOptions> = {}) {
 							value: { status: "proposed", id: "proposal_1" },
 						} as never;
 					},
-					proposals: async () => w.proposals,
+					proposals: async () => {
+						if (w.transferOnRead) w.fence++;
+						return w.proposals;
+					},
 					withdraw: async ({ id }, ctx) => {
+						if (w.refuseWithdrawal)
+							return {
+								ok: false,
+								reasons: [create(ReasonRecordSchema, { code: "authz-denied" })],
+							};
 						w.withdrawn.push(`${ctx.principal.id} ${id}`);
 						return { ok: true, value: { status: "rejected", id } } as never;
 					},
@@ -204,7 +214,7 @@ function world(change: Partial<ReleaseWatchOptions> = {}) {
 					reconcilerId: asReconciler("conductor"),
 					campId,
 					holderId: `host-${fence}`,
-					fence,
+					fence: w.fence as FenceToken,
 					expiresAtMs: Number.MAX_SAFE_INTEGER,
 				}),
 			},
@@ -352,6 +362,23 @@ it("follows an approval that was given while no host was running", async () => {
 	expect(await recovery()).toEqual(["alert", "action", "verified"]);
 });
 
+it("resumes in the approval minute without backdating a recovery sample", async () => {
+	const { w, minutes, until, restart, skip, approve, step, recovery } = world({
+		response: "supervised",
+	});
+	await minutes(8);
+	w.fault = "regression";
+	await until(() => w.proposals.length > 0);
+	skip(2);
+	approve();
+	restart();
+	expect((await step()).status).toBe("recovering");
+	expect(await minutes(4)).toBe("recovering");
+	await minutes(1);
+	expect(w.outcomes).toMatchObject([{ result: "recovered" }]);
+	expect(await recovery()).toEqual(["alert", "action", "verified"]);
+});
+
 it("does not take missed minutes as proof of recovery", async () => {
 	const { w, minutes, until, restart, skip } = world();
 	await minutes(8);
@@ -480,6 +507,50 @@ it("asks to abort a canary that crashed and cannot be reached", async () => {
 	w.fault = "crashed";
 	await until(() => w.proposals.length > 0);
 	expect(w.notices.map(({ signal }) => signal)).not.toContain("telemetry-gap");
+});
+
+it("retries a refused withdrawal before recording recovery", async () => {
+	const { w, minutes, until, restart } = world({ response: "supervised" });
+	await minutes(8);
+	w.fault = "regression";
+	await until(() => w.proposals.length > 0);
+	w.fault = "none";
+	w.refuseWithdrawal = true;
+	await expect(until(() => w.outcomes.length > 0)).rejects.toThrow(
+		"still awaiting approval",
+	);
+	expect(w.outcomes).toEqual([]);
+	expect(w.withdrawn).toEqual([]);
+	w.refuseWithdrawal = false;
+	restart();
+	await until(() => w.outcomes.length > 0);
+	expect(w.withdrawn).toEqual([`${AGENT.id} proposal_1`]);
+	expect(w.outcomes).toMatchObject([{ result: "recovered" }]);
+});
+
+it("does not withdraw after the lease moves during the proposal read", async () => {
+	const { w, minutes, until } = world({ response: "supervised" });
+	await minutes(8);
+	w.fault = "regression";
+	await until(() => w.proposals.length > 0);
+	w.live = false;
+	w.serving = `sha256:${"d".repeat(64)}`;
+	w.transferOnRead = true;
+	await expect(minutes(1)).rejects.toThrow("lease is not held");
+	expect(w.withdrawn).toEqual([]);
+	expect(w.outcomes).toEqual([]);
+});
+
+it("does not propose an abort from one request while both versions are failing", async () => {
+	const { w, minutes, until } = world({ response: "supervised" });
+	await minutes(8);
+	w.fault = "outage";
+	await until(() => w.notices.length > 0);
+	expect(w.asked).toEqual([]);
+	w.requests = 1;
+	w.fault = "regression";
+	await minutes(1);
+	expect(w.asked).toEqual([]);
 });
 
 it("withdraws its request when the canary recovers before anyone answers", async () => {

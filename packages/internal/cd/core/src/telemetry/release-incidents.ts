@@ -314,15 +314,19 @@ export function createReleaseIncidents(
 		return tracked;
 	}
 
+	function requireLease(track: Track, ctx: CdContext) {
+		ctx.signal?.throwIfAborted();
+		if (deps.lease()?.fence !== track.fence)
+			throw new Error("The Camp lease is not held.");
+	}
+
 	async function append(
 		track: Track,
 		type: string,
 		value: Minute | ReleaseWatchOutcome,
 		ctx: CdContext,
 	): Promise<void> {
-		ctx.signal?.throwIfAborted();
-		if (deps.lease()?.fence !== track.fence)
-			throw new Error("The Camp lease is not held.");
+		requireLease(track, ctx);
 		try {
 			const { appended } = await store.append(
 				streamId,
@@ -380,27 +384,43 @@ export function createReleaseIncidents(
 			detectedAtMs,
 			endedAtMs: Math.max(endedAtMs, detectedAtMs),
 		};
-		await withdrawAbort(id, ctx);
+		await withdrawAbort(track, id, ctx);
 		await append(track, RELEASE_WATCH_EVENTS.outcome, outcome, ctx);
 		track.outcome = outcome;
 		options.onOutcome?.(outcome);
 	}
 
-	async function withdrawAbort(incident: string, ctx: CdContext) {
-		const open = (await actions?.proposals())?.find(
+	async function withdrawAbort(track: Track, incident: string, ctx: CdContext) {
+		if (!actions) return;
+		const promotionId =
+			track.minutes.at(-1)?.subject.deployment.candidate.promotionId;
+		const open = (await actions.proposals()).find(
 			({ proposal, state }) =>
 				state === "awaiting-approval" &&
 				proposal.proposedBy === `${agent.kind}:${agent.id}` &&
+				proposal.action.verb === "abort" &&
+				proposal.action.id === promotionId &&
 				proposal.action.reason === reasonFor({ id: incident }),
 		);
-		if (open)
-			await actions?.withdraw(
-				{
-					id: open.proposal.proposalId,
-					reason: `Release watch incident ${incident.slice(0, 12)} has ended`,
-				},
-				{ ...ctx, principal: agent },
+		if (!open) return;
+		requireLease(track, ctx);
+		const id = open.proposal.proposalId;
+		const result = await actions.withdraw(
+			{
+				id,
+				reason: `Release watch incident ${incident.slice(0, 12)} has ended`,
+			},
+			{ ...ctx, principal: agent },
+		);
+		if (!result.ok) {
+			const current = (await actions.proposals()).find(
+				({ proposal }) => proposal.proposalId === id,
 			);
+			if (!current || current.state === "awaiting-approval")
+				throw new Error(
+					"The canary abort is still awaiting approval or its withdrawal is unconfirmed.",
+				);
+		}
 	}
 
 	async function servingAfter({
@@ -500,10 +520,12 @@ export function createReleaseIncidents(
 		if (!now || now.requests >= limits.minRequests) return now;
 		return earlier
 			.filter(
-				({ minute, serving }) =>
+				({ minute, serving, subject }) =>
 					serving === "canary" &&
 					minute < row.minute &&
-					minute >= row.minute - QUIET_MINUTES,
+					minute >= row.minute - QUIET_MINUTES &&
+					canonicalJson(toJsonValue(subject)) ===
+						canonicalJson(toJsonValue(row.subject)),
 			)
 			.map(({ errors }) => errors[cohort])
 			.filter((sample) => (sample?.requests ?? 0) >= limits.minRequests)
@@ -692,7 +714,10 @@ export function createReleaseIncidents(
 		const latest = report.latest ?? -1;
 		const reached = Math.max(latest, report.history.at(-1)?.atMs ?? -1);
 		const facts: Fact[] = track.minutes
-			.filter(({ minute }) => minute * MINUTE_MS > latest)
+			.filter(
+				({ minute }) =>
+					minute * MINUTE_MS > latest && minute * MINUTE_MS >= reached,
+			)
 			.filter((row) => watchOf(track, row.subject).binding === binding)
 			.flatMap((row) => recoverySample(row, incident) ?? []);
 		if (report.detectedAt === null)
@@ -743,7 +768,8 @@ export function createReleaseIncidents(
 		row: Minute,
 		ctx: CdContext,
 	): Promise<void> {
-		const { baseline, candidate } = row.errors;
+		const baseline = measured("baseline", row, track.minutes);
+		const candidate = measured("candidate", row, track.minutes);
 		if (
 			!actions ||
 			response !== "supervised" ||
@@ -755,6 +781,7 @@ export function createReleaseIncidents(
 			candidate.rate <= limits.errors
 		)
 			return;
+		requireLease(track, ctx);
 		const asked = await actions.propose(
 			{
 				verb: "abort",

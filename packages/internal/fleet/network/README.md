@@ -57,6 +57,11 @@ The expiry test advances the lease timer before dialing the real TCP listener.
 It checks for connection refusal before listing leases because listing them can
 itself close an expired listener.
 
+The `test` script runs each test file in its own process. The PostgreSQL suite
+starts child processes, and a child holds its parent's open listeners for a
+moment, so in a shared process a listener that another file had just closed
+could still accept a connection.
+
 The PostgreSQL suite runs in the `data-live` CI lane, and locally when
 `HOBO_TEST_POSTGRES_URL` names a superuser on a disposable server. It adds a password rule for its own role to that server's
 `pg_hba.conf` and restores the file afterwards.

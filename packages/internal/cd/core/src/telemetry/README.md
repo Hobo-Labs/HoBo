@@ -40,8 +40,8 @@ Owner: WP19 (ADR-0182: C13, D17). Export: `@hobo/cd-core/telemetry`.
 ## Incident recovery and follow-up
 
 `createReleaseIncidents` runs the parts in this file as one loop for a Camp:
-probe, watches, observer, dispatcher and recovery record. `hobo serve cd` starts
-it for each declared release watch. See
+probe, watches, observer, dispatcher and recovery record. The CD service starts
+it for each watch passed to `createCdService` through `releaseWatches`. See
 [Observe a release](../service/README.md#observe-a-release).
 
 Bind `createIncidentRecovery` to the original release monitor, alert binding

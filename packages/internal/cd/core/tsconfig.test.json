@@ -5,6 +5,7 @@
     "src",
     "src/**/*.json",
     "test/compose/release-cutover.test.ts",
+    "test/promotion/doubles.ts",
     "test/rollout/canary-trial.test.ts",
     "test/service/canary-trials.test.ts",
     "test/service/release-watches.test.ts",

@@ -18,3 +18,7 @@ export const issuer = {
 
 The `@hobo/identity-auth-adapter-contract/json` entrypoint re-exports
 `@hobo/core/json`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
