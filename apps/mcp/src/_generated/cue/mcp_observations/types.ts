@@ -17,6 +17,7 @@ amount?: number
 baseline?: number
 baselineRef?: string
 evidence: string
+findingRef?: string
 metric?: ("errors" | "latency" | "saturation" | "dependency" | "business" | "health" | "network" | "capacity" | "routing" | "deployment" | "reconciliation")
 observedAtMs: number
 parentRef?: string

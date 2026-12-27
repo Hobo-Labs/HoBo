@@ -241,6 +241,10 @@ A budget error means the scan is incomplete. Schedule the next tick in
 10–30 seconds to replenish the read allowance and resume pending pages.
 After an expired cursor the affected source restarts on the following tick.
 Keep the proposal sink idempotent by proposal ID across ticks and restarts.
+The proposal ID follows the occurrence the host names, so a new grant version,
+a later snapshot or a restart gives the same finding the same ID. Its evidence
+digest still changes with each snapshot, so keep the first proposal recorded
+for an ID and do not compare payloads.
 Alert the assigned owner on persistent incomplete scans or unavailable
 projections. Stop the schedule and revoke the grant to roll back observation.
 Proposals confer no permission to change resources.
@@ -270,6 +274,14 @@ lists above 250 entries and changes during pagination.
   `compliance` for the latest active posture state and findings in
   `hobo cd compliance show`. Amount counts resources or total findings.
   Return undefined for missing observations.
+- Name each `health`, `drift`, `compliance` and `measures` record with an
+  `occurrence` that stays the same while the condition lasts and changes when
+  it returns after clearing. Combine what is affected, such as the release or
+  the differing resources, with the time it started, so two findings never
+  share one and a changed condition is proposed again. An approval uses
+  its request ID, and is proposed after 12 hours, half of HoBo CD's approval
+  window. A record with a missing or blank ID is refused. Rows carry
+  only a digest, as `findingRef`.
 - Use `measures` from an isolated budget for the authorized workload.
   Shared process totals can include other tenants. Unknown cost stays unknown.
 
