@@ -24,9 +24,6 @@ const SCOPED_NAMES = {
 it("typechecks packed runtime and WIT packages in a hoisted consumer", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "hobo-messaging-consumer-"));
 	try {
-		await execFileAsync(process.execPath, [tsrsCli, "-p", "tsconfig.json"], {
-			cwd: runtime,
-		});
 		const scope = join(dir, "node_modules/@hobo");
 		await mkdir(scope, { recursive: true });
 		for (const name of ["core", "wit", "runtime"] as const) {
@@ -98,7 +95,7 @@ void [createDurableMessagingWitHost, noAny, typed];
 		);
 		const result = await execFileAsync(
 			process.execPath,
-			[tsrsCli, "-p", join(dir, "tsconfig.json")],
+			[tsrsCli, "--noEmit", "-p", join(dir, "tsconfig.json")],
 			{ cwd: dir, timeout: 60_000 },
 		);
 		expect(result.stderr).toBe("");
