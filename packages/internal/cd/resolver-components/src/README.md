@@ -15,8 +15,7 @@
 | `wit.ts` | WIT package, world and interface ids. |
 
 `isComponentResolver` recognises the objects `componentResolvers` returns;
-`createResolverRegistry` hands out a delegating view for a resolver with
-directives, so keep the original object when you need `observe` or
+`createResolverRegistry` hands out its own guarded resolver instead, so keep the original object when you need `observe` or
 `instances`.
 
 Calls on one loaded component are serialized; an instance that trapped or
