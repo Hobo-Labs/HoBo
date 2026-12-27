@@ -26,3 +26,7 @@ reconciliation of unknown write outcomes; the remote R2 service stores objects.
 
 The root `pnpm-lock.yaml` entry for this workspace package must stay aligned with
 main so HoBo CI Fabric can run `pnpm install --frozen-lockfile`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

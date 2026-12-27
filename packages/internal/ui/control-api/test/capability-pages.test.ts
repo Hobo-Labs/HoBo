@@ -2,12 +2,23 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createEventBackedRegistry, matchResource } from "@hobo/control-plane";
+import {
+	approveProviderFact,
+	collectStream,
+	createEventBackedRegistry,
+	foldRegistryStream,
+	matchResource,
+	registerProviderFact,
+} from "@hobo/control-plane";
 import {
 	capabilityRegistryStream,
 	openCapabilityReviews,
 } from "@hobo/control-plane/capability-review";
 import { openOrganizations } from "@hobo/control-plane/organizations";
+import {
+	parseProviderManifest,
+	providerFromManifest,
+} from "@hobo/manifest-provider";
 import {
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
@@ -21,6 +32,8 @@ import { openConsoleWorld } from "./support/console-world.js";
 
 const LIST = "/console/capabilities";
 const ADA = { tenant: "acme", principal: "idp.example/ada" };
+const INSTALLED = "registry:default";
+const RACKS = "@racks/cloud";
 const REASON = "Terms and price are fine";
 
 const manifest = (features: string, provider = "acme-cloud") => `
@@ -70,9 +83,32 @@ const open = (member: ConsoleSession) => {
 			member,
 			organizations,
 			builtIn: ["cloudflare"],
+			installed: async () =>
+				foldRegistryStream(await collectStream(store, INSTALLED)).serving,
 		}),
 	};
 };
+
+async function install(features: string) {
+	const parsed = parseProviderManifest(manifest(features, "racks"));
+	if (!parsed.ok) throw new Error("invalid manifest");
+	const { length } = await collectStream(store, INSTALLED);
+	await store.append(
+		INSTALLED,
+		[
+			registerProviderFact({
+				...providerFromManifest(parsed.manifest),
+				id: RACKS,
+			}),
+			approveProviderFact(RACKS),
+		],
+		{
+			tenant: "hobo-dev",
+			expectedSeq: length,
+			actor: { kind: "system", id: "yard/registry" },
+		},
+	);
+}
 
 async function matched(feature: string) {
 	const registry = createEventBackedRegistry({
@@ -142,7 +178,7 @@ it("sends a visitor without a session to sign in", async () => {
 		const answer = await world.visit(shown);
 		expect(answer.headers.get("location")).toBe("/console/sign-in");
 	}
-	const change = await world.visit(`${path}/approve`, {
+	const change = await world.visit(`${queue}/capability/approve`, {
 		method: "POST",
 		headers: { origin: world.origin },
 		body: new URLSearchParams({ reason: REASON }),
@@ -162,13 +198,13 @@ it.each([
 	const list = await (await visitor.get(LIST)).text();
 	expect(list).not.toContain("Shipping");
 	const _csrf = /name="_csrf" value="([^"]+)"/u.exec(list)?.[1] ?? "";
-	const decision = { _csrf, version: shown, reason: REASON };
+	const decision = { _csrf, id: "acme-cloud", version: shown, reason: REASON };
 	const answers = await Promise.all([
 		visitor.get(queue),
 		visitor.get(path),
 		visitor.post(queue, { _csrf, manifest: manifest("tpu") }),
-		visitor.post(`${path}/approve`, decision),
-		visitor.post(`${path}/reject`, decision),
+		visitor.post(`${queue}/capability/approve`, decision),
+		visitor.post(`${queue}/capability/reject`, decision),
 	]);
 	expect(answers.map((answer) => answer.status)).toEqual(Array(5).fill(status));
 	for (const answer of answers) {
@@ -181,13 +217,14 @@ it.each([
 });
 
 it("shows an operator the review and leaves the decision to an owner", async () => {
-	const { path } = await requestedBy("bo");
+	const { queue, path } = await requestedBy("bo");
 	const cy = await world.signIn("cy");
 	const page = await (await cy.get(path)).text();
 	expect(page).toContain("Only an owner of Acme &lt;Shipping&gt; can decide.");
 	expect(versionIn(page)).toBe("");
 	const held = await open(ADA).reviews.get(organization, "acme-cloud");
-	const answer = await cy.post(`${path}/approve`, {
+	const answer = await cy.post(`${queue}/capability/approve`, {
+		id: "acme-cloud",
 		_csrf: await cy.csrf(path),
 		version: held.latest.version,
 		reason: REASON,
@@ -196,12 +233,13 @@ it("shows an operator the review and leaves the decision to an owner", async () 
 });
 
 it("keeps owners from approving their own request", async () => {
-	const { path } = await requestedBy("bo");
+	const { queue, path } = await requestedBy("bo");
 	const bo = await world.signIn("bo");
 	const page = await (await bo.get(path)).text();
 	expect(page).toContain("another owner must approve it");
 	expect(page).not.toContain("Approve this version");
-	const answer = await bo.post(`${path}/approve`, {
+	const answer = await bo.post(`${queue}/capability/approve`, {
+		id: "acme-cloud",
 		_csrf: await bo.csrf(path),
 		version: versionIn(page),
 		reason: REASON,
@@ -214,32 +252,33 @@ it("keeps owners from approving their own request", async () => {
 });
 
 it("approves only the version the reviewer saw", async () => {
-	const { path } = await requestedBy("cy");
+	const { queue, path } = await requestedBy("cy");
 	const bo = await world.signIn("bo");
 	const seen = versionIn(await (await bo.get(path)).text());
 	await requestedBy("cy", "gpu, tpu");
-	const answer = await bo.post(`${path}/approve`, {
+	const answer = await bo.post(`${queue}/capability/approve`, {
+		id: "acme-cloud",
 		_csrf: await bo.csrf(path),
 		version: seen,
 		reason: REASON,
 	});
 	expect([answer.status, alertIn(await answer.text())]).toEqual([
 		409,
-		expect.stringContaining("newer version"),
+		expect.stringContaining("changed while you were reading"),
 	]);
 	expect(await matched("gpu")).toBe("capability.provider-not-approved");
 });
 
 it("marks changed terms and charges it cannot show as one price", async () => {
-	const { path } = await requestedBy("cy");
+	const { queue, path } = await requestedBy("cy");
 	const bo = await world.signIn("bo");
-	await bo.post(`${path}/approve`, {
+	await bo.post(`${queue}/capability/approve`, {
+		id: "acme-cloud",
 		_csrf: await bo.csrf(path),
 		version: versionIn(await (await bo.get(path)).text()),
 		reason: REASON,
 	});
 	const cy = await world.signIn("cy");
-	const queue = `${LIST}/${organization}`;
 	const next =
 		`${manifest("gpu").replace("/terms", "/new-terms")}${BILLING}`.replace(
 			"providerService: vm",
@@ -254,20 +293,51 @@ it("marks changed terms and charges it cannot show as one price", async () => {
 	expect(page).toContain("no single unit price");
 });
 
-it("says that a decision does not change deployments yet", async () => {
-	const { path } = await requestedBy("cy");
-	const notice = "A decision here does not change what gets deployed yet.";
+it("says what a decision does to plans and deployments", async () => {
+	const { queue, path } = await requestedBy("cy");
 	const bo = await world.signIn("bo");
 	const waiting = await (await bo.get(path)).text();
-	expect(waiting).toContain(notice);
-	await bo.post(`${path}/approve`, {
+	expect(waiting).toContain(
+		"Projects of Acme &lt;Shipping&gt; may use acme-cloud for these in plans and deployments",
+	);
+	await bo.post(`${queue}/capability/approve`, {
+		id: "acme-cloud",
 		_csrf: await bo.csrf(path),
 		version: versionIn(waiting),
 		reason: REASON,
 	});
-	const approved = await (await bo.get(path)).text();
-	expect(approved).toContain(notice);
-	expect(approved).toContain("It does not stop plans, deployments");
+	expect(await (await bo.get(path)).text()).toContain(
+		"makes HoBo refuse the approved version in the next plan or deployment",
+	);
+});
+
+it("requests a review of the installed version, and only of that one", async () => {
+	await install("gpu");
+	const queue = `${LIST}/${organization}`;
+	const cy = await world.signIn("cy");
+	const page = await (await cy.get(queue)).text();
+	expect(page).toContain("Added to HoBo without an approval");
+	expect(page).toContain(RACKS);
+	const _csrf = await cy.csrf(queue);
+	const fields = { _csrf, provider: RACKS, version: versionIn(page) };
+	await install("gpu, tpu");
+	const stale = await cy.post(queue, fields);
+	expect([stale.status, alertIn(await stale.text())]).toEqual([
+		409,
+		expect.stringContaining("changed while you were reading"),
+	]);
+	const dee = await world.signIn("dee");
+	expect((await dee.get(queue)).status).toBe(403);
+	const requested = await cy.post(queue, {
+		...fields,
+		version: versionIn(await (await cy.get(queue)).text()),
+	});
+	expect(requested.headers.get("location")).toBe(
+		`${queue}/capability?id=${encodeURIComponent(RACKS)}`,
+	);
+	expect(await (await cy.get(queue)).text()).not.toContain(
+		"Added to HoBo without an approval",
+	);
 });
 
 it("opens a provider named like an action and takes a large manifest", async () => {
@@ -277,8 +347,9 @@ it("opens a provider named like an action and takes a large manifest", async () 
 		_csrf: await cy.csrf(queue),
 		manifest: `${manifest("gpu", "request")}# ${"x".repeat(100_000)}\n`,
 	});
-	expect(answer.headers.get("location")).toBe(`${queue}/request`);
-	expect((await cy.get(`${queue}/request`)).status).toBe(200);
+	expect(answer.headers.get("location")).toBe(`${queue}/capability?id=request`);
+	for (const address of ["capability?id=request", "request"])
+		expect((await cy.get(`${queue}/${address}`)).status).toBe(200);
 });
 
 it("lists the other organizations when one cannot be read", async () => {
@@ -325,10 +396,13 @@ it("explains a manifest or a reason it refuses", async () => {
 		await refused(queue, { manifest: manifest("gpu", "a".repeat(201)) }),
 	).toEqual([400, expect.stringContaining("longer than 200 characters")]);
 	const version = versionIn(await (await bo.get(path)).text());
-	expect(await refused(`${path}/approve`, { version, reason: " " })).toEqual([
-		400,
-		expect.stringContaining("Give a reason"),
-	]);
+	expect(
+		await refused(`${queue}/capability/approve`, {
+			id: "acme-cloud",
+			version,
+			reason: " ",
+		}),
+	).toEqual([400, expect.stringContaining("Give a reason")]);
 	expect((await bo.get(`${queue}/missing`)).status).toBe(404);
 });
 
@@ -367,11 +441,19 @@ it.each([
 			await page.getByRole("heading", { name: "acme-cloud" }).waitFor();
 		};
 		const decide = async (page: Page, label: string, state: string) => {
-			await page.goto(`${world.origin}${LIST}/${organization}/acme-cloud`);
+			await page.goto(
+				`${world.origin}${LIST}/${organization}/capability?id=acme-cloud`,
+			);
 			await inspect(page, width);
 			await tabTo(page, label);
 			await page.keyboard.type(REASON);
-			await page.keyboard.press("Enter");
+			await Promise.all([
+				page.waitForEvent(
+					"framenavigated",
+					(frame) => frame === page.mainFrame(),
+				),
+				page.keyboard.press("Enter"),
+			]);
 			await page.getByText(state, { exact: true }).first().waitFor();
 			await inspect(page, width);
 		};
@@ -384,7 +466,9 @@ it.each([
 		expect(await matched("gpu")).toBe("acme-cloud");
 
 		await request(cy, "gpu, tpu");
-		await bo.goto(`${world.origin}${LIST}/${organization}/acme-cloud`);
+		await bo.goto(
+			`${world.origin}${LIST}/${organization}/capability?id=acme-cloud`,
+		);
 		await bo.getByText("Approved now: gpu").waitFor();
 		await decide(bo, "Reason to refuse", "Refused");
 		expect(await matched("tpu")).toBe("capability.required-not-satisfied");
@@ -392,6 +476,11 @@ it.each([
 
 		await decide(bo, "Reason to withdraw", "Refused");
 		expect(await matched("gpu")).toBe("capability.provider-not-approved");
+		await install("gpu");
+		await cy.goto(`${world.origin}${LIST}/${organization}`);
+		await inspect(cy, width);
+		await press(cy, `Request a review of ${RACKS}`);
+		await cy.getByRole("heading", { name: RACKS }).waitFor();
 		expect(problems).toEqual([]);
 		await Promise.all([cy.context().close(), bo.context().close()]);
 	},

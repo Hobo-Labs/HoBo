@@ -10,7 +10,10 @@ import {
 	selectScriptsTests,
 	shardCount,
 } from "../ci/scripts-test-selection.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts,mjs,sh}");
 
 const { describe, it } = await testRunner();
 

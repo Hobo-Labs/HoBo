@@ -8,6 +8,9 @@ import {
 	unreachedCommandFindings,
 	workflowStartsUnattended,
 } from "../checks/unreached-commands.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json");
 
 const callers = ciCallers();
 const rootScripts: Record<string, string> = JSON.parse(

@@ -1,14 +1,17 @@
 import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
+	collectStream,
 	createEventBackedRegistry,
 	createRegistryFromProviders,
+	foldRegistryStream,
 } from "@hobo/control-plane";
+import type { openCapabilityReviews } from "@hobo/control-plane/capability-review";
 import type { EventStore } from "@hobo/core";
 import { REGISTRY_STREAM } from "./add-command.js";
 import { APPLICATION_PORT, APPLICATION_PROVIDER } from "./cd-application.js";
 import { GITOPS_PROVIDER } from "./cd-gitops-camps.js";
 import { portPlannerProviders } from "./cd-planner-offerings.js";
-import { toRegistrableProvider } from "./compose.js";
+import { defaultProviders, toRegistrableProvider } from "./compose.js";
 import {
 	CATALOG_REALIZED_PRODUCTS,
 	PROVIDER_DELIVERY_COVERAGE,
@@ -26,24 +29,58 @@ const DELIVERY_PORTS = {
 };
 
 export function openConsoleProviders(deployments: Pick<EventStore, "read">) {
-	return createEventBackedRegistry({
+	const planned = createEventBackedRegistry({
 		store: deployments,
 		streamId: REGISTRY_STREAM,
+		builtIn: defaultProviders().map(({ id }) => id),
 		base: createRegistryFromProviders([
 			toRegistrableProvider(createCloudflareProvider()),
-			...portPlannerProviders(
-				Object.entries(DELIVERY_PORTS).map(([id, port]) => ({
-					id,
-					port,
-					regions: [],
-				})),
-				({ id, port }) => ({
-					id,
-					port,
-					unit: "publication",
-					realizedBy: "HoBo CD",
-				}),
-			),
 		]),
 	});
+	const delivered = createRegistryFromProviders(
+		portPlannerProviders(
+			Object.entries(DELIVERY_PORTS).map(([id, port]) => ({
+				id,
+				port,
+				regions: [],
+			})),
+			({ id, port }) => ({
+				id,
+				port,
+				unit: "publication",
+				realizedBy: "HoBo CD",
+			}),
+		),
+	);
+	const providers = () => [
+		...new Set([...planned.providers(), ...delivered.providers()]),
+	];
+	return {
+		...planned,
+		get catalogHash() {
+			return planned.catalogHash;
+		},
+		providers,
+		definitions() {
+			const own = new Set(planned.providers());
+			return [
+				...planned.definitions(),
+				...delivered
+					.definitions()
+					.filter(({ providerId }) => !own.has(providerId)),
+			];
+		},
+	};
 }
+
+export const consoleReviewProviders = (
+	deployments: Pick<EventStore, "read">,
+): Pick<
+	Parameters<typeof openCapabilityReviews>[0],
+	"builtIn" | "installed"
+> => ({
+	builtIn: defaultProviders().map(({ id }) => id),
+	installed: async () =>
+		foldRegistryStream(await collectStream(deployments, REGISTRY_STREAM))
+			.serving,
+});

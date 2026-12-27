@@ -3,6 +3,7 @@ import type { PrincipalRef } from "@hobo/core";
 import { CueConstraintError } from "@hobo/core/cue";
 import { isJsonObject } from "@hobo/core/json";
 import { createInMemoryActorHost } from "@hobo/data-cqrs";
+import type { ContributedApp } from "@hobo/manifest-contribution";
 import { describe, expect, it } from "vitest";
 import {
 	catalogStream,
@@ -42,6 +43,47 @@ capabilities:
   mappings:
     - { id: kv/racks, port: kv, resourceClass: kv, providerService: racks.kv, features: [eventual] }
 `;
+
+const listing = (changes: Partial<ContributedApp> = {}) =>
+	JSON.stringify({
+		schemaVersion: "hobo.contributed-app/v1",
+		id: "rota",
+		title: "Staff rota",
+		version: "1.0.0",
+		outcome: "See who works today.",
+		contributor: { name: "Acme", url: "https://acme.example" },
+		support: "https://acme.example/help",
+		folder: "app",
+		source: {
+			repository: "https://git.acme.example/rota.git",
+			revision: "a".repeat(40),
+		},
+		requirements: ["Git"],
+		settings: [],
+		credentials: [],
+		generatedSecrets: [],
+		data: [{ what: "Shifts", goes: "Stay on this computer." }],
+		targets: [
+			{
+				id: "computer",
+				name: "This computer",
+				offer: "A page only you can open",
+				evidence: { mode: "local", availability: "available" },
+			},
+		],
+		health: [{ target: "computer", path: "/", status: 200 }],
+		firstUse: ["Open the page."],
+		outputs: [{ name: "Page address", use: "Open it in a browser." }],
+		teardown: { removes: ["The page."], keeps: [] },
+		notices: [
+			{
+				subject: "Staff rota",
+				license: "MIT",
+				url: "https://acme.example/mit",
+			},
+		],
+		...changes,
+	});
 
 const registry: PlannerRegistry = {
 	...single,
@@ -942,4 +984,153 @@ describe("organization catalogs", () => {
 		});
 		await expect(plan()).rejects.toMatchObject({ code: "journal-invalid" });
 	});
+
+	it("lists an organization's app only for its members and never plans on it", async () => {
+		const { catalogs, id, found, plan, store } = await company();
+		const other = await found("Umbra", "elsewhere", "idp.example/di");
+		await catalogs(BO).propose(id, listing(), "template");
+		const own = async (principal: string) =>
+			(await catalogs(principal).get(id)).entries.filter(
+				({ source }) => source === "private",
+			);
+		const [entry] = await own(CY);
+		expect(entry).toMatchObject({
+			kind: "template",
+			id: "rota",
+			title: "Staff rota",
+			state: "proposed",
+			provides: [],
+			content: listing(),
+		});
+		const digest = entry?.digest ?? "";
+		await expect(
+			catalogs(BO).decidePrivate(
+				id,
+				"rota",
+				digest,
+				"approved",
+				"",
+				"template",
+			),
+		).rejects.toMatchObject({ code: "forbidden" });
+		await expect(
+			catalogs(ADA).decidePrivate(id, "rota", digest, "approved", ""),
+		).rejects.toMatchObject({ code: "entry-not-found" });
+		await catalogs(ADA).decidePrivate(
+			id,
+			"rota",
+			digest,
+			"approved",
+			"",
+			"template",
+		);
+		expect(await own(CY)).toMatchObject([{ state: "approved" }]);
+		expect(provider(await plan())).toEqual(["self"]);
+		expect(await catalogs(ADA).rule(id, "rota")).toEqual({ ruling: "unknown" });
+
+		await expect(catalogs("idp.example/di").get(id)).rejects.toMatchObject({
+			code: "not-found",
+		});
+		const elsewhere = await catalogs("idp.example/di").get(other);
+		expect(JSON.stringify(elsewhere)).not.toContain("rota");
+		const events = await collectStream(store, catalogStream("acme"));
+		expect(
+			events.filter(({ data }) => JSON.stringify(data).includes("rota")),
+		).toHaveLength(2);
+	});
+
+	it("keeps an app and a provider with one ID apart", async () => {
+		const { catalogs, id, approve } = await company();
+		await approve(id, manifest("rota"));
+		await catalogs(ADA).propose(id, listing(), "template");
+		const { entries } = await catalogs(ADA).get(id);
+		expect(
+			entries
+				.filter(({ source }) => source === "private")
+				.map(({ kind, id: name, state }) => [kind, name, state]),
+		).toEqual([
+			["provider", "rota", "approved"],
+			["template", "rota", "proposed"],
+		]);
+		expect(await catalogs(ADA).rule(id, "rota")).toEqual({
+			ruling: "allowed",
+			decided: true,
+		});
+	});
+
+	it("needs a higher version for new app content, and approval again", async () => {
+		const { catalogs, id } = await company();
+		await catalogs(ADA).propose(id, listing(), "template");
+		const app = async () =>
+			(await catalogs(ADA).get(id)).entries.find(
+				({ kind }) => kind === "template",
+			);
+		const digest = (await app())?.digest ?? "";
+		await catalogs(ADA).decidePrivate(
+			id,
+			"rota",
+			digest,
+			"approved",
+			"",
+			"template",
+		);
+		await catalogs(ADA).propose(id, listing(), "template");
+		expect((await app())?.state).toBe("approved");
+		const refuses = (version: string) =>
+			expect(
+				catalogs(ADA).propose(
+					id,
+					listing({ version, outcome: "Other." }),
+					"template",
+				),
+			).rejects.toMatchObject({
+				code: "content-invalid",
+				message: expect.stringContaining("/version: "),
+			});
+		await refuses("1.0.0");
+		await refuses("1.1.0-01");
+		await catalogs(ADA).propose(id, listing({ version: "1.10.0" }), "template");
+		expect((await app())?.state).toBe("proposed");
+		await refuses("1.0.0");
+		await refuses("1.9.0");
+	});
+
+	it("keeps nothing that a repeated key hides in an app listing", async () => {
+		const { catalogs, id, store } = await company();
+		const hidden = listing().replace("{", '{"outcome":"password=hunter2",');
+		await catalogs(ADA).propose(id, hidden, "template");
+		const { entries } = await catalogs(ADA).get(id);
+		const app = entries.find(({ kind }) => kind === "template");
+		expect(JSON.parse(app?.content ?? "")).toEqual(JSON.parse(listing()));
+		const events = await collectStream(store, catalogStream("acme"));
+		expect(JSON.stringify(events.map(({ data }) => data))).not.toContain(
+			"hunter2",
+		);
+	});
+
+	it.each([
+		[
+			"an unknown version",
+			listing().replace("contributed-app/v1", "contributed-app/v0"),
+			"/schemaVersion",
+		],
+		["no health check", listing({ health: [] }), "/health"],
+		["no source", listing({ source: undefined }), "/source"],
+		["a claim to be verified", listing({ title: "Verified rota" }), "/title"],
+		["markup", listing({ outcome: "<b>Now</b>" }), "/outcome"],
+		["a pasted secret", listing({ outcome: "password=hunter2" }), "/outcome"],
+	])(
+		"refuses an app listing with %s and names the field",
+		async (_, content, field) => {
+			const { catalogs, id } = await company();
+			const refusal = catalogs(ADA).propose(id, content, "template");
+			await expect(refusal).rejects.toMatchObject({
+				code: "content-invalid",
+				message: expect.stringContaining(field),
+			});
+			await expect(refusal).rejects.not.toThrow("hunter2");
+			const { entries } = await catalogs(ADA).get(id);
+			expect(entries.some(({ source }) => source === "private")).toBe(false);
+		},
+	);
 });

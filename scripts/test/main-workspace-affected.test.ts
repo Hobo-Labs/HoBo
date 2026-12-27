@@ -10,6 +10,9 @@ import {
 	planUnits,
 	readRepo,
 } from "../ci/dependent-tests.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.{ts,tsx,mts,mjs}", "**/*.json");
 
 const workflow = readFileSync(
 	join(

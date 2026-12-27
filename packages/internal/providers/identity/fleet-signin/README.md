@@ -16,3 +16,7 @@ The tests replay these hand-authored pacts through `pactBackedTransport`. No pro
 - [`contracts/atproto-oauth.pact.json`](contracts/atproto-oauth.pact.json) (hand-authored): an AT Protocol authorization server's metadata, pushed authorization request and DPoP-bound token request, first refused with `use_dpop_nonce` and then answered.
 
 A key set's keys and an ID token are provider-state values (a Pact `ProviderState` generator): each test signs with keys it generates, so the pact holds only their shape, and `test/support/pact-worlds.ts` fills them in before the replay. DPoP proofs are signed afresh for every request, so the pact does not record them; the AT Protocol test answers a proof that carries the issued nonce from the state in which that nonce was issued.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

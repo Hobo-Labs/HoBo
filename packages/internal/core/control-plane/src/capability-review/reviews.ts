@@ -1,10 +1,5 @@
-import {
-	type DurableEventStore,
-	type EventInput,
-	parseProviderTerms,
-} from "@hobo/core";
+import type { DurableEventStore, EventInput } from "@hobo/core";
 import { isOptimisticConflict } from "@hobo/core/eventstore";
-import { isJsonObject, isJsonString } from "@hobo/core/json";
 import { compareCodeUnits } from "@hobo/core/order";
 import {
 	type ParsedCapabilityDecision,
@@ -19,23 +14,26 @@ import type {
 	Organizations,
 } from "../organizations/index.js";
 import {
-	providerRegistration,
+	type CapabilityVersion,
+	capabilityVersionFact,
 	type RegistrableProvider,
 	registeredCapabilityVersion,
+	registerProviderFact,
 } from "../registry/catalog.js";
-import { collectStream } from "../store/index.js";
 import { CapabilityReviewError } from "./errors.js";
 import {
 	type CapabilityReview,
 	capabilityReviews,
 	type ReviewedVersion,
 } from "./history.js";
+import { readCapabilityReviews } from "./journal.js";
 
 export interface CapabilityReviewsOptions {
 	readonly store: Pick<DurableEventStore, "append" | "read">;
 	readonly member: OrganizationMember;
 	readonly organizations: Pick<Organizations, "get">;
 	readonly builtIn: readonly string[];
+	readonly installed?: () => Promise<ReadonlyMap<string, CapabilityVersion>>;
 }
 
 export interface CapabilityReviews {
@@ -44,6 +42,11 @@ export interface CapabilityReviews {
 	request(
 		organization: string,
 		provider: RegistrableProvider,
+	): Promise<CapabilityReview>;
+	installed(organization: string): Promise<readonly CapabilityVersion[]>;
+	requestInstalled(
+		organization: string,
+		decision: Pick<CapabilityDecision, "providerId" | "version">,
 	): Promise<CapabilityReview>;
 	approve(
 		organization: string,
@@ -56,13 +59,6 @@ export interface CapabilityReviews {
 }
 
 const COMMIT_ATTEMPTS = 32;
-
-export function capabilityRegistryStream(
-	tenant: string,
-	organization: string,
-): string {
-	return `registry:${organization}:${tenant}`;
-}
 
 function reviewOf(
 	reviews: ReadonlyMap<string, CapabilityReview>,
@@ -84,26 +80,12 @@ function versionOf(
 	return held;
 }
 
-function requestFact(provider: RegistrableProvider): EventInput {
-	const { fact, manifest } = providerRegistration(provider);
-	const { capabilities, cost } = manifest;
-	const terms = parseProviderTerms(capabilities.terms);
-	if (!isJsonObject(fact.data)) return fact;
-	return {
-		...fact,
-		data: {
-			...fact.data,
-			...(terms && { terms: { ...terms } }),
-			...(isJsonString(cost.currency) && { currency: cost.currency }),
-		},
-	};
-}
-
 export function openCapabilityReviews({
 	store,
 	member: { tenant, principal },
 	organizations,
 	builtIn,
+	installed = async () => new Map(),
 }: CapabilityReviewsOptions): CapabilityReviews {
 	const reviewer = { kind: "user", id: principal } as const;
 
@@ -112,18 +94,7 @@ export function openCapabilityReviews({
 		permission: OrganizationPermission,
 	) {
 		const { id } = await organizations.get(organization, permission);
-		const stream = capabilityRegistryStream(tenant, id);
-		const events = await collectStream(store, stream);
-		if (
-			events.some(
-				(event, index) => event.tenant !== tenant || event.seq !== index + 1,
-			)
-		)
-			throw new CapabilityReviewError(
-				"journal-invalid",
-				"the capability journal holds an event that does not apply",
-			);
-		return { stream, events, reviews: capabilityReviews(events) };
+		return readCapabilityReviews(store, tenant, id);
 	}
 
 	async function commit(
@@ -184,6 +155,27 @@ export function openCapabilityReviews({
 		});
 	}
 
+	function requested(organization: string, fact: EventInput) {
+		const version = registeredCapabilityVersion(fact.data);
+		const providerId = version?.definitions[0]?.providerId ?? "";
+		return commit(organization, providerId, "configure", (reviews) => {
+			if (version === undefined)
+				throw new CapabilityReviewError(
+					"nothing-to-review",
+					"the manifest offers no capability",
+				);
+			if (builtIn.includes(providerId))
+				throw new CapabilityReviewError(
+					"built-in",
+					"that provider is built in, so a manifest cannot replace it",
+				);
+			const latest = reviews.get(providerId)?.latest;
+			return latest?.version === version.version && latest.state !== "rejected"
+				? undefined
+				: fact;
+		});
+	}
+
 	return {
 		async list(organization) {
 			const { reviews } = await read(organization, "configure");
@@ -198,26 +190,43 @@ export function openCapabilityReviews({
 			);
 		},
 		async request(organization, provider) {
-			const fact = requestFact(provider);
-			const requested = registeredCapabilityVersion(fact.data);
-			const providerId = requested?.definitions[0]?.providerId ?? provider.id;
-			return commit(organization, providerId, "configure", (reviews) => {
-				if (requested === undefined)
-					throw new CapabilityReviewError(
-						"nothing-to-review",
-						"the manifest offers no capability",
+			return requested(organization, registerProviderFact(provider));
+		},
+		async installed(organization) {
+			const { reviews } = await read(organization, "configure");
+			return [...(await installed())]
+				.filter(([id, { version }]) => {
+					const review = reviews.get(id);
+					const held =
+						review &&
+						[review.latest, ...review.earlier].find(
+							(entry) => entry.version === version,
+						);
+					return (
+						!builtIn.includes(id) &&
+						held?.state !== "approved" &&
+						held?.state !== "requested"
 					);
-				if (builtIn.includes(providerId))
-					throw new CapabilityReviewError(
-						"built-in",
-						"that provider is built in, so a manifest cannot replace it",
-					);
-				const latest = reviews.get(providerId)?.latest;
-				return latest?.version === requested.version &&
-					latest.state !== "rejected"
-					? undefined
-					: fact;
-			});
+				})
+				.map(([, version]) => version)
+				.sort((left, right) =>
+					compareCodeUnits(
+						left.definitions[0]?.providerId ?? "",
+						right.definitions[0]?.providerId ?? "",
+					),
+				);
+		},
+		async requestInstalled(organization, { providerId, version }) {
+			await read(organization, "configure");
+			const held = (await installed()).get(providerId);
+			if (held === undefined)
+				throw new CapabilityReviewError("not-found", "provider not installed");
+			if (held.version !== version)
+				throw new CapabilityReviewError(
+					"version-changed",
+					"another version is installed now, so request that one",
+				);
+			return requested(organization, capabilityVersionFact(held));
 		},
 		async approve(organization, input) {
 			const decision = parseCapabilityDecision(input);

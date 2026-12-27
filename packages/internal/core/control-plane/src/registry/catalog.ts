@@ -70,6 +70,7 @@ export interface ResourceDefinition {
 	readonly mappingId?: string;
 	readonly implementationId?: string;
 	readonly organization?: string;
+	readonly registeredVersion?: string;
 	id: string;
 
 	readonly semantics?: ResourceDefinitionSemantics;
@@ -283,10 +284,6 @@ function definitionRecord(d: ResourceDefinition): JsonObject {
 }
 
 export function registerProviderFact(provider: RegistrableProvider) {
-	return providerRegistration(provider).fact;
-}
-
-export function providerRegistration(provider: RegistrableProvider) {
 	const ports = new Set<string>();
 	const manifest = provider.capabilityManifest();
 	const definitions = snapshotDefinitions(provider, manifest).map(
@@ -316,12 +313,15 @@ export function providerRegistration(provider: RegistrableProvider) {
 	const indexDoc =
 		manifest.published["/.well-known/capability-manifest/index.json"] ?? "";
 	const manifestIndexDigest = `sha256:${createHash("sha256").update(indexDoc).digest("hex")}`;
-	const fact = providerRegistered({
+	const terms = parseProviderTerms(manifest.capabilities.terms);
+	const { currency } = manifest.cost;
+	return providerRegistered({
 		providerId: provider.id,
 		definitions,
 		manifestIndexDigest,
+		...(terms && { terms: { ...terms } }),
+		...(isJsonString(currency) && { currency }),
 	});
-	return { fact, manifest };
 }
 
 export function approveProviderFact(providerId: string, approvedBy?: string) {
@@ -573,6 +573,20 @@ function manifestFactsOf(data: EventInput["data"]): ManifestFacts {
 	};
 }
 
+export function capabilityVersionFact({
+	version: _version,
+	definitions,
+	terms,
+	...facts
+}: CapabilityVersion): EventInput {
+	return providerRegistered({
+		...facts,
+		providerId: definitions[0]?.providerId ?? "",
+		definitions: definitions.map(definitionRecord),
+		...(terms && { terms: { ...terms } }),
+	});
+}
+
 export function registeredCapabilityVersion(
 	data: EventInput["data"],
 ): CapabilityVersion | undefined {
@@ -650,6 +664,7 @@ export interface EventBackedRegistryDeps {
 	store: Pick<EventStore, "read">;
 	streamId: string;
 	base?: PlannerRegistry;
+	builtIn?: readonly string[];
 	implementations?: readonly RegistrableProvider[];
 }
 
@@ -692,7 +707,13 @@ export function createEventBackedRegistry(
 				if (unavailable(definitions)) fold.approved.delete(id);
 			installedDefs = [...fold.serving.values()]
 				.filter(({ definitions }) => !unavailable(definitions))
-				.flatMap(({ definitions }) => definitions);
+				.flatMap(({ definitions, version }) =>
+					definitions.map((definition) =>
+						deps.builtIn?.includes(definition.providerId)
+							? definition
+							: { ...definition, registeredVersion: version },
+					),
+				);
 			heldRows = [...fold.installed.entries()]
 				.filter(([providerId]) => !fold.approved.has(providerId))
 				.map(([providerId, defs]) => {
@@ -721,6 +742,17 @@ export function installedProviders(
 		...registry.providers(),
 		...(registry.held?.() ?? []).map(({ providerId }) => providerId),
 	]);
+}
+
+export type OfferedProviders = ReadonlyMap<string, string | undefined>;
+
+export function offeredProviders(registry: PlannerRegistry): OfferedProviders {
+	const versions = new Map<string, string | undefined>();
+	for (const id of registry.providers()) versions.set(id, undefined);
+	for (const { providerId, registeredVersion } of registry.definitions())
+		if (registeredVersion !== undefined && versions.has(providerId))
+			versions.set(providerId, registeredVersion);
+	return versions;
 }
 
 export function governRegistry(

@@ -4,6 +4,9 @@ import {
 	frontmatterType,
 	planReason,
 } from "../checks/no-committed-plans.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/*.md");
 
 const doc = (type: string) => `---\ntype: ${type}\ntitle: "x"\n---\n\n# x\n`;
 

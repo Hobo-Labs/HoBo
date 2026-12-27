@@ -1576,7 +1576,9 @@ the same build to both Camps. Promote to the source first, then use
 `--source-camp` for the destination. Trails verifies the copy before
 handover. Hold during soak until the operator can authorize finalization
 or reversal. After cutover an application rollback requires evidence of
-lossless data rollback and restored authority.
+lossless data rollback and restored authority. Once the handover is
+finalized, `hobo cd rollback --to` can return from a later release to the
+Set that ran the migration, while both grants and the route are unchanged.
 
 For a registered traffic route, CD rechecks that the destination is
 serving all traffic before shifting reads, flipping authority or retiring
