@@ -62,3 +62,7 @@ set): `HOBO_FLUX_LIVE=1`, `FLUX_LIVE_APP_NAME`, `FLUX_LIVE_APP_OWNER`,
 | `RESOLVER_PROVIDER_REJECTED` "another owner" | The app name belongs to a different owner (names are global). | Pick an app name registered to your owner address. |
 | Outputs `lifecycleStatus: pending` for a long time | Fewer distinct nodes run the app than required. | Check the subscription and node availability; verification fails closed at its deadline. |
 | `RESOLVER_PRODUCT_UNSUPPORTED` naming `flux.orbit-git/v1` | Orbit Git mode rebuilds on the node. | Build in CI, publish by digest, deliver through `flux.app/v1`. |
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
