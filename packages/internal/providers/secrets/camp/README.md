@@ -13,3 +13,7 @@ The authenticated transport and brokered credentials come from the caller. The f
 ## Contracts
 
 - `contracts/pacts/secret-version.pact.json` (hand-authored) records AWS Secrets Manager `GetSecretValue` calls from the [API reference](https://docs.aws.amazon.com/secretsmanager/latest/apireference/API_GetSecretValue.html) and [common errors](https://docs.aws.amazon.com/secretsmanager/latest/apireference/CommonErrors.html): the current and a pinned version of a secret, an `AccessDeniedException` and a `ResourceNotFoundException`. No provider has verified this pact. `test/secret-version-pact.test.ts` drives `createAwsSecretsManagerPort` through `pactBackedTransport` from `@hobo/testing-core` and requires no unmatched request and no fidelity violation; a `PutSecretValue` call, which the pact does not record, is reported as a `header-mismatch`.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
