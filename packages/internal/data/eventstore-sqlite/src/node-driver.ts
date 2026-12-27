@@ -1,8 +1,11 @@
 import {
+	closeSync,
 	constants,
 	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
+	readSync,
 	realpathSync,
 	rmSync,
 	statSync,
@@ -69,14 +72,65 @@ function fileState(path: string): string {
 	return file ? `${file.dev}-${file.ino}-${file.size}-${file.ctimeNs}` : "";
 }
 
-function outlastsLockWait(path: string): boolean {
+const SQLITE_READONLY_ROLLBACK = 776;
+
+function hasJournalHeader(journal: string): boolean {
+	try {
+		const fd = openSync(journal, "r");
+		try {
+			const first = new Uint8Array(1);
+			return readSync(fd, first) === 1 && first[0] !== 0;
+		} finally {
+			closeSync(fd);
+		}
+	} catch {
+		return false;
+	}
+}
+
+function needsReplay(path: string): boolean {
+	if (
+		fileState(`${path}-wal`) ||
+		fileState(`${path}-shm`) ||
+		!hasJournalHeader(`${path}-journal`)
+	)
+		return false;
+	const url = pathToFileURL(path);
+	url.search = "mode=ro";
+	const db = openSqlite(url.href, { readOnly: true, timeout: 0 });
+	try {
+		db.prepare("PRAGMA schema_version").get();
+		return false;
+	} catch (error) {
+		return (
+			error instanceof Error &&
+			"errcode" in error &&
+			error.errcode === SQLITE_READONLY_ROLLBACK
+		);
+	} finally {
+		db.close();
+	}
+}
+
+function lastWrite(path: string): string {
+	const file = statSync(path, { bigint: true, throwIfNoEntry: false });
+	return file ? `${file.dev}-${file.ino}-${file.size}-${file.mtimeNs}` : "";
+}
+
+function rollbackJournalRemains(path: string): boolean {
+	const journal = `${path}-journal`;
 	const deadline = performance.now() + NATIVE_PRAGMAS.busy_timeout;
 	const pause = new Int32Array(new SharedArrayBuffer(4));
-	while (fileState(path)) {
+	let abandoned = "";
+	for (;;) {
+		const found = lastWrite(journal);
+		if (!found) return false;
 		if (performance.now() >= deadline) return true;
+		const unowned = needsReplay(path) ? found : "";
+		if (unowned && unowned === abandoned) return true;
+		abandoned = unowned;
 		Atomics.wait(pause, 0, 0, 10);
 	}
-	return false;
 }
 
 function inspectReadonly(path: string, immutable: boolean): void {
@@ -131,7 +185,7 @@ function inspectCopy(path: string): void {
 function previewNativeJournal(path: string): void {
 	const wal = `${path}-wal`;
 	for (let attempt = 0; attempt < 3; attempt++) {
-		if (outlastsLockWait(`${path}-journal`))
+		if (rollbackJournalRemains(path))
 			throw new JournalFormatError(
 				"a rollback journal requires an offline integrity check",
 			);
