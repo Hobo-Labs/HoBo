@@ -44,14 +44,16 @@ function check(name: string, model: string, cfg: string, violation?: string) {
 
 try {
 	check("ResourceLifecycle", source, config);
-	for (const [index, [before, after, invariant]] of [
-		["mutable \\/ (~destroy", "TRUE \\/ (~destroy", "RetainedStaysRetained"],
+	for (const [index, [before, after, invariant]] of (
 		[
-			"~priorState \\/ sameType \\/ priorMutable",
-			"TRUE",
-			"PriorRetainedKeepsType",
-		],
-	].entries()) {
+			["mutable \\/ (~destroy", "TRUE \\/ (~destroy", "RetainedStaysRetained"],
+			[
+				"~priorState \\/ sameType \\/ priorMutable",
+				"TRUE",
+				"PriorRetainedKeepsType",
+			],
+		] as const
+	).entries()) {
 		if (source.split(before).length !== 2)
 			throw new Error(`mutation target changed: ${before}`);
 		check(

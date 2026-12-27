@@ -226,11 +226,19 @@ bundles them into the production build as
 coordinate is ever a Vercel variable. `hobo ci deploy` stages with the
 production Camp's bindings, because preview qualifies the build production
 serves. The `preview` Camp itself does not choose the config service: the
-relay's Infisical identity trusts production tokens only. The rows the Camps do not choose
-are the catalog: to move the cache to Valkey, a Camp requires `kv.valkey/v1`
-instead (the relay's config loader must then accept `VALKEY_URL`, which it does
-not yet). No row holds a credential: the Marketplace integrations write their
-own connection variables, and the config service holds the relay's secrets.
+relay's Infisical identity trusts production tokens only.
+The catalog also lists rows the Camps do not use. To switch the cache to
+Valkey, a Camp requires `kv.valkey/v1` and the config service can supply
+`VALKEY_URL`. No row holds a credential. The Marketplace integrations write
+their own connection variables, and the config service holds the relay's
+secrets.
+
+A Yard holds only what its own provider runs, including the caches Vercel
+provisions through its Marketplace. The Infisical config service, Aiven Valkey
+and a self-hosted Valkey are in Yards of their own in the same file, and
+`relayJunction` joins them to the relay's Yard. `hobo ci deploy` puts the rows of
+all these Yards in one order (profile, product ID, connectivity ID) and takes the
+first row for each required profile. The relay's own Yard has no priority.
 
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
@@ -538,8 +546,11 @@ means promoting an earlier deployment.
    by OIDC). `VALKEY_URL` and the Turso and Blob names may also come from the
    config service, for names the deployment's environment does not set. With
    none, the in-memory engine, and only off Vercel: a production or preview
-   deployment with no cache refuses to start. Exactly one member is active;
-   every port call goes to it. Start-up logs `hobo_ci_cache_fleet` with the
+   deployment with no cache refuses to start. `REDIS_URL` is not a
+   second member when it equals `VALKEY_URL`. A half-configured pair or a
+   malformed URL stops the relay and the error names the variable, never its
+   value. A cache client is imported only when its cache is bound. Exactly one
+   member is active; every port call goes to it. Start-up logs `hobo_ci_cache_fleet` with the
    member ids, their kinds and the variable *names* (and which came from the
    config service); no value is ever logged.
 3. **The store**: `RelayCacheStore` over that cache, keys under
@@ -567,7 +578,8 @@ means promoting an earlier deployment.
    quarantine and retry, and every `/ci/accounts/self/repositories/…` route)
    answer **410**: the body's `error` says configuration is read-only on this
    relay and is written with `hobo ci` through the config service, and its
-   `configService` names the binding's kind. Read routes are unchanged. The read
+   `configService` names the binding's kind. The config service supplies no desired
+   per-account policies, so this relay has none. Read routes are unchanged. The read
    API is served with the same account tokens and read scope: `GET
    /ci/accounts/self/routes` answers from the route journal, for the
    repositories the account connects now, and `/runner-order` from the
@@ -596,8 +608,8 @@ means promoting an earlier deployment.
   undone and GitHub gets a 503. The consumer processes the delivery
   (`runtime.processDelivery`: GitHub REST re-reads, queue, reserve, launch). A
   body that is not JSON is acknowledged and logged as
-  `hobo_ci_webhook_quarantined`; any other failure is thrown, so the queue
-  redelivers it.
+  `hobo_ci_webhook_quarantined` (GitHub can redeliver it for three days); any
+  other failure is thrown, so the queue redelivers it.
 - **Lease steps** replace the scan over every in-flight lease. When a lease
   enters a chain (`reserved`/`dispatching`: `dispatch-check`;
   `dispatched`/`claiming`: `claim-timeout`; `running`/`uncertain`:
@@ -614,7 +626,9 @@ means promoting an earlier deployment.
   the budget decision; [below](#the-cache-fleet)), then `rebuildInflight`,
   then the repair scanners on the cache (GitHub deliveries that failed are
   redelivered; queued jobs whose delivery never came are admitted; phase 5),
-  then the runtime's full tick over every in-flight lease. A sealed cache move
+  then the runtime's full tick over every in-flight lease. This order matters:
+  a sealed move must activate before the rebuild uses the new member, and a job
+  the scanners find is admitted by the full tick that follows. A sealed cache move
   schedules a delayed repair message (idempotency key
   `cache-fleet-activate-<epoch>`) for when its seal is over.
 - **Stranded-run sweep.** GitHub skips scheduled workflows when it is busy, and a
@@ -864,7 +878,7 @@ bound cache behind one `EphemeralStatePort`.
   workload is converted into every member's units with the bindings' cost
   tables (`EPHEMERAL_STATE_COMMAND_COST`, `LIBSQL_EPHEMERAL_COST`,
   `VERCEL_BLOB_EPHEMERAL_COST`) by the mix of port calls this instance
-  routed; and `routeFleetByBudget` decides: free, then prepaid, then the
+  routed (one unit for one unit until it has routed any); and `routeFleetByBudget` decides: free, then prepaid, then the
   cheapest pay-as-you-go (`routeFleetByBudget` of
   [`@hobo/economics-backend-routing`](../../packages/internal/economics/backend-routing/README.md) is the loop's
   `chooseAction`); leave the active member at **90%** projected of an
@@ -919,6 +933,9 @@ Vercel rates checked December 8, 2026 for the offers' declared region, `iad1`:
 What it costs: with two or more members, each busy instance reads the
 register once a minute on every member (about 43,000 reads a month per
 instance per member), and each repair tick about four commands per member.
+
+A usage write that fails is kept and added to the next one, so a member's counter
+can lag but no measured usage is dropped while the instance lives.
 
 A lookup of a Sandbox name that does not exist was observed to answer 404
 `not_found`, which the rebuild takes as "no such Sandbox". Each cache member is
@@ -1040,6 +1057,12 @@ chosen. `defaultCacheOffers` reads those defaults;
 pinnable before 2026-11-18), and each cache backend's rate card. The
 catalogs are registered by the phase 6 deploy (`hobo registry add`), not by
 the relay.
+
+Aiven's free Valkey plan, as Aiven stated it on 2026-11-11, is a single node with
+1 GB of RAM, about 512 MB of it usable. It has no command cap, powers off when
+idle and does not let you choose the region. The manifest does not model Aiven's
+paid plans. The connection URL carries the password, so it is stored only as
+`VALKEY_URL` in the config service.
 
 ## Hosted relay
 
@@ -1209,7 +1232,7 @@ Once the relay starts, `/mcp` is the account-authenticated server again.
 - **What leaves the relay**: names and outcome codes only. The form's values go
   from the owner's client to the relay and on to the store; they are never in a
   tool result, an error or a log line (`test/relay-setup.test.ts`,
-  `../gh-actions/test/relay-setup-mcp.test.ts`). The boundary is
+  [`relay-setup-mcp.test.ts`](../../packages/internal/providers/ci/gh-actions/test/relay-setup-mcp.test.ts)). The boundary is
   [`contracts/relay-setup-mcp.pact.json`](contracts/relay-setup-mcp.pact.json).
 - **Statelessness.** A form's answer is a separate HTTP request that must
   reach the function instance that asked. Vercel usually routes a single
@@ -1417,6 +1440,53 @@ there is no automated operator resolution for that case yet. A VM whose create r
 looked up by deterministic name and stopped; the reservation stays held until
 its identity, termination and usage are proven.
 
+### Sandbox launch rules
+
+These rules keep a job from running twice, a credential from leaving its VM and a
+reservation from being released early. Keep them when changing the launch or stop
+code.
+
+- **Record the intent first.** Creating a VM, starting the proxy and starting the
+  runner are not idempotent. The controller stores each intent on the lease before
+  the call. It never retries a start whose answer was lost; it stops that session.
+- **Address one session.** Commands go to a specific Vercel `Session`, and lookups
+  pass `resume: false`. `Sandbox.runCommand` resumes a stopped Sandbox, which could
+  start a second VM.
+- **Prove the stop.** A stop is confirmed only when the Sandbox has exactly the
+  expected session, that session has ended and Vercel reports its full usage. With
+  more than one session, a copy could still be running. Missing usage is an
+  uncertain outcome, never zero.
+- **Only a 404 means there is no Sandbox.** A lookup that fails in any other way is
+  an error. Reading it as absent would let a rebuild admit a running job again.
+- **Use a fresh VM for one runner.** The runner bootstrap is only for a new,
+  nonpersistent Sandbox and one ephemeral runner. Preparation must succeed before
+  the relay asks GitHub for a JIT registration.
+- **Keep the scripts constant.** No workflow data or credential is interpolated into
+  the preparation or start script. The JIT configuration travels as a mode-0600
+  file, never in the arguments or environment of a Vercel command. The proxy's quota
+  token travels the same way, only to the proxy VM.
+- **In-VM guards are a second line.** The runner's `.hobo-ci-started` directory and
+  the proxy's `.hobo-ci-proxy-started` file stop a second start in the same VM. They
+  do not replace the intent on the lease.
+- **Bind before use.** The proxy forwards nothing until the relay has bound it to the
+  guest's session, and it accepts one binding.
+- **A proxy server error ends the proxy**, also after it has begun to serve. The
+  readiness check runs inside the VM because the start command returns before the
+  proxy listens. If Vercel has no exit code for the proxy process, the check reports
+  `timeout`, because that does not prove that the process stopped.
+- **Charge the team that pays.** An offer's `providerAccountId` must equal
+  `HOBO_CI_SANDBOX_TEAM_ID`, because the free units belong to that Vercel team.
+- **Never allow `*`.** Vercel sends traffic that names no domain past the forwarding
+  proxy under a catch-all, so `HOBO_CI_SANDBOX_DOMAINS_JSON` refuses it.
+
+The Sandbox launch, proxy and repair worker lines (`hobo_ci_sandbox_launch_failure`,
+`hobo_ci_proxy_start_failure`, `hobo_ci_proxy_denied`, `hobo_ci_worker_failure`)
+carry fixed names, a lease id and numbers. Do not add exception text to them: it can
+hold tokens, connection URLs or webhook data. The proxy logs each denial category
+once, so hostile traffic cannot fill the log.
+
+### Embedded runner assets
+
 The managed relay embeds the reviewed Actions host workflow and standalone
 bootstrap from `@hobo/ci-gh-actions`. Builds, type checks and tests generate
 `src/_generated-assets/relay-assets.ts` locally. The repository tracks the
@@ -1473,7 +1543,8 @@ Each line carries the error's class, its message and its cause's message, with U
 anything shaped like a token removed and the text capped at 300 characters. A route has its
 identifiers replaced. One line per event name is written every 10 seconds per instance; `suppressed`
 counts the ones held back since the last line. No request body, header or credential is logged, and
-a failing logger never changes the response. When the
+a failing logger never changes the response. The queue consumer's `hobo_ci_queue_binding` line
+names only the topic and consumer group, never a payload or receipt handle. When the
 error or its cause is a database refusal, the line also carries its five-character SQLSTATE as
 `sqlstate` (for example `28P01` for a rejected password).
 

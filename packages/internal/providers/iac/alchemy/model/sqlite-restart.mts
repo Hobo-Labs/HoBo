@@ -48,7 +48,12 @@ function compile(code: string) {
 	ok(methods && ts.isVariableStatement(methods));
 	const object = methods.declarationList.declarations[0]?.initializer;
 	ok(object && ts.isObjectLiteralExpression(object));
-	const pending = new Map(object.properties.map((p) => [p.name?.getText(), p]));
+	const pending = new Map(
+		object.properties.map((p) => [
+			ts.isSpreadAssignment(p) ? undefined : p.name.getText(),
+			p,
+		]),
+	);
 	const sql = new Map<string, string>();
 	function visit(n: ts.Node) {
 		if (ts.isPropertyAssignment(n) && pending.has(n.name.getText())) {

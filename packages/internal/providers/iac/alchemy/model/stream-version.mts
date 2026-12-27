@@ -1240,7 +1240,7 @@ for (const [view, folder] of [
 		const changed = new Map(handlers);
 		changed.delete(key);
 		throws(() => reducerCoverage(tags, changed));
-		changed.set(key, ts.factory.createObjectLiteralExpression());
+		changed.set(key, ts.factory.createObjectLiteralExpression([]));
 		throws(() => reducerCoverage(tags, changed));
 	}
 }

@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof -- SAFETY: checkpoints read from disk are untrusted and are validated before they become ReleaseCheckpoint values. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof */
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import {

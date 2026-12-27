@@ -1,10 +1,3 @@
-# The hosted relay's Aiven for Valkey cache offer (ADR-0179 amendment, phase 5).
-# Lowered into the @hobo/pricing catalog by scripts/generate-offers.mts.
-#
-# The free plan as Aiven stated it on 2026-11-11: 1 GB RAM (about 512 MB
-# usable), a single node, no command cap, powered off when idle, region not
-# selectable. Paid plans are not modelled. The connection URL is a secret the
-# owner stores in the config service (VALKEY_URL).
 schema: hobo.provider-manifest/v1
 
 provider:
