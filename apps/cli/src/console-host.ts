@@ -46,7 +46,10 @@ import type {
 import { consoleAdminPages } from "./console-admin.js";
 import { openConsoleAudit } from "./console-audit.js";
 import { consoleDeployments } from "./console-deployments.js";
-import { openConsoleProviders } from "./console-providers.js";
+import {
+	consoleReviewProviders,
+	openConsoleProviders,
+} from "./console-providers.js";
 import { consoleDataDir } from "./home-catalogs.js";
 import { catalogDecisionId } from "./provider-ids.js";
 
@@ -194,13 +197,12 @@ export async function openConsoleHost(
 		configPath: string;
 		hoboHome: string;
 		deployments: Deployments;
-		builtInProviders: readonly string[];
 		runtime?: YardRuntime | undefined;
 		credentials: CredentialResolver;
 		report: (error: Error) => void;
 	}>,
 ): Promise<ConsoleHost> {
-	const { deployments, builtInProviders, runtime, credentials, report } = input;
+	const { deployments, runtime, credentials, report } = input;
 	const {
 		origin,
 		signIn,
@@ -298,7 +300,7 @@ export async function openConsoleHost(
 					store,
 					member,
 					organizations,
-					builtIn: builtInProviders,
+					...consoleReviewProviders(deployments),
 				}),
 			};
 		}),

@@ -1,13 +1,11 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { createCloudflareProvider } from "@hobo/cloud-cloudflare";
 import {
 	bootstrapDefaultProviders,
 	createDefaultYardRuntime,
 	type DefaultYardRuntimeOptions,
-	toRegistrableProvider,
+	defaultProviders,
 } from "./compose.js";
-import { createBareMetalProvider } from "./local-provider.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
 
 export async function openHomeRuntime(
@@ -29,9 +27,6 @@ export async function openHomeRuntime(
 					join(dataDir, "open-lock.sqlite"),
 					async () => createDefaultYardRuntime({ ...composed, dataDir }),
 				);
-	await bootstrapDefaultProviders(runtime, [
-		toRegistrableProvider(createCloudflareProvider()),
-		createBareMetalProvider(),
-	]);
+	await bootstrapDefaultProviders(runtime, defaultProviders());
 	return runtime;
 }
