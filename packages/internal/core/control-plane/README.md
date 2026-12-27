@@ -491,7 +491,9 @@ composition, and failure disposition.
    Output keys such as `__proto__` stay data in the secret-free outputs record.
    A value becomes a `secretRef` when its key looks secret-bearing or its text
    matches a known credential format. Other text under an ordinary key is kept, so
-   name secret outputs clearly. A nested object becomes a `valueRef` with its hash.
+   name secret outputs clearly. A nested object or a list becomes a `valueRef` with
+   its hash. A diff summary that matches a known credential format becomes a
+   `secretRef` string.
    `assertSecretFree` accepts any key that ends in `Id`, `Ref`, `Hash` or `Digest`
    as an identifier, but still checks its value for known credential formats.
 4. **Progressive composition** via Harness OpenDelivery (flag ramp ± gateway weight ±

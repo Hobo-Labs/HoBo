@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { JsonObject, JsonValue } from "@hobo/core";
-import { isJsonObject, isJsonString } from "@hobo/core/json";
+import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json";
 
 export const SECRET_FREE_SCHEMA = "hobo.secret-free-projection/v1" as const;
 
@@ -59,7 +59,7 @@ export function toSecretFreeOutputs(outputs: Readonly<JsonObject>): {
 			const ref = makeSecretRef(key, asString);
 			out.push([key, Object.freeze({ ref, kind: "secretRef" as const })]);
 			refs.push(ref);
-		} else if (isJsonObject(raw) && raw !== null) {
+		} else if (isJsonObject(raw) || isJsonArray(raw)) {
 			const hash = contentHash(asString);
 			out.push([
 				key,
@@ -103,9 +103,12 @@ export function createSecretFreeDiff(input: {
 				: undefined),
 		});
 	});
+	const summary = PLAINTEXT_SECRET_PATTERN.test(input.summary)
+		? makeSecretRef("summary", input.summary)
+		: input.summary;
 	const body = {
 		schemaVersion: SECRET_FREE_SCHEMA,
-		summary: input.summary,
+		summary,
 		changes,
 		secretBearingPaths,
 	};
@@ -113,7 +116,7 @@ export function createSecretFreeDiff(input: {
 		`sha256:${createHash("sha256").update(JSON.stringify(body)).digest("hex")}` as const;
 	return Object.freeze({
 		schemaVersion: SECRET_FREE_SCHEMA,
-		summary: input.summary,
+		summary,
 		changes: Object.freeze(changes),
 		secretBearingPaths: Object.freeze(secretBearingPaths),
 		contentHash,
