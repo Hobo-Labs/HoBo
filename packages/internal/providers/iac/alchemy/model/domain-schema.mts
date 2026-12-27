@@ -24,7 +24,9 @@ export function contract(file: ts.SourceFile, name: string, kind: string) {
 		ts.SyntaxKind.ExportKeyword,
 		name,
 	);
-	const base = declaration.heritageClauses?.[0]?.types[0]?.expression;
+	const heritage = declaration.heritageClauses?.[0]?.types[0];
+	ok(heritage && ts.isExpressionWithTypeArguments(heritage));
+	const base = heritage.expression;
 	ok(base && ts.isCallExpression(base));
 	strictEqual(base.expression.getText(), kind);
 	ok(
