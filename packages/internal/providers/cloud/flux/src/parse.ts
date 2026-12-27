@@ -118,7 +118,7 @@ function isLocator(value: string, path: string): string {
 	return value;
 }
 
-export function parseFluxDeploySpec(input: JsonValue): FluxDeploySpec {
+export function parseFluxDeploySpec(input?: JsonValue): FluxDeploySpec {
 	if (!isJsonObject(input)) {
 		throw new FluxProviderError("PARSE", "flux deploy spec must be an object");
 	}
