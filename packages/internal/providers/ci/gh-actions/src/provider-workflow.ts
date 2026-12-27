@@ -21,7 +21,7 @@ jobs:
             const url = new URL(process.env.HOBO_ROUTE)
             const token = await core.getIDToken(url.href)
             url.searchParams.set("platform", process.env.PLATFORM)
-            for (const key of ["provider", "label", "vcpus", "memory-gb"]) {
+            for (const key of ["provider", "label", "vcpus", "memory-gb", "integration", "unknown"]) {
               const value = process.env["HOBO_" + key.toUpperCase().replace("-", "_")]
               if (value) url.searchParams.set(key, value)
             }
@@ -32,7 +32,11 @@ jobs:
               signal: AbortSignal.timeout(30000)
             })
             if (!response.ok) throw Error("HoBo routing failed (" + response.status + "). Check /ci/providers.")
-            const { runner } = await response.json()
+            const { runner, probe } = await response.json()
+            if (process.env.HOBO_UNKNOWN) {
+              if (typeof probe !== "boolean" || (probe && process.env.HOBO_UNKNOWN !== "probe")) throw Error("HoBo machine request was not acknowledged")
+              core.setOutput("probe", String(probe))
+            }
             if (typeof runner !== "string" || !/^[a-z0-9=./_-]+$/.test(runner)) throw Error("Invalid HoBo runner")
             core.setOutput("runner", runner)
   build:
