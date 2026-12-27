@@ -15,7 +15,9 @@ import {
 	type YardSession,
 } from "@hobo/deployment-client";
 import { withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { folderNamedRefusal } from "../cloud/folder-named-deployment.js";
+import { loadProjectManifest } from "../cloud/manifest.js";
+import { deploymentIdFor } from "../cloud/project-id.js";
 import { parseRecoveryFlags } from "../cloud/recovery-evidence.js";
 import { stubResult } from "../cloud/stub.js";
 import { deliveryResources, downWhatIf } from "../cloud/what-if.js";
@@ -66,6 +68,13 @@ export function createDownCommand(
 				deps.session ??
 				(await loadSession(projectDir)) ??
 				createFixtureSession();
+			const folderNamed = await folderNamedRefusal(
+				runtime.store,
+				projectDir,
+				sessionScope(session),
+				"down",
+			);
+			if (folderNamed !== undefined) return folderNamed;
 			const deploymentId = deploymentIdFor(projectDir);
 			if (flags.whatIf) {
 				const scope = sessionScope(session);

@@ -6,7 +6,8 @@ import { CodegenError, defaultCodegenLayout, runCodegen } from "@hobo/codegen";
 import { readInput } from "@hobo/core/input";
 import { checkPortNumber } from "@hobo/core/input-schemas";
 import { componentHostExecution, withExecution } from "../cloud/execution.js";
-import { deploymentIdFor, loadProjectManifest } from "../cloud/manifest.js";
+import { loadProjectManifest } from "../cloud/manifest.js";
+import { deploymentIdFor } from "../cloud/project-id.js";
 import { stubResult } from "../cloud/stub.js";
 import {
 	bootLocalCamp,
