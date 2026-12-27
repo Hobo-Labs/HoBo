@@ -206,10 +206,6 @@ export function createCorpusBaseline(
 	});
 }
 
-/**
- * The can-deploy gate: corpus coverage per shipped version, append-only
- * baseline, total upcaster chain, upcaster purity, and full golden replay.
- */
 export function runCanDeployUpcasterGate(
 	contract: EventEvolutionContract,
 	options: { readonly baselineCorpus?: CorpusBaseline } = {},
@@ -250,7 +246,6 @@ export function runCanDeployUpcasterGate(
 	const upcastersByFrom = upcasterCollection.entries;
 	const corpus = contract.goldenCorpus ?? [];
 
-	// Coverage: every shipped version has a pinned body.
 	for (const schema of schemas) {
 		const hasEntry = corpus.some(
 			(entry) =>

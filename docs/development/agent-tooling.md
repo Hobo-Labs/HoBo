@@ -40,7 +40,12 @@ original path so existing comments remain allowed while newly added comments
 are checked. During a staged merge it compares against every parent, so content
 inherited unchanged from either side is not treated as a new merge edit. A
 multiline comment assembled from changes on both sides is still checked. The
-PR check still examines the full diff against its base. An edit to an existing
+PR check still examines the full diff against its base.
+[`scripts/checks/comment-free-packages.json`](../../scripts/checks/comment-free-packages.json)
+lists the packages that hold no explanatory comments. A changed file in a listed
+package is checked whole, so an existing comment there is refused too, and a
+change to the list checks every file of every listed package. Add a package to
+the list once its comments are gone, and update its entry when it moves. An edit to an existing
 planning or design document passes when it only removes lines or repoints
 existing links, with their text unchanged, to Linear or to a commit-pinned
 `https://github.com/Hobo-Labs/HoBo/blob/<sha>/` URL; repointing a link to any
@@ -93,6 +98,9 @@ each check; one listed skill found the right check in 85% of eval runs against
 do not by themselves prove implementation refinement or external effects. The
 budget-routing Z3 proof treats settled cost above the reserved hold as outside
 its inductive cap, aligned with truthful overrun recording at confirmation.
+A check that tests a scratch copy of root scripts takes the files to copy from
+`requiredClosure` in `scripts/lib/required-closure.mts`, which follows the
+imports, so a new import needs no list edited in the check.
 
 The `verify-broker-budget-authority` check's BrokerBudget model keeps unused-release evidence and final settlement evidence mutually exclusive, so a reservation cannot be claimed after unused evidence is recorded, cannot carry both evidence kinds, and cannot be released once final evidence exists.
 

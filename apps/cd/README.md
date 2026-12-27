@@ -311,3 +311,10 @@ owner's store session `hobo cd up` stops with
 The device-flow spec takes the synthetic 1Password service-account token from
 `@hobo/ci/testing/onepassword-service-account`, a declared dependency, never
 through a relative path into another package.
+
+## Project id
+
+`.hobo/project.json` holds this project's fixed id. HoBo ships the project inside
+every installation, so all installations of one tenant must name the same
+deployment. Changing the id gives up ownership of what is already deployed. It
+is not a secret.

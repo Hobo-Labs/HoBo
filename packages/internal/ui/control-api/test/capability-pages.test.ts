@@ -447,7 +447,13 @@ it.each([
 			await inspect(page, width);
 			await tabTo(page, label);
 			await page.keyboard.type(REASON);
-			await page.keyboard.press("Enter");
+			await Promise.all([
+				page.waitForEvent(
+					"framenavigated",
+					(frame) => frame === page.mainFrame(),
+				),
+				page.keyboard.press("Enter"),
+			]);
 			await page.getByText(state, { exact: true }).first().waitFor();
 			await inspect(page, width);
 		};

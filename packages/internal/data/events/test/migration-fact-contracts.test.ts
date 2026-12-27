@@ -1,12 +1,3 @@
-// The `migration.*` bodies the executors emit, held to the pinned contracts.
-//
-// Every `@hobo/data-core` executor is run against the reference engine —
-// through to completion, into holds, compensations, rollbacks and failures,
-// for both realizations — with its facts journaled on the real event store.
-// Each stored event is then validated against the current version of its
-// contract in `MIGRATION_EVENT_CONTRACTS`, at the version the journal stamped
-// on it. An executor that grows a field, or a contract that loses one, fails
-// here rather than in whoever reads the journal next.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -135,7 +126,6 @@ function keyOf(id: string): string {
 	);
 }
 
-/** One journal store per test; every migration in it is a stream of facts. */
 interface Recorder {
 	readonly store: RuntimeLocalEventStore;
 	readonly journal: MigrationJournal;
@@ -172,12 +162,6 @@ interface Seen {
 	count: number;
 }
 
-/**
- * Validate every stored fact of every migration the recorder ran: the body
- * against the current schema of its type, the stamped version against the
- * contract's current version, and the body through an encode/decode round
- * trip of the pinned wire form.
- */
 async function assertEveryFactValid(from: Recorder, seen: Seen): Promise<void> {
 	for (const id of from.migrations) {
 		for await (const event of from.store.read(`migration:${id}`)) {
@@ -189,7 +173,6 @@ async function assertEveryFactValid(from: Recorder, seen: Seen): Promise<void> {
 				schema.version,
 				`${where}: journaled at v${event.v}, the contract is at v${schema.version}`,
 			);
-			// SAFETY: a migration fact is a JSON object; the validator decides whether it is this body.
 			const body = event.data as EventBody;
 			const verdict = validateEventBody(schema, body);
 			assert.deepEqual(verdict.errors, [], `${where}: ${JSON.stringify(body)}`);
@@ -204,8 +187,6 @@ async function assertEveryFactValid(from: Recorder, seen: Seen): Promise<void> {
 		}
 	}
 }
-
-// ── stages ──────────────────────────────────────────────────────────────────
 
 async function pair(
 	realization: "hub" | "native",
@@ -255,7 +236,6 @@ function copy(
 }
 
 const toEvents = (change: ChangeEnvelope): readonly PivotEvent[] => {
-	// SAFETY: the canonical key of the orders schema is a one-element array.
 	const [id] = JSON.parse(change.key) as [string];
 	return change.op === "delete" || change.record === undefined
 		? [{ streamId: `order:${id}`, type: "order.Removed", data: { id } }]
@@ -274,7 +254,6 @@ const ordersFold: ProjectionFold = {
 		if (event.type !== "order.Recorded" && event.type !== "order.Removed") {
 			return [];
 		}
-		// SAFETY: order events appended by this file carry these JSON bodies.
 		const data = event.data as { id: string; total?: string };
 		return event.type === "order.Recorded"
 			? [order(data.id, data.total ?? "0")]
@@ -295,7 +274,6 @@ async function placeOrders(
 	}
 }
 
-/** A schema port that fails any statement beginning FAIL. */
 function schemaPort(restoreFails = false): SchemaApplyPort {
 	return {
 		snapshot: () => ({ ref: "snap-1", takenAt: NOW }),
@@ -340,7 +318,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 				);
 				assert.equal(done.status, "completed", done.reason);
 			}
-			// Held by policy, between two phases, then resumed.
 			const staged = await pair(realization);
 			let allowed = false;
 			const policy = (phase: string) =>
@@ -357,8 +334,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 				),
 			);
 			assert.equal(resumed.status, "held");
-			// A compensation: a record on the target the migration did not put
-			// there fails verification under the fence.
 			const compensated = await pair(realization);
 			const stray = await runSnapshotAndTail(
 				copy(
@@ -419,7 +394,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 		const rolled = await runSnapshotAndTail(options("rollback"));
 		assert.equal(rolled.status, "rolled-back");
 
-		// A run that throws: migration.Failed.
 		const broken = await pair("hub");
 		await assert.rejects(
 			runSnapshotAndTail(
@@ -453,7 +427,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 				scope: scopeOf("orders"),
 				soakDecision: () => soak,
 			});
-		// The old sink is built by the same fold, then compared against.
 		assert.equal(
 			(await rebuild("rebuild-first", previous, "finalize")).status,
 			"completed",
@@ -495,7 +468,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 				targetScope: scopeOf("orders"),
 				flipAuthority: () => {},
 			});
-		// Held after the flip, before finalize — then completed.
 		assert.equal((await pivot()).status, "held");
 		allowed = true;
 		assert.equal((await pivot()).status, "completed");
@@ -573,9 +545,6 @@ describe("every fact an executor emits validates against its pinned contract", (
 	});
 
 	test("between them the runs above emitted every fact type the executors can", () => {
-		// Exported and Imported belong to the tenant export path, not to an
-		// executor; every other type must have been seen, or this file proves
-		// less than it says.
 		const emitted = Object.values(MIGRATION_EVENTS).filter(
 			(type) =>
 				type !== MIGRATION_EVENTS.Exported &&

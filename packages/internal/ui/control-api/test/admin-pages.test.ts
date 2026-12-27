@@ -17,7 +17,7 @@ import {
 	organizationPages,
 } from "../src/console-pages/index.js";
 import type { ConsoleSession } from "../src/index.js";
-import { inspect, openBrowser, tabTo } from "./support/console-browser.js";
+import { openBrowser, openVisitor } from "./support/console-browser.js";
 import { openConsoleWorld } from "./support/console-world.js";
 
 const ADMIN = "/console/admin";
@@ -390,50 +390,41 @@ it.each([
 	async (_device, width, height, colorScheme) => {
 		usage.read = async () => units(10);
 		world.state.person = "olu";
-		const context = await browser.newContext({
-			viewport: { width, height },
+		const visitor = await openVisitor(browser, {
+			width,
+			height,
 			colorScheme,
 		});
-		const page = await context.newPage();
-		const problems: string[] = [];
-		page.on("console", (message) => {
-			if (message.type() === "error") problems.push(message.text());
-		});
-		const heading = (name: string) =>
-			page.getByRole("heading", { name, exact: true, level: 1 }).waitFor();
-		await page.goto(`${world.origin}${ADMIN}`);
-		await tabTo(page, "Continue with example");
-		await page.keyboard.press("Enter");
-		await heading("Organizations");
-		await tabTo(page, "Admin");
-		await page.keyboard.press("Enter");
-		await heading("Admin");
-		await inspect(page, width);
-		await tabTo(page, "Find a tenant");
-		await page.keyboard.type("glob");
-		await page.keyboard.press("Enter");
+		const { page } = visitor;
+		await visitor.open(`${world.origin}${ADMIN}`);
+		await visitor.follow("Continue with example");
+		await visitor.heading("Organizations");
+		await visitor.follow("Admin");
+		await visitor.heading("Admin");
+		await visitor.inspect();
+		await visitor.tabTo("Find a tenant");
+		await visitor.type("glob");
+		await visitor.enter();
 		await page.waitForURL(/find=glob/u);
-		await tabTo(page, "globex");
-		await page.keyboard.press("Enter");
-		await heading("globex");
+		await visitor.follow("globex");
+		await visitor.heading("globex");
 		await page.getByText("Needs attention", { exact: true }).waitFor();
-		await inspect(page, width);
-		await tabTo(page, "All tenants");
-		await page.keyboard.press("Enter");
-		await heading("Admin");
-		await page.goto(`${world.origin}${tenantPage(LONG)}`);
-		await heading(LONG);
-		await inspect(page, width);
+		await visitor.inspect();
+		await visitor.follow("All tenants");
+		await visitor.heading("Admin");
+		await visitor.open(`${world.origin}${tenantPage(LONG)}`);
+		await visitor.heading(LONG);
+		await visitor.inspect();
 		faults.journal = true;
-		await page.reload();
+		await visitor.reload();
 		await page.getByRole("alert").waitFor();
-		await inspect(page, width);
+		await visitor.inspect();
 		Object.assign(faults, { journal: false, keys: true });
-		await page.goto(`${world.origin}${ADMIN}`);
+		await visitor.open(`${world.origin}${ADMIN}`);
 		await page.getByText("this list may be incomplete").waitFor();
-		await inspect(page, width);
-		expect(problems).toEqual([]);
-		await context.close();
+		await visitor.inspect();
+		expect(visitor.problems).toEqual([]);
+		await visitor.close();
 	},
 	60_000,
 );
