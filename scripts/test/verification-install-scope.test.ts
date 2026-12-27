@@ -28,6 +28,9 @@ import {
 } from "../ci/workflow.mts";
 import { readWorkspace } from "../dev/build-workspace.mts";
 import { DuplicateKeyConflict } from "../lib/input-schemas.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree("**/package.json", "**/turbo.json");
 
 test("scopes installation to the selected site test, its codegen tools and dependencies", () => {
 	const root = mkdtempSync(join(tmpdir(), "hobo-ci-install-"));

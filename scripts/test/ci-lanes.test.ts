@@ -33,7 +33,13 @@ import {
 	shellScope,
 } from "../ci/ci-lanes.mts";
 import { skipProviderPush } from "../ci/provider-push.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree(
+	"**/package.json",
+	"packages/internal/providers/cloud/{aws,cloudflare}-yard/{README.md,vitest.config.ts,test/*}",
+);
 
 const { describe, it } = await testRunner();
 

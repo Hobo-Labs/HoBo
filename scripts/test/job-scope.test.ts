@@ -9,7 +9,10 @@ import {
 	readWorkspaces,
 	type Tree,
 } from "../ci/job-scope.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { testRunner } from "./support/test-runner.ts";
+
+readsLiveTree("**/package.json", "**/*.{ts,mts}", "**/*.json");
 
 const { describe, it } = await testRunner();
 

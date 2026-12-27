@@ -16,7 +16,12 @@ import {
 	excludedDockerRuns,
 	scopeLanes,
 } from "../ci/validation-pool.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
+
+readsLiveTree(
+	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/**/*.sh",
+);
 
 const ROOT = join(import.meta.dirname, "../..");
 const WORKFLOWS = join(ROOT, ".github/workflows");

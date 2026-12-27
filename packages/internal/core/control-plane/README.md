@@ -714,7 +714,7 @@ With a sealed store from `./tenant-lifecycle`, pass `organizationPersonalData` a
 
 An organization without decisions allows every shared provider. `setUnlisted(id, "blocked")` refuses the providers that have no decision.
 
-When one provider is offered under several IDs, such as a package name and a short name, pass the same `decisionId` function to `openCatalogs` and `openCatalogAuthority`. It returns the ID that the decision is kept under. The provider is then listed once under that ID, and the decision applies to all of its IDs.
+When one provider is offered under several IDs, such as a package name and a short name, pass the same `decisionId` function to `openCatalogs` and `openCatalogAuthority`. It returns the ID that the decision is kept under. The provider is then listed once under that ID, and the decision applies to all of its IDs. A capability review stays with the exact provider ID and version. An entry is marked with `refusedInReview` when the review refuses any provider behind it.
 
 `rule(id, provider)` tells a member what the organization's catalog says about using one provider for a new resource, with the rule that planning applies. `refused` carries the reason that planning gives. `allowed` says in `decided` whether an owner decided on that provider or it only falls under the rule for undecided ones. `unknown` means that the ID names neither an offered provider nor a usable private entry of that organization; never show it as allowed. The answer is for a project that does not use the provider yet: a project that already runs on a provider or private entry can keep it as described below.
 
@@ -735,7 +735,7 @@ A private entry is a provider manifest. Its ID cannot be the ID of an installed 
 
 ## Capability review
 
-`@hobo/control-plane/capability-review` lets an organization decide which provider capabilities its deployments may use. `openCapabilityReviews({ store, member, organizations, builtIn })` acts for one signed-in person. `member` is the tenant and principal of the verified session, `organizations` is that person's `openOrganizations`, and `builtIn` names the providers that a manifest cannot replace.
+`@hobo/control-plane/capability-review` lets an organization decide which provider capabilities its deployments may use. `openCapabilityReviews({ store, member, organizations, builtIn, installed })` acts for one signed-in person. `member` is the tenant and principal of the verified session, `organizations` is that person's `openOrganizations`, `builtIn` names the providers that a manifest cannot replace, and `installed` reads the providers that were added to HoBo, for example `foldRegistryStream(events).serving`.
 
 ```ts
 const reviews = openCapabilityReviews({ store, member, organizations, builtIn });
@@ -753,9 +753,21 @@ await reviews.approve(organization, {
 | `operator` | yes | yes | no |
 | `viewer` | no | no | no |
 
-It uses the same `provider.Registered` and `provider.Approved` events as `hobo add`, in one stream for each organization. Give `createEventBackedRegistry` the stream from `capabilityRegistryStream(tenant, organization)`, and the Planner matches approved capabilities only.
+It uses the same `provider.Registered` and `provider.Approved` events as `hobo add`, in one stream for each organization. `openCatalogAuthority` reads these decisions beside the catalog, so planning needs both to allow a provider:
 
-- A version is the SHA-256 digest of the manifest index, the vendor terms, the currency and every capability, with its features, regions and price. An approval names one version. A changed manifest is a new version and needs its own review. Until then the approved version stays in use.
+| Provider | What the review decides |
+| ---- | ---- |
+| Added to HoBo, for example with `hobo add` or `hobo registry add` | It is refused until the organization approves exactly the registered version. |
+| Built in, or known only by its ID, for example behind a Yard | Nothing, unless an owner refused a version and approved no other. |
+| The organization's own catalog entry | Nothing, unless an owner refused exactly that version. |
+
+`createEventBackedRegistry` marks each added provider with its `registeredVersion`, and that mark is what makes a review necessary. Name the default providers that HoBo records in the same stream as `builtIn`, so that they need none. The refusal names the version and, after a decision, the owner's reason. If the decisions cannot be read, planning fails. Teardown does not read them, so a running resource can still be removed. Every member sees the refusal when planning, also a viewer who cannot open the review. `openCatalogs` marks such an entry with `refusedInReview`.
+
+An organization needs two people for an added provider: one who requests it and another owner who approves it. Approving a newer version ends the approval of the earlier one, so approve and register an update close together.
+
+- `installed(id)` lists the added providers whose registered version is neither approved nor waiting. `requestInstalled(id, { providerId, version })` asks for a review of that version without its manifest.
+
+- A version is the SHA-256 digest of the manifest index, the vendor terms, the currency and every capability, with its features, regions and price. An approval names one version. A changed manifest is a new version and needs its own review. If the changed version is the registered one, it is refused until then.
 - Approval applies to the latest request only. A reviewer who looked at an older version gets `version-changed`.
 - `reject` refuses a request or withdraws an approval. Request the same version again to reopen it. Anyone who ever requested a version cannot approve it.
 - Each decision needs a reason of 1 to 500 characters. The event holds the reason, the version, the person and the time.
