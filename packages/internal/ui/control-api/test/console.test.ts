@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import { request } from "node:http";
 import { connect } from "node:net";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished } from "vitest";
 import {
 	type ConsolePage,
 	ConsoleRefusal,
@@ -167,6 +167,69 @@ it("accepts a change only from its own form", async () => {
 	const taken = await ada.post("/console/notes", { note: "taken", _csrf });
 	expect(taken.status).toBe(409);
 	expect(await taken.text()).toContain("That note is already here.");
+});
+
+it("makes one change of a form that is submitted twice", async () => {
+	const started = Promise.withResolvers<void>();
+	const finish = Promise.withResolvers<void>();
+	const added: string[] = [];
+	const codes = await openConsoleWorld(
+		[
+			{
+				path: "/console/codes",
+				get: async ({ form }) => ({
+					title: "Codes",
+					body: form("/console/codes", markup`<button>Add</button>`),
+				}),
+				async post(_, fields) {
+					expect([...fields.keys()]).toEqual(["name"]);
+					added.push(fields.get("name") ?? "");
+					const code = added.length;
+					started.resolve();
+					await finish.promise;
+					if (code === 2) throw new ConsoleRefusal(409, "Not now.");
+					return { title: "Code", body: markup`<p>code ${code}</p>` };
+				},
+			},
+		],
+		{ ada: ["acme"] },
+	);
+	onTestFinished(() => codes.close());
+	const ada = await codes.signIn("ada");
+	const fill = async (name: string) => {
+		const page = await (await ada.get("/console/codes")).text();
+		const tokens = page.matchAll(
+			/type="hidden" name="([^"]+)" value="([^"]+)"/gu,
+		);
+		return {
+			...Object.fromEntries(
+				[...tokens].slice(-2).map(([, key, value]) => [key, value]),
+			),
+			name,
+		};
+	};
+	const submit = async (form: Record<string, string>) => {
+		const answer = await ada.post("/console/codes", form);
+		return /code \d|Not now/u.exec(await answer.text())?.[0];
+	};
+
+	const first = await fill("ada");
+	const pressed = submit(first);
+	await started.promise;
+	const pressedAgain = submit(first);
+	for (let round = 0; round < 5; round++) await ada.get("/console/codes");
+	finish.resolve();
+	expect(await Promise.all([pressed, pressedAgain])).toEqual([
+		"code 1",
+		"code 1",
+	]);
+	expect(await submit(first)).toBe("code 1");
+
+	const second = await fill("ada");
+	expect(await submit(second)).toBe("Not now");
+	expect(await submit(second)).toBe("code 3");
+	expect(await submit({ ...second, name: "bo" })).toBe("code 4");
+	expect(added).toEqual(["ada", "ada", "ada", "bo"]);
 });
 
 it("refuses a change whose session ended while its form was arriving", async () => {

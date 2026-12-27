@@ -454,7 +454,7 @@ export const notePages = (notes: NoteReader): ConsolePage[] => [
 - The shell hides the "Updated" time of a widget. The server draws the page and does not know the reader's time zone.
 - `path` may contain parameters, such as `/console/organizations/:organization`. Read them with `param("organization")`. A value has at most 200 characters. A fixed path wins over a parameter.
 - `tenant` reserves a page for the people of one tenant. For everybody else the page is not in the navigation and answers "not found".
-- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires.
+- A page changes data only in `post`, which returns the address to show next, or a view for something that is shown once and must not be in an address. Build its form with `form(action, fields)`, which adds the token that `post` requires. When a person submits the same form twice, for example with a double click, `post` runs once and both requests get its answer. The console keeps the last answer of each session in memory for this. A refused form can be sent again.
 - A form may hold 32 KiB. Set `maxFormBytes` on a page that needs more.
 - Throw `ConsoleRefusal(status, message, back)` to refuse a request with a message for the reader. Use 404 for anything that belongs to another tenant.
 - List a test that opens a browser under this package in `CHROMIUM_TEST_FILES` in `scripts/ci/dependent-tests.mts`. CI gives a browser only to the tests named there.

@@ -62,3 +62,7 @@ The PostgreSQL suite runs in the `data-live` CI lane, and locally when
 `pg_hba.conf` and restores the file afterwards.
 
 The overlay transport tests wait for the handler calls they expect and do not sleep.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
