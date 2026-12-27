@@ -395,3 +395,5 @@ Incident probes and advisories compare their observation times as instants.
 ## SMT verification
 
 The `model/check-domain.mts` proof uses [measured SMT dispatch](../../../../tools/model-check/README.md#standalone-smt-lib). Run `bash tools/model-check/install-native.sh` from the repository root to enable pinned native solvers on Linux x64. Keep Z3 installed for new or changed obligations and for machines without those binaries.
+
+The package `typecheck` covers the checks under `model/`.
