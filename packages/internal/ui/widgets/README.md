@@ -78,3 +78,7 @@ rendered as text, never as markup. A widget with no view yet shows which tool it
 is waiting for.
 
 Planning lives in HoBo Linear project P-HOBO-150.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
