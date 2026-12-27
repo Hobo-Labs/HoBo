@@ -994,7 +994,7 @@ describe("provider-neutral IaC target budget admission", () => {
 			ledger.close();
 		}
 	});
-	/* oxlint-disable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion -- SAFETY: intentionally malformed values test the external request boundary. */
+	/* oxlint-disable anti-slop/no-object-parameters, anti-slop/require-safety-comment-for-type-assertion */
 	it("rejects proxied financial configuration and input without executing traps or authorities", async () => {
 		let traps = 0;
 		let authorityCalls = 0;
@@ -1839,7 +1839,7 @@ describe("provider-neutral IaC target budget admission", () => {
 						{
 							...deps,
 							verifyLiability: () =>
-								// @ts-expect-error Exercise a malformed host result at the trust boundary.
+								// @ts-expect-error
 								asynchronous ? Promise.resolve(value) : value,
 							authorize: (input) => {
 								policyCalls++;
@@ -1977,7 +1977,7 @@ describe("provider-neutral IaC target budget admission", () => {
 				const bad = createIacFinancialServices({
 					authority: {
 						...ledger,
-						// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: model a malformed JavaScript authority at the trust boundary.
+						// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 						revalidatePriced: () => value as never,
 					},
 					now: () => NOW,

@@ -1,20 +1,5 @@
 import { YARD_GENERATION_CONNECTORS } from "@hobo/cloud-catalog/broker";
 
-/**
- * Tests for the provider-owned Yard event-store fold resolvers.
- *
- * The module sat at 29.6% branch coverage. It is the seam that keeps the core
- * fold provider-neutral: every provider lowers its own control-plane signals to
- * `yard.*` facts, and everything downstream folds those facts without knowing
- * which cloud produced them. If a provider's normalization drifts, the fold
- * still succeeds — it just builds the wrong picture — so this is exactly the
- * kind of code where an untested branch produces a confident wrong answer.
- *
- * `foldAll` is the interesting surface: it accepts a mixed stream of raw
- * provider signals and already-normalized events, and assigns sequence numbers.
- * Those two behaviours together are what make replay deterministic.
- */
-
 import { isJsonObject, type JsonObject } from "@hobo/core/json";
 import { describe, expect, it } from "vitest";
 
@@ -38,7 +23,6 @@ const signal = (
 	payload: JsonObject = {},
 	providerId = "local",
 ): ProviderNativeSignal =>
-	// SAFETY: assertion required at this I/O or test boundary.
 	({ providerId, kind, payload, observedAt: AT }) as ProviderNativeSignal;
 
 describe("isProviderNativeSignal", () => {
@@ -62,8 +46,6 @@ describe("isProviderNativeSignal", () => {
 	});
 
 	it("accepts an array payload, since arrays are objects", () => {
-		// Documented as current behaviour rather than endorsed: the guard checks
-		// layout, and the normalizers only read named keys.
 		expect(
 			isProviderNativeSignal({ providerId: "p", kind: "k", payload: [] }),
 		).toBe(true);
@@ -115,7 +97,6 @@ describe("defaultNormalize", () => {
 	});
 
 	it("stamps a wall-clock time when the signal carries none", () => {
-		// SAFETY: assertion required at this I/O or test boundary.
 		const [event] = defaultNormalize({
 			providerId: "local",
 			kind: "yard.ready",
@@ -171,11 +152,8 @@ describe("foldAll", () => {
 	});
 
 	it("normalizes raw signals and folds already-normalized events alike", () => {
-		// A raw signal registers the yard; a pre-normalized event then folds on
-		// top of it without going through normalize() at all.
 		const mixed = resolver.foldAll("b", [
 			signal("componentHost.ready", { yardId: "y1" }),
-			// SAFETY: assertion required at this I/O or test boundary.
 			{ type: YARD_EVENTS.Ready, data: { yardId: "y1" } } as never,
 		]);
 		expect(Object.keys(mixed.yards)).toContain("y1");
@@ -183,7 +161,6 @@ describe("foldAll", () => {
 	});
 
 	it("counts emitted events, not inputs, when assigning sequence numbers", () => {
-		// componentHost.ready lowers to *two* events, so two inputs produce three.
 		const state = resolver.foldAll("b", [
 			signal("componentHost.ready", { yardId: "y1" }),
 			signal("yard.attesting", { yardId: "y1" }),
@@ -193,7 +170,6 @@ describe("foldAll", () => {
 
 	it("preserves an explicit seq rather than overwriting it", () => {
 		const state = resolver.foldAll("b", [
-			// SAFETY: assertion required at this I/O or test boundary.
 			{ type: YARD_EVENTS.Ready, data: { yardId: "y" }, seq: 99 } as never,
 		]);
 		expect(state.seq).toBe(99);
@@ -398,7 +374,6 @@ describe("registry", () => {
 		});
 		const registry = createEventStoreFoldResolverRegistry([first, second]);
 		expect(registry.get("dup")?.descriptor.version).toBe("2");
-		// `all` is de-duplicated by provider; `descriptors` reports what was given.
 		expect(registry.all()).toHaveLength(1);
 		expect(registry.descriptors()).toHaveLength(2);
 	});

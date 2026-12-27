@@ -158,7 +158,7 @@ describe("durable unbounded liability admission", () => {
 				...options,
 				unpricedScopeTrust: {
 					...options.unpricedScopeTrust,
-					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: a rejected Promise deliberately exercises the synchronous verifier boundary.
+					// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 					[field]: (() =>
 						Promise.reject(new Error("authority unavailable"))) as never,
 				},
@@ -182,7 +182,7 @@ describe("durable unbounded liability admission", () => {
 			...options,
 			unpricedScopeTrust: {
 				...options.unpricedScopeTrust,
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: a rejected Promise deliberately exercises the synchronous verifier boundary.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				settlement: (() =>
 					Promise.reject(new Error("authority unavailable"))) as never,
 			},
@@ -233,7 +233,7 @@ describe("durable unbounded liability admission", () => {
 		const ledger = createSqliteBudgetAdmissionAuthority({
 			...options,
 			iacPricedSettlementTrust: {
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: a rejected Promise deliberately exercises the synchronous verifier boundary.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				verify: (() =>
 					Promise.reject(new Error("authority unavailable"))) as never,
 			},
@@ -764,7 +764,7 @@ describe("durable unbounded liability admission", () => {
 			...options,
 			unpricedScopeTrust: {
 				...options.unpricedScopeTrust,
-				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: deliberately malformed asynchronous verifier exercises the transaction boundary.
+				// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 				verify: (() => Promise.resolve(true)) as never,
 			},
 		});
