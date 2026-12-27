@@ -345,7 +345,7 @@ describe("matchGolden / canonicalJson", () => {
 describe("evaluatePromotionGate", () => {
 	it.each(pact.interactions)("$description", ({ request, response }) => {
 		const rubric = defineRubric({
-			id: new URLSearchParams(request.query).get("rubric"),
+			id: new URLSearchParams(request.query).get("rubric") ?? "",
 			passThreshold: 0.9,
 			criteria: [
 				{ id: "quality", weight: 1, kind: "boolean" },
