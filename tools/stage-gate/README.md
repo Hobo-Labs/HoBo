@@ -207,6 +207,10 @@ entry whose `stat` cannot be read for any reason but its process being gone
 (`ENOENT`, `ESRCH`), and a `/proc` that cannot be read or is another PID
 namespace's (its `self` does not name the check).
 
+The Linux process-group test starts a live child and ends it from the named
+leader after the shell has replaced itself. This keeps the shell from reaping
+the child before the test can observe the zombie beside the live leader.
+
 What the stop does not guarantee:
 
 - A process ai-bdd starts in another group that ignores SIGTERM can outlive the
