@@ -4,7 +4,7 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "@hobo/core/json";
-import { isJsonArray } from "@hobo/core/json-value";
+import { isJsonArray, isJsonObject } from "@hobo/core/json-value";
 import { heldToPact } from "@hobo/testing-conformance/cloud";
 
 export interface FakeHostinger {
@@ -80,12 +80,18 @@ export function fakeHostinger(): FakeHostinger {
 		const zone = zones.get(domain);
 		if (zone === undefined) return ABSENT;
 		if (method === "GET") return answer(200, zone);
+		const key = (set: JsonValue) =>
+			isJsonObject(set) ? `${set.name} ${set.type}` : "";
+		const without = (sets: readonly JsonValue[]) => {
+			const gone = new Set(sets.map(key));
+			return isJsonArray(zone) ? zone.filter((set) => !gone.has(key(set))) : [];
+		};
 		if (method === "PUT" && isJsonArray(body.zone)) {
-			zones.set(domain, body.zone);
+			zones.set(domain, [...without(body.zone), ...body.zone]);
 			return ACCEPTED;
 		}
-		if (method !== "DELETE") return undefined;
-		zones.set(domain, []);
+		if (method !== "DELETE" || !isJsonArray(body.filters)) return undefined;
+		zones.set(domain, without(body.filters));
 		return ACCEPTED;
 	}
 
@@ -146,7 +152,10 @@ export function fakeHostinger(): FakeHostinger {
 										method,
 										rest[2],
 										{
-											name: body.name ?? "",
+											name: String(body.name ?? "").replace(
+												new RegExp(`^(?!${rest[0]}_)`, "u"),
+												`${rest[0]}_`,
+											),
 											user: body.user ?? "",
 											domain: body.website_domain ?? "",
 											host: "mysql.hostinger.com",

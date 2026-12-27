@@ -8,7 +8,6 @@ import {
 	POLICY_IR_SCHEMA_VERSION,
 } from "@hobo/policy";
 
-// public-contract: stable exported contract literal
 export const POLICY_PACK_ENGINE_ID = "hobo.contracts/policy-pack@0.1.0";
 
 export type PolicyEffect =

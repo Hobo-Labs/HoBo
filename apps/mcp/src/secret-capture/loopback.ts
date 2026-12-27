@@ -17,10 +17,8 @@ const PAGE_PATH = /^\/capture\/(cap_[A-Za-z0-9_-]{22})$/u;
 export type LoopbackAnswer = Readonly<{ status: number; body: JsonValue }>;
 
 export interface LoopbackCaptureHandlers {
-	/** The page for an open ticket, or undefined when it is not open. */
 	page(ticketId: string, nonce: string): string | undefined;
 	takeAddress(launchCode: string): string | undefined;
-	/** A form's submission: `token` from the fragment, `sealed` as sent. */
 	submit(
 		ticketId: string,
 		token: string,
@@ -29,7 +27,6 @@ export interface LoopbackCaptureHandlers {
 }
 
 export interface LoopbackCapturePage {
-	/** `http://127.0.0.1:<port>` */
 	readonly origin: string;
 	close(): Promise<void>;
 }
@@ -174,7 +171,6 @@ export async function startLoopbackCapturePage(
 			});
 		}),
 	);
-	// A malformed request is dropped; nothing about it is logged.
 	server.on("clientError", (_error, socket) => socket.destroy());
 	await new Promise<void>((resolve, reject) => {
 		server.once("error", reject);
@@ -183,9 +179,7 @@ export async function startLoopbackCapturePage(
 			resolve();
 		});
 	});
-	// The page must not keep the MCP server alive after its input ends.
 	server.unref();
-	// SAFETY: a server listening on a TCP port reports an AddressInfo.
 	const { port } = server.address() as AddressInfo;
 	origin = `http://127.0.0.1:${port}`;
 	return {

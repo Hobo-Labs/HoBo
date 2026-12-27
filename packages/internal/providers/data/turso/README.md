@@ -139,6 +139,8 @@ All offline; nothing contacts Turso.
 Not established: behaviour against a remote Turso database or `sqld` over the
 network, and the real rows Turso bills.
 
+The package `typecheck` covers every file under `test/`.
+
 ## Gates
 
 - **TypeScript:** `pnpm --filter @hobo/data-turso run build`.

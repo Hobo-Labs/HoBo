@@ -9,7 +9,6 @@ import {
 	validSandboxDomainPattern,
 } from "./sandbox-domains.js";
 
-/** The ledger owns the trusted per-lease limit and validates the current session. */
 export interface SandboxEgressLedger {
 	reserveSandboxEgress(sandboxId: string, bytes: number): Promise<boolean>;
 }
@@ -30,11 +29,7 @@ const defaultMaxResponseBytes = 4 * 1024 * 1024;
 const functionMaxBytes = 4 * 1024 * 1024;
 const vmMaxBytes = 1024 * 1024 * 1024;
 const maxHeaderBytes = 16 * 1024;
-// A server can reply as soon as it receives the declared bytes, slightly before
-// the source reports EOF. Bound that wait so a stalled client cannot hold a VM.
 const uploadEofGraceMs = 1_000;
-// This is an application meter, not a guarantee of Vercel's billed egress:
-// it cannot measure TLS, DNS, retries, or bytes sent before the proxy receives them.
 const requestOverheadBytes = 4096;
 const blockedHeaders = new Set([
 	"connection",
@@ -58,7 +53,6 @@ const allowedMethods = new Set([
 	"OPTIONS",
 ]);
 
-/** Accept only globally routable IPv4; IPv6 and special-use ranges fail closed. */
 export function isPublicIpv4(address: string): boolean {
 	if (isIP(address) !== 4) return false;
 	const parts = address.split(".").map(Number);
@@ -203,7 +197,6 @@ async function boundedResponse(
 	});
 }
 
-/** HTTPS with a previously verified DNS address pinned through the TLS handshake. */
 export const nodeSandboxEgressTransport: SandboxEgressTransport = (input) =>
 	new Promise((resolve, reject) => {
 		const request = httpsRequest(
@@ -235,7 +228,6 @@ export const nodeSandboxEgressTransport: SandboxEgressTransport = (input) =>
 					status !== 205 &&
 					status !== 304;
 				if (!bodyAllowed) incoming.resume();
-				// SAFETY: IncomingMessage yields Uint8Array chunks, which are valid Web stream chunks.
 				const body = bodyAllowed
 					? (Readable.toWeb(incoming) as ReadableStream<Uint8Array>)
 					: null;
@@ -267,7 +259,6 @@ export const nodeSandboxEgressTransport: SandboxEgressTransport = (input) =>
 		})();
 	});
 
-/** Stop waiting at the absolute deadline; late failures remain observed. */
 async function beforeDeadline<T>(
 	operation: Promise<T>,
 	signal: AbortSignal,
@@ -293,7 +284,6 @@ async function beforeDeadline<T>(
 	});
 }
 
-/** Process only metadata already verified by defineSandboxProxy. */
 export function createVerifiedSandboxEgressHandler(options: {
 	teamId: string;
 	projectId: string;
@@ -301,12 +291,9 @@ export function createVerifiedSandboxEgressHandler(options: {
 	ledger: SandboxEgressLedger;
 	resolve?: (hostname: string) => Promise<string[]>;
 	transport?: SandboxEgressTransport;
-	/** Function responses are capped at 4 MiB. A dedicated VM may use larger limits. */
 	transportMode?: "function" | "sandbox-vm";
 	maxRequestBytes?: number;
-	/** Trusted per-response limit. It never overrides the durable total quota. */
 	maxResponseBytes?: number;
-	/** Trusted absolute DNS + forwarding deadline, bounded to 15 minutes. */
 	timeoutMs?: number;
 }) {
 	const timeoutMs = options.timeoutMs ?? 120_000;
@@ -562,7 +549,6 @@ export function createVerifiedSandboxEgressHandler(options: {
 	};
 }
 
-/** Vercel verifies OIDC issuer, audience, signature and sandbox metadata first. */
 export function createSandboxEgressProxy(
 	options: Parameters<typeof createVerifiedSandboxEgressHandler>[0],
 ) {

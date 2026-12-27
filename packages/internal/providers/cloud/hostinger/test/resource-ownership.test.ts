@@ -67,7 +67,8 @@ const PRODUCTS: ReadonlyMap<string, OwnedProduct> = new Map([
 				databaseUser: "app",
 				websiteDomain: NAME,
 			},
-			seed: ({ databases }) => databases.set(`u123456/${NAME}`, { name: NAME }),
+			seed: ({ databases }) =>
+				databases.set(`u123456/u123456_${NAME}`, { name: `u123456_${NAME}` }),
 		},
 	],
 	[
@@ -206,6 +207,33 @@ describe("a resource HoBo has no record of", () => {
 	);
 });
 
+it("checks imports against the database name on the hosting account", async () => {
+	const account = fakeHostinger();
+	const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
+	const id = "u123456/u123456_app";
+	account.databases.set(id, { name: "u123456_app" });
+	const request = requestFor(
+		HOSTINGER_MYSQL_PRODUCT_ID,
+		{ owner: OWNER },
+		"app",
+	);
+	const short = parseResolveRequest({ ...request, imports: ["app"] });
+	for (const operation of ["read", "reconcile", "delete"] as const)
+		await expect(
+			resolver[operation]?.(short, account.transport),
+		).rejects.toMatchObject({ code: "RESOLVER_OWNERSHIP_UNPROVEN" });
+	expect(account.databases.has(id)).toBe(true);
+	const imported = parseResolveRequest({
+		...request,
+		imports: ["u123456_app"],
+	});
+	await expect(
+		resolver.reconcile(imported, account.transport),
+	).resolves.toMatchObject({ physicalId: id });
+	await resolver.delete(imported, account.transport);
+	expect(account.databases.has(id)).toBe(false);
+});
+
 it("leaves a customer's database in another account alone when the account changes", async () => {
 	const account = fakeHostinger();
 	const resolver = resolverFor(HOSTINGER_MYSQL_PRODUCT_ID);
@@ -213,7 +241,9 @@ it("leaves a customer's database in another account alone when the account chang
 		requestFor(HOSTINGER_MYSQL_PRODUCT_ID, { owner: OWNER }),
 		account.transport,
 	);
-	account.databases.set(`u654321/${NAME}`, { name: NAME });
+	account.databases.set(`u654321/u654321_${NAME}`, {
+		name: `u654321_${NAME}`,
+	});
 	const before = account.inventory();
 	const moved = requestFor(
 		HOSTINGER_MYSQL_PRODUCT_ID,
@@ -226,13 +256,13 @@ it("leaves a customer's database in another account alone when the account chang
 			resolver[operation](moved, account.transport),
 		).rejects.toMatchObject({
 			code: "RESOLVER_PRODUCT_UNSUPPORTED",
-			message: expect.stringContaining(`"u123456/${NAME}"`),
+			message: expect.stringContaining(`"u123456/u123456_${NAME}"`),
 		});
 	expect(account.inventory()).toBe(before);
 });
 
 describe("resources a customer bought and a deployment recorded", () => {
-	it("replaces and resets the recorded zone", async () => {
+	it("replaces and deletes only the authored record sets of the recorded zone", async () => {
 		const account = fakeHostinger();
 		account.zones.set(NAME, CUSTOMER_ZONE);
 		const resolver = resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID);
@@ -243,9 +273,44 @@ describe("resources a customer bought and a deployment recorded", () => {
 		await expect(
 			resolver.reconcile(request, account.transport),
 		).resolves.toMatchObject({ action: "update" });
-		expect(account.zones.get(NAME)).toEqual(AUTHORED_ZONE);
+		expect(account.zones.get(NAME)).toEqual([
+			...CUSTOMER_ZONE,
+			...AUTHORED_ZONE,
+		]);
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "noop" });
 		await resolver.delete(request, account.transport);
-		expect(account.zones.get(NAME)).toEqual([]);
+		expect(account.zones.get(NAME)).toEqual(CUSTOMER_ZONE);
+		await expect(
+			resolver.delete(request, account.transport),
+		).resolves.toBeUndefined();
+	});
+
+	it("preserves the case of a CAA reporting URL", async () => {
+		const account = fakeHostinger();
+		const zone = (path: string) => [
+			{
+				name: "@",
+				type: "CAA",
+				records: [{ content: `0 iodef "https://example.com/${path}"` }],
+			},
+		];
+		account.zones.set(NAME, zone("Report"));
+		const resolver = resolverFor(HOSTINGER_DNS_ZONE_PRODUCT_ID);
+		const request = requestFor(
+			HOSTINGER_DNS_ZONE_PRODUCT_ID,
+			{ owner: OWNER, physicalId: NAME },
+			NAME,
+			{ records: zone("report") },
+		);
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "update" });
+		expect(account.zones.get(NAME)).toEqual(zone("report"));
+		await expect(
+			resolver.reconcile(request, account.transport),
+		).resolves.toMatchObject({ action: "noop" });
 	});
 
 	it("sets up the recorded machine once", async () => {

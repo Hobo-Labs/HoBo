@@ -58,7 +58,7 @@ import {
 
 export type { ToolCallInput } from "./auth.js";
 
-// domain-view: the inert tool-call result; its wire form is McpToolCallResult
+// domain-view:
 export interface ToolCallResult {
 	readonly ok: boolean;
 	readonly tool: string;

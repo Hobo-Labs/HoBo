@@ -9,14 +9,6 @@ import {
 } from "./sandbox-runner-icu.js";
 import { ensureSandboxWorkdir } from "./sandbox-workdir.js";
 
-/**
- * Install and start exactly one ephemeral GitHub runner inside a fresh Sandbox VM.
- * The caller owns the sandbox lifecycle, durable intent, billing and recovery.
- * Never use this on a reused or persistent sandbox.
- */
-// Kept entirely constant: neither workflow data nor credentials are interpolated
-// into shell code. The tarball is extracted only after the pinned digest matches.
-// public-contract: the runner bootstrap contract verifies this exact preparation script.
 export const PREPARE_SANDBOX_RUNNER = `set -eu
 umask 077
 cd /vercel/sandbox
@@ -42,10 +34,6 @@ mkdir -m 700 .hobo-ci-home
 : > .hobo-ci-prepared
 `;
 
-// The JIT payload is consumed only inside the VM, never passed to the Vercel
-// command API in argv or environment. The mkdir provides an in-VM one-shot
-// guard; the caller must still use durable external fencing for ambiguous calls.
-// public-contract: the runner bootstrap contract verifies this exact single-use start script.
 export const START_SANDBOX_RUNNER = `set -eu
 umask 077
 cd /vercel/sandbox
@@ -83,14 +71,12 @@ export interface SandboxRunnerBootstrapPort {
 	}): Promise<{ cmdId: string }>;
 }
 
-/** Use a specific session: a Sandbox handle may auto-resume after stop. */
 export function sandboxRunnerBootstrapPort(
 	session: Session,
 ): SandboxRunnerBootstrapPort {
 	return session;
 }
 
-/** Must finish successfully before requesting a GitHub JIT registration. */
 export async function prepareSandboxRunner(
 	sandbox: SandboxRunnerBootstrapPort,
 	fetcher: typeof fetch = fetch,
@@ -120,7 +106,6 @@ export async function prepareSandboxRunner(
 		throw new Error("sandbox runner preparation failed");
 }
 
-/** The caller must persist start intent before invoking this non-idempotent operation. */
 export async function startSandboxRunner(
 	sandbox: SandboxRunnerBootstrapPort,
 	encodedJitConfig: string,

@@ -62,7 +62,7 @@ export class ContractIrValidationError extends Error {
 	}
 }
 
-// domain-view: parsed producer/consumer edge; wire form is ContractEdge in data-models/contracts.proto.
+// domain-view:
 export interface ContractEdge {
 	kind: ContractEdgeKind;
 	producer: string;
@@ -71,7 +71,7 @@ export interface ContractEdge {
 	operation: string;
 }
 
-// domain-view: parsed boundary layout; wire form is RequiredShape in data-models/contracts.proto.
+// domain-view:
 const WIRE_LAYOUT_FIELD = "requiredShape";
 
 export interface RequiredLayout {
@@ -80,7 +80,7 @@ export interface RequiredLayout {
 	providedFields: string[];
 }
 
-// domain-view: parse-don't-validate boundary contract; wire form is BoundaryContract in data-models/contracts.proto.
+// domain-view:
 export interface BoundaryContract {
 	schemaVersion: typeof CONTRACT_IR_SCHEMA_VERSION;
 	id: string;
@@ -93,7 +93,7 @@ export interface BoundaryContract {
 	resilience?: ResilienceProfile;
 }
 
-// domain-view: single breaking-change fact; wire form is CompatibilityReason in data-models/contracts.proto.
+// domain-view:
 export interface CompatibilityReason {
 	code: string;
 	message: string;

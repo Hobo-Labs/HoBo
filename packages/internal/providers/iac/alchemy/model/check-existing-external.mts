@@ -32,7 +32,7 @@ try {
 			String.raw`dispatchVerified /\ disclosureVerified /\ checkSucceeded`,
 			String.raw`dispatchVerified /\ disclosureVerified /\ TRUE`,
 		],
-	];
+	] as const;
 	for (const [index, [guard, replacement]] of guards.entries()) {
 		if (model.split(guard).length !== 2) throw new Error("model guard changed");
 		check(

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const repo = process.env.BROKER_REQUEST_VERIFY_REPO ?? fileURLToPath(new URL("../../../..", import.meta.url));
-const cue = process.env.HOBO_CUE_BIN ?? join(repo, ".tools/cue/v0.18.1/cue");
+const cue = process.env.HOBO_CUE_BIN ?? "cue";
 const schema = readFileSync(join(repo, "packages/internal/economics/broker/data-models/yard_placement.cue"), "utf8");
 const dir = mkdtempSync(join(tmpdir(), "hobo-request-schema-mutants-"));
 const yard = { request_id: "y", selection_mode: "compatible", requested_shape: { regions: [], require: [], prefer: [], properties_json: "{}" }, bindle_manifest_hash: "h", bindle_requirements_hash: "h", allow_generation_requested: false };

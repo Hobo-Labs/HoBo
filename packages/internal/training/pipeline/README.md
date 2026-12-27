@@ -18,7 +18,11 @@ start/end times, status) whose attributes follow the OpenInference semantic
 conventions (`openinference.span.kind`, `input.value`/`input.mime_type`,
 `output.value`/`output.mime_type`). W3C trace context propagates end to end:
 an inbound `traceparent` is joined (`parseTraceContext`/`formatTraceparent`),
-and every span handle exposes the `traceparent` to hand downstream.
+and every span handle exposes the `traceparent` to hand downstream. Only
+traceparent version `00` is accepted. A remote parent is not a span of the
+trajectory, so spans started without a local parent keep an empty
+`parentSpanId`. `assembleTrajectory` requires exactly one root and counts any
+span whose parent is not in the set as a root.
 
 Finished spans leave through the `SpanExporterPort`;
 `createInMemorySpanExporter` collects them for tests and assembly.
@@ -30,6 +34,12 @@ the generated `Trajectory` wire shape (`@hobo/core`
 is a closed loop. `trajectoryCapturedEvent` wraps the result as a
 `training.TrajectoryCaptured` fact riding the same `training.*` family as
 `promotionEventNames`, with the trajectory's traceparent on `meta`.
+
+The generated `OpenInferenceSpan` has no status field, so assembly writes the
+span status into the `otel.status_code` and `otel.status_message` attributes.
+The `reward` passed to `assembleTrajectory` only records what was known at
+capture time. `@hobo/training-agentv` computes the authoritative reward when it
+grades the trajectory.
 
 Honest scope: this package emits span *records* through a port — no OTel SDK
 dependency and no bundled network exporter. A real OTLP/OpenInference exporter

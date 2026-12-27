@@ -375,3 +375,5 @@ reads a clock: the runner is recorded, and the clock is an argument.
 refusal. The assignments that must never compile are written out in comments
 there, so widening `ArtifactPayload` means deleting an explanation rather than
 quietly succeeding.
+
+The package `typecheck` covers every file under `test/`.
