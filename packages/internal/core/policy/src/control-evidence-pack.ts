@@ -1,15 +1,3 @@
-/**
- * Control→evidence packs (ADR-0146, realizing ADR-0060 §4's "frameworks are
- * declarative control→evidence packs"): a typed join declaring which HoBo
- * evidence satisfies which control of a recognized framework, plus a coverage
- * evaluator. Vocabulary aligns with OSCAL's component-definition /
- * control-implementation shapes (docs/standards/oscal.md) WITHOUT depending
- * on OSCAL schemas — ADR-0144 posture: inspired by / maps to, never depends
- * on. HoBo exports evidence; it does not run an attestation program
- * (governance-planes scope).
- */
-
-// public-contract: control-evidence pack schema id consumers pin.
 import {
 	isJsonObject,
 	isJsonString,
@@ -109,14 +97,12 @@ function parseControlEvidenceRef(
 	);
 }
 
-/** Parse-don't-validate boundary for untrusted pack documents. */
 export function parseControlEvidencePack(
 	value: JsonValue,
 ): ControlEvidencePack {
 	if (!isJsonObject(value) || value === null) {
 		throw new ControlEvidenceParseError("pack must be an object");
 	}
-	// SAFETY: assertion required at this I/O or test boundary.
 	const input = value as JsonObject;
 	if (input.schema !== CONTROL_EVIDENCE_PACK_SCHEMA) {
 		throw new ControlEvidenceParseError(
@@ -152,7 +138,6 @@ export function parseControlEvidencePack(
 		}
 		if (
 			!isJsonString(control.status) ||
-			// SAFETY: assertion required at this I/O or test boundary.
 			!STATUSES.has(control.status as ControlStatus)
 		) {
 			throw new ControlEvidenceParseError(
@@ -172,15 +157,12 @@ export function parseControlEvidencePack(
 			controlId,
 			title: control.title,
 			evidence: Object.freeze(evidence),
-			// SAFETY: assertion required at this I/O or test boundary.
 			status: control.status as ControlStatus,
 		});
 	});
 	return Object.freeze({
 		schema: CONTROL_EVIDENCE_PACK_SCHEMA,
-		// SAFETY: assertion required at this I/O or test boundary.
 		framework: input.framework as string,
-		// SAFETY: assertion required at this I/O or test boundary.
 		version: input.version as string,
 		controls: Object.freeze(controls),
 	});
@@ -191,7 +173,6 @@ export interface ControlCoverageReport {
 	readonly framework: string;
 	readonly total: number;
 	readonly satisfied: number;
-	/** satisfied / total, 0..1 */
 	readonly coverage: number;
 	readonly missing: readonly {
 		readonly controlId: string;

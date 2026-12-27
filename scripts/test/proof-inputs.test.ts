@@ -8,7 +8,15 @@ import { after, before, describe, it } from "node:test";
 import { changedSince, proofInputsVerdict } from "../ci/proof-inputs.mts";
 import { readsLiveTree } from "../lib/live-tree.mts";
 
-readsLiveTree("**/package.json");
+readsLiveTree(
+	"**/package.json",
+	"packages/**/{model,proof}/**",
+	"packages/**/contracts/pacts/*.{json,mts}",
+	"packages/internal/economics/{calculator,backend-routing}/data-models/*.cue",
+	"packages/internal/economics/calculator/src/_generated/cue/data_models/types.ts",
+	"packages/internal/core/sdk/src/grant-window.ts",
+	".agents/skills/verify-*/**",
+);
 
 const SHA = "a".repeat(40);
 const lane = (sha = SHA) => ({

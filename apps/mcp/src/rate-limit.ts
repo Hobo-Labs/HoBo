@@ -2,31 +2,19 @@ import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 
 import type { AuthContext, McpPrincipal } from "./auth.js";
 
-// S3-06 — per-principal / per-tenant backpressure at the tool-call boundary
-// (NFR-019). A token bucket (burst capacity + steady refill) plus an optional
-// hard call quota over a fixed window, keyed by (tenant, principal). It is
-// applied in server.callTool BEFORE dispatch, so a flooding principal is
-// throttled with a typed MCP_RATE_LIMITED result + an audited throttle fact,
-// while a control principal in the same window is unaffected.
-//
-// Time is a PARAMETER, never wall-clock: check({ ..., now }) is a pure function
-// of the injected clock value, so the limiter is fully deterministic in tests.
-
 export const MCP_TOOL_CALL_THROTTLED = "mcp.ToolCallThrottled";
 export const MCP_RATE_LIMIT_EVENTS_SCHEMA_VERSION = "hobo.mcp-events/v1";
 export const MCP_RATE_LIMITED_CODE = "MCP_RATE_LIMITED";
 
 export type RateLimitReason = "ok" | "rate" | "quota";
 
-// domain-view: the fixed-window call quota; its wire form is McpQuota in
-// data-models/mcp.proto.
+// domain-view:
 export interface Quota {
 	readonly limit: number;
 	readonly windowMs: number;
 }
 
-// domain-view: the token-bucket + quota policy; its wire form is
-// McpRateLimitPolicy in data-models/mcp.proto.
+// domain-view:
 export interface RateLimitPolicy {
 	readonly capacity: number;
 	readonly refillTokens: number;
@@ -34,9 +22,7 @@ export interface RateLimitPolicy {
 	readonly quota?: Quota;
 }
 
-// domain-view: the limiter's per-call decision; its wire form is
-// McpRateLimitDecision in data-models/mcp.proto. `reason` is the typed
-// backpressure signal: "rate" (bucket empty) or "quota" (window cap hit).
+// domain-view:
 export interface RateLimitDecision {
 	readonly allowed: boolean;
 	readonly key: string;
@@ -46,9 +32,7 @@ export interface RateLimitDecision {
 	readonly quotaRemaining: number;
 }
 
-// domain-view: the audited throttle fact; its wire form is
-// McpToolCallThrottledEvent in data-models/mcp.proto. A credential-audit sibling
-// of AuthDecisionEvent, carrying the never-compact retention.
+// domain-view:
 export interface RateLimitEvent {
 	readonly id: string;
 	readonly type: typeof MCP_TOOL_CALL_THROTTLED;
@@ -86,11 +70,6 @@ export function rateLimitKey(tenant: string, principal: McpPrincipal): string {
 	return `${tenant}::${principal.kind}:${principal.id}`;
 }
 
-/**
- * A deterministic per-(tenant, principal) token-bucket + quota limiter. Refill
- * is lazy and computed from the elapsed injected time, so no timers are used and
- * two identical call sequences at identical clock values decide identically.
- */
 export function createRateLimiter(policy: RateLimitPolicy): RateLimiter {
 	return createBuckets(policy);
 }
@@ -216,7 +195,6 @@ function createBuckets(policy: RateLimitPolicy) {
 	};
 }
 
-/** Build the audited throttle fact for a refused call. */
 export function createThrottleEvent(input: {
 	tool: string;
 	auth: { subject: string; tenant: string; principal: McpPrincipal };

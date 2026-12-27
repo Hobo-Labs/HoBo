@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- SAFETY: this provider boundary checks the project, deployment, alias, and health response fields before use. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof */
 import { readBoundedJsonResponse } from "./bounded-json-response.js";
 import type { ReleaseProvider } from "./release-controller.js";
 

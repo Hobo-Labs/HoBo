@@ -13,8 +13,6 @@ export const file_turbo_ci: GenFile = /*@__PURE__*/
   fileDesc("Cg50dXJib19jaS5wcm90bxIOaG9iby5jaS52ZXJjZWwiMQoLVHVyYm9DaVBsYW4SEAoIdGFza19pZHMYASADKAkSEAoIcnVuX2FyZ3MYAiADKAliBnByb3RvMw");
 
 /**
- * Ephemeral local execution plan, derived from Turbo's resolved task graph.
- *
  * @generated from message hobo.ci.vercel.TurboCiPlan
  */
 export type TurboCiPlan = Message<"hobo.ci.vercel.TurboCiPlan"> & {

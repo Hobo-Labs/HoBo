@@ -6,6 +6,7 @@ import {
 	continuityViolations,
 	readCadence,
 } from "@hobo/bindles";
+import { ciEventSinkFromEnv } from "@hobo/ci-gh-actions";
 import { describe, expect, it } from "vitest";
 import relay, {
 	RELAY_REPAIR_SCHEDULE,
@@ -15,11 +16,6 @@ import relay, {
 	relayConfigService,
 } from "../src/bindle.js";
 import { RELAY_QUEUE_TOPICS } from "../src/relay-queue.js";
-
-// The relay's HoBo declaration (`src/bindle.ts`) against the relay itself: the
-// platform configuration Vercel reads (`vercel.json`), the entry files, and the
-// settings the deployed code reads. A name changed on one side and not the
-// other fails here.
 
 const packageUrl = new URL("../", import.meta.url);
 const text = (path: string) => readFileSync(new URL(path, packageUrl), "utf8");
@@ -43,7 +39,6 @@ interface PlatformConfig {
 	readonly crons?: readonly { readonly schedule: string }[];
 }
 
-// SAFETY: vercel.json is this package's own committed platform configuration.
 const platform = JSON.parse(text("vercel.json")) as PlatformConfig;
 
 const kinds = Object.fromEntries(
@@ -144,9 +139,6 @@ describe("the declaration is not deployed code", () => {
 		];
 		expect(files.length).toBeGreaterThan(2);
 		for (const file of files) expect(text(file), file).not.toMatch(importsIt);
-		// The build Vercel runs compiles `src` without it, so it needs neither
-		// @hobo/bindles nor @hobo/data-postgres (devDependencies here).
-		// SAFETY: tsconfig.json is this package's own committed configuration.
 		const build = JSON.parse(text("tsconfig.json")) as {
 			readonly exclude?: readonly string[];
 		};
@@ -189,7 +181,6 @@ describe("the declaration and the platform configuration agree", () => {
 			steps: RELAY_RESOURCES.steps,
 			usage: RELAY_RESOURCES.usage,
 		});
-		// Every send names a topic from RELAY_QUEUE_TOPICS, never a literal.
 		const sources = readdirSync(new URL("src/", packageUrl))
 			.filter((name) => name.endsWith(".ts") && name !== "bindle.ts")
 			.map((name) => text(`src/${name}`));
@@ -213,7 +204,6 @@ describe("the declaration and the platform configuration agree", () => {
 			topic: "hobo-ci",
 		});
 		expect(RELAY_REPAIR_SCHEDULE.name).toBe(RELAY_RESOURCES.schedule);
-		// The cadence is declared on the schedule itself, where the planner reads it.
 		expect(
 			readCadence(relay.resources[RELAY_RESOURCES.schedule]?.annotations ?? []),
 		).toBe(RELAY_REPAIR_SCHEDULE.cron);
@@ -227,7 +217,6 @@ describe("the declaration and the platform configuration agree", () => {
 				},
 			});
 		}
-		// A cron entry would be a second, unauthenticated way to run the repair.
 		for (const cron of platform.crons ?? []) {
 			expect(cron.schedule).toBe(RELAY_REPAIR_SCHEDULE.cron);
 		}
@@ -240,8 +229,6 @@ describe("the declared settings and the deployed code agree", () => {
 		"HOBO_CI_FLEET_VERDICT_SERVING",
 		"HOBO_CI_FLEET_VERDICT_DAILY_BLOCK_MINUTES",
 	];
-	// Every HOBO_CI_* and CRON_SECRET name the deployed code mentions: the
-	// sources the queue and HTTP entries reach through their imports.
 	const SETTING =
 		/\b(?:HOBO_CI_[A-Z0-9_]+|CRON_SECRET|DATABASE_URL(?:_UNPOOLED)?)\b/gu;
 	const reached = new Set<string>();
@@ -265,6 +252,16 @@ describe("the declared settings and the deployed code agree", () => {
 		[...reached].flatMap((file) => text(file).match(SETTING) ?? []),
 	);
 
+	const eventReceiver = "HOBO_CI_EVENTS_URL";
+
+	it("passes its environment to the event sink, which reads the receiver", () => {
+		expect(text("src/entry.ts")).toContain("ciEventSinkFromEnv(process.env)");
+		expect(
+			ciEventSinkFromEnv({ [eventReceiver]: "https://events.example" }).sink,
+		).toBeDefined();
+		expect(ciEventSinkFromEnv({}).sink).toBeUndefined();
+	});
+
 	it("reaches the stateless composition and reads no database URL", () => {
 		expect(reached).toContain("src/stateless-composition.ts");
 		expect([...read].filter((name) => name.startsWith("DATABASE_URL"))).toEqual(
@@ -272,8 +269,8 @@ describe("the declared settings and the deployed code agree", () => {
 		);
 	});
 
-	it("declares exactly the active settings mentioned by the deployed code", () => {
-		expect([...read].sort()).toEqual(
+	it("declares exactly the active settings the deployed code reads", () => {
+		expect([...new Set([...read, eventReceiver])].sort()).toEqual(
 			[...Object.keys(relayConfig.fields), ...retired].sort(),
 		);
 	});
@@ -288,7 +285,6 @@ describe("the declared settings and the deployed code agree", () => {
 		const secrets = fields
 			.filter(([, field]) => field.sensitivity === "sensitive")
 			.map(([name]) => name);
-		// A name that says what it holds is a secret here too.
 		for (const [name, field] of fields) {
 			if (/TOKEN|SECRET|KEY|PASSWORD|DATABASE_URL/u.test(name))
 				expect(field.sensitivity, name).toBe("sensitive");
@@ -301,7 +297,6 @@ describe("the declared settings and the deployed code agree", () => {
 				"HOBO_CI_SANDBOX_PROXY_TOKEN_KEY",
 			]),
 		);
-		// A secret is never a value set at deploy time.
 		for (const [name, field] of fields)
 			expect(field.source === "camp-value", name).toBe(
 				field.sensitivity === "public",
@@ -317,7 +312,6 @@ describe("relay continuity", () => {
 				CONTINUITY_KINDS.has(resource.kind),
 			);
 		expect(continuityViolations(relay)).toEqual([]);
-		// GitHub is the source of truth: nothing in the relay is copied.
 		for (const policy of policies.values())
 			expect(policy).toMatchObject({ onLoss: "rebuild", standbys: 0 });
 	});

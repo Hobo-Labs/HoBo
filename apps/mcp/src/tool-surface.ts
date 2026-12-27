@@ -7,12 +7,10 @@ import {
 
 type CanonicalVerb = (typeof CANONICAL_VERBS)[number];
 
-// public-contract: S3-01 — the MCP tool surface is DERIVED from @hobo/cli's CANONICAL_VERBS, not hand-maintained. Every tool maps 1:1 to a canonical CLI verb and dispatches
 export const MCP_TOOL_PORT = "hobo:mcp";
-// public-contract: MCP tool dispatch verb for CLI parity.
 export const MCP_TOOL_CALL_VERB = "call";
 
-// domain-view: the required-capability triple; its wire form is
+// domain-view:
 export interface CapabilityScope {
 	readonly port: string;
 	readonly resource: string;
@@ -29,7 +27,7 @@ export const TOOL_INPUT_SCHEMA = {
 	additionalProperties: false,
 } as const;
 
-// domain-view: one derived MCP tool descriptor; its wire form is
+// domain-view:
 export interface ToolDescriptor {
 	readonly name: string;
 	readonly verb: string;

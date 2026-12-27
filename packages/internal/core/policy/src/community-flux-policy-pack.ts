@@ -1,8 +1,3 @@
-/**
- * Deny community Flux for control-plane, secrets, residency-constrained,
- * and hostile-code workloads. Orbit/Git preview is not a waiver.
- */
-// public-contract: policy pack id Gatekeeper and Matching pin.
 export const COMMUNITY_FLUX_POLICY_PACK_ID = "hobo.policy.community-flux/v1";
 
 export interface CommunityFluxPolicyPack {

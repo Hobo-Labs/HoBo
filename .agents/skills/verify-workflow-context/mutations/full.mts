@@ -26,7 +26,7 @@ const cases: readonly (readonly [string, readonly Edit[]])[] = [
 			],
 			[
 				"src/workflow.ts",
-				"!isDeepStrictEqual(startedFact.args, cloneAsJson(args))",
+				"!isDeepStrictEqual(started.args, cloneAsJson(args))",
 				"false",
 				1,
 				0
@@ -45,7 +45,7 @@ const cases: readonly (readonly [string, readonly Edit[]])[] = [
 			],
 			[
 				"src/workflow.ts",
-				"startedFact.workflowName !== def.name",
+				"started.workflowName !== def.name",
 				"false",
 				1,
 				0

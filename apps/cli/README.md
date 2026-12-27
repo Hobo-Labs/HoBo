@@ -1934,18 +1934,7 @@ contacting the provider or deploying. The [CD guide](./CD.md#delivery-as-code)
 describes archive fallback, the synthetic emulator's aggregate limit, and the
 authorization still required before production dispatch.
 
-The Vercel fixture helper (`src/vercel-deploy-provider.ts`,
-`createVercelDeployProvider({ fixtureArtifact: true, token })`, which
-`selectIacProvider` never picks) deploys first, with one
-`POST /v13/deployments`. Only when Vercel refuses that because the project
-does not exist (404 `not_found`, "Project not found") does it create the project
-with `POST /v9/projects` and deploy once more. A 409 there whose `error.code` is
-`conflict` means it was made meanwhile, and a refusal of the deployment after it
-names that 409's reason (the reason cut at 200 characters, the note kept whole,
-and the refusal's own text cut to leave it room); any other 409 is a refusal
-like any other. So its first deploy from an account that has never seen the
-project deploys instead of failing, and a deploy to an existing project is one
-request. Any other refusal, or a second one, is a `VercelApiError` carrying
+A Vercel request that is refused throws a `VercelApiError` carrying
 Vercel's status, `error.code` and `error.message`. A response body can echo the
 request, and the executor keeps an error's message, so the error's `message` and
 `apiMessage` have the token, and anything bearer- or credential-shaped, replaced
@@ -1978,16 +1967,11 @@ body that is not JSON is named by a fixed reason, `response body was not JSON`,
 and nothing of the body is quoted (a runtime's JSON error quotes its start, cut
 short). A token that holds whitespace, or a control, format or other default-ignorable
 character (CR, LF and NUL among them), is refused when the client is made,
-before any request, by an error that does not quote it. A credential binding's
-scope needs `POST` on `/v13/deployments`, and `POST` on `/v9/projects` for that
-first deploy; it needs no `GET` on the project.
+before any request, by an error that does not quote it.
 
-The project is created in the scope `teamId` names, or in the token's own scope
-when there is no `teamId`. Vercel answers "Project not found" for a project that
-lives only in another scope, so a missing `teamId`, or a wrong one the token can
-still deploy to, does not fail: it creates a second project of that name there
-and deploys to it. Set `teamId` (`createVercelClient({ token, teamId })`, or the
-helper's `teamId`) for a project that lives in a team. `selectIacProvider`, and
+Set `teamId` (`createVercelClient({ token, teamId })`) for a project that lives
+in a team: without it a request is in the token's own scope, and Vercel answers
+"Project not found" for a project that lives only in another scope. `selectIacProvider`, and
 so `hobo up`'s Vercel resolver plane, reads it from `VERCEL_TEAM_ID`, beside
 `VERCEL_TOKEN`, else from `VERCEL_ORG_ID`, the Vercel CLI's name for
 it, when that is a team id. The CLI writes a personal account's id
@@ -1999,19 +1983,14 @@ team. A bare `team_`, with nothing after it, names neither, and is refused
 before anything is sent, with an error that names `VERCEL_ORG_ID`. So is a
 `VERCEL_TEAM_ID` that is not a canonical `team_…` id — a slug or a name: the
 resolvers compare it with the canonical `accountId` Vercel returns, so a slug
-would read as a different team on every later read, after a create succeeded. Every entry
-point (`createVercelClient` and `createVercelDeployProvider` too) takes a team
+would read as a different team on every later read, after a create succeeded. `createVercelClient` takes a team
 id trimmed, and takes an empty or blank one as none: with none, the deploy and
 any create are in the token's own scope. The resolver plane's project lookups
 and creates carry that `teamId`. A run whose credentials
 come from OpenSesame (`HOBO_MCP_HANDSHAKE=opensesame`) keeps them too: the
 relaunched `hobo` starts from `@hobo/secrets-opensesame`'s allowlisted
 environment, and `VERCEL_TEAM_ID` and `VERCEL_ORG_ID`, team or account ids and
-not credentials, are on that allowlist. The helper's outputs say what happened:
-`projectCreated` is `"true"` when this deployment created the project and
-`"false"` otherwise, and `scope` is the `teamId`, or `"token-default"` when
-there is none: the scope Vercel gives a request with no `teamId`, which for a
-team's token need not be a personal account.
+not credentials, are on that allowlist.
 
 **Non-secret project configuration.** `createVercelClient().setProjectEnv`
 sets a name-to-value map on a project for one environment: one
@@ -2653,13 +2632,16 @@ runs the same check before it starts and names that resource with
 3. a cloud credential accepted by the composition → the exact-resource
    resolver plane (Cloudflare with a token and account ID, else Vercel).
 
-The committed hello-bindle upload helpers require explicit `fixtureArtifact:true`
-and are never selected by environment. Their teardown performs native deletion
-and an independent absence read; missing receipts and uncertain deletion refuse.
-Existence alone reports content drift rather than claiming verified artifact identity.
-The Vercel helper sends no `target` for a preview, which is how Vercel's API asks
-for one. `test/live-hello-bindle.test.ts` runs both helpers against real accounts
-when an operator selects it; see the
+The Cloudflare hello-bindle helper requires explicit `fixtureArtifact:true`.
+Its teardown checks a receipt, deletes the Worker and verifies absence.
+A Worker’s existence alone cannot establish which artifact is deployed.
+
+The Vercel test uses the client directly. It creates a fresh project,
+uploads the inline files as a preview by omitting `target`, and waits for
+`READY`. The upload, cleanup and absence check use the ID returned by
+creation. If creation is unconfirmed, the test leaves the project alone.
+An operator can select `test/live-hello-bindle.test.ts` to run these checks
+against real accounts. See the
 [live provider matrix](../../docs/reference/live-provider-matrix.md).
 
 ### Fail-closed refusals (`ResolverIacError`, each with a `remediation`)
@@ -2688,6 +2670,36 @@ metadata lands under a reserved `hobo.resolver.` namespace:
 `…productId`, `…contract`, `…action`, `…physicalId`, and `…diagnostics` (a JSON array, present
 only when the resolver emitted any). A resolver output inside that namespace is
 refused rather than shadowed.
+
+### One project, one id
+
+`hobo up` saves a project id in `.hobo/project.json`; commit it. A moved, renamed or
+cloned project keeps its id and its resources. HoBo also notes in
+`<HoBo home>/projects/<id>` which folder on this machine deployed an id last, and
+`up`, `down`, `erase` and `import` refuse, without changing anything, when:
+
+| Code | What HoBo found | What to do |
+| --- | --- | --- |
+| `HOBO_PROJECT_COPIED` | Another folder holds the same id: elsewhere in this git checkout, or the folder that deployed it last when that is not a clone of this repository | Delete `.hobo/project.json` in the copy; its next `hobo up` gives it an id of its own |
+| `HOBO_PROJECT_ID_LOST` | This folder was deployed, but its file is gone | Restore the file; the message names the id |
+| `HOBO_PROJECT_ID_UNCOMMITTED` | The CI checkout lacks the current id in HEAD (Yard deployments outside trials) | Run `hobo up` once locally and commit the file |
+| `HOBO_PROJECT_ID_MISSING` | Resources are recorded under the folder name | `hobo import` |
+
+Two folders are clones when their git `origin` is the same or, if one has no
+`origin`, when they share the first commit. The CD and CI projects that HoBo ships
+are one project in every installation.
+
+Only the owning account can import a deployment recorded under a folder name.
+If it has a hosting budget, resolve the reservation with its Yard supervisor
+before assigning a new id. Otherwise, `hobo import` gives the project its
+id and prints the owner mark to set on each of them (`ownerMark` with `--json`). It
+changes no resource. `hobo up` refuses a resource that still has the old mark. A
+resource whose provider keeps no marks can be named in `HOBO_IMPORT_RESOURCES`. IaC state named after the folder is
+refused with `HOBO_IMPORT_FOLDER_NAMED_ESTATE`.
+
+HoBo cannot tell a copied repository from a clone when both keep the id and the
+copy is deployed from a machine that never deployed the original, under the same
+tenant. Delete the file when you start a project from a copy.
 
 ### HONEST SCOPE (resolver deploy lane)
 
@@ -2723,8 +2735,10 @@ refused rather than shadowed.
   write on what they create and require back before a change or delete. It also
   carries the `physicalId` of the last recorded apply of the same product, until
   a recorded destroy clears it. An id the resolver reported as `unproven` is kept
-  under `hobo.resolver.unproven` and never pinned. A deployment id is the project folder's name, so
-  two projects with the same folder name under one tenant share an owner.
+  under `hobo.resolver.unproven` and never pinned. The deployment id is the project id in
+  `.hobo/project.json` ("Project id" in the
+  [commands README](../../packages/internal/core/commands/README.md#project-id)),
+  so two projects never share an owner, whatever their folders are called.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.

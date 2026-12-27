@@ -1,4 +1,4 @@
-/* oxlint-disable unicorn/no-thenable -- SAFETY: exercise an untrusted thenable without invoking its accessor. */
+/* oxlint-disable unicorn/no-thenable */
 import { runInNewContext } from "node:vm";
 import { clone, create } from "@bufbuild/protobuf";
 import fc from "fast-check";

@@ -42,7 +42,7 @@ const cases: readonly (readonly [string, string, string])[] = [
 	],
 	[
 		"stale-line",
-		"event.type !== CONNECTION_EVENTS.Revoked && event.seq <= existing.seq",
+		"event.type !== CONNECTION_EVENTS.Revoked &&\n\t\t\tcompareSequences(sequence(event.seq), sequence(existing.seq)) <= 0",
 		"false"
 	],
 	[

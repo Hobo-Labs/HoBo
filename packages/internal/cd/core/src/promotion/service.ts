@@ -89,6 +89,7 @@ import type {
 	PromotionService,
 	PromotionTickOptions,
 	Refusal,
+	RollbackReviews,
 	RolloutId,
 	SetId,
 	SetResolver,
@@ -322,6 +323,12 @@ type CrossedContract = Readonly<{
 	resumes: boolean;
 }>;
 
+type SettledContract = Readonly<{
+	promotionId: string;
+	state: ContractState;
+	alone: boolean;
+}>;
+
 function crossesContract(crossed: CrossedContract): Refusal {
 	const { campId, targetSetId, migrationId, promotionId, state, safeSetId } =
 		crossed;
@@ -374,6 +381,8 @@ const UNCLAIMED: CampClaim = {
 	run: () => Promise.reject(new CampClaimNeeded()),
 	release: () => Promise.resolve(),
 };
+
+const READ_ONLY: CampClaim = { ...UNCLAIMED, run: (read) => read() };
 
 function contended(campId: CampId, contention: CampContention): ReasonRecord {
 	return contention.state === "held"
@@ -500,7 +509,8 @@ function isDriverOnly(request: PromotionRecord): boolean {
 }
 
 type PromotionWithPreviews = PromotionService &
-	PreviewEnvironments & {
+	PreviewEnvironments &
+	RollbackReviews & {
 		readonly releasePreviews:
 			| ReturnType<typeof createReleasePreviews>
 			| undefined;
@@ -2134,7 +2144,7 @@ export function createPromotionService(
 		if (!migrationId) return "not-contracted";
 		const campId = asCamp(progress.campId);
 		const state = await readContract(campId, migrationId, ctx, claim);
-		if (state === "contracted")
+		if (state === "contracted" && claim !== READ_ONLY)
 			await appendStep(view, campId, STEP.contracted, migrationId, ctx, claim);
 		return state;
 	}
@@ -2243,18 +2253,13 @@ export function createPromotionService(
 		return [...migrations.values()];
 	}
 
-	async function crossedContract(
+	async function contractsOf(
 		campId: CampId,
-		targetSetId: string,
 		all: readonly PromotionView[],
 		ctx: CdContext,
 		claim: CampClaim,
-		settled?: Readonly<{
-			promotionId: string;
-			state: ContractState;
-			alone: boolean;
-		}>,
-	): Promise<CrossedContract | undefined> {
+		settled?: SettledContract,
+	) {
 		const migrations = await migrationRuns(campId, all);
 		if (migrations.length === 0) return undefined;
 		const sets = await setsOf(campId);
@@ -2306,11 +2311,35 @@ export function createPromotionService(
 					follows: followersOf(sets, binding.since, carriers, copies).surely,
 				});
 		}
+		return { campId, sets, all, contracts, settled };
+	}
+
+	type ContractSnapshot = Awaited<ReturnType<typeof contractsOf>>;
+
+	function followedContracts(
+		known: ContractSnapshot,
+		targetSetId: string,
+	): readonly string[] {
+		if (!known) return [];
+		const { contracts } = known;
+		return contracts
+			.filter(
+				({ state, follows }) => state === "contracted" && follows(targetSetId),
+			)
+			.map(({ migrationId }) => migrationId);
+	}
+
+	async function crossedContract(
+		known: ContractSnapshot,
+		targetSetId: string,
+	): Promise<CrossedContract | undefined> {
+		if (!known) return undefined;
+		const { campId, sets, all, contracts, settled } = known;
 		const crossed = contracts
-			.reverse()
 			.filter(
 				({ follows, own }) => !follows(targetSetId) && (!settled?.alone || own),
-			);
+			)
+			.reverse();
 		const named =
 			crossed.find(({ state }) => state === "contracted") ?? crossed[0];
 		if (!named) return undefined;
@@ -2581,21 +2610,18 @@ export function createPromotionService(
 				: await settle(view, progress, ctx, claim);
 		if (contract === "waiting") return false;
 		const all = restored || applied === undefined ? [] : await views();
-		const crossed =
+		const known =
 			restored || applied === undefined
 				? undefined
-				: await crossedContract(
-						campId,
-						holdsCamp ? (current?.predecessorSetId ?? "") : "",
-						all,
-						ctx,
-						claim,
-						{
-							promotionId: view.promotionId,
-							state: contract,
-							alone: !holdsCamp,
-						},
-					);
+				: await contractsOf(campId, all, ctx, claim, {
+						promotionId: view.promotionId,
+						state: contract,
+						alone: !holdsCamp,
+					});
+		const crossed = await crossedContract(
+			known,
+			holdsCamp ? (current?.predecessorSetId ?? "") : "",
+		);
 		if (holdsCamp && crossed && crossed.state !== "contracted") {
 			const { migrationId, promotionId } = crossed;
 			await appendStep(
@@ -2864,6 +2890,15 @@ export function createPromotionService(
 			const opened = await openDelta(delta, ctx, claim);
 			if (!opened.ok) return opened;
 		}
+		const known = await contractsOf(campId, await views(), ctx, claim);
+		const crossed = await crossedContract(known, target.setId);
+		if (crossed) {
+			const refusal = crossesContract(crossed);
+			await claim.run(() =>
+				d.desired.reject(asDelta(delta.deltaId), refusal.reasons, ctx),
+			);
+			return refusal;
+		}
 		const verdict = await d.gate.evaluate(
 			{
 				intent: "rollback",
@@ -2872,6 +2907,7 @@ export function createPromotionService(
 				resolved: after,
 				windows: [],
 				current,
+				followedContracts: followedContracts(known, target.setId),
 			},
 			ctx,
 		);
@@ -3663,6 +3699,20 @@ export function createPromotionService(
 			);
 		},
 
+		async reviewRollback({ campId, toSetId }, ctx) {
+			const known = await contractsOf(campId, await views(), ctx, READ_ONLY);
+			const crossed = await crossedContract(known, toSetId);
+			if (crossed)
+				return {
+					safe: false,
+					...(crossed.safeSetId && { safeSetId: asSet(crossed.safeSetId) }),
+				};
+			return {
+				safe: true,
+				followedContracts: followedContracts(known, toSetId),
+			};
+		},
+
 		async rollback(input, ctx) {
 			const request = Object.freeze({ ...input });
 			if (request.idempotencyKey === "")
@@ -3922,22 +3972,17 @@ export function createPromotionService(
 				const oldTraffic =
 					rollout && !rail ? (current?.predecessorSetId ?? "") : "";
 				const asked = keepsSet ? oldTraffic : targetSetId || oldTraffic;
-				const crossed =
+				const known =
 					asked === ""
 						? undefined
-						: await crossedContract(request.campId, asked, all, ctx, claim);
+						: await contractsOf(request.campId, all, ctx, claim);
+				const crossed = await crossedContract(known, asked);
 				if (crossed && !keepsSet) return crossesContract(crossed);
 				const keepsTraffic =
 					oldTraffic !== "" &&
 					(asked === oldTraffic
 						? crossed
-						: await crossedContract(
-								request.campId,
-								oldTraffic,
-								all,
-								ctx,
-								claim,
-							)) !== undefined;
+						: await crossedContract(known, oldTraffic)) !== undefined;
 				const executionToken = randomUUID();
 				const executions = (await readStream(d.store, claimStream)).filter(
 					(event) =>

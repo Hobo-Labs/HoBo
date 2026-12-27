@@ -44,10 +44,8 @@ function heldChannel() {
 function handOff(see: (line: string) => void): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 		emitProgress: see,
-		// SAFETY: the preparation reads only progress and these output flags.
 		flags: { json: false, quiet: false } as CommandRunInput["flags"],
 	};
-	// SAFETY: the preparation reads only progress and these output flags.
 	return {
 		action: "up",
 		projectDir: "/box/project",
@@ -92,7 +90,6 @@ describe("EVAL store choice: a handed-off run asks, never assumes", () => {
 			expect(all).toContain(`${store}:`);
 		expect(all).toMatch(/secure owner form/u);
 		expect(all).not.toMatch(/INFISICAL_PROJECT_ID|OP_VAULT_ID/u);
-		// Each store says HoBo sets up its own access; nothing by hand.
 		expect(all).not.toMatch(/Create Identity|Issue token|create a token/u);
 		expect(all).not.toMatch(LOOPBACK);
 	});
@@ -282,7 +279,6 @@ describe("EVAL store choice: Bitwarden Secrets Manager through its API, from any
 				shown.push(line);
 			}),
 			{
-				// The owner chose Bitwarden; the environment provides its sign-in.
 				env: {
 					...ids,
 					HOBO_SECRET_STORE: "bitwarden",
@@ -408,7 +404,6 @@ describe("EVAL store choice: Bitwarden with only the owner's API key", () => {
 	});
 });
 
-/** Vercel's device grant, approved at once. */
 function vercelOnly(): typeof fetch {
 	return async (input) => {
 		const url = String(input);

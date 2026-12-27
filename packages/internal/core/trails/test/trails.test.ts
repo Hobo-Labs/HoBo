@@ -52,7 +52,6 @@ describe("HoBo Trails", () => {
 		expect(handle.bindleConfigRequired).toBe(false);
 		expect(handle.canMigrate.evidence.continuousDefault).toBe(true);
 		expect(handle.canMigrate.evidence.bindleConfigRequired).toBe(false);
-		// Public handle never exposes foreign plane / dual fixture objects.
 		expect("plane" in handle).toBe(false);
 		const progress = activateIdentityContinuousFromMatching({ handle });
 		expect(progress.bindleConfigRequired).toBe(false);
@@ -76,7 +75,6 @@ describe("HoBo Trails", () => {
 		expect(result.history.length).toBeGreaterThan(0);
 		expect(result.identityProgress?.migrationPresent).toBe(true);
 		expect(result.identityProgress?.handsOff).toBe(true);
-		// Idempotent re-run does not duplicate history checksums
 		const again = fx.runner.run(fx.appTrail);
 		expect(again.history.length).toBe(result.history.length);
 	});
@@ -97,7 +95,6 @@ describe("HoBo Trails", () => {
 	});
 
 	it("fail-closed when dual id sorts after validation/cutover alphabetically", () => {
-		// Without phase wiring, Kahn would run cutover-gate before z-data-dual.
 		const trail = defineTrail({
 			id: "app.late-dual",
 			version: "1.0.0",
@@ -114,7 +111,6 @@ describe("HoBo Trails", () => {
 					progressive: true,
 				},
 				{
-					// Lexicographically after validation-oracle and cutover-gate.
 					id: "z-data-dual",
 					kind: "continuous-dual-data",
 					dependsOn: ["schema-v1"],
@@ -131,7 +127,6 @@ describe("HoBo Trails", () => {
 		const ordered = orderTrailSteps(composeTrailWithRecipes(trail).steps).map(
 			(s) => s.id,
 		);
-		// Dual work before validation/cutover regardless of id sort order.
 		const dualIdx = ordered.indexOf("z-data-dual");
 		const valIdx = ordered.indexOf("validation-oracle");
 		const cutIdx = ordered.indexOf("cutover-gate");
@@ -228,7 +223,6 @@ describe("HoBo Trails", () => {
 			target: "prod",
 			junctionHealthy: false,
 		});
-		// can-trail blocks before run
 		const plan = runner.plan(trail);
 		expect(plan.canTrail.ok).toBe(false);
 		expect(

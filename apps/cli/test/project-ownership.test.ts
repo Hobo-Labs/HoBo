@@ -212,6 +212,41 @@ describe("a deployment another account owns", () => {
 		expect(await localDeploymentHidden(p.cwd)).toBe(false);
 	});
 
+	it("refuses cloud teardown of a folder-named deployment without disclosing its resources to another account", async () => {
+		const p = await project();
+		await p.signIn("alice");
+		const scope = await projectScope(p.cwd);
+		const stream = "deployment:shop";
+		const { store } = p.runtime;
+		expect(await holdDeployment(store, "shop", scope)).toBe("held");
+		await store.append(
+			stream,
+			[
+				{
+					type: "deployment.Imported",
+					data: {
+						deploymentId: "shop",
+						bindleHash: `sha256:${"0".repeat(64)}`,
+						resources: ["sessions"],
+					},
+				},
+			],
+			{ expectedSeq: 1, tenant: scope.tenant, actor: scope.actor },
+		);
+		const before = await collectStream(store, stream);
+		expect(await p.run("down")).toMatchObject({
+			ok: false,
+			code: "HOBO_PROJECT_ID_MISSING",
+			data: { recordedAs: "shop", resources: ["sessions"] },
+		});
+		await p.signIn("bob");
+		const refused = await p.run("down");
+		expect(refused.ok).toBe(false);
+		expect(JSON.stringify(refused)).not.toContain("sessions");
+		expect(await collectStream(store, stream)).toEqual(before);
+		expect(await p.recorded()).toBe(0);
+	});
+
 	it("gives a budgeted `hobo down` the same warning for a hidden and an absent deployment", async () => {
 		const owned = await project();
 		await owned.signIn("alice");

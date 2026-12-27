@@ -1,8 +1,5 @@
 package hobo
 
-// CUE constraints for the Yard control-plane kernel (S2-01) and Planner (S2-02)
-// wire records. One constraint per protobuf message in cloud.proto.
-
 #CloudPlanObjective: "min-cost" | "maximize-credits"
 
 #ResourceIntent: {
@@ -16,9 +13,6 @@ package hobo
 	objective:   string & !=""
 	placement?:  #PlacementCriteria
 }
-
-// ---- E19: placement-constraint vocabulary (HoBo-native; KubeFleet semantics
-// cited, shapes native — no Kubernetes types, ADR-0107 non-goal).
 
 #PlacementPropertySelector: {
 	key:    string & !=""
@@ -79,28 +73,23 @@ package hobo
 	reason:       string & !=""
 }
 
-// Anything that reads as a secret value rather than a locator. Realization
-// parameters are provider-native configuration, so a credential-shaped key
-// there would put material into a content-addressed plan.
 #CloudCredentialKeyPattern: "(?i)(secret|password|token|credential|private[_-]?key|api[_-]?key)"
 
 #MatchDecided: {
-	deploymentId:       string & !=""
-	resource:           string & !=""
-	winner:             string & !=""
-	providerId:         string & !=""
-	port:               string & !=""
-	specificity:        uint
-	ranking:            [...#RankedCandidate]
-	rejectedCandidates: [...#RejectedCandidate]
-	tie:                bool
-	catalogContentHash: string & !=""
-	objective:          #CloudPlanObjective
-	region?:            string
-	rationale:          string
-	financialRouting:   #FinancialRoutingDisclosure
-	// ADR-0157 Yard binding authority. Absent means no Yard constrained the
-	// decision, never "any product will do".
+	deploymentId:           string & !=""
+	resource:               string & !=""
+	winner:                 string & !=""
+	providerId:             string & !=""
+	port:                   string & !=""
+	specificity:            uint
+	ranking:                [...#RankedCandidate]
+	rejectedCandidates:     [...#RejectedCandidate]
+	tie:                    bool
+	catalogContentHash:     string & !=""
+	objective:              #CloudPlanObjective
+	region?:                string
+	rationale:              string
+	financialRouting:       #FinancialRoutingDisclosure
 	productId?:             string & !=""
 	appliedRows?:           [...string & !=""]
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
@@ -127,20 +116,14 @@ package hobo
 }
 
 #ResourcePlan: {
-	name:          string & !=""
-	port:          string & !=""
-	provider:      string & !=""
-	deps:          [...string]
-	strategy?:     string
-	region?:       string
-	deploymentId?: string
-	// The offering this node resolves to. A deployment driver keys its resolver
-	// lookup on it; absent means "not decided here" and the driver fails closed
-	// rather than inferring a product from the port (ADR-0144).
-	productId?: string & !=""
-	// Provider-native realization parameters. Locators only, never values: a
-	// credential-shaped key is rejected, matching the parse boundary that builds
-	// the Yard binding rows these are merged from.
+	name:                   string & !=""
+	port:                   string & !=""
+	provider:               string & !=""
+	deps:                   [...string]
+	strategy?:              string
+	region?:                string
+	deploymentId?:          string
+	productId?:             string & !=""
 	realizationParameters?: {[!~#CloudCredentialKeyPattern]: string}
 	nonPortableRows?:       [...string & !=""]
 }
@@ -180,8 +163,6 @@ package hobo
 	manifestIndexDigest: string
 }
 
-// provider.Approved fact body: only approved providers are matchable by the
-// Planner; registration alone leaves a provider held.
 #ProviderApprovedRecord: {
 	providerId:  string & !=""
 	approvedBy?: string & !=""
@@ -197,9 +178,6 @@ package hobo
 	version:    #CapabilityVersionId
 	reason:     #CapabilityDecisionReason
 }
-
-// ---- S2-03a/b: Orchestrator + ResourceActor FSM + Executor constraints ----
-// One constraint per new protobuf message in cloud.proto.
 
 #ResourceActorState: "Pending" | "Planning" | "Provisioning" | "Provisioned" |
 	"Updating" | "Failed" | "ReconciliationRequired" | "Compensating" | "Destroying" | "Destroyed"
@@ -414,8 +392,6 @@ package hobo
 	resources:       [...#ReopenedResource]
 }
 
-// ---- S3-04: CredentialAudit projection constraints (one per protobuf message) ----
-
 #CredentialAuditScope: {
 	port:     string & !=""
 	resource: string & !=""
@@ -452,7 +428,6 @@ package hobo
 	revokeCount:   uint
 }
 
-// Continuous Delivery plane records
 #ResolvedDeploymentSetRecord: {
 	schema_version:         string
 	set_id:                 string
@@ -505,8 +480,6 @@ package hobo
 	deadline:       string
 	obligation_id:  string
 }
-
-// ---- E21: TopologyView app-graph read model constraints ----
 
 #TopologyNode: {
 	id:                           string & !=""

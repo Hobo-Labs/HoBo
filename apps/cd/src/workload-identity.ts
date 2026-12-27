@@ -11,10 +11,8 @@ import {
 import type { TrustedVault } from "@hobo-labs/core";
 import { z } from "zod";
 
-// public-contract: the owner store entry holding the CD workload Infisical identity id.
 export const CD_WORKLOAD_IDENTITY_ENTRY = "HOBO_CD_WORKLOAD_IDENTITY_ID";
 
-// public-contract: the run-scoped vault entry carrying HoBo.CD's store coordinates from the owner's store session to the prebuilt build hobo cd up bundles them into.
 export const CD_STORE_COORDINATES_HANDOFF = "HOBO_CD_STORE_COORDINATES";
 
 const INFISICAL_CLOUD = "https://app.infisical.com";
@@ -47,7 +45,6 @@ export function cdStoreCoordinatesText(
 
 export type CdDeployEnvironment = "preview" | "production";
 
-// public-contract: the Vercel environment in the CD workload identity's OIDC subject; cd-vercel opens the journal only there.
 export const CD_DEPLOY_ENVIRONMENT: CdDeployEnvironment = "production";
 
 export function vercelProjectTrust(

@@ -8,37 +8,20 @@ import {
 } from "@hobo/data-cqrs";
 import { auditText } from "../audit/text.js";
 
-// The CredentialAudit projection (S3-04 — ai-native-agent-auth.md §6.2/§6.8). It
-// folds the identity/token/session event families into a queryable audit of
-// grant → use → revoke, correlated by `correlationId`, so "which agent reached
-// which resource as which user, when" is always answerable. It is a read-model
-// fold (rebuildable-from-zero — the log is authoritative), and its streams are
-// NEVER compacted (NFR-018 retention floor): a compaction pass over an audit
-// stream drops nothing, so pre-floor events survive for the full retention window.
-
-// The never-compact retention descriptor. Duplicated locally (identical to
-// @hobo/identity's CREDENTIAL_AUDIT_RETENTION) so the read-model does not need an
-// inward cloud → identity dependency edge — cloud depends only on
-// core/bindles/data/events.
 export const CREDENTIAL_AUDIT_RETENTION = Object.freeze({
 	class: "security-audit",
 	neverCompact: true,
 	streamPolicy: "retain-token-identity-session-audit",
 });
 
-// NFR-018 retention floor: audit facts are retained at least this long. Seven
-// years (2555 days) mirrors the credential-audit-projection technical proof.
 export const CREDENTIAL_AUDIT_RETENTION_FLOOR_DAYS = 2555;
 export const CREDENTIAL_AUDIT_RETENTION_FLOOR_MS =
 	CREDENTIAL_AUDIT_RETENTION_FLOOR_DAYS * 24 * 60 * 60 * 1000;
 
-// The identity/token/session event types the audit folds (data-plane.md event
-// catalog). The prefixes classify a stream as a never-compact audit stream.
 export const CREDENTIAL_AUDIT_EVENTS = Object.freeze({
 	IdentityIssued: "identity.Issued",
 	IdentityRotated: "identity.Rotated",
 	IdentityRevoked: "identity.Revoked",
-	/** Continuous identity migration plane (never-compact). */
 	MigrationStarted: "identity.MigrationStarted",
 	DualLinked: "identity.DualLinked",
 	ShadowVerified: "identity.ShadowVerified",
@@ -58,9 +41,7 @@ export const CREDENTIAL_AUDIT_EVENTS = Object.freeze({
 	ConnectionTokenIssued: "connection.TokenIssued",
 	ConnectionRevoked: "connection.Revoked",
 	ConnectionNeedsReauth: "connection.NeedsReauth",
-	/** ADR-0027 secretless-first config resolution (refs only). */
 	ConfigResolved: "config.Resolved",
-	/** ADR-0027 residual secret access (version-id; never plaintext). */
 	SecretAccessed: "secret.Accessed",
 } as const);
 
@@ -81,16 +62,14 @@ export function isCredentialAuditEvent(event: EventEnvelope): boolean {
 
 export type CredentialGrantStatus = "granted" | "used" | "revoked";
 
-// The audited (port, resource, action) scope; wire form in cloud.proto.
-// domain-view: parse-don't-validate derived type of CredentialAuditScope.
+// domain-view:
 export interface CredentialAuditScope {
 	port: string;
 	resource: string;
 	action: string;
 }
 
-// The per-grant lifecycle fold (grant -> use -> revoke); wire form in cloud.proto.
-// domain-view: parse-don't-validate derived type of CredentialGrantAudit.
+// domain-view:
 export interface CredentialGrantAudit {
 	grantId: string;
 	svidSubject?: string;
@@ -104,37 +83,29 @@ export interface CredentialGrantAudit {
 	useCount: number;
 }
 
-// An ordered step in a correlation's credential timeline; wire form in cloud.proto.
-// domain-view: parse-don't-validate derived type of CredentialAuditTimelineEntry.
+// domain-view:
 export interface CredentialAuditTimelineEntry {
 	seq: number;
 	type: string;
 	grantId?: string;
 }
 
-// domain-view: the CredentialAudit read-model row, one per correlationId. Its
-// wire form is CredentialAuditRecord in data-models/cloud.proto.
+// domain-view:
 export interface CredentialAuditRow {
 	correlationId: string;
 	grants: Record<string, CredentialGrantAudit>;
 	identityIds: string[];
 	sessionIds: string[];
-	/** First-class Connection ids observed on this correlation chain. */
 	connectionIds: string[];
-	/** Config field names resolved on this correlation (refs only). */
 	configNames: string[];
-	/** Secret refs accessed on this correlation (never values). */
 	secretValueRefs: string[];
-	/** Continuous identity migration ids observed on this correlation. */
 	migrationIds: string[];
 	timeline: CredentialAuditTimelineEntry[];
 	grantCount: number;
 	useCount: number;
 	revokeCount: number;
-	/** Count of config.Resolved / secret.Accessed events (audit). */
 	configResolveCount: number;
 	secretAccessCount: number;
-	/** Count of identity.Migration* events folded. */
 	migrationEventCount: number;
 }
 
@@ -189,7 +160,6 @@ const auditedHandlers = (
 	);
 
 function correlationKey(event: EventEnvelope): string {
-	// SAFETY: `const data = event.data as` is required at this I/O or test boundary.
 	const data = event.data as
 		| { correlationId?: string; grantId?: string }
 		| undefined;
@@ -261,7 +231,6 @@ function foldMigrationEvent(
 	row: CredentialAuditRow | undefined,
 	event: EventEnvelope,
 ): CredentialAuditRow {
-	// SAFETY: `const data = event.data as { migrationId?: string };` is required at this I/O or test boundary.
 	const data = event.data as { migrationId?: string };
 	const next = base(row, correlationKey(event));
 	noteMigration(next, data.migrationId);
@@ -322,7 +291,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 			[CREDENTIAL_AUDIT_EVENTS.MigrationCompensated]: (row, event) =>
 				foldMigrationEvent(row, event),
 			[CREDENTIAL_AUDIT_EVENTS.TokenGranted]: (row, event) => {
-				// SAFETY: `const data = event.data as {` is required at this I/O or test boundary.
 				const data = event.data as {
 					grantId: string;
 					svidSubject?: string;
@@ -347,7 +315,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConnectionCreated]: (row, event) => {
-				// SAFETY: `const data = event.data as { connectionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { connectionId: string };
 				const next = base(row, correlationKey(event));
 				noteConnection(next, data.connectionId);
@@ -358,7 +325,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConnectionAuthorized]: (row, event) => {
-				// SAFETY: `const data = event.data as { connectionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { connectionId: string };
 				const next = base(row, correlationKey(event));
 				noteConnection(next, data.connectionId);
@@ -369,7 +335,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConnectionTokenIssued]: (row, event) => {
-				// SAFETY: `const data = event.data as {` is required at this I/O or test boundary.
 				const data = event.data as {
 					connectionId: string;
 					grantId?: string;
@@ -389,7 +354,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConnectionRevoked]: (row, event) => {
-				// SAFETY: `const data = event.data as { connectionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { connectionId: string };
 				const next = base(row, correlationKey(event));
 				noteConnection(next, data.connectionId);
@@ -400,7 +364,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConnectionNeedsReauth]: (row, event) => {
-				// SAFETY: `const data = event.data as { connectionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { connectionId: string };
 				const next = base(row, correlationKey(event));
 				noteConnection(next, data.connectionId);
@@ -411,12 +374,9 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.TokenUsed]: (row, event) => {
-				// SAFETY: `const data = event.data as { grantId: string };` is required at this I/O or test boundary.
 				const data = event.data as { grantId: string };
 				const next = base(row, correlationKey(event));
 				const g = grant(next, data.grantId);
-				// A use before a grant is folded as an anomaly-tolerant "used" status;
-				// the timeline preserves ordering for the security reviewer either way.
 				if (g.status !== "revoked") g.status = "used";
 				g.usedAt = event.ts;
 				g.useCount += 1;
@@ -429,7 +389,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.TokenRevoked]: (row, event) => {
-				// SAFETY: `const data = event.data as { grantId: string; reason?: string };` is required at this I/O or test boundary.
 				const data = event.data as { grantId: string; reason?: string };
 				const next = base(row, correlationKey(event));
 				const g = grant(next, data.grantId);
@@ -445,7 +404,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.SessionStarted]: (row, event) => {
-				// SAFETY: `const data = event.data as { sessionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { sessionId: string };
 				const next = base(row, correlationKey(event));
 				if (!next.sessionIds.includes(data.sessionId)) {
@@ -458,7 +416,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.SessionRevoked]: (row, event) => {
-				// SAFETY: `const data = event.data as { sessionId: string };` is required at this I/O or test boundary.
 				const data = event.data as { sessionId: string };
 				const next = base(row, correlationKey(event));
 				if (!next.sessionIds.includes(data.sessionId)) {
@@ -471,7 +428,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.ConfigResolved]: (row, event) => {
-				// SAFETY: `const data = event.data as {` is required at this I/O or test boundary.
 				const data = event.data as {
 					name?: string;
 					valueRef?: string;
@@ -490,7 +446,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 				return next;
 			},
 			[CREDENTIAL_AUDIT_EVENTS.SecretAccessed]: (row, event) => {
-				// SAFETY: `const data = event.data as {` is required at this I/O or test boundary.
 				const data = event.data as {
 					name?: string;
 					valueRef?: string;
@@ -498,7 +453,6 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 					grantId?: string;
 					plaintextPresent?: boolean;
 				};
-				// Fail closed in fold if an event claims plaintext (conformance).
 				if (data.plaintextPresent === true) {
 					throw new Error(
 						"CredentialAudit: secret.Accessed claimed plaintextPresent",
@@ -527,16 +481,9 @@ export const credentialAuditProjection: Projection<CredentialAuditRow> =
 export interface CompactionResult {
 	retained: EventEnvelope[];
 	droppedCount: number;
-	// True when no credential-audit event was removed (NFR-018 never-compact).
 	auditPreserved: boolean;
 }
 
-/**
- * A compaction pass over a stream that respects the never-compact retention floor
- * (NFR-018). Credential-audit events (identity/token/session families) are never
- * dropped; only non-audit events older than the retention floor are compactable.
- * A test can therefore prove pre-floor audit events survive a compaction pass.
- */
 export function compactCredentialAuditStream(
 	events: readonly EventEnvelope[],
 	options: { now?: number; retentionFloorMs?: number } = {},
@@ -547,7 +494,7 @@ export function compactCredentialAuditStream(
 	const auditTotal = events.filter(isCredentialAuditEvent).length;
 
 	const retained = events.filter((event) => {
-		if (isCredentialAuditEvent(event)) return true; // never compacted
+		if (isCredentialAuditEvent(event)) return true;
 		return now - Date.parse(event.ts) <= floorMs;
 	});
 

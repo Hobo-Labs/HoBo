@@ -89,7 +89,6 @@ const NAMED = { neon, d1 } as const;
 interface DefinitionSpec {
 	readonly id: string;
 	readonly providerId: string;
-	/** Merged into the semantics; `implementsProfiles` defaults to Postgres. */
 	readonly semantics?: JsonObject;
 }
 
@@ -99,7 +98,6 @@ const resolve = (spec: keyof typeof NAMED | DefinitionSpec) =>
 		: definition(
 				spec.id,
 				spec.providerId,
-				// SAFETY: `semantics({` is required at this I/O or test boundary.
 				semantics({
 					productId: spec.id.split("/")[0] ?? spec.id,
 					implementsProfiles: POSTGRES_CLAIM,
@@ -109,7 +107,6 @@ const resolve = (spec: keyof typeof NAMED | DefinitionSpec) =>
 
 interface Ask {
 	readonly requirement?: JsonObject;
-	/** Built from Bindle-declared requirements instead of a parsed one. */
 	readonly fromBindle?: Parameters<
 		typeof capabilityRequirementFromBindleRequirements
 	>[0];
@@ -118,10 +115,8 @@ interface Ask {
 
 function match(ask: Ask) {
 	const requirement = ask.fromBindle
-		? // SAFETY: `? capabilityRequirementFromBindleRequirements(ask.fromBindle as never)` is required at this I/O or test boundary.
-			capabilityRequirementFromBindleRequirements(ask.fromBindle)
+		? capabilityRequirementFromBindleRequirements(ask.fromBindle)
 		: parseCapabilityRequirement(
-				// SAFETY: `(ask.requirement ?? {` is required at this I/O or test boundary.
 				(ask.requirement ?? {
 					requiredProfiles: [
 						{ profileId: "data.postgres/v1", versionRange: ">=1" },
@@ -160,7 +155,6 @@ describeConcern("profile-aware matching", {
 						remediationCode: outcome.remediation.code,
 					};
 		},
-		/** Registration order must decide nothing — neither ranking nor hash. */
 		isOrderIndependent: (ask: Ask) => {
 			const forward = match(ask);
 			const reverse = match({
@@ -173,7 +167,6 @@ describeConcern("profile-aware matching", {
 				forward.catalogHash === reverse.catalogHash
 			);
 		},
-		/** A conformance result is part of the catalog's identity. */
 		catalogHashesDiffer: (
 			a: readonly (keyof typeof NAMED | DefinitionSpec)[],
 			b: readonly (keyof typeof NAMED | DefinitionSpec)[],
@@ -182,16 +175,10 @@ describeConcern("profile-aware matching", {
 			profileCatalogHash(b.map(resolve), profiles),
 
 		bindleRequirement: (input: JsonObject) =>
-			// SAFETY: `capabilityRequirementFromBindleRequirements(input as never) ?? null,` is required at this I/O or test boundary.
 			capabilityRequirementFromBindleRequirements(input as never) ?? null,
-		/** Semantics without an executor is a refusal, not a warning. */
 		parseDefinition: (spec: DefinitionSpec) => resolve(spec).id,
 	}),
 });
-
-// --- Yard binding rows (ADR-0157) -------------------------------------------
-// Rows are a hard filter in front of the ADR-0151 gate sequence. They remove
-// candidates; they never reorder survivors and never rescue a gated candidate.
 
 const pooled = definition(
 	"neon.pooled-postgres/v1",
@@ -204,8 +191,6 @@ const pooled = definition(
 	}),
 );
 
-// Provider-coherent with the Yard, but semantically ineligible: it exists to
-// prove a row cannot admit a candidate another gate refuses.
 const neonSqlite = definition(
 	"neon.sqlite-shim/v1",
 	"neon",
@@ -313,10 +298,6 @@ describe("yard binding rows in profile matching", () => {
 	});
 
 	it("carries the row's provider-native realization parameters onto the outcome", () => {
-		// The configuration half of a Yard binding (ADR-0157): the row selects the
-		// product, these parameterize how it is realized in this Yard. Without
-		// this, a Yard could say "use this product" but not "configured this way",
-		// which is the mapping an ops manager actually writes.
 		const outcome = matchCapabilityRequirement({
 			resourceName: "db",
 			requirement: postgresRequirement,
@@ -338,8 +319,6 @@ describe("yard binding rows in profile matching", () => {
 			instanceClass: "db.r6g.large",
 			replicas: 2,
 		});
-		// Provider-native parameters make the Yard non-portable, and the scorer
-		// must be able to name WHICH row did it, not merely that something did.
 		expect(outcome.nonPortableRows).toEqual([
 			"data.postgres/v1|neon.pooled-postgres|",
 		]);
@@ -359,15 +338,11 @@ describe("yard binding rows in profile matching", () => {
 		});
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		// Absent, not an empty object: "this Yard added no provider-native
-		// configuration" and "it added an empty one" are different claims.
 		expect("realizationParameters" in outcome).toBe(false);
 		expect("nonPortableRows" in outcome).toBe(false);
 	});
 
 	it("refuses two rows that disagree on the same realization parameter", () => {
-		// Rows are a set, so there is no precedence rule to appeal to. Picking one
-		// silently would make realization depend on iteration order.
 		expect(() =>
 			matchCapabilityRequirement({
 				resourceName: "db",
@@ -452,7 +427,6 @@ describe("yard binding rows in profile matching", () => {
 			backupWindow: "03:00-04:00",
 			replicas: 2,
 		});
-		// Authoring order must not change the realization.
 		expect(reversed.realizationParameters).toEqual(
 			forward.realizationParameters,
 		);
@@ -475,13 +449,10 @@ describe("yard binding rows in profile matching", () => {
 		});
 		expect(outcome.ok).toBe(true);
 		if (!outcome.ok) return;
-		// Only rows for a profile this requirement names are applied, and they are
-		// recorded in canonical order so the audit trail is order-independent.
 		expect(outcome.appliedRows).toEqual([
 			"data.postgres/v1|neon.claimable-postgres|",
 			"data.postgres/v1|neon.pooled-postgres|",
 		]);
-		// No row pinned connectivity, so no complete resolution fact is emitted.
 		expect(outcome.bindingResolved).toBeUndefined();
 	});
 
@@ -564,8 +535,6 @@ describe("yard binding rows in profile matching", () => {
 			policy,
 			nowMs: NOW,
 			yard: yardContext([
-				// Deliberately authored lowest-ranked first: if rows influenced
-				// ordering at all, `neon.pooled-postgres` would surface first.
 				{ profile: "data.postgres/v1", productId: "neon.pooled-postgres" },
 				{ profile: "data.postgres/v1", productId: "neon.claimable-postgres" },
 			]),
@@ -573,8 +542,6 @@ describe("yard binding rows in profile matching", () => {
 		expect(withoutRows.ok && withRows.ok).toBe(true);
 		if (!withoutRows.ok || !withRows.ok) return;
 		const survivors = new Set(withRows.ranking);
-		// Every surviving candidate keeps its relative position from the
-		// unconstrained ranking — rows subtract, they never promote.
 		expect(withRows.ranking).toEqual(
 			withoutRows.ranking.filter((id) => survivors.has(id)),
 		);
@@ -736,7 +703,6 @@ describe("yard binding rows in profile matching", () => {
 			"neon.pooled-postgres/v1",
 			"neon.stale-postgres/v1",
 		]);
-		// The admitted candidate still failed its own gate; the row did not save it.
 		expect(outcome.rejections.map((r) => r.code)).toContain(
 			"PROFILE_INCOMPATIBLE",
 		);
@@ -808,8 +774,6 @@ describe("yard binding rows in profile matching", () => {
 		});
 		expect(baseline.ok && emptyYard.ok).toBe(true);
 		if (!baseline.ok || !emptyYard.ok) return;
-		// The Yard scopes the catalog to its own provider, while the catalog hash
-		// and ranking of the remaining provider's candidates remain stable.
 		expect(emptyYard.ranking).toEqual(baseline.ranking);
 		expect(emptyYard.rejections).toEqual(
 			baseline.rejections.filter(
@@ -843,8 +807,6 @@ describe("yard binding rows in profile matching", () => {
 		]);
 	});
 
-	// The companion to the rejected-shape case above: Yard bindings must not
-	// widen the *accepted* outcome either, when no Yard supplies rows at all.
 	it("keeps the accepted outcome shape unchanged when no Yard supplies rows", () => {
 		const outcome = matchCapabilityRequirement({
 			resourceName: "db",

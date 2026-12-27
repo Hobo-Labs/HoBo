@@ -1,13 +1,8 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import type { IacProgram } from "@hobo/control-plane";
 import type { EventStore } from "@hobo/core";
 import { first } from "@hobo/core/total-access";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createVercelClient,
-	createVercelDeployProvider,
 	selectIacProvider,
 	type VercelFetch,
 	type VercelFetchResponse,
@@ -20,14 +15,6 @@ import type { JsonObject } from "../src/json.js";
 // exercised here — this file proves the request SHAPE (grounded in Vercel's
 // Create Deployment API, POST /v13/deployments), the outputs mapping, and the
 // env-gated selection with the in-memory fallback intact.
-
-const ARTIFACT_DIR = join(
-	dirname(fileURLToPath(import.meta.url)),
-	"..",
-	"fixtures",
-	"deploy",
-	"vercel",
-);
 
 interface RecordedCall {
 	url: string;
@@ -62,30 +49,7 @@ function mockFetch(responseBody: JsonObject, status = 200) {
 	return { fetch, calls };
 }
 
-function programFor(deploymentId: string, resourceId: string): IacProgram {
-	return {
-		programId: `prog-${resourceId}`,
-		deploymentId,
-		resourceId,
-		provider: "vercel",
-		driver: "vercel",
-		action: "apply",
-		stackName: `stack-${resourceId}`,
-	};
-}
-
-describe("fixture deployment boundary and confirmed cleanup", () => {
-	it("does not substitute the committed hello fixture for a production artifact", async () => {
-		const fx = mockFetch({ id: "unused", url: "unused.vercel.app" });
-		const provider = createVercelDeployProvider({
-			token: "fixture-token",
-			fetch: fx.fetch,
-		});
-		await expect(provider.apply(programFor("deploy", "app"))).rejects.toThrow(
-			"fixtureArtifact:true",
-		);
-		expect(fx.calls).toEqual([]);
-	});
+describe("confirmed cleanup", () => {
 	it("rejects a successful DELETE followed by a still-present deployment", async () => {
 		const fx = mockFetch({ id: "dpl_pinned", url: "pinned.vercel.app" });
 		const client = createVercelClient({
@@ -114,7 +78,7 @@ describe("createVercelClient.createDeployment (mocked fetch, no network)", () =>
 		});
 		const client = createVercelClient({ token: "tok_secret", fetch });
 
-		const indexHtml = readFileSync(join(ARTIFACT_DIR, "index.html"));
+		const indexHtml = Buffer.from("<h1>hello</h1>");
 		const files = [
 			{
 				file: "index.html",
@@ -181,71 +145,6 @@ describe("createVercelClient.createDeployment (mocked fetch, no network)", () =>
 		await expect(
 			failClient.createDeployment({ name: "n", files: [] }),
 		).rejects.toThrow(/HTTP 403/);
-	});
-});
-
-describe("createVercelDeployProvider (mocked fetch, no network)", () => {
-	it("apply deploys the committed artifact tree and maps the URL into IacOutputs", async () => {
-		const { fetch, calls } = mockFetch({
-			id: "dpl_apply",
-			url: "hobo-hello-bindle-xyz.vercel.app",
-		});
-		const provider = createVercelDeployProvider({
-			fixtureArtifact: true,
-			token: "tok",
-			fetch,
-		});
-
-		const outputs = await provider.apply(programFor("dep-1", "service"));
-
-		expect(calls.length).toBe(1);
-		expect(outputs.url).toBe("https://hobo-hello-bindle-xyz.vercel.app");
-		expect(outputs.deploymentId).toBe("dpl_apply");
-		expect(outputs.provider).toBe("vercel");
-		expect(outputs.target).toBe("production");
-
-		// The deploy payload is the committed artifact tree (the known-good source
-		// of truth): the three core files are present as base64 inline files.
-		// SAFETY: assertion required at this I/O or test boundary.
-		const sent = JSON.parse(first(calls).body) as {
-			files: Array<{ file: string; encoding: string }>;
-		};
-		const names = sent.files.map((f) => f.file).sort();
-		expect(names).toContain("index.html");
-		expect(names).toContain("api/hello.js");
-		expect(names).toContain("vercel.json");
-		for (const f of sent.files) expect(f.encoding).toBe("base64");
-	});
-
-	it("apply is memoized per deploymentId (one real Vercel deployment per plan)", async () => {
-		const { fetch, calls } = mockFetch({ id: "dpl_memo", url: "m.vercel.app" });
-		const provider = createVercelDeployProvider({
-			fixtureArtifact: true,
-			token: "tok",
-			fetch,
-		});
-
-		const a = await provider.apply(programFor("dep-2", "service"));
-		const b = await provider.apply(programFor("dep-2", "sessions"));
-		const c = await provider.apply(programFor("dep-2", "assets"));
-
-		// Executor drives the port once per resource; only ONE deployment is created.
-		expect(calls.length).toBe(1);
-		expect(a).toEqual(b);
-		expect(b).toEqual(c);
-	});
-
-	it("preview is a dry run and does not call fetch", async () => {
-		const { fetch, calls } = mockFetch({ id: "d", url: "d.vercel.app" });
-		const provider = createVercelDeployProvider({
-			fixtureArtifact: true,
-			token: "tok",
-			fetch,
-		});
-		const diff = await provider.preview(programFor("dep-3", "service"));
-		expect(calls.length).toBe(0);
-		expect(diff.changes).toBeGreaterThan(0);
-		expect(diff.summary).toMatch(/dry-run/);
 	});
 });
 

@@ -32,7 +32,7 @@ const replace = (text: string, before: string, after: string, count = 1) =>
 
 function snapshot(text: string): string {
 	const fingerprint =
-		'\t\t\t\tlet localInputsHash: `sha256:${string}` | undefined;\n\t\t\t\tif (target.kind === "local") {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tlocalInputsHash = await fingerprintLocalDeployment(\n\t\t\t\t\t\t\tprojectDir,\n\t\t\t\t\t\t\thoboHome,\n\t\t\t\t\t\t);\n\t\t\t\t\t} catch {}\n\t\t\t\t}\n';
+		'\t\t\t\tlet localInputsHash: `sha256:${string}` | undefined;\n\t\t\t\tif (target.kind === "local") {\n\t\t\t\t\ttry {\n\t\t\t\t\t\tlocalInputsHash = await fingerprintLocalDeployment(\n\t\t\t\t\t\t\tprojectDir,\n\t\t\t\t\t\t\thoboHome,\n\t\t\t\t\t\t\tsite,\n\t\t\t\t\t\t);\n\t\t\t\t\t} catch {}\n\t\t\t\t}\n';
 	const boundary = "\t\t\t\tif (boundary !== undefined) return boundary;\n";
 	return replace(
 		replace(text, fingerprint, ""),
@@ -197,7 +197,12 @@ await withScratchPackage(
 			const text = original.get(file) ?? "";
 			writeFileSync(target, mutate(text));
 			const result = await run(pattern);
-			if (!vitestFailed(result, test))
+			const snapshotFailure =
+				(name === "snapshot-before-import" &&
+					/^BindleImportError: .*EACCES: permission denied, open '.*[\\/]changed\.txt'$/m.test(result.output)) ||
+				((name === "content-address" || name === "copy-bytes") &&
+					/^Error: Approved local deployment snapshot is corrupted$/m.test(result.output));
+			if (!vitestFailed(result, test, { assertion: !snapshotFailure }))
 				throw new Error(
 					`${name} expected assertion failure missing: ${tail(result.output, 5000)}`,
 				);

@@ -1,4 +1,3 @@
-/** Return only the effective, non-secret Sandbox settings from this process. */
 export function runtimeDiagnostic(options: {
 	deploymentId: string | undefined;
 	sandbox: { allowedDomains(): readonly string[] } | undefined;

@@ -90,23 +90,9 @@ import {
 	VercelSignInRejectedError,
 } from "./workload-identity.js";
 
-// `hobo cd up`'s prepare step: an interactive ceremony that sets up whatever
-// the Vercel connection is missing — HoBo CD's Vercel Integration (slug and
-// client id), the secret store and its sign-in, and the Integration's client
-// secret, which goes straight into the store — then installs the Integration
-// and resolves the Vercel junction's credential for this convergence.
-// The store is found through the committed locator and signed in to on the
-// page (`ownerStore`, `@hobo/hobo-ci`); the Integration's ids are kept in the
-// store as `HOBO_CD_SETTINGS`, so a destroyed devbox is set up again by
-// signing in. No secret is read from the environment or written to a disk.
-// Idempotent: a stored installation opens nothing. `--what-if` opens
-// nothing. Without a person at a browser, it refuses and says why.
-
-// public-contract: the Redirect URL HoBo CD's Integration registers by default.
 export const DEFAULT_VERCEL_REDIRECT_URI =
 	"http://127.0.0.1:8792/vercel/callback";
 
-/** What `hobo cd up` needs to know before it can connect Vercel. */
 export const CD_SETTINGS: readonly CeremonySetting[] = Object.freeze([
 	{
 		field: {
@@ -160,19 +146,14 @@ export interface PrepareVercelDeps extends OwnerStoreDeps {
 	readonly openBrowser?: (url: string) => void;
 	readonly startPage?: typeof startConnectPage;
 	readonly timeoutMs?: number;
-	/** How the device grant and store probes wait (tests make it instant). */
 	readonly sleep?: (ms: number) => Promise<void>;
-	/** The device grant's clock (tests drive it virtually). */
 	readonly now?: () => number;
-	/** How long a handed-off run waits for the owner's sign-in. */
 	readonly handOffTimeoutMs?: number;
-	/** The run's trusted vault; a fresh one by default. */
 	readonly vault?: TrustedVault;
 	readonly journalProvisioners?: readonly JournalMemberProvisioner[];
 	readonly workload?: CdWorkloadDeps;
 }
 
-// public-contract: the project name hobo cd up delivers CD to and trusts tokens from.
 export const CD_VERCEL_PROJECT = "hobo-cd";
 
 function refused(
@@ -305,7 +286,6 @@ async function ready(
 	};
 }
 
-/** Connect Vercel for `hobo cd up` (or confirm it), then resolve the junction. */
 export async function prepareVercelConnection(
 	input: PrepareInput,
 	deps: PrepareVercelDeps = {},
@@ -359,7 +339,6 @@ export async function prepareVercelConnection(
 			if (ownerSignInCacheEnabled(deps))
 				persistOwnerSignInCache("cd", projectDir, vault);
 		}
-		// The lifecycle owns the vault only after a successful handoff.
 		if (!handedOff) vault.clear();
 	}
 }
@@ -369,9 +348,6 @@ async function prepareVercelWithVault(
 	deps: PrepareVercelDeps & { readonly vault: TrustedVault },
 ): Promise<PrepareOutcome> {
 	const env = deps.env ?? process.env;
-	// The environment's own store sign-in (a Bitwarden Secrets Manager access
-	// token) moves into this run's vault and leaves the environment. It says
-	// Bitwarden is configured here; it is used only if the owner chose it.
 	const storeEnv = await ownerStoreSessionEnvironment(deps, env);
 	const storeSignIn =
 		storeEnv === env &&
@@ -393,7 +369,6 @@ async function prepareVercelWithVault(
 				"Choose infisical, 1password, or bitwarden in the store locator.",
 			]);
 		}
-		// The validated choice is a non-secret setting despite its name.
 		plainEnv.HOBO_SECRET_STORE = storeEnv.HOBO_SECRET_STORE;
 	}
 	const vault = deps.vault;
@@ -402,8 +377,6 @@ async function prepareVercelWithVault(
 		ownerStore("cd", vault, {
 			...deps,
 			env: { ...plainEnv, ...resolved },
-			// The setup page collected Bitwarden's API key: provision from it
-			// (one approved login request) before the store opens.
 			beforeOpen: async (id, values) => {
 				if (id !== "bitwarden") return { ok: true };
 				if (values.BW_CLIENTID) vault.put("BW_CLIENTID", values.BW_CLIENTID);
@@ -421,8 +394,6 @@ async function prepareVercelWithVault(
 				return refusal === undefined ? { ok: true } : { ok: false, ...refusal };
 			},
 			...(workloadOidc !== undefined ? { workloadOidc } : undefined),
-			// An OAuth sign-in approves in this machine's browser: a terminal
-			// run only, never a handed-off one.
 			noBrowser: input.handOff === true || input.whatIf,
 			oauthBrowser: {
 				open: deps.openBrowser ?? openInBrowser,
@@ -454,8 +425,6 @@ async function prepareVercelWithVault(
 					storeSignIn ? new Set(["bitwarden"] as const) : undefined,
 				),
 			);
-		// The owner is needed only if the store does not answer yet: a silent
-		// run cannot ask, so it refuses before waiting.
 		const needsOwner =
 			input.handOff === true &&
 			!input.whatIf &&
@@ -471,10 +440,7 @@ async function prepareVercelWithVault(
 			if (taken.kind === "refused")
 				return refused(taken.code, taken.message, taken.remediation);
 			owner = taken.owner;
-		}
-		// Through the HoBo MCP server (--json, an owner channel) no progress
-		// line reaches anyone: say why the store did not open, never wait.
-		else if (
+		} else if (
 			needsOwner &&
 			deps.ownerChannel !== undefined &&
 			(input.run.flags.json || input.run.flags.quiet)
@@ -553,8 +519,6 @@ async function prepareVercelWithVault(
 				},
 			],
 		};
-	// Through the HoBo MCP server the owner channel carries every owner step;
-	// only a plain --json run cannot reach the owner.
 	if (
 		input.handOff === true &&
 		deps.ownerChannel === undefined &&
@@ -584,9 +548,6 @@ async function prepareVercelWithVault(
 				unwritable.message,
 				unwritable.remediation,
 			);
-		// Through the HoBo MCP server no call may block on a person: the grant
-		// runs off the request path and writes the connection to the store;
-		// the next call finds it there (the "unchanged" path above).
 		const jobs = deps.ownerChannel?.jobs;
 		if (jobs !== undefined) {
 			const key = `vercel-device:${store.reference("HOBO_CD_VERCEL_TOKEN")}`;
@@ -599,10 +560,6 @@ async function prepareVercelWithVault(
 						`Approve HoBo CD on Vercel at that link (the code is ${code}), then run hobo cd up --hand-off again.`,
 					],
 				);
-			// A host that shows forms: the link in one, which the owner submits
-			// once they approved; the grant's own outcome then ends the step in
-			// this same call. Nothing is relayed through the agent. `undefined`
-			// when this host shows no form.
 			const viaForm = async (
 				link: string,
 				code: string,
@@ -622,9 +579,6 @@ async function prepareVercelWithVault(
 						"Run hobo cd up --hand-off again for a new code.",
 					]);
 				}
-				// Done (or its record already gone, taken by another call): what
-				// the store holds decides, pinned so a connection replaced
-				// meanwhile is caught, never assumed.
 				if (outcome?.state !== "pending") {
 					jobs.forget(key);
 					let current: StoredVercelConnection | undefined;
@@ -643,8 +597,6 @@ async function prepareVercelWithVault(
 				return awaiting(link, code);
 			};
 			const job = jobs.status(key);
-			// Still waiting on the owner (a form they closed, say): the same
-			// link and code again, in the form.
 			if (job?.state === "pending")
 				return (
 					(await viaForm(job.link, job.code)) ?? awaiting(job.link, job.code)
@@ -733,8 +685,6 @@ async function prepareVercelWithVault(
 				},
 			);
 			if (!started) {
-				// Another call started while this one requested its device grant.
-				// Only the accepted grant gets a prompt and can be polled.
 				const active = jobs.status(key);
 				if (active?.state === "pending")
 					return (
@@ -750,7 +700,7 @@ async function prepareVercelWithVault(
 					try {
 						current = await readVercelConnection(store);
 					} catch {
-						// The completed connection must be read before it can be used.
+						current = undefined;
 					}
 					if (current === undefined)
 						return refused(
@@ -852,8 +802,6 @@ async function prepareVercelWithVault(
 		},
 		onAction: async (_action, _params, current) => ({ step: current }),
 	});
-	// The page must listen on the Redirect URL before the store is open, so it
-	// comes from a non-secret setting of this run, not from the store.
 	const redirect = parseVercelRedirect(
 		plainEnv.HOBO_CD_VERCEL_REDIRECT_URI ?? DEFAULT_VERCEL_REDIRECT_URI,
 	);

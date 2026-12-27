@@ -13,7 +13,7 @@ const cases: readonly (readonly [string, string, string])[] = [
 	],
 	[
 		"read-set",
-		"readSetHash: hashReadSet(capturedEvents)",
+		"readSetHash: hashReadSet(eventSlice)",
 		"readSetHash: hashReadSet(events)"
 	],
 	[

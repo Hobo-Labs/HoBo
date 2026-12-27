@@ -7,7 +7,7 @@ import {
 import { BROKER_EVENTS, type BrokerEvent, brokerEvent } from "./events.js";
 import { BrokerParseError } from "./policies.js";
 
-// domain-view: approved broker input state; wire form is BrokerEnvironment in data-models/broker.proto.
+// domain-view:
 export interface BrokerEnvironment {
 	environmentId: string;
 	approvedProviders: readonly string[];

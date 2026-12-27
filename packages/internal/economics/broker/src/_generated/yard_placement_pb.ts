@@ -163,8 +163,6 @@ export type YardPlacementRequest = Message<"hobo.broker.yard.YardPlacementReques
   requestId: string;
 
   /**
-   * exact | compatible | compatible-or-generate
-   *
    * @generated from field: string selection_mode = 2;
    */
   selectionMode: string;
@@ -323,8 +321,6 @@ export type YardInstanceRegistration = Message<"hobo.broker.yard.YardInstanceReg
   runtimeId: string;
 
   /**
-   * registering | attesting | ready | degraded | draining | offline
-   *
    * @generated from field: string status = 6;
    */
   status: string;
@@ -409,8 +405,6 @@ export type YardRuntimeRegistration = Message<"hobo.broker.yard.YardRuntimeRegis
   generatorConnectorId: string;
 
   /**
-   * registered | approved | disabled
-   *
    * @generated from field: string status = 6;
    */
   status: string;
@@ -719,8 +713,6 @@ export const BudgetIdentitySchema: GenMessage<BudgetIdentity> = /*@__PURE__*/
   messageDesc(file_yard_placement, 14);
 
 /**
- * USD integer microdollars. Zero is a hard zero allowance, never unlimited.
- *
  * @generated from message hobo.broker.yard.BudgetLedgerSnapshot
  */
 export type BudgetLedgerSnapshot = Message<"hobo.broker.yard.BudgetLedgerSnapshot"> & {
@@ -770,8 +762,6 @@ export type BudgetLedgerSnapshot = Message<"hobo.broker.yard.BudgetLedgerSnapsho
   entitlements: BudgetEntitlement[];
 
   /**
-   * External unresolved liabilities, excluding this authority's held reservations.
-   *
    * @generated from field: double unresolved_micros = 10;
    */
   unresolvedMicros: number;
@@ -782,16 +772,11 @@ export type BudgetLedgerSnapshot = Message<"hobo.broker.yard.BudgetLedgerSnapsho
   recoveryReserveMicros: number;
 
   /**
-   * Commitments owned by another authority; excludes this journal's holds.
-   *
    * @generated from field: double external_committed_micros = 12;
    */
   externalCommittedMicros: number;
 
   /**
-   * Active admissions with unknown, unbounded liability. While nonzero the
-   * monetary counters are only known lower bounds and bounded admission stops.
-   *
    * @generated from field: uint32 unbounded_exposure_count = 13;
    */
   unboundedExposureCount: number;
@@ -881,8 +866,6 @@ export type BudgetEntitlement = Message<"hobo.broker.yard.BudgetEntitlement"> & 
   validUntil: string;
 
   /**
-   * allowance | credit | commitment
-   *
    * @generated from field: string kind = 8;
    */
   kind: string;
@@ -937,8 +920,6 @@ export type EntitlementClaim = Message<"hobo.broker.yard.EntitlementClaim"> & {
   units: number;
 
   /**
-   * allowance | credit | commitment
-   *
    * @generated from field: string kind = 4;
    */
   kind: string;
@@ -976,9 +957,6 @@ export type BudgetSettlementEvidence = Message<"hobo.broker.yard.BudgetSettlemen
   entitlementClaims: EntitlementClaim[];
 
   /**
-   * A receiver receipt and independent finance signature are required when the
-   * original reservation carries a fenced route guard.
-   *
    * @generated from field: string fence_operation_receipt_json = 5;
    */
   fenceOperationReceiptJson: string;
@@ -1054,10 +1032,6 @@ export const BudgetFencedPlacementSchema: GenMessage<BudgetFencedPlacement> = /*
   messageDesc(file_yard_placement, 21);
 
 /**
- * Immutable, non-secret scope pinned at initial reservation, not retrofitted
- * after execution. The route digest binds this scope to the exact budget,
- * request and quote; the keys are independently enrolled public keys.
- *
  * @generated from message hobo.broker.yard.BudgetFenceSettlementGuard
  */
 export type BudgetFenceSettlementGuard = Message<"hobo.broker.yard.BudgetFenceSettlementGuard"> & {
@@ -1192,9 +1166,6 @@ export const HostingQuoteComponentSchema: GenMessage<HostingQuoteComponent> = /*
   messageDesc(file_yard_placement, 23);
 
 /**
- * Complete incremental quote for one unsplittable request, including setup,
- * execution, cleanup, network, overlap/migration and applicable credits.
- *
  * @generated from message hobo.broker.yard.HostingQuote
  */
 export type HostingQuote = Message<"hobo.broker.yard.HostingQuote"> & {
@@ -1249,8 +1220,6 @@ export type HostingQuote = Message<"hobo.broker.yard.HostingQuote"> & {
   requestDigest: string;
 
   /**
-   * Conservative enforceable exposure bound; absence is an estimate only.
-   *
    * @generated from field: optional double liability_bound_micros = 11;
    */
   liabilityBoundMicros?: number | undefined;
@@ -1313,8 +1282,6 @@ export type BudgetReservation = Message<"hobo.broker.yard.BudgetReservation"> & 
   reservedMicros: number;
 
   /**
-   * held | uncertain | settled | released
-   *
    * @generated from field: string status = 6;
    */
   status: string;
@@ -1370,16 +1337,11 @@ export type BudgetReservation = Message<"hobo.broker.yard.BudgetReservation"> & 
   financialPlanHash: string;
 
   /**
-   * Field 17 is allocated by the shared subscope work.
-   *
    * @generated from field: hobo.broker.yard.BudgetFenceSettlementGuard fence_settlement_guard = 18;
    */
   fenceSettlementGuard?: BudgetFenceSettlementGuard | undefined;
 
   /**
-   * A held/uncertain reservation with this marker represents unknown liability;
-   * reserved_micros and account amounts are not estimates or upper bounds.
-   *
    * @generated from field: bool unbounded_exposure = 19;
    */
   unboundedExposure: boolean;
@@ -1492,8 +1454,6 @@ export const HostingPolicyProofSchema: GenMessage<HostingPolicyProof> = /*@__PUR
   messageDesc(file_yard_placement, 27);
 
 /**
- * Policy explicitly authorizes execution without financial budget evaluation.
- *
  * @generated from message hobo.broker.yard.IacUnpricedPolicyProof
  */
 export type IacUnpricedPolicyProof = Message<"hobo.broker.yard.IacUnpricedPolicyProof"> & {
@@ -1551,9 +1511,6 @@ export const IacUnpricedPolicyProofSchema: GenMessage<IacUnpricedPolicyProof> = 
   messageDesc(file_yard_placement, 28);
 
 /**
- * An independent financial-scope authority attests exclusive ownership until
- * the provider source is stopped and the unbounded admission is settled.
- *
  * @generated from message hobo.broker.yard.IacUnpricedScopeProof
  */
 export type IacUnpricedScopeProof = Message<"hobo.broker.yard.IacUnpricedScopeProof"> & {
@@ -1611,8 +1568,6 @@ export const IacUnpricedScopeProofSchema: GenMessage<IacUnpricedScopeProof> = /*
   messageDesc(file_yard_placement, 29);
 
 /**
- * Inputs that made a priced IaC admission; immutable for the claimed effect.
- *
  * @generated from message hobo.broker.yard.IacPricingPin
  */
 export type IacPricingPin = Message<"hobo.broker.yard.IacPricingPin"> & {
@@ -1655,8 +1610,6 @@ export const IacPricingPinSchema: GenMessage<IacPricingPin> = /*@__PURE__*/
   messageDesc(file_yard_placement, 30);
 
 /**
- * A trusted host verifies this separately from developer-authored pricing.
- *
  * @generated from message hobo.broker.yard.IacTargetLiabilityEvidence
  */
 export type IacTargetLiabilityEvidence = Message<"hobo.broker.yard.IacTargetLiabilityEvidence"> & {

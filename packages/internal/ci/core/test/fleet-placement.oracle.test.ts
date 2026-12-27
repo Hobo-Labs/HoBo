@@ -83,7 +83,7 @@ oracleProperty({
 		statement:
 			"For every measured pair of connected ARC and GitHub offers, the planner returns exactly the eligible, funded runners, ranked by the account objective.",
 		authority:
-			"packages/internal/ci/README.md, allocation routing; docs/design/ci-fleet-balancing.md, Balancing",
+			"packages/internal/ci/core/README.md, allocation routing; https://linear.app/quickdeploy-ai/document/ci-fleet-balancing-archived-design-7967d43651b7, Balancing",
 		limits:
 			"Established plans with positive integer rates and bounded host minutes, distinct payers, spare slots and a private organization repository.",
 	},
@@ -526,7 +526,7 @@ oracleProperty({
 		statement:
 			"Every proposed job can run on its offered machine exactly when the offer has enough capacity, supports its requirements and has a representable price.",
 		authority:
-			"docs/design/ci-fleet-balancing.md, Balancing and provider models; packages/internal/ci/src/runner-routing/balance.ts, RUNNER_REFUSAL_CODES",
+			"https://linear.app/quickdeploy-ai/document/ci-fleet-balancing-archived-design-7967d43651b7, Balancing and provider models; packages/internal/ci/core/src/runner-routing/balance.ts, RUNNER_REFUSAL_CODES",
 		limits:
 			"Four connected runner machine classes with fresh evidence, established agreements and exact two-minute jobs.",
 	},
@@ -932,7 +932,7 @@ oracleProperty({
 		statement:
 			"Fleet exposure includes every outstanding hold and newly settled charge in the current financial scope. An unidentified payer on a live or completed liability in that scope blocks placement.",
 		authority:
-			"docs/design/shared-budget-policy.md, Rubber-duck walkthrough (shared financial binding, retired periods, and pinned payers); packages/internal/ci/README.md, CI allocation routing",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Rubber-duck walkthrough (shared financial binding, retired periods, and pinned payers); packages/internal/ci/core/README.md, CI allocation routing",
 		limits:
 			"Manual shared periods and standalone CI accounts, one observed offer, valid bounded amounts, and settlements before, at, or after the account observation.",
 	},

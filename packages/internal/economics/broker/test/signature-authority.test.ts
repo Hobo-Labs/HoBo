@@ -13,7 +13,7 @@ const receipt: ResolutionReceipt = {
 	requestId: "request",
 	brokerId: "broker",
 	catalogHash: "sha256:catalog",
-	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: the test fixture is an intentionally branded policy hash.
+	// oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion
 	policyHash: "sha256:policy" as PolicyHash,
 	placementPolicyId: "policy",
 	stationId: "station",
@@ -54,7 +54,7 @@ describe("resolution signature authority", () => {
 				trusted.publicKeyPem,
 			),
 		).toBe(false);
-		// @ts-expect-error A verifier without an enrolled key must fail closed.
+		// @ts-expect-error
 		expect(verifyResolution(receipt, forged)).toBe(false);
 	});
 	it("verifies the recorded payload digest as well as the signature", () => {

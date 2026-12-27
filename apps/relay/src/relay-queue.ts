@@ -53,7 +53,7 @@ export type RelayQueuedPlanUsage = Readonly<{
 	resend: number;
 }>;
 
-// domain-view: the parsed form of the queue records in data-models/queue.proto.
+// domain-view:
 export type RelayQueueMessage =
 	| Readonly<{ kind: "delivery"; delivery: RelayQueuedDelivery }>
 	| Readonly<{ kind: "lease-step"; step: RelayQueuedStep }>

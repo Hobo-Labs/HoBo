@@ -14,7 +14,6 @@ import {
 	secretCaptureSpec,
 } from "../src/index.js";
 
-/** The form's own sealing function, run from the exact source the page embeds. */
 type Seal = (
 	subtle: SubtleCrypto,
 	key: CapturePublicKey,
@@ -23,7 +22,6 @@ type Seal = (
 	aad: string,
 ) => Promise<{ epk: CapturePublicKey; iv: string; ciphertext: string }>;
 
-// SAFETY: the shipped page source defines exactly this function signature.
 const hoboSeal = new Function(
 	`return (${SECRET_CAPTURE_SEAL_SOURCE})`,
 )() as Seal;
@@ -42,7 +40,6 @@ export async function sealAsTheFormDoes(
 	return { ticketId: ticket.ticketId, ...sealed };
 }
 
-/** Synthetic values: random, so a leak cannot match by coincidence. */
 export function synthetic(prefix: string, bytes = 24): string {
 	return `${prefix}-${randomBytes(bytes).toString("hex")}`;
 }
@@ -91,7 +88,6 @@ export const SPECS = [
 
 export const WRITER_SECRET = synthetic("writer-one-use", 16);
 
-/** A memory store behind the connector port, with a writer session. */
 export function memoryConnector(
 	options: { connected?: boolean; writable?: boolean; failStore?: string } = {},
 ) {
@@ -168,7 +164,6 @@ export function ownerBrowser(
 	};
 }
 
-/** Everything that left the app toward a host, a log or an audit sink. */
 export function leakWatch() {
 	const seen: string[] = [];
 	const spies = (["log", "info", "warn", "error", "debug"] as const).map(
@@ -197,7 +192,6 @@ export function leakWatch() {
 			seen.push(JSON.stringify(outcome));
 			return outcome;
 		},
-		/** Every forms a value could take in a leak: raw, JSON-escaped, base64. */
 		assertNever(...values: string[]) {
 			const haystack = seen.join("\n");
 			for (const value of values)
@@ -226,7 +220,6 @@ export type HttpAnswer = {
 	body: string;
 };
 
-/** A raw HTTP request, so tests can set Host and Origin as an attacker would. */
 export function http(
 	url: string,
 	options: {
@@ -263,7 +256,6 @@ export function http(
 	});
 }
 
-/** A synthetic PEM-shaped value (not a real key). */
 export function syntheticPem(): string {
 	const body = randomBytes(900)
 		.toString("base64")
