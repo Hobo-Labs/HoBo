@@ -12,10 +12,10 @@ function finding(source: ObservationSource, row: ObservationRow, now: number) {
 	if (
 		source === "governance-approvals" &&
 		row.state === "pending" &&
-		now - row.observedAtMs >= 86400000
+		now - row.observedAtMs >= 43200000
 	)
 		return {
-			impact: "A decision has been waiting at least 24 hours.",
+			impact: "A decision has been waiting at least 12 hours.",
 			remediation:
 				"Ask the assigned reviewer to verify that the change is still current.",
 		};

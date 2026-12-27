@@ -183,3 +183,10 @@ it("keeps a finding's proposal ID across restarts, grant versions and later snap
 	for (const other of others)
 		for (const [source, id] of other) expect(id).not.toBe(first.get(source));
 });
+
+it("proposes an approval once it has waited half of the approval window", async () => {
+	const waited = (observedAtMs: number) =>
+		proposed({ version: "1", observedAtMs, occurrence: "a", requestId: "a" });
+	expect((await waited(43200000)).has("governance-approvals")).toBe(false);
+	expect((await waited(43200001)).has("governance-approvals")).toBe(true);
+});

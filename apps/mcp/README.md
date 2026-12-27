@@ -279,7 +279,8 @@ lists above 250 entries and changes during pagination.
   it returns after clearing. Combine what is affected, such as the release or
   the differing resources, with the time it started, so two findings never
   share one and a changed condition is proposed again. An approval uses
-  its request ID. A record with a missing or blank ID is refused. Rows carry
+  its request ID, and is proposed after 12 hours, half of HoBo CD's approval
+  window. A record with a missing or blank ID is refused. Rows carry
   only a digest, as `findingRef`.
 - Use `measures` from an isolated budget for the authorized workload.
   Shared process totals can include other tenants. Unknown cost stays unknown.
