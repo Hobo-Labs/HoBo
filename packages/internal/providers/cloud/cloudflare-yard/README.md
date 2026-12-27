@@ -314,3 +314,5 @@ Plan tests import their preview and pricing helpers from
 `@hobo/iac-alchemy-integration/testing/yard-plan`.
 
 The timed-out initialization test waits until the held D1 statement has been sent and then advances a fake clock past the budget.
+
+The package `typecheck` covers the checks under `model/`.
