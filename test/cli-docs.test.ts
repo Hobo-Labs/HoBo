@@ -6,9 +6,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { undeclaredOptions } from "@hobo/cli-shell";
-import { CANONICAL_VERBS } from "@hobo/cli-shell/verbs";
 import { test } from "vitest";
+import { undeclaredOptions } from "#hobo/cli-shell";
+import { CANONICAL_VERBS } from "#hobo/cli-shell/verbs";
 import {
 	checkCliDocs,
 	lintMarkdownContent,

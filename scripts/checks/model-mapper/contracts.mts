@@ -1,17 +1,17 @@
 import type {
+	HostedRunnerProvider,
+	RunnerStepKey,
+} from "../../../packages/internal/providers/ci/gh-actions/data-models/ci_provider_rules.cue";
+import type { StoredMachine } from "../../../packages/internal/providers/ci/gh-actions/data-models/machine_worker.cue";
+import type { StoredMachine as WireMachine } from "../../../packages/internal/providers/ci/gh-actions/data-models/machine_worker.proto";
+import type {
 	BackoffMs,
 	GhHostedProviderKey,
 	GhStepKey,
 	NonNegativeCount,
 	EpochMs as RelayTime,
 	RetryAttempt,
-} from "@hobo/ci-gh-actions/domain";
-import type {
-	HostedRunnerProvider,
-	RunnerStepKey,
-} from "../../../packages/internal/providers/ci/gh-actions/data-models/ci_provider_rules.cue";
-import type { StoredMachine } from "../../../packages/internal/providers/ci/gh-actions/data-models/machine_worker.cue";
-import type { StoredMachine as WireMachine } from "../../../packages/internal/providers/ci/gh-actions/data-models/machine_worker.proto";
+} from "../../../packages/internal/providers/ci/gh-actions/dist/domain/index.js";
 import type {
 	IssuerBootstrapCompletedPayload,
 	ResourceScope,

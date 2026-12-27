@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { describe, it } from "node:test";
-import type { JsonValue } from "@hobo/core/json";
+import type { JsonValue } from "#hobo/core/json";
 import { requiredClosure } from "../checks/sparse-checkout-closure.mts";
 import { createWalker, exportTarget } from "../ci/dependent-tests.mts";
 import { reach } from "../ci/job-scope.mts";

@@ -191,6 +191,14 @@ against the packed SDK in a clean consumer. The import scanner uses its native A
 and releases each parsed source after traversal. A compiler version change
 invalidates saved module facts.
 
+Root scripts and tests import built workspace entries through the root
+`package.json` imports map. Use `#hobo/<package>` or its exported subpath,
+map it to the package's published output, and make sure the consuming root
+task depends on that build in `turbo.json`. Turbo includes the entire closure
+of root workspace dependencies in every task hash, including test files.
+Only the shared source-only model checker stays linked at the root for the
+verification skills. Packages still declare their own workspace dependencies.
+
 Use TypeScript 7.1.2 for every workspace, starter and transitive compiler
 dependency. Use `typescript/ast` and `typescript/sync` for new compiler API
 consumers. The pnpm patch adapts existing root imports to those 7.1 APIs.
