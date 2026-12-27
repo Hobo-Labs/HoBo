@@ -397,20 +397,37 @@ export async function volumesOf(
 	return [...new Set(names.split("\n").filter(Boolean))].sort();
 }
 
-export async function hasProjectContainers(
+async function listsProjectContainers(
+	scope: readonly string[],
 	projectName: string,
-	run = dockerCommand,
-	engineSocket = socketPath,
+	run: typeof dockerCommand,
+	engineSocket: string,
 ) {
 	try {
 		return (
-			(await run(["ps", "--all", "--quiet", ...projectFilter(projectName)])) !==
-			""
+			(await run([
+				"ps",
+				...scope,
+				"--quiet",
+				...projectFilter(projectName),
+			])) !== ""
 		);
 	} catch (error) {
 		if (!existsSync(engineSocket)) return false;
 		throw error;
 	}
+}
+
+export async function hasProjectContainers(
+	projectName: string,
+	run = dockerCommand,
+	engineSocket = socketPath,
+) {
+	return listsProjectContainers(["--all"], projectName, run, engineSocket);
+}
+
+export async function runsProjectContainers(projectName: string) {
+	return listsProjectContainers([], projectName, dockerCommand, socketPath);
 }
 
 export async function hasLocalInstallation(projectName: string) {

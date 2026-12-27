@@ -155,6 +155,15 @@ renders the retry state instead of a page. The public Vercel entry denies operat
 reads by default. Enable operator reads only on a host with its own
 operator authentication.
 
+The dashboard does not show Camp governance state: drift, health, compliance,
+budget or pending approvals for one Camp. After the operator gate, a query that
+asks for it gets a 400 page that says so. That covers a `camp`, `governance`,
+`governance-*`, `drift`, `health`, `compliance`, `violations`, `budget` or
+`approvals` parameter, and a `view` with one of those values. Run
+`hobo cd camp show <camp>` to read a Camp, and `hobo cd compliance show <camp>`
+for its compliance. The topology ignores any other unknown parameter; a release
+query refuses it.
+
 `stageList` from `@hobo/ui-control-api/stages` draws the stages, as it does on
 the hosted console's deployment pages.
 

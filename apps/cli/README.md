@@ -550,8 +550,7 @@ also gone when the command stops. HoBo sends it to nobody.
 Resume from the page before you run `hobo up` on a paused deployment, or run
 `hobo down` first. After `hobo down` no container is left, so the page offers only
 the deletion of the volumes that remain. Run `hobo up` to start again with the same volumes. While a deployment
-is paused, `hobo status` still reports it as running, because its local worker
-keeps running. Check the page instead. Restore and renewal
+is paused, `hobo status` reports it as not serving. Restore and renewal
 are not available here.
 
 Configure `composeHoboMcp({ operations, ... })` with
@@ -1227,9 +1226,30 @@ A local `container` declaration alone grants no Docker access.
 Declare each service with `b.container`, declare its dependencies with
 `.dependsOn`, and expose one HTTP endpoint. Provide `local.compose.json`
 with the same services, images and dependencies, a health check for every
-service and one matching port on 127.0.0.1. All private networks must be
-internal or disabled. Review the full project, including all image sources,
-before preparing an approval on a dedicated local host.
+service and one matching port on 127.0.0.1. Every private network must be
+disabled, or internal and isolated from the host:
+
+```json
+"backend": {
+  "internal": true,
+  "driver_opts": {
+    "com.docker.network.bridge.gateway_mode_ipv4": "isolated",
+    "com.docker.network.bridge.gateway_mode_ipv6": "isolated"
+  }
+}
+```
+
+An internal network without these options still gives the host an address on it,
+so every account on the computer can open every port of its containers. HoBo
+refuses such a plan and names the network. The options need Docker Engine 28 or
+later. Review the full project, including all image sources, before preparing
+an approval on a dedicated local host.
+
+To move an installation that was approved without the options, run `hobo down`,
+add them to `local.compose.json` or update the Bindle to a version that has
+them, approve the new file, and run `hobo up`. Docker cannot change the options
+of an existing network, so HoBo removes the networks and creates them again. The
+volumes, their data and the owner entries stay.
 
 Keep the owner-only approval under
 `$HOBO_HOME/local-containers/<sha256-of-canonical-project-path>.json`
@@ -1256,6 +1276,7 @@ approved image is missing or the approval does not match the Bindle,
 | Blocker | Cause |
 | --- | --- |
 | `unsupported-architecture` | Docker Engine cannot run the platform of the approved images, natively or through registered QEMU emulation. |
+| `unsupported-engine` | The plan has private networks and Docker Engine is older than version 28 or reports no version. An older engine would ignore their isolation. |
 | `firewall-disabled` | Docker Engine runs with `iptables` set to false, so internal networks are not isolated. |
 | `unknown-container-owner`, `unknown-network-owner`, `unknown-volume-owner` | A resource with a name this Bindle needs was not created by HoBo. |
 | `earlier-approval` | Containers from an earlier approval remain and no worker runs them. |
@@ -1412,7 +1433,8 @@ container user and container protections. It also checks for outside containers
 that join an approved network or namespace or use the same volumes. Each
 container runs in a private cgroup namespace. If anything differs, the
 deployment is quarantined. `hobo up` names the service, network or volume and
-refuses to continue, and HoBo starts, replaces and removes nothing. The
+refuses to continue with `HOBO_LOCAL_CONTAINERS_QUARANTINED`, `hobo status`
+reports the same difference and commands, and HoBo starts, replaces and removes nothing. The
 containers keep their current state until you act. A difference that appears
 during a new start fails that start, which removes its containers as described
 above. Run the printed recovery commands in order. They end with `hobo up`, and
@@ -1423,7 +1445,17 @@ disconnecting it also clears the quarantine. Only
 the account that owns the approval can start or stop the deployment.
 For any other account, `hobo down` changes nothing and answers as if nothing
 were deployed. If file permissions stop that account from reading the
-deployment, it returns `HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`.
+deployment, `hobo status`, `hobo up`, `hobo claim` and `hobo down` return
+`HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED`. HoBo keeps the project's `.hobo` folder
+open only to the account that deployed, and closes the folder of an earlier
+installation the next time that account runs one of these commands. An account
+that can already open the project folder can still see that a deployment exists.
+
+`hobo status` asks the local worker, which checks the containers. Besides
+running and stopped, it can report `quarantined`, `unhealthy` when the services
+are paused, stopped or not ready, and `unsupervised` when the worker is gone but
+containers still run, for example after a restart of the computer. It then
+fails with the command to run next.
 
 #### Trying a container Bindle for a limited time
 
@@ -3515,3 +3547,45 @@ build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`
 and `@hobo/cloud-npm/testing`.
 
 The relay delivery test advances fake timers past the wait budget, and the CD telemetry tests check both that a configured endpoint receives metrics and that nothing is sent without one.
+
+## Reuse connections from an agent host
+
+An embedding host can pass `providerHost` to `serveHoboMcpOn` from
+`@hobo/cli/owner-host`. Use `registeredProviders(relayDirectory, registrations)`
+to scope offers to a canonical project directory, Yard provider, project,
+repository and environment. Each registration contains a `target` and an
+`offer`. Standard MCP does not expose a list of sibling servers. The host
+maps its trusted clients to these ports. Tool arguments cannot register a
+connection. Unmodified hosts keep the native flow.
+
+For relay `can-deploy`, `ci deploy` and the preview delivery in `ci up`,
+HoBo asks the owner which available connection it may inspect. The host's
+`discover` must only list metadata. Its `probe` must use read-only checks
+to verify the account, repository, environment, immutable project and team
+IDs and operation permissions. Return no identity on a mismatch. Use a
+non-secret revision that changes on reconnect or permission changes.
+The second form confirms that identity and the effects of this call.
+A preview may update production settings. A production delivery may
+switch traffic to the build and roll back if verification fails.
+A host registered for another directory or with no matching offers
+leaves native repository and project overrides in place.
+Only then may `bind` supply the approved operation. Honor the abort signal
+and scope each operation to that identity. Use public labels and sanitized
+errors. Never include credentials in labels, forms, logs or tool results.
+
+- A store offer supplies the existing runtime binding operations. Register
+  deployment credentials separately, even if they use the same store.
+- A GitHub offer checks the repository and installation with the selected
+  account. It cannot mint the App's private key or satisfy runtime signing.
+- A Vercel deployment offer supplies a scoped client and build and provisioning
+  runners. Read-only project access alone cannot deliver a release.
+  Alternatively, `vercelCredentialOffer` adapts a trusted credential resolver
+  with an explicit account, team, project ID and revision callback. HoBo
+  checks the project through that credential. It never scans the environment
+  for tokens.
+
+Choose `native` independently for each role to use the existing owner
+session. A decline, changed identity or failed target check ends this attempt
+without switching credentials. Retry with a different connection. If a write
+might already have succeeded, reconcile the delivery journal first.
+Other Bindles do not acquire a Vercel requirement.

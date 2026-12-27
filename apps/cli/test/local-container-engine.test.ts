@@ -11,6 +11,7 @@ import {
 	removeLocalContainers,
 } from "../src/local-container-engine.js";
 import type { LocalContainerPlan } from "../src/local-container-plan.js";
+import { isolatedNetwork } from "./support/local-container-project.js";
 
 const snapshot = "/fixture/approved";
 const projectName = `hobo-${"a".repeat(20)}`;
@@ -82,7 +83,7 @@ const plan: LocalContainerPlan = {
 				volumes: [{ type: "volume", source: "data", target: "/var/lib/db" }],
 			},
 		},
-		networks: { entry: {}, internal: { internal: true } },
+		networks: { entry: {}, internal: isolatedNetwork },
 		volumes: { data: {} },
 	},
 };
@@ -196,7 +197,9 @@ function approvedNetworks(members: readonly Member[]) {
 		name: `${projectName}_${key}`,
 		driver: "bridge",
 		project: projectName as string | null,
-		options: {} as Record<string, string>,
+		options: (key === "internal"
+			? { ...isolatedNetwork.driver_opts }
+			: {}) as Record<string, string>,
 		internal: key === "internal",
 		peers: Object.fromEntries(
 			members
@@ -991,6 +994,15 @@ describe("local container drift", () => {
 			},
 		],
 		[
+			"a leftover network that accounts on this machine can reach",
+			`Run \`docker network rm ${projectName}_internal\`, then \`hobo up\``,
+			(state) => {
+				state.networkDrift = ([, internal]) => {
+					if (internal) internal.options = {};
+				};
+			},
+		],
+		[
 			"a same-named network from another tool",
 			`Run \`docker network rm ${projectName}_entry\`, then \`hobo up\``,
 			(state) => {
@@ -1041,6 +1053,15 @@ describe("local container drift", () => {
 			"Network internal has different isolation",
 			([, internal]) => {
 				if (internal) internal.internal = false;
+			},
+		],
+		[
+			"an address on this machine",
+			"Network internal has different isolation",
+			([, internal]) => {
+				if (internal)
+					internal.options["com.docker.network.bridge.gateway_mode_ipv6"] =
+						"nat";
 			},
 		],
 	];

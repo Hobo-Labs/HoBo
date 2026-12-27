@@ -225,6 +225,29 @@ describe("createInspectCommand", () => {
 		});
 	});
 
+	it("reports quarantine in the local graph and its deployment summary", async () => {
+		await withProject(async (cwd) => {
+			await writeRunningLocalDeployment(cwd, {
+				reason: "Network private has different isolation",
+				commands: ["hobo down", "hobo up"],
+			});
+			const { stdout } = await createComposedHoboCli().run(
+				["inspect", "graph", "--json"],
+				{ cwd },
+			);
+			expect(envelope(stdout)).toMatchObject({
+				ok: true,
+				status: "local",
+				message: expect.stringContaining("quarantined"),
+				data: {
+					found: false,
+					deploymentStatus: "quarantined",
+					deployments: [{ mode: "local", deploymentStatus: "quarantined" }],
+				},
+			});
+		});
+	});
+
 	it("reports unavailable when no runtime is wired", async () => {
 		const result = await createInspectCommand().run({
 			// SAFETY: assertion required at this I/O or test boundary.

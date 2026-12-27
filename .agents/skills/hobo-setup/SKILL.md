@@ -1,14 +1,15 @@
 ---
 name: hobo-setup
-description: Connect HoBo MCP and establish a private owner secret-store session for any HoBo operation.
+description: Connect HoBo MCP, check available tools and reuse or establish a private owner session when the operation needs a store.
 ---
 
 # Connecting HoBo
 
-Start with HoBo MCP when the owner asks to connect HoBo or an operation needs
-an owner store. This setup is independent of deployment. The agent must not
-choose or create a store for the owner, or start CI or CD solely to obtain a
-generic connection.
+Identify the requested operation and its target first. Connecting HoBo MCP,
+listing tools and checking local configuration require no store sign-in.
+Start private setup only when the owner asks to connect a store or the
+operation needs it. Never choose or create a store for the owner or start
+CI or CD solely to establish a connection.
 
 Check that the active host exposes HoBo MCP tools. If it does not, inspect the
 project registration and launcher prerequisites, then try the host's supported
@@ -40,14 +41,30 @@ supports it; for example, a missing host tool alone does not establish a trust
 failure. The repository's supported registrations and startup steps are in
 [agent tooling](references/agent-tooling.md#hobo--hobos-own-mcp-server-this-repo).
 
-When HoBo is connected, connect the owner's store as part of that connection:
-call HoBo's `choose_secret_store` with the project directory as `cwd` and no
-store settings or credentials in its arguments. It reuses an established owner
-store session, or asks the owner directly through a host-rendered form (MCP
-form elicitation) or HoBo's store picker widget (MCP Apps); their answers go
-to HoBo, are saved in their own HoBo settings outside the repository, and HoBo
-signs in to the store through the same private channel. Its results carry
-only a status and the store's name. The owner's store choice is theirs alone.
+## Use available connections
+
+Check the tools the host actually exposes for the requested operation.
+The host coordinates its MCP servers. Connecting HoBo does not give it
+access to other servers or their tokens. Use a registered tool only for
+operations it explicitly supports and only within its approved scope.
+Use HoBo's native setup for a missing capability. Respect a refusal across
+all connections.
+
+## Connect the owner's store
+
+Verify that the host supports a private owner hand-off. Use ordinary MCP
+form elicitation for non-sensitive choices and confirmations only. Require a
+verified private channel for credentials. If the host lacks one, continue
+only the steps that need no credentials.
+
+For a store workflow, first call HoBo's `choose_secret_store` with the
+project directory
+as `cwd` and no store settings or credentials in its arguments. It reuses an
+established owner store session. Otherwise the owner selects a store in a
+host-rendered form (MCP form elicitation) or HoBo's store picker widget
+(MCP Apps). HoBo saves the selection outside the repository and handles
+sign-in privately. The agent receives only a status and the store's name.
+The owner's store choice is theirs alone.
 Do not ask for store settings, identifiers, or credentials in chat or put them
 in commands or the repository.
 Agents never store secrets: no environment variables holding credentials or
@@ -136,4 +153,4 @@ credential readback and the deployment binding separately. A GitHub device
 flow refusal does not invalidate the Bitwarden session.
 
 For a deployment that also needs CI or CD identities, follow the
-[HoBo deployment skill](../hobo-deploy/SKILL.md) after the initial connection.
+[HoBo deployment skill](../hobo-deploy/SKILL.md) to verify each required connection.

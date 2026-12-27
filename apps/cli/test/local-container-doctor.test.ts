@@ -199,6 +199,28 @@ linux(
 	},
 );
 
+linux(
+	"says how an installation with exposed private networks moves to isolated ones",
+	async () => {
+		const { approve, inspect, run } = await fixture();
+		const compose = JSON.parse(raw);
+		compose.networks.private = { internal: true };
+		await approve(JSON.stringify(compose));
+		expect(await inspect()).toMatchObject({
+			report: {
+				status: "network_exposed",
+				localContainers: { approved: false },
+			},
+			summary: expect.stringContaining("Network private"),
+			remediation: [
+				expect.stringContaining("gateway_mode_ipv4"),
+				expect.stringMatching(/hobo down.*approve.*hobo up.*data is kept/su),
+			],
+		});
+		expect(run).not.toHaveBeenCalled();
+	},
+);
+
 linux("names the mount that a service needs for its data", async () => {
 	const { approve, inspect, engine } = await fixture();
 	const compose = JSON.parse(raw);

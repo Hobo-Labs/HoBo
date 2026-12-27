@@ -100,10 +100,15 @@ it("keeps approved volumes until the owner names a new list", async () => {
 });
 
 it("runs the host setup only as root on a supported system", async () => {
-	const script = join(import.meta.dirname, "../host-setup.sh");
-	expect(await readFile(script, "utf8")).toMatch(/^#!\/bin\/bash\n/u);
-	const result = spawnSync("bash", [script], {
+	const script = await readFile(
+		join(import.meta.dirname, "../host-setup.sh"),
+		"utf8",
+	);
+	expect(script).toMatch(/^#!\/bin\/bash\n/u);
+	const result = spawnSync("bash", ["-s"], {
+		cwd: "/",
 		encoding: "utf8",
+		input: script,
 		...(process.getuid?.() === 0 && { uid: 65_534, gid: 65_534 }),
 	});
 	expect(result.status).toBe(1);

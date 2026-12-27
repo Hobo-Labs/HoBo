@@ -1,8 +1,11 @@
 import {
+	closeSync,
 	constants,
 	copyFileSync,
 	mkdirSync,
 	mkdtempSync,
+	openSync,
+	readSync,
 	realpathSync,
 	rmSync,
 	statSync,
@@ -71,7 +74,27 @@ function fileState(path: string): string {
 
 const SQLITE_READONLY_ROLLBACK = 776;
 
+function hasJournalHeader(journal: string): boolean {
+	try {
+		const fd = openSync(journal, "r");
+		try {
+			const first = new Uint8Array(1);
+			return readSync(fd, first) === 1 && first[0] !== 0;
+		} finally {
+			closeSync(fd);
+		}
+	} catch {
+		return false;
+	}
+}
+
 function needsReplay(path: string): boolean {
+	if (
+		fileState(`${path}-wal`) ||
+		fileState(`${path}-shm`) ||
+		!hasJournalHeader(`${path}-journal`)
+	)
+		return false;
 	const url = pathToFileURL(path);
 	url.search = "mode=ro";
 	const db = openSqlite(url.href, { readOnly: true, timeout: 0 });

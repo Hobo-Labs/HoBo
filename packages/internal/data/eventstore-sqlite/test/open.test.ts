@@ -19,6 +19,7 @@ import {
 	createNodeSqliteDriver,
 	JOURNAL_SCHEMA_SQL,
 	JournalFormatError,
+	NATIVE_PRAGMAS,
 	SqliteJournal,
 } from "../src/index.js";
 
@@ -77,6 +78,21 @@ function refused(path: string) {
 		driver.close();
 	}
 	expect(fingerprint(path)).toEqual(before);
+}
+function refusedAfterLockWait(path: string) {
+	let now = 0;
+	const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+	const pause = vi.spyOn(Atomics, "wait").mockImplementation(() => {
+		now += NATIVE_PRAGMAS.busy_timeout;
+		return "timed-out";
+	});
+	try {
+		refused(path);
+		expect(pause).toHaveBeenCalledOnce();
+	} finally {
+		pause.mockRestore();
+		clock.mockRestore();
+	}
 }
 function whileWriting(path: string, open: () => void): number {
 	const provider = sqliteProvider();
@@ -243,6 +259,16 @@ describe("current SQLite journal format", () => {
 		);
 		rmSync(`${path}-shm`);
 		refused(path);
+		writeFileSync(`${path}-journal`, "");
+		refusedAfterLockWait(path);
+	});
+	it("leaves a closed WAL database without sidecars when a cold rollback journal remains", () => {
+		const path = disk("PRAGMA journal_mode=WAL; CREATE TABLE app_rows(id)");
+		expect(Object.keys(fingerprint(path))).toEqual([""]);
+		for (const size of [0, 4096]) {
+			writeFileSync(`${path}-journal`, new Uint8Array(size));
+			refusedAfterLockWait(path);
+		}
 	});
 
 	it("refuses a conflicting object committed only in the WAL without touching main, WAL or SHM", () => {

@@ -1,4 +1,15 @@
-import { existsSync, lstatSync } from "node:fs";
+import {
+	accessSync,
+	chmodSync,
+	closeSync,
+	constants,
+	existsSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	readdirSync,
+	statSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import {
 	CliError,
@@ -45,13 +56,81 @@ export class LocalDeploymentOwnerError extends Error {
 	}
 }
 
+export class LocalDeploymentAccessDenied extends CliError {
+	constructor() {
+		super(
+			"This account cannot open this project's local deployment. HoBo changed nothing.",
+			1,
+			"HOBO_LOCAL_DEPLOYMENT_ACCESS_DENIED",
+			["Use the account that ran `hobo up` for this project."],
+		);
+	}
+}
+
+export function asDeployingAccount<Result>(use: () => Result): Result {
+	try {
+		return use();
+	} catch (error) {
+		if (
+			error instanceof Error &&
+			"code" in error &&
+			(error.code === "EACCES" || error.code === "EPERM")
+		)
+			throw new LocalDeploymentAccessDenied();
+		throw error;
+	}
+}
+
+const EVENT_STORE_FILE = "eventstore.sqlite";
+
+export function projectStateDirectory(projectDir: string): string {
+	return join(resolve(projectDir), ".hobo");
+}
+
 function localDeploymentEventsDir(projectDir: string): string {
-	return join(resolve(projectDir), ".hobo", "local-deployment-events");
+	return join(projectStateDirectory(projectDir), "local-deployment-events");
+}
+
+function requireDeployingAccount(projectDir: string): void {
+	const { R_OK, W_OK, X_OK } = constants;
+	const events = localDeploymentEventsDir(projectDir);
+	asDeployingAccount(() => {
+		for (const [path, mode] of [
+			[projectStateDirectory(projectDir), R_OK | X_OK],
+			[events, R_OK | W_OK | X_OK],
+			[join(events, EVENT_STORE_FILE), R_OK | W_OK],
+		] as const)
+			if (lstatSync(path, { throwIfNoEntry: false })) accessSync(path, mode);
+	});
+}
+
+function closeToOthers(path: string, mode: number): void {
+	const found = statSync(path, { throwIfNoEntry: false });
+	if (found && (found.mode & 0o077) !== 0) chmodSync(path, mode);
+}
+
+export function secureProjectState(projectDir: string): string {
+	const directory = projectStateDirectory(projectDir);
+	asDeployingAccount(() => {
+		mkdirSync(directory, { recursive: true, mode: 0o700 });
+		closeToOthers(directory, 0o700);
+	});
+	return directory;
 }
 
 export function openLocalDeploymentEvents(projectDir: string) {
+	const events = localDeploymentEventsDir(projectDir);
+	requireDeployingAccount(projectDir);
+	secureProjectState(projectDir);
+	asDeployingAccount(() => {
+		mkdirSync(events, { recursive: true, mode: 0o700 });
+		closeToOthers(events, 0o700);
+		closeSync(openSync(join(events, EVENT_STORE_FILE), "a", 0o600));
+		for (const file of readdirSync(events))
+			closeToOthers(join(events, file), 0o600);
+	});
 	return createRuntimeLocalEventStore({
-		dataDir: localDeploymentEventsDir(projectDir),
+		dataDir: events,
 		clock: systemClock,
 	});
 }
@@ -68,6 +147,7 @@ function isOfflineSession({ tenant, principal, token }: YardSession): boolean {
 export async function projectScope(
 	projectDir: string,
 ): Promise<DeploymentAccessScope> {
+	requireDeployingAccount(projectDir);
 	const saved = await loadSession(projectDir);
 	const session = saved ?? createFixtureSession();
 	if (
@@ -252,6 +332,7 @@ export async function mayClaimProject(
 }
 
 export function hasLocalDeploymentEvents(projectDir: string): boolean {
+	requireDeployingAccount(projectDir);
 	return existsSync(localDeploymentEventsDir(projectDir));
 }
 

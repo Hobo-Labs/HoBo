@@ -6,6 +6,7 @@ import {
 	isLiveDeployment,
 	type LocalDeploymentRecord,
 	liveDeploymentKeys,
+	localStanding,
 	type YardDeploymentRecord,
 } from "./deployment-records.js";
 
@@ -19,15 +20,15 @@ function describe(record: AppRecord) {
 	const live = isLiveDeployment(record);
 	if (record.mode === "local") {
 		const { receipt } = record;
+		const { status, line, attention } = localStanding(record);
 		return {
-			line: live
-				? `running locally at ${receipt.primaryUrl} since ${receipt.startedAt}`
-				: `stopped locally (was at ${receipt.primaryUrl})`,
+			line,
+			attention,
 			data: {
 				key: record.key,
 				mode: record.mode,
 				live,
-				status: live ? "deployed" : "stopped",
+				status,
 				primaryUrl: receipt.primaryUrl,
 				campId: receipt.campId,
 				providerId: receipt.providerId,
@@ -46,6 +47,7 @@ function describe(record: AppRecord) {
 			`${status.replaceAll("_", " ")} through its Yard, last changed ${record.recordedAt}`,
 			...resources.map(([name, lifecycle]) => `  ${name}: ${lifecycle}`),
 		].join("\n"),
+		attention: undefined,
 		data: {
 			key: record.key,
 			mode: record.mode,
@@ -111,13 +113,24 @@ export function createStatusCommand(
 					message: `${deploymentId} is not deployed. Run \`hobo up\` to deploy it. Builds delivered by HoBo CD are in \`hobo cd status\`.`,
 					data,
 				};
+			const message = deployments
+				.map(({ line }) => `${deploymentId}: ${line}`)
+				.join("\n");
+			const troubled = deployments.find(({ attention }) => attention);
+			if (troubled?.attention)
+				return {
+					ok: false,
+					status: troubled.data.status,
+					code: troubled.attention.code,
+					message,
+					remediation: [...troubled.attention.remediation],
+					data,
+				};
 			return {
 				ok: true,
 				status: current.data.status,
 				code: "HOBO_OK",
-				message: deployments
-					.map(({ line }) => `${deploymentId}: ${line}`)
-					.join("\n"),
+				message,
 				data,
 			};
 		},
