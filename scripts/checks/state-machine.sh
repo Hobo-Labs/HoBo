@@ -50,6 +50,9 @@ fi
 
 result=0
 for test_file in "${tests[@]}"; do
+	if [[ "${FORMAL_SKIP_MODELS:-}" == 1 && "${test_file##*/}" == *model-mutations.mts ]]; then
+		continue
+	fi
 	printf '\nExecutable check: %s\n' "$(basename "$test_file")"
 	(cd "$repo_dir" && node --disable-warning=ExperimentalWarning --import "$repo_dir/scripts/lib/ts-loader.mts" "$test_file") || result=1
 done

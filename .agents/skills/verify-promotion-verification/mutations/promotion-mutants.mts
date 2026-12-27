@@ -3,6 +3,7 @@ import {
 	fullSkillMutants,
 	mutatePackage,
 	replaceUnique,
+	repoPath,
 	tail,
 } from "../../../../scripts/checks/mutation-harness.mts";
 
@@ -98,6 +99,7 @@ export const checkPromotionMutants = (cases: readonly Case[]): Promise<void> =>
 		skill: ".agents/skills/verify-promotion-verification",
 		prefix: "hobo-promotion-mutant-",
 		cases,
+		restoredEnv: { PROMOTION_VERIFY_PACKAGE_ROOT: repoPath("packages/internal/cd/core") },
 		name: ([name]) => name,
 		prepare: (temp, [name, before, after, , source = service]) => ({
 			PROMOTION_VERIFY_PACKAGE_ROOT: mutatePackage(
