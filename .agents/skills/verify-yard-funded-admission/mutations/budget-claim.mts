@@ -48,6 +48,24 @@ const noUncertainExecution = (text: string) =>
 		"true",
 	);
 
+const noHoldBinding = (text: string) =>
+	replace(
+		replace(text, "!budgetClaimMatches(budgetReservation, false) ||", "false ||"),
+		"budgetReservation.quoteId !== quote.quoteId ||",
+		"false ||",
+	);
+
+const noHoldSnapshot = (text: string) =>
+	replace(
+		replace(
+			text,
+			"reservation.quoteId === binding.quoteId &&",
+			"reservation.quoteId === budgetReservation?.quoteId &&",
+		),
+		"budgetReservation = clone(\n\t\t\tBudgetReservationSchema,\n\t\t\tcontext.authority.reserve({",
+		"budgetReservation = ((_schema: unknown, live: BudgetReservation) => live)(\n\t\t\tBudgetReservationSchema,\n\t\t\tcontext.authority.reserve({",
+	);
+
 const cases: readonly (readonly [string, (text: string) => string, string])[] =
 	[
 	["claim-attempt", (text) => replace(text, "budgetExecutionClaimAttempted = true;", "budgetExecutionClaimAttempted = false;"), "generation-budget-claim-commits-then-fails"],
@@ -62,10 +80,10 @@ const cases: readonly (readonly [string, (text: string) => string, string])[] =
 	["claim-amount", (text) => replace(text, "reservation.reservedMicros === budgetClaimBinding.reservedMicros &&", "true &&"), "generation-budget-fence-wrong-amount"],
 	["claim-identity", (text) => replace(text, "budgetIdentityKey(reservation.identity) ===\n\t\t\t\t\t\t\tbudgetClaimBinding.identityKey &&", "true &&"), "generation-budget-fence-wrong-identity"],
 	["claim-execution", noExecution, "generation-budget-fence-wrong-execution"],
-	["hold-return", (text) => replace(text, "!budgetClaimMatches(budgetReservation, false) ||", "false ||"), "generation-budget-reserve-wrong-binding"],
+	["hold-return", noHoldBinding, "generation-budget-reserve-wrong-binding"],
 	["hold-stored", (text) => replace(text, "!budgetClaimMatches(previous, false)", "false"), "generation-budget-hold-wrong-binding"],
 	["uncertain-quote-digest", (text) => replace(text, "reservation.quoteDigest === binding.quoteDigest &&", "true &&"), "generation-budget-claim-uncertain-returned-quote-digest"],
-	["uncertain-snapshot", (text) => replace(text, "reservation.quoteId === binding.quoteId &&", "reservation.quoteId === budgetReservation?.quoteId &&"), "generation-budget-claim-uncertain-mutable-hold"],
+	["uncertain-snapshot", noHoldSnapshot, "generation-budget-claim-uncertain-mutable-hold"],
 	["uncertain-execution-domain", noUncertainExecution, "generation-budget-claim-uncertain-both-wrong-execution"],
 	["uncertain-execution-agreement", (text) => replace(text, "marked.executionDigest === stored?.executionDigest &&", "true &&"), "generation-budget-claim-uncertain-stored-expected-execution"],
 	["uncertain-known-claim", (text) => replace(text, "!budgetExecutionClaimed && reservation.executionDigest === \"\"", "reservation.executionDigest === \"\""), "wrong-generated-yard-uncertainty-both-missing-execution"]
