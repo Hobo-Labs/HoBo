@@ -6,7 +6,18 @@ import { join } from "node:path";
 import { Providers } from "@alchemy.run/rivet";
 import { RunnerPool } from "@alchemy.run/rivet/Cloud";
 import { create } from "@bufbuild/protobuf";
-import { bindle, CATALOG } from "@hobo/bindles";
+import { inMemoryState, Resource, Stack } from "alchemy";
+import { layer } from "alchemy/Alchemist";
+import { map } from "alchemy/Output";
+import {
+	type Provider as AlchemyProvider,
+	collection,
+	succeed,
+} from "alchemy/Provider";
+import { gen, isEffect, sync } from "effect/Effect";
+import { effect, provide } from "effect/Layer";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { bindle, CATALOG } from "#hobo/bindles";
 import {
 	type IacProgram as CloudIacProgram,
 	createInProcessCredentialBroker,
@@ -14,9 +25,9 @@ import {
 	destroyResource,
 	iacProgramFor,
 	reconcileResource,
-} from "@hobo/control-plane";
-import { createInMemoryActorHost } from "@hobo/data-cqrs";
-import type { IacUnpricedAuthorizer } from "@hobo/economics-broker";
+} from "#hobo/control-plane";
+import { createInMemoryActorHost } from "#hobo/data-cqrs";
+import type { IacUnpricedAuthorizer } from "#hobo/economics-broker";
 import {
 	BudgetLedgerSnapshotSchema,
 	BudgetProviderAccountSchema,
@@ -29,7 +40,7 @@ import {
 	IacTargetLiabilityEvidenceSchema,
 	IacUnpricedPolicyProofSchema,
 	IacUnpricedScopeProofSchema,
-} from "@hobo/economics-broker";
+} from "#hobo/economics-broker";
 import {
 	createDirectRoutePort,
 	executeRankedIacTargets,
@@ -38,8 +49,8 @@ import {
 	type IacRoutingAdmission,
 	type IacRoutingExpectation,
 	rankIacTargets,
-} from "@hobo/economics-dispatcher";
-import { createSqliteIacRouteAuthority } from "@hobo/economics-dispatcher/sqlite";
+} from "#hobo/economics-dispatcher";
+import { createSqliteIacRouteAuthority } from "#hobo/economics-dispatcher/sqlite";
 import {
 	type AlchemyCompositeEnvironment,
 	type AlchemyCompositeObservation,
@@ -55,20 +66,9 @@ import {
 	type IacRouteContext,
 	type IacRouteResolver,
 	mapBindleToAlchemy,
-} from "@hobo/iac-alchemy";
-import type { FinancialDecision } from "@hobo/iac-alchemy-contracts/port";
-import { createRuntimeLocalEventStore } from "@hobo/runtime-local";
-import { inMemoryState, Resource, Stack } from "alchemy";
-import { layer } from "alchemy/Alchemist";
-import { map } from "alchemy/Output";
-import {
-	type Provider as AlchemyProvider,
-	collection,
-	succeed,
-} from "alchemy/Provider";
-import { gen, isEffect, sync } from "effect/Effect";
-import { effect, provide } from "effect/Layer";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+} from "#hobo/iac-alchemy";
+import type { FinancialDecision } from "#hobo/iac-alchemy-contracts/port";
+import { createRuntimeLocalEventStore } from "#hobo/runtime-local";
 import {
 	makeScenario,
 	perUnitCharge,

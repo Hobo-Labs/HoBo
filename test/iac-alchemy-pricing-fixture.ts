@@ -4,7 +4,7 @@ import {
 	parseQuoteScenario,
 	type QuoteScenario,
 	stateHashOf,
-} from "@hobo/economics-pricing";
+} from "#hobo/economics-pricing";
 
 const AT = "2026-01-01T00:00:00Z";
 const HORIZON = "2026-01-31T23:59:59Z";

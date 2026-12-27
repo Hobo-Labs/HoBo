@@ -15,7 +15,7 @@ import {
 	readBoxRoutingPolicy,
 	resolveWorkerSlotConfig,
 	resolveWorkerStorePlan,
-} from "@hobo/ci-gh-actions";
+} from "#hobo/ci-gh-actions";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
