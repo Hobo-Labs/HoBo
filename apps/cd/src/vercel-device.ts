@@ -1,33 +1,12 @@
 import { z } from "zod";
 
-/**
- * Connect Vercel with the OAuth 2.0 Device Authorization Grant (RFC 8628).
- *
- * The owner approves on vercel.com from any device: nothing is served on this
- * machine and nothing redirects back to it, so a run on a remote box (an
- * agent's cloud session) can be connected by an owner who never reaches that
- * box. The run prints the verification link and code, polls Vercel's token
- * endpoint, and keeps the token in its trusted vault and the owner's store;
- * the token is never printed.
- *
- * Endpoints are Vercel's published ones
- * (https://vercel.com/.well-known/openid-configuration). The client is a
- * public client: no secret. The default is the client Vercel's own CLI signs
- * in with (`vercel login`); an owner can register their own and name it with
- * HOBO_CD_VERCEL_DEVICE_CLIENT_ID.
- */
-
-// public-contract: Vercel's device authorization endpoint (RFC 8628 §3.1), from its OpenID configuration.
 export const VERCEL_DEVICE_AUTHORIZATION_URL =
 	"https://api.vercel.com/login/oauth/device-authorization";
-// public-contract: Vercel's token endpoint for the device-code grant.
 export const VERCEL_DEVICE_TOKEN_URL =
 	"https://api.vercel.com/login/oauth/token";
-// public-contract: the public client Vercel's CLI uses for its device sign-in; overridable per owner.
 export const VERCEL_CLI_DEVICE_CLIENT_ID =
 	"cl_HYyOPBNtFMfHhaUn9L4QPfTZz6TP47bp";
 export const VERCEL_DEVICE_INSTALLATION = "device-grant";
-// public-contract: the prefix of the one progress line naming the owner's device sign-in.
 export const OWNER_DEVICE_LINE_PREFIX = "HOBO_OWNER_DEVICE";
 
 const DEVICE_CODE_GRANT = "urn:ietf:params:oauth:grant-type:device_code";
@@ -67,14 +46,12 @@ export class VercelDeviceError extends Error {
 export interface VercelDeviceOptions {
 	readonly fetch?: typeof fetch;
 	readonly clientId?: string;
-	/** One progress line; the token never goes through it. */
 	readonly emit: (line: string) => void;
 	readonly onLink?: (link: string, code: string) => void;
 	readonly sleep?: (ms: number) => Promise<void>;
 	readonly now?: () => number;
 }
 
-/** The device grant's result: the token, for the run's vault and the store only. */
 export interface VercelDeviceToken {
 	readonly token: string;
 }
@@ -83,7 +60,6 @@ function form(fields: Readonly<Record<string, string>>): URLSearchParams {
 	return new URLSearchParams(fields);
 }
 
-/** Ask the owner to approve on vercel.com, then wait for the token. */
 export interface VercelDeviceGrant {
 	readonly link: string;
 	readonly code: string;
@@ -126,7 +102,6 @@ export async function startVercelDeviceGrant(options: {
 
 export interface DeviceClock {
 	readonly now: () => number;
-	/** Wait `ms`, or until `signal` aborts. */
 	readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
@@ -147,13 +122,6 @@ export const SYSTEM_CLOCK: DeviceClock = {
 		}),
 };
 
-/**
- * Poll for the grant's token as RFC 8628 prescribes: every `interval`
- * seconds, five more after `slow_down`, until approved, denied, expired, or
- * `signal` aborts. Polling is the protocol (Vercel has no push); the clock
- * is a port, so it runs off the request path in production and on virtual
- * time in specs.
- */
 export async function awaitVercelDeviceToken(
 	grant: VercelDeviceGrant,
 	options: {
@@ -224,7 +192,6 @@ export async function awaitVercelDeviceToken(
 	);
 }
 
-/** At the owner's terminal: start the grant, print its line, wait for the token. */
 export async function vercelDeviceToken(
 	options: VercelDeviceOptions,
 ): Promise<VercelDeviceToken> {
@@ -247,11 +214,6 @@ export async function vercelDeviceToken(
 	});
 }
 
-/**
- * The team the connection deploys to: the one named (a non-secret setting),
- * or the account's only team. With several and none named, refuse and name
- * them: never guess an account scope.
- */
 export async function vercelDeviceTeam(
 	token: string,
 	named: string | undefined,

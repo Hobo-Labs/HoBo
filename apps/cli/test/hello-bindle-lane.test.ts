@@ -66,6 +66,7 @@ function vercel(
 		readonly existing?: boolean;
 		readonly createStatus?: number;
 		readonly createdMeanwhile?: boolean;
+		readonly projectRefused?: boolean;
 		readonly refusedDeletes?: number;
 	} = {},
 ) {
@@ -81,6 +82,8 @@ function vercel(
 			if (method === "DELETE" && refusals-- > 0)
 				return Response.json({}, { status: 503 });
 			if (method === "POST") project = true;
+			if (method === "POST" && options.projectRefused)
+				return Response.json({}, { status: 503 });
 			if (method === "POST" && options.createdMeanwhile)
 				return Response.json({ error: { code: "conflict" } }, { status: 409 });
 			const status = method === "GET" && !project ? 404 : 200;
@@ -170,6 +173,25 @@ describe("the hello-bindle live lanes, offline", () => {
 			expect(world.exists()).toBe(false);
 		},
 	);
+
+	it("does not delete a project after an ambiguous create failure", async () => {
+		const world = vercel([], { projectRefused: true });
+		await expect(world.run()).rejects.toThrow(/503/u);
+		expect(world.writes).toEqual(["POST /v9/projects"]);
+		expect(world.exists()).toBe(true);
+		expect(world.deployed).toEqual([]);
+	});
+
+	it("deploys and cleans up by the project id returned by creation", async () => {
+		const world = vercel(["READY"]);
+		await world.run();
+		expect(JSON.parse(world.deployed[0] ?? "{}")).toMatchObject({
+			project: "prj_1",
+		});
+		expect(world.writes.filter((write) => write.startsWith("DELETE"))).toEqual([
+			"DELETE /v9/projects/prj_1",
+		]);
+	});
 
 	it("leaves a project that someone else created meanwhile", async () => {
 		const world = vercel(["READY"], { createdMeanwhile: true });

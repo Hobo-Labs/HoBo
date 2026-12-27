@@ -9,24 +9,11 @@ import {
 	VercelPromotionUnconfirmedError,
 	VercelTransportError,
 } from "@hobo/cloud-vercel/deployment-client";
-import type { IacProgram } from "@hobo/control-plane";
-import { at, first } from "@hobo/core/total-access";
+import { first } from "@hobo/core/total-access";
 import { assertScreensLinearAsync } from "@hobo/redaction-test-harness/linear-time";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type JsonObject, parseJsonObject } from "../src/json.js";
-import {
-	createVercelDeployProvider,
-	type VercelDeployProviderOptions,
-} from "../src/vercel-deploy-provider.js";
+import type { JsonObject } from "../src/json.js";
 import { slow } from "./support/slow.js";
-
-// The Vercel deploy path deploys first. Create Deployment names its project, and
-// on an account with no project by that name Vercel refuses it:
-//   404 {"error":{"code":"not_found","message":"Project not found"}}
-// Only then does the provider create the project (POST /v9/projects {name}; a 409
-// means someone made it meanwhile) and deploy once more. A deploy to an existing
-// project is one request, with no project call, and needs no project-read scope.
-// NO network: every request goes to a scripted transport.
 
 type SentInit = Parameters<VercelFetch>[1];
 
@@ -62,16 +49,12 @@ function plainReply(status: number, text: string): VercelFetchResponse {
 	};
 }
 
-const PROJECT_NOT_FOUND = reply(404, {
-	error: { code: "not_found", message: "Project not found" },
-});
 const CONFLICT = reply(409, {
 	error: {
 		code: "conflict",
 		message: "A project with the same name already exists.",
 	},
 });
-const CREATED = reply(200, { id: "prj_new", name: "hobo-hello-bindle" });
 const DEPLOYED = reply(200, {
 	id: "dpl_1",
 	url: "hobo-hello-bindle-1.vercel.app",
@@ -102,457 +85,15 @@ function scripted(
 	return { fetch, sent, routes };
 }
 
-// The committed-fixture helper as these tests drive it: `fixtureArtifact: true`
-// (without it, `apply` refuses before any request).
-function fixtureProvider(
-	options: Omit<VercelDeployProviderOptions, "fixtureArtifact">,
-) {
-	return createVercelDeployProvider({ fixtureArtifact: true, ...options });
-}
-
-function programFor(deploymentId: string): IacProgram {
-	return {
-		programId: `prog-${deploymentId}`,
-		deploymentId,
-		resourceId: "service",
-		provider: "vercel",
-		driver: "vercel",
-		action: "apply",
-		stackName: `stack-${deploymentId}`,
-	};
+function deploy(options: Parameters<typeof createVercelClient>[0]) {
+	return createVercelClient(options).createDeployment({
+		name: "hobo-hello-bindle",
+		files: [{ file: "index.html", data: "aGk=", encoding: "base64" }],
+	});
 }
 
 const DEPLOY = "POST /v13/deployments";
 const CREATE = "POST /v9/projects";
-
-describe("createVercelDeployProvider deploys first (scripted transport, no network)", () => {
-	it("deploys to an existing project in one request, with no project call", async () => {
-		const { fetch, sent, routes } = scripted({ [DEPLOY]: [DEPLOYED] });
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const outputs = await provider.apply(programFor("dep-1"));
-
-		expect(routes()).toEqual([DEPLOY]);
-		expect(outputs.url).toBe("https://hobo-hello-bindle-1.vercel.app");
-		expect(outputs).toMatchObject({
-			projectCreated: "false",
-			scope: "token-default",
-		});
-		const deploy = parseJsonObject(first(sent).init.body ?? "");
-		expect(deploy.project).toBe("hobo-hello-bindle");
-	});
-
-	// A 404 body nested thousands deep, as a proxy or a hostile peer could
-	// answer: too deep to walk recursively, or to write back out with
-	// `JSON.stringify` (plain node gives up near 3000 levels, a test worker
-	// further on). It is still Vercel's not_found, so the project is made.
-	it.each([5000, 100_000])(
-		"on a missing project whose 404 body nests %i deep: create, deploy again",
-		async (depth) => {
-			const deep = `${"[".repeat(depth)}"tok"${"]".repeat(depth)}`;
-			const body = `{"error":{"code":"not_found","message":"Project not found"},"trace":${deep}}`;
-			const { fetch, routes } = scripted({
-				[DEPLOY]: [plainReply(404, body), DEPLOYED],
-				[CREATE]: [CREATED],
-			});
-			const provider = fixtureProvider({ token: "tok", fetch });
-
-			const outputs = await provider.apply(programFor("dep-1"));
-
-			expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-			expect(outputs).toMatchObject({ projectCreated: "true" });
-		},
-	);
-
-	it("on a missing project: deploy 404, create the project, deploy again", async () => {
-		const { fetch, sent, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-			[CREATE]: [CREATED],
-		});
-		const provider = fixtureProvider({
-			token: "tok",
-			fetch,
-			teamId: "team_7",
-		});
-
-		const outputs = await provider.apply(programFor("dep-1"));
-
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-		expect(outputs.url).toBe("https://hobo-hello-bindle-1.vercel.app");
-		expect(outputs.deploymentId).toBe("dpl_1");
-		expect(outputs).toMatchObject({ projectCreated: "true", scope: "team_7" });
-		for (const { url } of sent) {
-			expect(new URL(url).search).toBe("?teamId=team_7");
-		}
-		expect(at(sent, 1).init).toEqual({
-			method: "POST",
-			headers: {
-				Authorization: "Bearer tok",
-				"Content-Type": "application/json",
-			},
-			body: JSON.stringify({ name: "hobo-hello-bindle" }),
-		});
-		// The second deployment is the first one sent again.
-		expect(at(sent, 2).init).toEqual(at(sent, 0).init);
-	});
-
-	it("deploys again when the create is answered 409 (made meanwhile)", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-			[CREATE]: [CONFLICT],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const outputs = await provider.apply(programFor("dep-1"));
-
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-		expect(outputs.url).toBe("https://hobo-hello-bindle-1.vercel.app");
-		expect(outputs).toMatchObject({
-			projectCreated: "false",
-			scope: "token-default",
-		});
-	});
-
-	it.each([
-		["blank", "", "", "token-default"],
-		["spaces only", "   ", "", "token-default"],
-		["padded", " team_x ", "?teamId=team_x", "team_x"],
-	])(
-		"takes a %s teamId the way selectIacProvider does: trimmed, and blank as none",
-		async (_case, teamId, query, scope) => {
-			const { fetch, sent } = scripted({
-				[DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-				[CREATE]: [CREATED],
-			});
-			const provider = fixtureProvider({
-				token: "tok",
-				fetch,
-				teamId,
-			});
-
-			const outputs = await provider.apply(programFor("dep-1"));
-
-			expect(sent.map(({ url }) => new URL(url).search)).toEqual([
-				query,
-				query,
-				query,
-			]);
-			expect(outputs.scope).toBe(scope);
-		},
-	);
-
-	// The project lives in team_acme, but the provider was given no teamId, so
-	// Vercel looks for it in the token's own scope, answers "Project not found",
-	// and the create makes a second project of that name there. That does not
-	// fail; the outputs say it happened, and where.
-	it("with no teamId, creates the project in the token's default scope and says so", async () => {
-		const { fetch, sent, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-			[CREATE]: [CREATED],
-		});
-		const provider = fixtureProvider({
-			token: "tok",
-			fetch,
-			projectName: "acme-site",
-		});
-
-		const outputs = await provider.apply(programFor("dep-1"));
-
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-		for (const { url } of sent) expect(new URL(url).search).toBe("");
-		expect(outputs).toMatchObject({
-			projectCreated: "true",
-			scope: "token-default",
-		});
-	});
-
-	it("retries a Project not found in any letter case", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [
-				reply(404, {
-					error: { code: "not_found", message: "project not found" },
-				}),
-				DEPLOYED,
-			],
-			[CREATE]: [CREATED],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const outputs = await provider.apply(programFor("dep-1"));
-
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-		expect(outputs.deploymentId).toBe("dpl_1");
-	});
-
-	it.each([
-		[
-			"a 404 with another code",
-			reply(404, {
-				error: {
-					code: "deployment_not_found",
-					message: "Deployment not found",
-				},
-			}),
-			404,
-			"deployment_not_found",
-		],
-		[
-			"a 404 for something other than the project",
-			reply(404, { error: { code: "not_found", message: "Team not found" } }),
-			404,
-			"not_found",
-		],
-		[
-			"a 404 that says Project not found under another code",
-			reply(404, {
-				error: { code: "forbidden", message: "Project not found" },
-			}),
-			404,
-			"forbidden",
-		],
-		[
-			"a status other than 404 that says not_found, Project not found",
-			reply(400, {
-				error: { code: "not_found", message: "Project not found" },
-			}),
-			400,
-			"not_found",
-		],
-		[
-			"a 404 whose body is not JSON",
-			plainReply(404, "Not Found"),
-			404,
-			undefined,
-		],
-	])("does not retry %s", async (_case, refusal, status, code) => {
-		const { fetch, routes } = scripted({ [DEPLOY]: [refusal] });
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		await expect(pending).rejects.toMatchObject({ status, code });
-		expect(routes()).toEqual([DEPLOY]);
-	});
-
-	it("propagates a second 404 after the create, and deploys no more", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, PROJECT_NOT_FOUND],
-			[CREATE]: [CREATED],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		await expect(pending).rejects.toMatchObject({
-			status: 404,
-			code: "not_found",
-			apiMessage: "Project not found",
-			message: expect.stringMatching(/HTTP 404.*not_found/u),
-		});
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-	});
-
-	it.each([
-		[400, "bad_request", "Invalid request: `files` should be array."],
-		[403, "forbidden", "Not authorized"],
-		[409, "conflict", "The deployment is already in progress."],
-		[429, "rate_limited", "Rate limit exceeded"],
-		[500, "internal_server_error", "An unexpected error happened."],
-	])(
-		"propagates a deploy answered %i as a VercelApiError with its status, code and message",
-		async (status, code, message) => {
-			const { fetch, routes } = scripted({
-				[DEPLOY]: [reply(status, { error: { code, message } })],
-			});
-			const provider = fixtureProvider({ token: "tok", fetch });
-
-			const pending = provider.apply(programFor("dep-1"));
-
-			await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-			await expect(pending).rejects.toMatchObject({
-				name: "VercelApiError",
-				status,
-				code,
-				apiMessage: message,
-				message: expect.stringContaining(
-					`create deployment failed (HTTP ${status})`,
-				),
-			});
-			expect(routes()).toEqual([DEPLOY]);
-		},
-	);
-
-	it("propagates a create answered 409 with another code, and deploys no more", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND],
-			[CREATE]: [
-				reply(409, {
-					error: {
-						code: "project_transfer_in_progress",
-						message: "The project is being transferred.",
-					},
-				}),
-			],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		await expect(pending).rejects.toMatchObject({
-			status: 409,
-			code: "project_transfer_in_progress",
-		});
-		expect(routes()).toEqual([DEPLOY, CREATE]);
-	});
-
-	it("names the 409's reason when the deployment after a 409 conflict is refused", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, PROJECT_NOT_FOUND],
-			[CREATE]: [CONFLICT],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		await expect(pending).rejects.toMatchObject({
-			status: 404,
-			code: "not_found",
-			apiMessage: "Project not found",
-			message: expect.stringMatching(
-				/^vercel-client: create deployment failed \(HTTP 404\): .*not_found.* \(after create project was answered HTTP 409 conflict: A project with the same name already exists\.\)$/u,
-			),
-		});
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY]);
-	});
-
-	// The note the refusal of the second deployment carries after a 409 conflict.
-	const CONFLICT_NOTE =
-		"(after create project was answered HTTP 409 conflict: A project with the same name already exists.)";
-
-	// A 500 whose refusal message, before any note, is `length` characters.
-	function refusalOfLength(length: number): VercelFetchResponse {
-		const head =
-			'vercel-client: create deployment failed (HTTP 500): {"error":{"code":"internal_server_error","message":"';
-		const tail = '"}}';
-		return reply(500, {
-			error: {
-				code: "internal_server_error",
-				message: "x".repeat(length - head.length - tail.length),
-			},
-		});
-	}
-
-	it("keeps the whole 409 note after a long deployment refusal, cutting the refusal instead", async () => {
-		const plain = scripted({ [DEPLOY]: [refusalOfLength(490)] });
-		const alone = await fixtureProvider({
-			token: "tok",
-			fetch: plain.fetch,
-		})
-			.apply(programFor("dep-1"))
-			.catch((error: Error) => error.message);
-		expect(alone).toHaveLength(490);
-
-		const { fetch } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, refusalOfLength(490)],
-			[CREATE]: [CONFLICT],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		const message = await pending.then(
-			() => "",
-			(error: Error) => error.message,
-		);
-		expect(message.endsWith(`… ${CONFLICT_NOTE}`)).toBe(true);
-		expect(message.length).toBeLessThanOrEqual(501);
-		expect(message).toMatch(
-			/^vercel-client: create deployment failed \(HTTP 500\): /u,
-		);
-		await expect(pending).rejects.toMatchObject({
-			status: 500,
-			code: "internal_server_error",
-		});
-	});
-
-	it("cuts a long 409 reason at 200 characters, so the deployment refusal survives", async () => {
-		const { fetch } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND, PROJECT_NOT_FOUND],
-			[CREATE]: [
-				reply(409, { error: { code: "conflict", message: "y".repeat(2000) } }),
-			],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		const message = await pending.catch((error: Error) => error.message);
-		expect(message).toBe(
-			`vercel-client: create deployment failed (HTTP 404): {"error":{"code":"not_found","message":"Project not found"}} (after create project was answered HTTP 409 conflict: ${"y".repeat(200)}…)`,
-		);
-		expect(message.length).toBeLessThanOrEqual(501);
-		await expect(pending).rejects.toMatchObject({
-			status: 404,
-			code: "not_found",
-			apiMessage: "Project not found",
-		});
-	});
-
-	it("propagates a refused create as a VercelApiError, and deploys no more", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [PROJECT_NOT_FOUND],
-			[CREATE]: [
-				reply(403, { error: { code: "forbidden", message: "Not authorized" } }),
-			],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const pending = provider.apply(programFor("dep-1"));
-
-		await expect(pending).rejects.toBeInstanceOf(VercelApiError);
-		await expect(pending).rejects.toMatchObject({
-			status: 403,
-			code: "forbidden",
-			apiMessage: "Not authorized",
-			message: expect.stringContaining("create project failed (HTTP 403)"),
-		});
-		expect(routes()).toEqual([DEPLOY, CREATE]);
-	});
-
-	it("deploys a later deployment in one request once the project exists", async () => {
-		const { fetch, routes } = scripted({
-			[DEPLOY]: [
-				PROJECT_NOT_FOUND,
-				DEPLOYED,
-				reply(200, { id: "dpl_2", url: "two.vercel.app" }),
-			],
-			[CREATE]: [CREATED],
-		});
-		const provider = fixtureProvider({ token: "tok", fetch });
-
-		const earlier = await provider.apply(programFor("dep-1"));
-		const again = await provider.apply(programFor("dep-1"));
-		const later = await provider.apply(programFor("dep-2"));
-
-		expect(routes()).toEqual([DEPLOY, CREATE, DEPLOY, DEPLOY]);
-		expect(again).toEqual(earlier);
-		expect(earlier.projectCreated).toBe("true");
-		expect(later.url).toBe("https://two.vercel.app");
-		expect(later.projectCreated).toBe("false");
-	});
-
-	it("preview still makes no request", async () => {
-		const { fetch, sent } = scripted({});
-		const provider = fixtureProvider({ token: "tok", fetch });
-		await provider.preview(programFor("dep-1"));
-		expect(sent).toEqual([]);
-	});
-});
 
 describe("a refusal's text (scripted transport, no network)", () => {
 	const TOKEN = "tok_SECRET_0123456789abcdef";
@@ -563,9 +104,8 @@ describe("a refusal's text (scripted transport, no network)", () => {
 		token = TOKEN,
 	): Promise<VercelApiError> {
 		const fetch: VercelFetch = async (_url, init) => answer(init);
-		const provider = fixtureProvider({ token, fetch });
 		try {
-			await provider.apply(programFor("dep-1"));
+			await deploy({ token, fetch });
 		} catch (error) {
 			if (error instanceof VercelApiError) return error;
 			throw error;
@@ -1293,9 +833,8 @@ describe("a transport failure (scripted transport, no network)", () => {
 	// The deploy's error when the transport throws `thrown` (or answers 2xx
 	// with a body `json()` cannot read, when `answered` is set).
 	async function failedBy(fetch: VercelFetch): Promise<VercelTransportError> {
-		const provider = fixtureProvider({ token: TOKEN, fetch });
 		try {
-			await provider.apply(programFor("dep-1"));
+			await deploy({ token: TOKEN, fetch });
 		} catch (error) {
 			if (error instanceof VercelTransportError) return error;
 			throw error;
@@ -1506,7 +1045,7 @@ describe("a transport failure (scripted transport, no network)", () => {
 
 			let refusal: unknown;
 			try {
-				fixtureProvider({ token, fetch });
+				createVercelClient({ token, fetch });
 			} catch (error) {
 				refusal = error;
 			}
@@ -1752,7 +1291,7 @@ describe("createVercelClient's teamId (scripted transport, no network)", () => {
 		["empty", "", ""],
 		["padded", " team_x ", "?teamId=team_x"],
 	])(
-		"takes a %s teamId as the provider does: trimmed, and blank as none",
+		"trims a %s teamId and treats a blank value as absent",
 		async (_case, teamId, query) => {
 			const { fetch, sent } = scripted({
 				[CREATE]: [reply(200, { id: "prj_fresh", name: "fresh" })],
@@ -1828,19 +1367,13 @@ describe("the default transport", () => {
 	});
 
 	it("hands global fetch each request exactly as the client formed it", async () => {
-		const missingProject = () => ({
-			[DEPLOY]: [PROJECT_NOT_FOUND, DEPLOYED],
-			[CREATE]: [CREATED],
-		});
-		const injected = scripted(missingProject());
-		await fixtureProvider({
-			token: "tok",
-			fetch: injected.fetch,
-		}).apply(programFor("dep-1"));
+		const answers = () => ({ [DEPLOY]: [DEPLOYED] });
+		const injected = scripted(answers());
+		await deploy({ token: "tok", fetch: injected.fetch });
 
-		const viaGlobal = scripted(missingProject());
+		const viaGlobal = scripted(answers());
 		vi.stubGlobal("fetch", viaGlobal.fetch);
-		await fixtureProvider({ token: "tok" }).apply(programFor("dep-1"));
+		await deploy({ token: "tok" });
 
 		expect(viaGlobal.sent).toEqual(injected.sent);
 		for (const { init } of viaGlobal.sent) {
