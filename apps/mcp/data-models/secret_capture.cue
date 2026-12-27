@@ -1,7 +1,3 @@
-// Constraints for the secret-capture MCP App's records (secret_capture.proto).
-// Field names are the protobuf JSON names. Every definition is closed: a
-// record that tries to carry the secret itself (a `value`, `secret` or
-// `plaintext` field) does not unify with any of them.
 package mcp_secret_capture
 
 import "strings"
@@ -81,6 +77,4 @@ import "strings"
 	code?:         string & =~"^[A-Za-z0-9_-]{1,64}$"
 }
 
-// The scoped fixture corpus (fixtures/secret_capture/) is vetted against
-// this union.
 #SecretCapture: #SecretCaptureSpec | #SecretCaptureTicket | #SecretCaptureSealed | #SecretCaptureReceipt | #SecretCaptureRefusal | #SecretCaptureEvent
