@@ -1,16 +1,5 @@
-/**
- * Residency policy pack (ADR-0146): the walkthrough's `eu-data-stays-in-eu`
- * rule made real. Deliberately dependency-free — the caller computes the
- * geographic verdict with `evaluateResidency` (@hobo/core jurisdiction port)
- * and this pack turns it into a policy decision: deny for regulated
- * classifications, warn for unregulated ones, and an evidence obligation on
- * every allow so the decision trail carries the jurisdictions it relied on.
- */
-
-// public-contract: residency policy pack id consumers pin.
 export const RESIDENCY_POLICY_PACK_ID = "hobo.policy.residency/v1";
 
-/** Structural mirror of @hobo/core's ResidencyEvaluation (no dependency). */
 export interface ResidencyVerdictInput {
 	readonly ok: boolean;
 	readonly code?: string;
@@ -21,9 +10,7 @@ export interface ResidencyVerdictInput {
 
 export interface ResidencyPolicyPack {
 	readonly id: typeof RESIDENCY_POLICY_PACK_ID;
-	/** Classifications a residency conflict hard-denies for. */
 	readonly enforceForClassifications: readonly string[];
-	/** Unmapped regions are conflicts even for unregulated data. */
 	readonly denyUnmappedRegions: boolean;
 }
 
@@ -47,7 +34,6 @@ export interface ResidencyPolicyEvaluation {
 	readonly effect: "allow" | "warn" | "deny";
 	readonly ruleId: string;
 	readonly reasons: readonly string[];
-	/** Evidence carried on allow decisions (jurisdictions relied upon). */
 	readonly obligations: readonly ResidencyEvidenceObligation[];
 }
 
