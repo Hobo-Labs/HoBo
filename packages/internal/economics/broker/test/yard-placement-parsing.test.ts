@@ -1,23 +1,3 @@
-/**
- * `parseYardShape` is a trust boundary. A YardShape arrives from a deployment
- * request — outside data — and everything downstream treats the parsed result as
- * structurally sound: matching reads its arrays, generation hashes it into an
- * idempotency key, and `contentHashOf` turns it into the identity a placement
- * decision is pinned to. So the parse has two jobs that are easy to get subtly
- * wrong, and neither shows up on a well-formed input.
- *
- * The first is *normalisation*: lists are deduplicated and sorted, maps are
- * key-sorted, non-strings are dropped. That is what makes `contentHashOf` a
- * stable identity — two requests that mean the same thing must hash the same,
- * or an idempotency key stops being idempotent and the same generation runs
- * twice. The second is *rejection*: a hostile or malformed field must not
- * survive into the parsed shape as `undefined`, because the downstream code
- * reads these fields without checking.
- *
- * These tests drive both, plus the generation policy's default-deny ladder and
- * the saga's idempotency lease — the mechanism that stops two concurrent
- * identical requests from provisioning two Yards.
- */
 import { describe, expect, test } from "vitest";
 
 import {
@@ -44,24 +24,17 @@ type YardRuntimeRegistration = yardPlacementTypes.YardRuntimeRegistration;
 
 describe("parseYardShape", () => {
 	test("absent input yields the empty shape rather than throwing", () => {
-		// A request that omits the shape entirely is legal — it means "no
-		// constraints", not "malformed".
 		expect(parseYardPlacement(undefined)).toEqual(emptyYardPlacement());
 		expect(parseYardPlacement(null)).toEqual(emptyYardPlacement());
 	});
 
 	test("a non-object is refused", () => {
-		// Everything downstream indexes into this value. A string that slipped
-		// through would surface as `undefined.map is not a function` somewhere
-		// far from the request that caused it.
 		for (const bad of ["shape", 42, true]) {
 			expect(() => parseYardPlacement(bad)).toThrow(TypeError);
 		}
 	});
 
 	test("an array is refused even though it is technically an object", () => {
-		// `typeof [] === "object"`, so the Array check is the only thing standing
-		// between a JSON array and a shape whose every field reads undefined.
 		expect(() => parseYardPlacement([])).toThrow(TypeError);
 		expect(() => parseYardPlacement([{ regions: ["a"] }])).toThrow(TypeError);
 	});
@@ -71,10 +44,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("providerId and runtimeId are omitted when blank, not set to an empty string", () => {
-		// Generation branches on `if (!providerId)`, and `"" `would take the same
-		// path — but a shape carrying `providerId: ""` would also hash differently
-		// from one that simply omits it, splitting one logical request into two
-		// idempotency keys.
 		const parsed = parseYardPlacement({ providerId: "", runtimeId: "" });
 		expect("providerId" in parsed).toBe(false);
 		expect("runtimeId" in parsed).toBe(false);
@@ -97,9 +66,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("list fields are sorted and deduplicated", () => {
-		// This is what makes the content hash a stable identity: a client that
-		// sends regions in a different order must not produce a different
-		// placement decision id.
 		const parsed = parseYardPlacement({
 			regions: ["us-west", "eu-west", "us-west", "ap-south"],
 		});
@@ -107,8 +73,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("non-string and empty list entries are dropped", () => {
-		// An empty-string requirement would silently match nothing and be very
-		// hard to see in a rejected placement.
 		const parsed = parseYardPlacement({
 			require: ["gpu", "", 42, null, "gpu", { a: 1 }],
 		});
@@ -125,8 +89,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("every list field is normalised, not just the common ones", () => {
-		// A field that skipped normalisation would be an ordering-sensitive
-		// component of the content hash — the exact bug this rules out.
 		const messy = ["b", "a", "b"];
 		const parsed = parseYardPlacement({
 			regions: messy,
@@ -165,13 +127,10 @@ describe("parseYardShape", () => {
 	});
 
 	test("properties accept nested JSON and are recursively key-sorted", () => {
-		// Properties are free-form, so they are the field most likely to arrive
-		// with keys in an arbitrary order from a client library.
 		const parsed = parseYardPlacement({
 			properties: { z: 1, a: { nested: true, deep: [1, "two", null] } },
 		});
 		expect(Object.keys(parsed.properties)).toEqual(["a", "z"]);
-		// SAFETY: the parsed property is an object because the input above supplies a nested JSON object.
 		expect(Object.keys(parsed.properties.a as object)).toEqual([
 			"deep",
 			"nested",
@@ -179,8 +138,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("properties preserve every JSON scalar type", () => {
-		// Unlike labels, properties are not string-only — coercing here would
-		// change a numeric limit into text downstream.
 		const parsed = parseYardPlacement({
 			properties: { n: 42, b: false, s: "text", nil: null },
 		});
@@ -193,8 +150,6 @@ describe("parseYardShape", () => {
 	});
 
 	test("a property that is not JSON-safe is rejected", () => {
-		// A function or symbol would serialise to nothing in `contentHashOf`,
-		// making two different shapes hash identically.
 		expect(() => parseYardPlacement({ properties: { fn: () => 1 } })).toThrow(
 			TypeError,
 		);
@@ -217,16 +172,12 @@ describe("parseYardShape", () => {
 	});
 
 	test("the parsed shape is frozen", () => {
-		// Downstream code holds this object while making a decision; a mutable
-		// shape would let one consumer change another's inputs.
 		expect(Object.isFrozen(parseYardPlacement({ regions: ["a"] }))).toBe(true);
 	});
 });
 
 describe("parseCampShape", () => {
 	test("a non-object yields an empty camp rather than throwing", () => {
-		// Camps are parsed inside a `.map` over untrusted array elements, so one
-		// bad element must not abort the whole shape.
 		for (const bad of [null, "camp", 42, [], undefined]) {
 			const parsed = parseCampPlacement(bad);
 			expect(parsed.require).toEqual([]);
@@ -242,10 +193,6 @@ describe("parseCampShape", () => {
 	});
 
 	test("an empty-string id is preserved, unlike on the yard shape", () => {
-		// Worth pinning because the two parsers differ: the yard shape requires
-		// `length > 0` for providerId, the camp shape only checks the type. A
-		// future refactor that "harmonised" them would change the content hash of
-		// every camp carrying a blank id.
 		expect(parseCampPlacement({ id: "" }).id).toBe("");
 	});
 
@@ -265,8 +212,6 @@ describe("parseCampShape", () => {
 
 describe("contentHashOf", () => {
 	test("key order does not change the hash", () => {
-		// The whole reason `sortKeys` exists. Without it, two identical requests
-		// serialised by different clients would get different placement ids.
 		expect(contentHashOf({ a: 1, b: 2 })).toBe(contentHashOf({ b: 2, a: 1 }));
 	});
 
@@ -277,8 +222,6 @@ describe("contentHashOf", () => {
 	});
 
 	test("array order does change the hash", () => {
-		// Arrays are ordered data — `sortKeys` recurses into them but must not
-		// reorder them, or `[a, b]` and `[b, a]` would become the same plan.
 		expect(contentHashOf([1, 2])).not.toBe(contentHashOf([2, 1]));
 	});
 
@@ -293,7 +236,6 @@ describe("contentHashOf", () => {
 	});
 
 	test("two shapes that mean the same thing hash the same", () => {
-		// The end-to-end property the normalisation exists for.
 		const a = parseYardPlacement({
 			regions: ["us-west", "eu-west"],
 			labels: { z: "1", a: "2" },
@@ -322,9 +264,6 @@ describe("the yard inventory read model", () => {
 			yard: { ...registration("yard:a"), registrationSeq: 0 },
 		});
 		expect(inv.get("yard:a")?.yardId).toBe("yard:a");
-		// A zero registrationSeq is treated as absent and filled from the event
-		// counter — otherwise every yard registered without one would tie at 0
-		// and the inventory would have no stable ordering.
 		expect(inv.get("yard:a")?.registrationSeq).toBe(1);
 	});
 
@@ -338,8 +277,6 @@ describe("the yard inventory read model", () => {
 	});
 
 	test("events for an unknown yard are ignored rather than creating one", () => {
-		// A status update must never conjure a Yard the broker has not seen
-		// registered — placement would then select a Yard that does not exist.
 		const inv = createYardInventory("broker-1");
 		inv.apply({
 			type: "yard.StatusChanged",
@@ -357,8 +294,6 @@ describe("the yard inventory read model", () => {
 	});
 
 	test("a status change bumps the health generation", () => {
-		// The generation is how a consumer tells a fresh observation from a
-		// replayed one; a status change that left it alone would look stale.
 		const inv = createYardInventory("broker-1");
 		inv.apply({ type: "yard.Registered", yard: registration("yard:a") });
 		const before = inv.get("yard:a")?.health.generation ?? 0;
@@ -399,7 +334,6 @@ describe("the yard inventory read model", () => {
 	});
 
 	test("the snapshot is sorted by yard id regardless of arrival order", () => {
-		// Selection pins the snapshot hash, so arrival order must not change it.
 		const inv = createYardInventory("broker-1");
 		for (const id of ["yard:c", "yard:a", "yard:b"]) {
 			inv.apply({ type: "yard.Registered", yard: registration(id) });
@@ -412,8 +346,6 @@ describe("the yard inventory read model", () => {
 	});
 
 	test("two inventories built in different orders hash identically", () => {
-		// This is the property the sort exists for: the pinned snapshot hash has
-		// to be a function of the state, not of the event arrival order.
 		const forward = createYardInventory("broker-1");
 		const reverse = createYardInventory("broker-1");
 		const ids = ["yard:a", "yard:b", "yard:c"];
@@ -423,17 +355,12 @@ describe("the yard inventory read model", () => {
 		for (const id of [...ids].reverse()) {
 			reverse.apply({ type: "yard.Registered", yard: registration(id) });
 		}
-		// The seq differs by arrival, so compare the yard list rather than the
-		// whole snapshot — that is the part placement actually selects over.
 		expect(forward.snapshot().yards.map((y) => y.yardId)).toEqual(
 			reverse.snapshot().yards.map((y) => y.yardId),
 		);
 	});
 
 	test("the snapshot sequence counts every applied event, including ignored ones", () => {
-		// The counter is bumped before the unknown-yard guard. Pinning this
-		// because it means seq is an event count, not a state-change count — a
-		// consumer treating it as the latter would see phantom gaps.
 		const inv = createYardInventory("broker-1");
 		inv.apply({
 			type: "yard.StatusChanged",
@@ -463,7 +390,6 @@ describe("the runtime catalog", () => {
 	function runtime(
 		overrides: Partial<YardRuntimeRegistration> & { runtimeId: string },
 	): YardRuntimeRegistration {
-		// SAFETY: the fixture supplies every required runtime registration field.
 		return {
 			schemaVersion: "hobo.yard-runtime/v1",
 			providerId: "aws",
@@ -507,8 +433,6 @@ describe("the runtime catalog", () => {
 	});
 
 	test("approvedForProvider excludes runtimes that are not approved", () => {
-		// A pending or revoked runtime must never be selected for generation —
-		// that is what the approval step is for.
 		const cat = createYardRuntimeCatalog();
 		cat.register(runtime({ runtimeId: "pending", status: "pending" }));
 		cat.register(runtime({ runtimeId: "revoked", status: "revoked" }));
@@ -519,8 +443,6 @@ describe("the runtime catalog", () => {
 	});
 
 	test("approvedForProvider excludes runtimes with no generator connector", () => {
-		// Without a connector there is nothing to provision with; selecting one
-		// would produce a plan that can only fail.
 		const cat = createYardRuntimeCatalog();
 		cat.register(runtime({ runtimeId: "nogen", generatorConnectorId: "" }));
 		cat.register(runtime({ runtimeId: "ok" }));
@@ -530,8 +452,6 @@ describe("the runtime catalog", () => {
 	});
 
 	test("a default runtime outranks a higher-priority non-default one", () => {
-		// The `default` flag is the operator's explicit choice and must beat a
-		// numeric priority that happens to be larger.
 		const cat = createYardRuntimeCatalog();
 		cat.register(runtime({ runtimeId: "high", priority: 100 }));
 		cat.register(runtime({ runtimeId: "chosen", priority: 0, default: true }));
@@ -567,7 +487,6 @@ describe("planYardGeneration", () => {
 	) {
 		const cat = createYardRuntimeCatalog();
 		for (const [i, r] of runtimes.entries()) {
-			// SAFETY: the fixture supplies every required runtime registration field.
 			cat.register({
 				schemaVersion: "hobo.yard-runtime/v1",
 				runtimeId: `rt-${i}`,
@@ -599,16 +518,12 @@ describe("planYardGeneration", () => {
 	}
 
 	test("the shipped default policy denies", () => {
-		// Generating infrastructure is the most consequential thing this broker
-		// can do, so the default has to be deny — an operator opts in.
 		expect(DEFAULT_YARD_GENERATION_POLICY.effect).toBe("deny");
 		expect(DEFAULT_YARD_GENERATION_POLICY.requireApproval).toBe(true);
 		expect(DEFAULT_YARD_GENERATION_POLICY.requireAttestation).toBe(true);
 	});
 
 	test("generation is refused unless the request asked for it", () => {
-		// Policy allowing generation is not the same as the request wanting it;
-		// provisioning a Yard nobody asked for costs real money.
 		const result = plan({ allowGenerationRequested: false });
 		expect(result.allowed).toBe(false);
 		expect(result.allowed === false && result.reason).toContain(
@@ -623,8 +538,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("a shape with no provider is refused", () => {
-		// There is nothing to generate against, and a plan built without one
-		// would carry an empty credential scope.
 		const result = plan({ requestedLayout: parseYardPlacement({}) });
 		expect(result.allowed).toBe(false);
 		expect(result.allowed === false && result.reason).toContain("providerId");
@@ -646,9 +559,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("an empty allow-list is not a deny-all", () => {
-		// The default policy ships with empty lists, so reading empty as
-		// "nothing allowed" would make an opted-in policy still refuse
-		// everything.
 		expect(plan({ policy: policy({ allowedProviderIds: [] }) }).allowed).toBe(
 			true,
 		);
@@ -663,8 +573,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("a connector allow-list excludes runtimes using other connectors", () => {
-		// The connector is what holds the provisioning credentials, so the
-		// allow-list is a credential boundary, not a preference.
 		const denied = plan({
 			runtimeCatalog: catalogWith({ generatorConnectorId: "conn-other" }),
 			policy: policy({ allowedConnectorIds: ["conn-1"] }),
@@ -710,9 +618,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("the idempotency key is stable for identical inputs", () => {
-		// This key is what stops a retried request from provisioning a second
-		// Yard. If it moved between two identical calls, a client retry would
-		// double-spend.
 		const a = plan();
 		const b = plan();
 		expect(a.allowed && b.allowed && a.plan.idempotencyKey).toBe(
@@ -721,8 +626,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("the idempotency key ignores the attempt id", () => {
-		// Two attempts at the same generation are the same generation — keying on
-		// the attempt id would defeat the whole mechanism.
 		const a = plan({ attemptId: "attempt-1" });
 		const b = plan({ attemptId: "attempt-2" });
 		expect(a.allowed && b.allowed && a.plan.idempotencyKey).toBe(
@@ -731,7 +634,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("a different tenant gets a different idempotency key", () => {
-		// Otherwise two tenants asking for the same shape would share one Yard.
 		const a = plan({ ownerTenantId: "t1" });
 		const b = plan({ ownerTenantId: "t2" });
 		expect(a.allowed && b.allowed && a.plan.idempotencyKey).not.toBe(
@@ -740,7 +642,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("a different broker environment gets a different key", () => {
-		// Staging and production must not collapse onto one Yard.
 		const a = plan({ brokerEnvironmentId: "staging" });
 		const b = plan({ brokerEnvironmentId: "production" });
 		expect(a.allowed && b.allowed && a.plan.idempotencyKey).not.toBe(
@@ -757,8 +658,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("a different runtime version gets a different key", () => {
-		// A runtime upgrade should produce a new Yard, not silently reuse one
-		// built by the previous version.
 		const a = plan({ runtimeCatalog: catalogWith({ version: "1.0.0" }) });
 		const b = plan({ runtimeCatalog: catalogWith({ version: "2.0.0" }) });
 		expect(a.allowed && b.allowed && a.plan.idempotencyKey).not.toBe(
@@ -783,8 +682,6 @@ describe("planYardGeneration", () => {
 	});
 
 	test("every refusal reports the policy that made it", () => {
-		// Without the policy id an operator cannot tell which of several stacked
-		// policies refused, and so cannot fix it.
 		const named = policy({ id: "policy-under-test", effect: "deny" });
 		const result = plan({ policy: named });
 		expect(result.policyId).toBe("policy-under-test");
@@ -793,7 +690,6 @@ describe("planYardGeneration", () => {
 
 describe("the generation saga", () => {
 	function planFor(key: string, connectorId = "conn-1"): YardGenerationPlan {
-		// SAFETY: this fixture supplies the complete generation plan contract.
 		return Object.freeze({
 			schemaVersion: "hobo.yard-generation-plan/v1",
 			attemptId: `attempt-${key}`,
@@ -808,7 +704,6 @@ describe("the generation saga", () => {
 			credentialScopeRef: "scope://conn-1/aws",
 			inputs: { ownerTenantId: "t1", providerId: "aws", runtimeId: "rt-0" },
 			planHash: contentHashOf({ key }),
-			// SAFETY: this fixture supplies the complete generation plan contract.
 		}) as YardGenerationPlan;
 	}
 
@@ -839,7 +734,6 @@ describe("the generation saga", () => {
 			},
 			...overrides,
 		};
-		// SAFETY: the fixture implements the connector contract and adds its call counter.
 		return impl as YardGenerationConnector & {
 			provisionCalls: number;
 		};
@@ -853,9 +747,6 @@ describe("the generation saga", () => {
 	}
 
 	test("a missing connector fails rather than throwing", () => {
-		// The saga runs during a deployment; an unregistered connector is a
-		// configuration error that has to surface as a failed attempt with a
-		// code, not as an exception through the request path.
 		const s = createYardGenerationSaga({
 			authorizePlan: () => true,
 			connectors: new Map(),
@@ -877,8 +768,6 @@ describe("the generation saga", () => {
 	});
 
 	test("a repeated run with the same key does not provision again", async () => {
-		// This is the lease. Provisioning twice for one idempotency key means two
-		// Yards billed for one request.
 		const c = connector();
 		const s = saga(c);
 		await s.run(planFor("a"));
@@ -895,8 +784,6 @@ describe("the generation saga", () => {
 	});
 
 	test("a terminal failure is returned from the lease without retrying", async () => {
-		// Failed is terminal here: re-running the same plan must not silently
-		// retry a provisioning that already failed.
 		let calls = 0;
 		const c = connector({
 			async provision(p: YardGenerationPlan) {
@@ -921,8 +808,6 @@ describe("the generation saga", () => {
 	});
 
 	test("an in-flight attempt is resumed through inspect, not re-provisioned", async () => {
-		// A crash mid-provision leaves a `started` record. Re-running must ask
-		// the provider what happened rather than starting a second provision.
 		let provisions = 0;
 		let inspects = 0;
 		const c = connector({
@@ -953,10 +838,6 @@ describe("the generation saga", () => {
 	});
 
 	test("a provisioned result is normalised to registered, never to ready", () => {
-		// The comment in the source is explicit: provisioned is not ready,
-		// because a Yard is only usable once it has been registered with the
-		// broker. Letting it read as ready would route traffic to a Yard the
-		// inventory has never seen.
 		const c = connector({
 			async provision(p: YardGenerationPlan) {
 				return Object.freeze({
@@ -984,8 +865,6 @@ describe("the generation saga", () => {
 	});
 
 	test("resuming an in-flight attempt whose connector vanished fails cleanly", async () => {
-		// A connector can be deregistered between the start and the resume; the
-		// saga must report that rather than throwing on the undefined lookup.
 		const c = connector({
 			async provision(p: YardGenerationPlan) {
 				return Object.freeze({
@@ -1011,8 +890,6 @@ describe("the generation saga", () => {
 
 describe("localYardInstance", () => {
 	test("it produces a ready yard with local defaults", () => {
-		// This is the offline/dev Yard; if it were not `ready` the local host
-		// path would have nothing to place onto.
 		const yard = localYardInstance({
 			yardId: "yard:local",
 			ownerTenantId: "t1",
@@ -1043,8 +920,6 @@ describe("localYardInstance", () => {
 	});
 
 	test("residency defaults to empty rather than to a placeholder region", () => {
-		// A residency claim the operator never made would let a jurisdiction
-		// check pass on evidence that does not exist.
 		const yard = localYardInstance({
 			yardId: "yard:local",
 			ownerTenantId: "t1",
