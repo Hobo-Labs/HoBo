@@ -4,6 +4,7 @@ import { parseOwnerCredentialLocator } from "@hobo/secrets-locators/owner-creden
 import { PreviewEnvironmentRecordSchema } from "../_generated/cd_pb.js";
 import { digestHex, parseDigest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
+import { AuthorityUnchecked, refuseUnchecked } from "../authz/unchecked.js";
 import { refuse } from "../builds/reasons.js";
 import type {
 	CdBase,
@@ -383,6 +384,10 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 		);
 	}
 
+	const failed = <T>(error: T, ctx: CdContext) =>
+		error instanceof AuthorityUnchecked
+			? refuseUnchecked(error, ctx)
+			: unavailable();
 	async function close(
 		input: PreviewHead,
 		ctx: CdContext,
@@ -443,8 +448,8 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 					: p,
 			);
 			return next ? { ok: true, value: next } : unavailable();
-		} catch {
-			return unavailable();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	async function open(
@@ -587,8 +592,8 @@ export function createReleasePreviews(d: CdBase, host: ReleasePreviewHost) {
 			)
 				return denied();
 			return { ok: true, value: { ...latest, url: address(latest, review) } };
-		} catch {
-			return unavailable();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 

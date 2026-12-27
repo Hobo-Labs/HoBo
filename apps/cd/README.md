@@ -185,9 +185,14 @@ session or environment, and holds it in memory only. The exception is a
 Bitwarden sign-in already in the environment (a Secrets Manager access token or a
 personal API key). When the run reads its store settings from the
 environment, HoBo moves it into the run's vault and removes it from the
-environment. When the store is chosen in the MCP session instead, the variable stays
-in the server's environment. It shows that Bitwarden is configured here, and is used only if the
-owner chose Bitwarden. An OAuth sign-in to the store opens this machine's browser,
+environment. When the store is chosen in the MCP session instead, the run does
+not use that sign-in. It moves the access token or the API key out of the server's
+environment into the server's memory, so the processes started later do not inherit
+it. The next `hobo cd up` that reads its store settings from the environment takes
+it from there. `hobo ci up` does not: sign in again, or restart the server. The
+sign-in stays in the environment from the server's start until its first
+`hobo cd up`.
+An OAuth sign-in to the store opens this machine's browser,
 so handed-off runs never use it. When the setup page collects a Bitwarden personal API key, HoBo
 provisions its own access from it, with one login request the owner approves,
 before the store opens. Whatever `hobo cd up` is missing is asked

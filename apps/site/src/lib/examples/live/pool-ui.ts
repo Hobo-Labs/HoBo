@@ -116,6 +116,7 @@ export function poolControls(
 			const state = context.state(place);
 			const reason = skipped.get(place);
 			target.toggleAttribute("data-quoted", !!role && !state);
+			target.toggleAttribute("data-stopped", state === "Stopped");
 			target.toggleAttribute(
 				"data-excluded",
 				reason === "Off" ||

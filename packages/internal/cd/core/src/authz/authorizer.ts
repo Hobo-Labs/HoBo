@@ -54,6 +54,7 @@ import {
 	isCdAction,
 	policyActionName,
 } from "./rules.js";
+import { safeCause } from "./unchecked.js";
 
 // public-contract: authorization metric names.
 export const AUTHZ_METRICS = Object.freeze({
@@ -203,7 +204,7 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 		streamId: string,
 		decision: AuthzDecision,
 		actor: PrincipalRef,
-	): Promise<boolean> {
+	): Promise<void> {
 		for (let attempt = 0; attempt < APPEND_ATTEMPTS; attempt += 1) {
 			const { seq } = await history(d.store, streamId);
 			try {
@@ -218,17 +219,17 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 					],
 					{ expectedSeq: seq, actor, tenant: d.tenant },
 				);
-				return true;
+				return;
 			} catch (error) {
 				if (
 					error instanceof EventStoreError &&
 					error.code === "OPTIMISTIC_SEQUENCE_CONFLICT"
 				)
 					continue;
-				return false;
+				throw error;
 			}
 		}
-		return false;
+		throw new Error("Concurrent decisions on this resource");
 	}
 
 	async function authorize(
@@ -272,14 +273,14 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 					.filter((x) => x.action === s.separateFrom && isGrant(x))
 					.map((x) => x.principal);
 			}
-		} catch {
+		} catch (error) {
 			metric(AUTHZ_METRICS.refusals, atMs, {
 				action,
 				reason: "cd-authz-unrecorded",
 			});
 			return authzRefusal(
 				"cd-authz-unrecorded",
-				`decision history for ${resource.kind} ${resource.id} is unreadable`,
+				`decision history for ${resource.kind} ${resource.id} is unreadable (${safeCause(error)})`,
 				action,
 			);
 		}
@@ -321,7 +322,7 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 		} catch (error) {
 			policyError = true;
 			effect = "deny";
-			reason = `policy evaluation failed: ${error instanceof Error ? error.message : String(error)}`;
+			reason = `policy evaluation failed: ${safeCause(error)}`;
 			policyIds = [`${CD_BASELINE_PACK_ID}/${action}`];
 			inputHash = `sha256:${sha256Hex(canonical(request.context))}`;
 		}
@@ -354,17 +355,16 @@ export function createCdAuthorizer(d: CdAuthorizerDeps): CdDecisionAuthorizer {
 			redacted,
 		};
 
-		const recorded = await record(streamId, decision, ctx.principal).catch(
-			() => false,
-		);
-		if (!recorded) {
+		try {
+			await record(streamId, decision, ctx.principal);
+		} catch (error) {
 			metric(AUTHZ_METRICS.refusals, atMs, {
 				action,
 				reason: "cd-authz-unrecorded",
 			});
 			return authzRefusal(
 				"cd-authz-unrecorded",
-				`decision ${decisionId} for ${action} could not be recorded`,
+				`decision ${decisionId} for ${action} could not be recorded (${safeCause(error)})`,
 				decisionId,
 			);
 		}

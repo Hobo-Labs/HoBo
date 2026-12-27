@@ -19,6 +19,7 @@ import "list"
 	baselineRef?: string & =~"^[a-f0-9]{64}$"
 	metric?:      "errors" | "latency" | "saturation" | "dependency" | "business" | "health" | "network" | "capacity" | "routing" | "deployment" | "reconciliation"
 	serviceRef?:  string & =~"^[a-f0-9]{64}$"
+	findingRef?:  string & =~"^[a-f0-9]{64}$"
 }
 #ObservationBatch: {
 	rows: [...#ObservationRow] & list.MaxItems(25)

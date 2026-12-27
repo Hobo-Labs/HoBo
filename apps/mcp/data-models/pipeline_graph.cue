@@ -99,9 +99,10 @@ import "list"
 	finished!:      [...#GraphPromotion]
 	verifications!: [...#GraphVerification]
 }
+#GraphProposalVerb: #DeliveryVerb | "canary-trial"
 #GraphProposal: {
 	proposalId!: string & !=""
-	verb!:       #DeliveryVerb
+	verb!:       #GraphProposalVerb
 	subject!:    string & !=""
 	reason!:     string & !=""
 	proposedBy!: string & !=""

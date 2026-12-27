@@ -65,10 +65,34 @@ proposes, and a refused session records no decision.
 |---|---|---|
 | `cd-authz-denied` | A pack rule denied. | Read the recorded decision; request the grant from the pack owner. |
 | `separation-of-duties` | Same principal tried both enrollment grants. | A second operator grants the other half. |
-| `cd-authz-policy-error` | A rule threw. Denied, recorded. | Fix the rule. |
-| `cd-authz-unrecorded` | The decision could not be read/recorded. Nothing changed. | Check event-store health; retry. |
+| `cd-authz-policy-error` | A rule threw. Denied, recorded with a redacted cause. | Fix the rule. |
+| `cd-authz-unrecorded` | The decision could not be read/recorded. Nothing changed. The message names the redacted cause. | Check event-store health; retry. |
 | `cd-authz-unknown-action` | Not a frozen `CdAction`. | Use `CD_ACTIONS`. |
 | `cd-authz-tenant-mismatch` | `ctx.tenant` ≠ the authorizer's tenant. | Route to that tenant's authorizer. |
+
+## Release authority
+
+`createReleaseAuthority` answers one reviewed step at a time and records each
+answer as `release.AuthorizationDecided`. Only `AUTHORIZED` permits work. Three
+reasons say that no answer exists:
+
+| Reason | When | Retry |
+|---|---|---|
+| `AUTHORITY_UNAVAILABLE` | A dependency failed, a policy rule threw, or the policy decision could not be recorded. | Yes, once the dependency works. |
+| `CANCELLED` | The caller cancelled the request before the check finished. | Yes, with a new request. |
+| `AUDIT_UNAVAILABLE` | The decision could not be recorded. | Yes, once the event store works. |
+
+`REVOKED` means that a check answered no: a role is missing, a policy denied the
+action, or the approver lost their role. Do not retry it. Renew the authority
+first.
+
+`cause` holds the error's name, code and message after credential redaction, at
+most 200 characters. `dispatch` returns `true` or `false` only for a real answer
+and throws `AuthorityUnchecked` otherwise, so a caller cannot read a failure as
+a refusal or as permission. `UncheckedReason` and `uncheckedDecision` are
+exhaustive over the reasons: a new reason does not compile until it is
+classified. `test/promotion/approval.test.ts` fails or cancels every dependency
+call in turn and expects neither `REVOKED` nor `AUTHORIZED`.
 
 ## Metrics (through `TelemetrySink`)
 

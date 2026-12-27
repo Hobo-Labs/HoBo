@@ -74,6 +74,11 @@ export type {
 	ReleaseActionResponse,
 	ReleaseActionVerb,
 } from "@hobo/cd-core/service";
+export type {
+	CampComplianceFinding,
+	CampCondition,
+	CampGovernance,
+} from "./camp-governance.js";
 export type * from "./provider-runner-execution.js";
 export {
 	createGeneratedHttpProvider,

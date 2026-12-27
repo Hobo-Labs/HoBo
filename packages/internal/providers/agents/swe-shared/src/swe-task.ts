@@ -1,4 +1,4 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type Message } from "@bufbuild/protobuf";
 import {
 	type AcpAgentFactory,
 	type AcpSessionFact,
@@ -50,7 +50,7 @@ const IN_SCOPE_PREFIXES = ["workspace:", "tests:", "logs:"];
 
 export interface SweTaskRunInput {
 	readonly connector: string;
-	readonly task: SweTask;
+	readonly task: Omit<SweTask, keyof Message>;
 	readonly agent: AcpAgentFactory;
 	readonly principal: AgentPrincipal;
 	readonly policy?: AgentGuardrailPolicy;

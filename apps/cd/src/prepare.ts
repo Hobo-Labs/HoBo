@@ -343,22 +343,36 @@ export async function prepareVercelConnection(
 	}
 }
 
+const unusedStoreSignIn = createTrustedVault();
+
+function takeUnusedStoreSignIn(vault: TrustedVault) {
+	const names = unusedStoreSignIn.names();
+	for (const name of names) {
+		const value = unusedStoreSignIn.reveal(name);
+		if (value !== undefined) vault.put(name, value);
+	}
+	unusedStoreSignIn.clear();
+	return names.length > 0;
+}
+
 async function prepareVercelWithVault(
 	input: PrepareInput,
 	deps: PrepareVercelDeps & { readonly vault: TrustedVault },
 ): Promise<PrepareOutcome> {
 	const env = deps.env ?? process.env;
 	const storeEnv = await ownerStoreSessionEnvironment(deps, env);
+	const usesEnvironment = storeEnv === env;
+	const signInEnv = deps.env === undefined ? process.env : { ...deps.env };
 	const storeSignIn =
-		storeEnv === env &&
-		adoptStoreSignIn(
-			deps.env === undefined ? process.env : { ...deps.env },
-			deps.vault,
-		);
+		usesEnvironment &&
+		(adoptStoreSignIn(signInEnv, deps.vault) ||
+			(deps.env === undefined && takeUnusedStoreSignIn(deps.vault)));
 	const notice = ignoredSecretEnvNotice(
 		storeSignIn ? withoutStoreSignIn(env) : env,
 	);
 	if (notice !== undefined) input.run.emitProgress(notice);
+	if (!usesEnvironment && deps.env === undefined)
+		adoptStoreSignIn(process.env, unusedStoreSignIn);
 	const plainEnv = withoutSecretEnv(storeEnv);
 	if (storeEnv.HOBO_SECRET_STORE) {
 		try {

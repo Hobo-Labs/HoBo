@@ -16,6 +16,9 @@ type Tooling = Readonly<{
 }>;
 
 const TEST_FILE = /\.(?:test|spec)\.[cm]?tsx?$/u;
+const PACKAGE_FILE = /^(?:apps|examples|packages)\//u;
+const MODEL_FILE = /\/model\/.*\.[cm]?tsx?$/u;
+const TSRS_COMMAND = /\btsrs\b[^&|;]*/gu;
 const CHECKED_PROJECT = /\btsrs\b[^&|;]*?\s(?:-p|--project)\s+(\S+)/gu;
 
 const SEPARATE_INSTALL =
@@ -39,6 +42,47 @@ export function checkedProjects(script: string): string[] {
 	return [...script.matchAll(CHECKED_PROJECT)].flatMap(
 		([, project]) => project ?? [],
 	);
+}
+
+function packageProjects(script: string): string[] {
+	return [...script.matchAll(TSRS_COMMAND)].flatMap(([command]) => {
+		const named = checkedProjects(command);
+		return named.length > 0 ? named : ["tsconfig.json"];
+	});
+}
+
+export function newUncheckedFindings(
+	added: readonly string[],
+	workspaces: readonly Readonly<{
+		dir: string;
+		scripts: Readonly<Record<string, string>>;
+	}>[],
+): string[] {
+	const checkedFiles = new Map<string, ReadonlySet<string>>();
+	return added
+		.filter(
+			(file) =>
+				PACKAGE_FILE.test(file) &&
+				(TEST_FILE.test(file) || MODEL_FILE.test(file)),
+		)
+		.flatMap((file) => {
+			const owner = workspaces
+				.filter(({ dir }) => file.startsWith(`${dir}/`))
+				.sort((left, right) => right.dir.length - left.dir.length)[0];
+			if (!owner) return [`${file}: no workspace package owns it`];
+			const { dir, scripts } = owner;
+			const checked =
+				checkedFiles.get(dir) ??
+				new Set(
+					packageProjects(scripts.typecheck ?? "").flatMap((project) =>
+						projectFiles(resolve(dir, project)),
+					),
+				);
+			checkedFiles.set(dir, checked);
+			return checked.has(file)
+				? []
+				: [`${file}: the typecheck script of ${dir} does not include it`];
+		});
 }
 
 export function projectFiles(config: string): string[] {
