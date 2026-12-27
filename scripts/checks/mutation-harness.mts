@@ -92,6 +92,7 @@ export function killModelMutants(
 	cases: readonly ModelMutant[],
 	options: { baseline?: boolean; timeoutMs?: number } = {},
 ): void {
+	if (process.env.FORMAL_SKIP_MODELS === "1") return;
 	const verifiedBaselines = new Set<string>();
 	const scratch = mkdtempSync(path.join(os.tmpdir(), "hobo-model-mutants-"));
 	try {
@@ -564,11 +565,17 @@ export async function fullSkillMutants<C>(options: {
 	drain?: boolean;
 	killedMessage?: string;
 	restore?: boolean;
+	restoredEnv?: Record<string, string>;
+	modelsPerMutant?: boolean;
 }): Promise<void> {
 	const check = (mutant: C) =>
 		withTempDirectory(options.prefix, async (temp) => {
 			const name = options.name(mutant);
-			const env = { ...process.env, ...options.prepare(temp, mutant) };
+			const env = {
+				...process.env,
+				FORMAL_SKIP_MODELS: options.modelsPerMutant ? "0" : "1",
+				...options.prepare(temp, mutant),
+			};
 			const { status, output } = await runStateMachine(options.skill, {
 				env,
 				timeoutMs: options.timeoutMs,
@@ -590,6 +597,7 @@ export async function fullSkillMutants<C>(options: {
 		});
 	if (options.restore === false) return;
 	const restored = await runStateMachine(options.skill, {
+		env: { ...process.env, ...options.restoredEnv, FORMAL_SKIP_MODELS: "0" },
 		timeoutMs: options.timeoutMs,
 		inherit: true,
 	});
@@ -670,7 +678,11 @@ export async function loggedSkillMutants(options: {
 				["scripts/checks/state-machine.sh", options.skill],
 				{
 					cwd: options.repo,
-					env: { ...process.env, [options.rootVariable]: scratch },
+					env: {
+						...process.env,
+						[options.rootVariable]: scratch,
+						FORMAL_SKIP_MODELS: restored ? "0" : "1",
+					},
 					timeoutMs: 600_000,
 					log,
 				},

@@ -104,6 +104,7 @@ function makeScratch(root: string): void {
 }
 
 await fullSkillMutants({
+	modelsPerMutant: true,
 	skill: ".agents/skills/verify-dev-bootstrap",
 	prefix: "hobo-dev-bootstrap-mutant-",
 	cases,
