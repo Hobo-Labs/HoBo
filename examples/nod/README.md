@@ -478,6 +478,22 @@ new relay and service configuration,
 then run `hobo doctor` and `hobo up`. Update bookmarks and private forwarding
 targets to port 4312. Sign in again and check that your history is present.
 
+## Move an earlier installation to isolated networks
+
+Installations prepared before December 27, 2026 let every account on the
+computer open Nod’s database, model and Docker proxy by container address.
+`hobo up` refuses them once you update, until their networks are created again.
+
+1. Run `hobo down` in the directory of your Nod.
+2. Update the checkout, then install and build again as in step 1 of
+   [Start the assistant](#start-the-assistant).
+3. Repeat preparation with the same options as before, to approve the new
+   service configuration.
+4. Run `hobo doctor`, then `hobo up`.
+
+Your conversations, files and owner entries stay. Nod is unavailable from step 1
+to step 4.
+
 ## Use a prepared machine offline
 
 If you already have trusted local images from the pinned build, supply the
@@ -595,7 +611,7 @@ takes longer.
 | `backup copy --copy-to <place>` | Copies the newest backup to another place. |
 | `backup verify` | Decrypts and checks every backup. With `--copy-to`, it also reads back every copy there. |
 | `backup restore --archive <file>` | [Restores one backup](#restore-nod-from-a-backup) into an empty installation, then checks the running copy. |
-| `backup report` | Shows the recorded results. It needs no sign-in. |
+| `backup report` | Shows the recorded results, if this Nod is yours. It asks for no sign-in. |
 
 Add these options when you need them:
 
@@ -841,7 +857,7 @@ changes.
 | `export create` | Shows what would be exported. With `--approve`, makes the export. |
 | `export retrieve` | Checks the key, the expiry and the file, copies the export and reads the copy back. |
 | `export revoke --export <ID>` | Deletes the export here and replaces its recovery key. |
-| `export report` | Lists each export with every retrieval, refusal and revocation. It needs no sign-in. |
+| `export report` | Lists each export with every retrieval, refusal and revocation, if this Nod is yours. It asks for no sign-in. |
 
 An export can be retrieved for 24 hours. `--valid-hours <number>` changes this,
 up to 168. After that, the next export command deletes the file. It also
@@ -876,7 +892,9 @@ or a private service publishes a port.
 The read-only mount alone cannot limit Docker API operations. The workspace
 and browser use Docker’s `none` networking mode, which removes the need for
 upstream’s privileged firewall service. Internal networks isolate the server,
-storage and inference. Only ingress publishes a port, on loopback, also with a
+storage and inference. They give this computer no address on them, so other
+accounts on it cannot open those services by container address. An account in
+the `docker` group still controls everything. Only ingress publishes a port, on loopback, also with a
 [public address](#give-nod-a-public-address). Its
 [health check](src/ingress.mts) expects the [anonymous session challenge](contracts/pacts/ingress-to-nod.pact.json).
 Readiness confirms that Nod requires sign-in. Check a real reply and
@@ -1452,7 +1470,9 @@ approval counts only canaries from the same HoBo home.
 4. Repeat with a second canary and `--inject-failure`. HoBo then fails the
    upgrade on purpose after the database has changed, and you see the recovery.
    Only a canary accepts this option.
-5. Read `pnpm --silent upgrade report --home "$HOBO_HOME"`. To go on, make a
+5. Read `pnpm --silent upgrade report --home "$HOBO_HOME"`. The upgrade
+   commands refuse if another account owns this Nod or one that they upgraded.
+   To go on, make a
    backup of your own Nod and run the upgrade for its folder. HoBo refuses and
    prints an approval code for exactly that folder, version and set of images.
    Run it again with `--approve` and that code. A new preparation needs a new
