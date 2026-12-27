@@ -205,12 +205,17 @@ async function seed() {
 
 const HOBO = repoPath(import.meta.url, "apps/cli/dist/bin/hobo.js");
 const HOBO_MCP = repoPath(import.meta.url, "apps/cli/dist/bin/hobo-mcp.js");
-const environment = () => ({
-	PATH: process.env.PATH ?? "",
-	HOME: home,
-	HOBO_HOME: home,
-	HOBO_CD_TOPOLOGY: topology,
-});
+function environment() {
+	const env: NodeJS.ProcessEnv = {
+		PATH: process.env.PATH ?? "",
+		HOME: home,
+		HOBO_HOME: home,
+		HOBO_CD_TOPOLOGY: topology,
+	};
+	if (!process.env.NODE_V8_COVERAGE)
+		env.NODE_COMPILE_CACHE = join(home, "compile-cache");
+	return env;
+}
 
 function start(...args: string[]) {
 	const child = spawn(process.execPath, args, {
@@ -294,10 +299,9 @@ function mcpOverStdio(): Client {
 
 const listening = z.object({ url: z.string(), bearer: z.string() });
 async function mcpOverHttp(camp: string) {
-	const { url, bearer } = listening.parse(
-		JSON.parse(await observer(camp, "--listen", "0").line()),
-	);
-	return (question: Question, token = bearer) =>
+	const server = observer(camp, "--listen", "0");
+	const { url, bearer } = listening.parse(JSON.parse(await server.line()));
+	const read = (question: Question, token = bearer) =>
 		fetch(url, {
 			method: "POST",
 			headers: {
@@ -306,6 +310,7 @@ async function mcpOverHttp(camp: string) {
 			},
 			body: callOf(question),
 		});
+	return { read, stop: () => stop(server.child) };
 }
 
 const driftView = z.object({ resources: z.array(z.json()) });
@@ -404,22 +409,46 @@ const sdkOf =
 		}
 	};
 
-const cli: Client = async (camp, question) => {
-	const commands = {
+const cliCommand = (camp: string, question: Question) =>
+	({
 		drift: ["camp", "show", camp],
 		health: ["camp", "show", camp],
 		violations: ["compliance", "show", camp],
 		approvals: ["status", "--camp", camp],
 		budget: ["budget", "show", camp],
-	};
-	const text = await new Promise<string>((resolve) =>
-		execFile(
-			process.execPath,
-			[HOBO, "cd", ...commands[question], "--format", "json"],
-			{ cwd: home, env: environment() },
-			(_error, stdout) => resolve(stdout),
+	})[question];
+const runCli = (command: readonly string[]) =>
+	new Promise<string>((resolve) =>
+		children.push(
+			execFile(
+				process.execPath,
+				[HOBO, "cd", ...command, "--format", "json"],
+				{ cwd: home, env: environment() },
+				(_error, stdout) => resolve(stdout),
+			),
 		),
 	);
+function cli(): Client {
+	const outputs = new Map<string, Promise<string>>();
+	const slots: Promise<string>[] = [];
+	const outputOf = (camp: string, question: Question) => {
+		const command = cliCommand(camp, question);
+		const key = JSON.stringify(command);
+		const saved = outputs.get(key);
+		if (saved) return saved;
+		const slot = outputs.size % 2;
+		const output = Promise.resolve(slots[slot]).then(() => runCli(command));
+		slots[slot] = output;
+		outputs.set(key, output);
+		return output;
+	};
+	for (const question of QUESTIONS) outputOf(FLEET, question);
+	outputOf(DECLARED, "drift");
+	return async (camp, question) =>
+		readCli(question, await outputOf(camp, question));
+}
+
+function readCli(question: Question, text: string): Reading {
 	const { ok, data } = z
 		.object({ ok: z.boolean(), data: z.json() })
 		.parse(JSON.parse(text));
@@ -444,7 +473,7 @@ const cli: Client = async (camp, question) => {
 				? drift.resources.length
 				: healthOf(status.conditions),
 	};
-};
+}
 
 const dashboardOf =
 	(origin: string): Client =>
@@ -458,15 +487,25 @@ const dashboardOf =
 			: refusedBy(text);
 	};
 
-const hostedMount = (reads: "allow" | "deny") =>
-	start(
+async function hostedMounts() {
+	const server = start(
 		`--import=${repoPath(import.meta.url, "scripts/lib/ts-loader.mts")}`,
 		fileURLToPath(
 			new URL("./support/governance-dashboard.ts", import.meta.url),
 		),
 		home,
-		reads,
-	).line();
+	);
+	const allowing = await server.line();
+	const denying = await server.line();
+	return { allowing, denying };
+}
+
+async function stop(child: ReturnType<typeof spawn>) {
+	if (child.exitCode !== null || child.signalCode !== null) return;
+	const ended = once(child, "close");
+	child.kill("SIGKILL");
+	await ended;
+}
 
 let origin: string;
 beforeAll(async () => {
@@ -499,28 +538,18 @@ beforeAll(async () => {
 	);
 }, 60000);
 afterAll(async () => {
-	await Promise.all(
-		children.map(async (child) => {
-			if (child.exitCode !== null || child.signalCode !== null) return;
-			const ended = once(child, "exit");
-			child.kill("SIGKILL");
-			await ended;
-		}),
-	);
+	await Promise.all(children.map(stop));
 	await rm(home, { recursive: true, force: true });
 });
 
 it("gives every client the same governance state or an explicit refusal, as the MCP README says", async () => {
-	const [allowing, denying] = await Promise.all([
-		hostedMount("allow"),
-		hostedMount("deny"),
-	]);
+	const { allowing, denying } = await hostedMounts();
 	const clients: readonly (readonly [string, Client])[] = [
 		["MCP: `hobo-mcp --govern`", mcpOverStdio()],
 		["API: `hobo serve cd`", apiOf(origin)],
 		["API: hosted CD mount, default", apiOf(denying)],
 		["SDK: `releaseOperator().governance()`", sdkOf(origin)],
-		["CLI: `hobo cd`", cli],
+		["CLI: `hobo cd`", cli()],
 		["Dashboard, operator reads allowed", dashboardOf(allowing)],
 		["Dashboard, default", dashboardOf(denying)],
 	];
@@ -554,12 +583,13 @@ it("gives every client the same governance state or an explicit refusal, as the 
 
 it("reads the same state over MCP HTTP after a restart and refuses another bearer", async () => {
 	const first = await mcpOverHttp(FLEET);
-	const before = await (await first("drift")).text();
+	const before = await (await first.read("drift")).text();
 	expect(readMcp("drift", before)).toEqual({ reads: STATE.drift });
-	const refused = await first("drift", "not-the-bearer");
+	const refused = await first.read("drift", "not-the-bearer");
 	expect(refused.status).toBe(401);
+	await first.stop();
 	const next = await mcpOverHttp(FLEET);
-	expect(readMcp("drift", await (await next("drift")).text())).toEqual({
+	expect(readMcp("drift", await (await next.read("drift")).text())).toEqual({
 		reads: STATE.drift,
 	});
 }, 60000);
