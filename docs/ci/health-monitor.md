@@ -354,7 +354,7 @@ dispatched again on `main`, because nothing else runs it. Three suites also run 
 starting it. Their API reads are the `verification` entry of `READERS` in
 `scripts/ci/github-allowance.mts`. Cancelled and skipped jobs are not verdicts. A pass
 says nothing about commits after it: a break shows only once the lane is dispatched or its pass passes the limit.
-The state-machine lane does not wait for the limit; see [formal proofs](#formal-proofs).
+The state-machine lane also has a 24-hour limit when its inputs change; see [formal proofs](#formal-proofs).
 
 The lanes come from the definitions, so a new one is covered without a change here. Each is matched to its runs
 through the suites of [`verification.yml`](../../.github/workflows/verification.yml), whose run name is the suite,
@@ -375,15 +375,16 @@ December).
 
 **V3** covers the proofs that the manual-only lane `state-machine-verification` runs: the `verify-*` skills, their
 mutation suites and the package proofs no other job runs. It opens
-as soon as a commit on `main` changes a file one of them reads, however recent the lane's last pass is, and names
-those proofs. The step in `CI health` takes the commit of the last pass, fetches it, lists the files that differ from
+when a commit on `main` has changed a file one of them reads and the lane's last pass is more than 24 hours old, and
+names those proofs. A newer pass keeps it closed; the monitor's report still names the changed proofs. The step in `CI health` takes the commit of the last pass, fetches it, lists the files that differ from
 the checked-out `main`, and asks [`scripts/ci/state-machine-scope.mts`](../../scripts/ci/state-machine-scope.mts), the
 lane's own selection, and [`scripts/checks/proof-scripts.mts`](../../scripts/checks/proof-scripts.mts) which proofs they reach. A change no proof reads, such as this page, leaves it closed. When a
 shared input changed (the lockfile, the proof drivers), it says every proof and names that input.
 
 To act, run the command in the issue. The dispatch runs every proof. There is one issue; each monitor run updates it,
-and it closes itself after a pass that no later change touches. Expect it to open again soon after each pass: 57 of
-the 60 commits before 27 December 2026 changed an input of at least one proof. When the last pass cannot be fetched or the checkout is
+and it closes itself after a pass. The 24 hours are there because a pass takes about 30 minutes and 57 of the 60
+commits before 27 December 2026 changed an input of at least one proof, so on a busy day an issue with no delay never
+closed. When the last pass cannot be fetched or the checkout is
 sparse, the signal is `unknown` (exit 2). The code is [`scripts/ci/proof-inputs.mts`](../../scripts/ci/proof-inputs.mts)
 and its tests are `scripts/test/proof-inputs.test.ts`. It makes no API request of its own.
 

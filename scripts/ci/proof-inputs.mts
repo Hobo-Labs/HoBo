@@ -7,6 +7,7 @@ import type { Outcome } from "./manual-lanes.mts";
 import type { Verdict } from "./signal-issues.mts";
 
 export const PROOF_LANE = "state-machine-verification";
+const RECENT_PASS_MS = 24 * 60 * 60 * 1000;
 
 function git(directory: string, ...args: readonly string[]): string {
 	return execFileSync("git", args, {
@@ -58,6 +59,7 @@ export function changedSince(sha: string, directory = "."): readonly string[] {
 
 export function proofInputsVerdict(
 	lane: Readonly<{ id: string; pass: Outcome | undefined; command: string }>,
+	nowMs: number,
 	changesSince: (sha: string) => readonly string[] = changedSince,
 	select: (changed: readonly string[]) => ProofSelection = proofSelection,
 ): Verdict {
@@ -81,9 +83,10 @@ export function proofInputsVerdict(
 		};
 	const { reason, skills, scripts } = selection;
 	const proofs = skills === "all" ? [] : [...skills, ...scripts];
+	const passIsRecent = nowMs - Date.parse(pass.at) <= RECENT_PASS_MS;
 	return {
-		state: "breach",
-		summary: `formal proofs: inputs of ${skills === "all" ? "every proof" : `${proofs.length} proof(s)`} changed on main ${since}`,
+		state: passIsRecent ? "clear" : "breach",
+		summary: `formal proofs: inputs of ${skills === "all" ? "every proof" : `${proofs.length} proof(s)`} changed on main ${since}, ${passIsRecent ? "less" : "more"} than 24 hours ago`,
 		evidence: [
 			`${files}: ${reason}`,
 			...proofs.map((proof) => `\`${proof}\``),

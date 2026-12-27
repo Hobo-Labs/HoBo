@@ -19,26 +19,48 @@ readsLiveTree(
 );
 
 const SHA = "a".repeat(40);
-const lane = (sha = SHA) => ({
+const PASSED_AT = "2026-12-26T00:00:00Z";
+const DAY_MS = 86_400_000;
+const MORE_THAN_A_DAY_LATER = Date.parse(PASSED_AT) + DAY_MS + 1;
+const lane = (sha = SHA, at = PASSED_AT) => ({
 	id: "state-machine-verification",
 	command: "gh workflow run verification.yml --ref main",
 	pass: {
 		passed: true,
 		sha,
-		at: "2026-12-26T00:00:00Z",
+		at,
 		url: "https://example.test/run",
 	},
 });
 
 describe("the formal proof signal", () => {
 	const after = (...changed: readonly string[]) =>
-		proofInputsVerdict(lane(), () => changed);
+		proofInputsVerdict(lane(), MORE_THAN_A_DAY_LATER, () => changed);
 
-	it("opens on the first input that changed, however new the pass is, and names its proofs", () => {
+	it("opens once the pass is over a day old and an input changed, and names its proofs", () => {
 		const verdict = after("scripts/ci/github-allowance.mts");
 		assert.equal(verdict.state, "breach");
 		assert.ok(verdict.evidence.includes("`verify-ci-pool-routing`"));
 		assert.match(verdict.evidence.at(-1) ?? "", /gh workflow run/u);
+	});
+
+	it("stays clear for a day after a pass, still naming the changed proofs", () => {
+		const verdict = proofInputsVerdict(
+			lane(),
+			Date.parse(PASSED_AT) + DAY_MS,
+			() => ["scripts/ci/github-allowance.mts"],
+		);
+		assert.equal(verdict.state, "clear");
+		assert.ok(verdict.evidence.includes("`verify-ci-pool-routing`"));
+	});
+
+	it("opens when the time of the pass is unreadable", () => {
+		const verdict = proofInputsVerdict(
+			lane(SHA, ""),
+			MORE_THAN_A_DAY_LATER,
+			() => ["scripts/ci/github-allowance.mts"],
+		);
+		assert.equal(verdict.state, "breach");
 	});
 
 	it("stays clear when nothing changed or no proof reads what did", () => {
@@ -52,7 +74,8 @@ describe("the formal proof signal", () => {
 			/inputs of every proof changed/u,
 		);
 		assert.equal(
-			proofInputsVerdict({ ...lane(), pass: undefined }).state,
+			proofInputsVerdict({ ...lane(), pass: undefined }, MORE_THAN_A_DAY_LATER)
+				.state,
 			"breach",
 		);
 	});
