@@ -297,11 +297,11 @@ describe("@hobo/patterns", () => {
 		"starter.cli.agent",
 		"starter.cli.fullstack",
 	] as const)(
-		"ignores codegen/build recovery state in the %s starter",
+		"ignores local state but not the project id in the %s starter",
 		(template) => {
 			const files = renderCliStarterFiles({ name: "shop", template });
 			expect(files.get(".gitignore")).toContain(
-				".hobo-codegen.lock\n.hobo-codegen.lock-*\n.hobo-codegen-*\n",
+				".hobo/*\n!.hobo/project.json\n.hobo-codegen.lock\n.hobo-codegen.lock-*\n.hobo-codegen-*\n",
 			);
 		},
 	);
