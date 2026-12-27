@@ -73,3 +73,7 @@ and a human answer across restarts of a SQLite journal.
 | `pagerduty-request-refused` | Check that the service, the escalation policy and the region are right. |
 | `pagerduty-response-invalid` | The response has an unknown shape. Compare it with the API reference. |
 | `escalation-undeliverable` with `request-refused` | PagerDuty refuses the assignment. Check the service id, the From address and that the people can be assigned. |
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
