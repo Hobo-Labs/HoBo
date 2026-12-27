@@ -398,9 +398,7 @@ function createLocalDefinition(
 			supportsExport: product.supportsExport,
 			// Nothing is minted, so there is nothing to rotate.
 			supportsRotation: false,
-			// False until a down loop exists: nothing here can revoke
-			// access to a created resource, and the ADR must not claim it.
-			supportsRevocation: false,
+			supportsRevocation: true,
 			// The operator's own machine. HoBo sponsors nothing.
 			sponsorExposureMinorUnits: 0,
 			secretCustodyAvailable: overrides.secretCustodyAvailable ?? true,

@@ -97,7 +97,10 @@ export async function runCloudApplyLane(
 	const { resolver } = lane;
 	let firstChange: number | "unanswered" | undefined;
 	const transport: HttpTransport = async (call) => {
-		const deciding = call.method !== "GET" && firstChange === undefined;
+		const deciding =
+			call.method !== "GET" &&
+			call.method !== "HEAD" &&
+			firstChange === undefined;
 		if (deciding) firstChange = "unanswered";
 		const response = await lane.transport(call);
 		if (deciding) firstChange = response.status;
@@ -119,7 +122,11 @@ export async function runCloudApplyLane(
 			owner: `sha256:${createHash("sha256").update(name).digest("hex")}`,
 		});
 	const describe = (error: Error) => {
-		deps.report(`${productId}: ${error.message}`);
+		try {
+			deps.report(`${productId}: ${error.message}`);
+		} catch {
+			return failureCode(error);
+		}
 		return failureCode(error);
 	};
 	const startedAt = new Date(deps.now()).toISOString();
@@ -161,7 +168,13 @@ export async function runCloudApplyLane(
 			await deps.sleep(POLL_MS);
 		}
 		readBack = true;
-		reapplied = (await resolver.reconcile(recorded, transport)).action;
+		reapplied = (
+			await resolver.reconcile(recorded, async (call) => {
+				if (call.method !== "GET" && call.method !== "HEAD")
+					throw new CloudLaneFailure("the second apply attempted a change");
+				return transport(call);
+			})
+		).action;
 		if (reapplied !== "noop")
 			throw new CloudLaneFailure(`the second apply answered ${reapplied}`);
 	}
@@ -190,7 +203,8 @@ export async function runCloudApplyLane(
 					if ((await read?.(target, transport)) !== undefined)
 						problem = "the resource is still there";
 				} catch (error) {
-					problem = describe(error as Error);
+					problem =
+						error instanceof Error ? describe(error) : "unexpected failure";
 				}
 			}
 			quiet = problem === undefined ? quiet + 1 : 0;
@@ -212,7 +226,7 @@ export async function runCloudApplyLane(
 	try {
 		await apply();
 	} catch (error) {
-		failure = describe(error as Error);
+		failure = error instanceof Error ? describe(error) : "unexpected failure";
 	}
 	if (firstChange !== undefined && !wasRefused(firstChange))
 		cleanup = await destroy();

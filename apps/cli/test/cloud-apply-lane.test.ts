@@ -289,10 +289,12 @@ function start(
 	provider: CloudProvider,
 	{
 		limit = "1",
+		report,
 		existing,
 		wrap = (cloud: Cloud): Cloud => cloud,
 	}: {
 		limit?: string;
+		report?: (detail: string) => void;
 		existing?: JsonObject;
 		wrap?: (cloud: Cloud) => Cloud;
 	} = {},
@@ -335,7 +337,7 @@ function start(
 			deps: { ...deps, fetchImpl },
 		}),
 		parseSpendLimit(provider.limitVariable, limit, provider.currency),
-		{ ...deps, report: (detail) => reports.push(detail) },
+		{ ...deps, report: report ?? ((detail) => reports.push(detail)) },
 	);
 	return { world, receipt, reports };
 }
@@ -389,6 +391,118 @@ describe("cloud apply lane", () => {
 			expect(world.creates).toBe(0);
 		},
 	);
+
+	it.each([
+		["digitalocean", { size_slug: "unquoted" }],
+		["digitalocean", { region: { slug: "wrong" } }],
+		["hetzner", { server_type: { name: "unquoted" } }],
+		["hetzner", { datacenter: { location: { name: "wrong" } } }],
+	] as const)(
+		"rejects a running %s server outside the quote (%j)",
+		async (slug, drift) => {
+			const { world, receipt } = start(named(slug), {
+				wrap: (cloud) => (state, call) => {
+					if (state.resource && call.method === "GET")
+						state.resource = { ...state.resource, ...drift };
+					return cloud(state, call);
+				},
+			});
+			expect(await receipt).toMatchObject({
+				readBack: false,
+				failure: expect.stringContaining("quote"),
+				cleanup: { remaining: 0 },
+			});
+			expect(world.deletes).toBe(1);
+		},
+	);
+
+	it("does not accept a disabled website after onboarding", async () => {
+		const { world, receipt } = start(named("hostinger"), {
+			wrap: (cloud) => (state, call) => {
+				if (state.resource)
+					state.resource = { ...state.resource, is_enabled: false };
+				return cloud(state, call);
+			},
+		});
+		expect(await receipt).toMatchObject({
+			readBack: false,
+			cleanup: { remaining: 0 },
+		});
+		expect(world.deletes).toBe(1);
+	});
+
+	it.each([{ order_id: 9999 }, { username: "replacement" }])(
+		"refuses a replacement website under the same domain (%j)",
+		async (change) => {
+			const { world, receipt } = start(named("hostinger"), {
+				wrap: (cloud) => (state, call) => {
+					if (call.url.pathname.endsWith("/onboardings") && state.resource)
+						state.resource = { ...state.resource, ...change };
+					return cloud(state, call);
+				},
+			});
+			expect((await receipt).cleanup.remaining).toBe(1);
+			expect(world.deletes).toBe(0);
+			expect(world.resource).toMatchObject(change);
+		},
+	);
+
+	it.each([
+		{ sites: [{ domain: "example.com" }] },
+		{ sites: {} },
+		{ sites: { data: [], links: { next: "page2" } } },
+		{ sites: { data: [{}] } },
+	])(
+		"requires evidence that the parent website is absent (%j)",
+		async ({ sites }) => {
+			const { world, receipt } = start(named("hostinger"), {
+				wrap: (cloud) => (state, call) =>
+					call.url.searchParams.get("domain") === "example.com"
+						? [200, sites]
+						: cloud(state, call),
+			});
+			expect((await receipt).failure).toBeDefined();
+			expect(world.creates).toBe(0);
+		},
+	);
+
+	it("cleans up even when the failure reporter throws", async () => {
+		const { world, receipt } = start(named("hetzner"), {
+			report: () => {
+				throw new Error("report unavailable");
+			},
+			wrap: (cloud) => (state, call) => {
+				const reply = cloud(state, call);
+				return call.method === "POST" ? [504, {}] : reply;
+			},
+		});
+		expect(await receipt).toMatchObject({
+			applied: false,
+			cleanup: { remaining: 0 },
+		});
+		expect(world.deletes).toBe(1);
+	});
+
+	it("does not create a second website when the reapply cannot see the first", async () => {
+		let checked = false;
+		const { world, receipt } = start(named("hostinger"), {
+			wrap: (cloud) => (state, call) => {
+				if (call.url.pathname.endsWith("/onboardings")) checked = true;
+				else if (checked && call.method === "GET") {
+					checked = false;
+					return [200, { data: [] }];
+				}
+				return cloud(state, call);
+			},
+		});
+		expect(await receipt).toMatchObject({
+			applied: true,
+			readBack: true,
+			failure: expect.any(String),
+			cleanup: { remaining: 0 },
+		});
+		expect(world).toEqual({ resource: undefined, creates: 1, deletes: 1 });
+	});
 
 	it("leaves a website it did not create alone", async () => {
 		const existing = { domain: "lane.example.com", is_enabled: true };

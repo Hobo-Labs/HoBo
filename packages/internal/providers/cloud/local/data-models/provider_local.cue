@@ -31,5 +31,17 @@ import "list"
 #LocalPhysicalNameRecord: {
 	seed_product_id: #LocalSeedProductId
 	logical_id:      #LocalLogicalId
-	physical_name:   =~"^hobo-local--[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9._-]*$"
+	physical_name:   #LocalPhysicalName
+}
+
+#LocalPhysicalName: =~"^hobo-local--[a-z0-9][a-z0-9-]*--[a-z0-9][a-z0-9._-]*$"
+
+#LocalRemainingResourceRecord: {
+	physical_name: #LocalPhysicalName
+	reason:        string & !=""
+}
+
+#LocalDownReportRecord: {
+	revoked:   [...#LocalPhysicalName]
+	remaining: [...#LocalRemainingResourceRecord]
 }

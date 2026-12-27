@@ -1,6 +1,6 @@
 {
-  "supported": 6,
-  "total": 7,
+  "supported": 9,
+  "total": 10,
   "definitions": [
     {
       "name": "LocalSeedProductId",
@@ -48,6 +48,24 @@
       "name": "LocalPhysicalNameRecord",
       "file": "provider_local.cue",
       "line": 31,
+      "supported": true
+    },
+    {
+      "name": "LocalPhysicalName",
+      "file": "provider_local.cue",
+      "line": 37,
+      "supported": true
+    },
+    {
+      "name": "LocalRemainingResourceRecord",
+      "file": "provider_local.cue",
+      "line": 39,
+      "supported": true
+    },
+    {
+      "name": "LocalDownReportRecord",
+      "file": "provider_local.cue",
+      "line": 44,
       "supported": true
     }
   ]

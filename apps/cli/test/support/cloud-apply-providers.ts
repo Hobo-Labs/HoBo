@@ -32,6 +32,7 @@ import {
 import { type JsonValue, parseJsonValue } from "@hobo/core/json";
 
 import {
+	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
@@ -104,9 +105,57 @@ function values(value: JsonValue | undefined): readonly JsonValue[] {
 	return isJsonObject(value) ? Object.values(value) : [];
 }
 
-const reportsReady: CloudLane["settled"] = (_created, { ready }) =>
-	ready === true;
+function websiteRows(value: JsonValue) {
+	const items = isJsonArray(value) ? value : at(value, "data");
+	const page = at(value, "meta");
+	const current = at(page, "current_page");
+	const last = at(page, "last_page");
+	const next = at(at(value, "links"), "next");
+	if (
+		!isJsonArray(items) ||
+		items.some((item) => !isJsonString(at(item, "domain"))) ||
+		isJsonString(next) ||
+		(isJsonNumber(current) && isJsonNumber(last) && current < last)
+	)
+		throw new CloudLaneFailure("the website listing is incomplete");
+	return items;
+}
 
+function websiteTransport(
+	transport: HttpTransport,
+	domain: string,
+	orderId: number,
+): HttpTransport {
+	let created = false;
+	let account: string | undefined;
+	return async (call) => {
+		const response = await transport(call);
+		if (response.status < 200 || response.status >= 300) return response;
+		if (call.method === "POST") created = true;
+		if (
+			created &&
+			call.method === "GET" &&
+			new URL(call.url).pathname === "/api/hosting/v1/websites"
+		) {
+			const sites = websiteRows(parseJsonValue(response.body));
+			for (const site of sites) {
+				if (at(site, "domain") !== domain) continue;
+				const username = at(site, "username");
+				if (
+					at(site, "order_id") !== orderId ||
+					!isJsonString(username) ||
+					!username ||
+					(account !== undefined && username !== account)
+				)
+					throw new CloudLaneFailure(
+						"the website identity could not be confirmed; check the account by hand",
+					);
+				account = username;
+			}
+		}
+		return response;
+	};
+}
 function price(value: JsonValue | undefined, what: string): number {
 	const amount = isJsonString(value) && value !== "" ? Number(value) : value;
 	if (!isJsonNumber(amount) || !Number.isFinite(amount) || amount <= 0)
@@ -361,7 +410,18 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 				slot: "web",
 				credentialRef,
 				desired: { region, size, image: "ubuntu-24-04-x64" },
-				settled: reportsReady,
+				settled(_created, observed) {
+					if (
+						(observed.region !== undefined && observed.region !== region) ||
+						(observed.size !== undefined && observed.size !== size)
+					)
+						throw new CloudLaneFailure("the Droplet differs from the quote");
+					return (
+						observed.ready === true &&
+						observed.region === region &&
+						observed.size === size
+					);
+				},
 				async quote() {
 					const offered = (
 						await readDropletSizes({
@@ -402,7 +462,20 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 				slot: "web",
 				credentialRef: ownerEntry("HCLOUD_TOKEN"),
 				desired: { location, serverType, image: "ubuntu-24.04" },
-				settled: reportsReady,
+				settled(_created, observed) {
+					if (
+						(observed.location !== undefined &&
+							observed.location !== location) ||
+						(observed.serverType !== undefined &&
+							observed.serverType !== serverType)
+					)
+						throw new CloudLaneFailure("the server differs from the quote");
+					return (
+						observed.ready === true &&
+						observed.location === location &&
+						observed.serverType === serverType
+					);
+				},
 				async quote() {
 					const pricing = at(
 						await getJson(transport, hetznerApiUrl("/v1/pricing"), {
@@ -455,6 +528,11 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 				throw new CloudLaneFailure(
 					"HOBO_HOSTINGER_LIVE_DOMAIN must be a lower-case domain such as example.com",
 				);
+			const orderId = Number(read("HOBO_HOSTINGER_LIVE_ORDER_ID"));
+			if (!Number.isSafeInteger(orderId) || orderId <= 0)
+				throw new CloudLaneFailure(
+					"the hosting order id must be a positive integer",
+				);
 			const transport = createBoundedFetchTransport(deps);
 			const get = (path: string) =>
 				getJson(transport, hostingerApiUrl(path), {
@@ -467,31 +545,34 @@ export const CLOUD_PROVIDERS: readonly CloudProvider[] = [
 					}),
 					HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 				),
-				transport,
+				transport: websiteTransport(transport, domain, orderId),
 				slot: "web",
 				credentialRef: ownerEntry("HOSTINGER_API_TOKEN"),
 				desired: {
 					domain,
-					orderId: Number(read("HOBO_HOSTINGER_LIVE_ORDER_ID")),
+					orderId,
 				},
 				recordedId: domain,
-				async settled() {
+				async settled(_created, observed) {
 					const [setup] = rows(
 						await get(`/api/hosting/v1/onboardings?domain=${domain}`),
 					).filter((row) => at(row, "domain") === domain);
 					if (at(setup, "status") === "failed")
 						throw new CloudLaneFailure("the website setup failed");
-					return at(setup, "status") === "completed";
+					return observed.ready === true && at(setup, "status") === "completed";
 				},
 				async quote() {
-					const parent = domain.slice(domain.indexOf(".") + 1);
-					const sites = await get(`/api/hosting/v1/websites?domain=${parent}`);
-					if (
-						rows(at(sites, "data")).some((row) => at(row, "domain") === parent)
-					)
-						throw new CloudLaneFailure(
-							`${domain} is a subdomain of a site you already have, and Hostinger cannot delete those; nothing was created`,
+					const labels = domain.split(".");
+					for (let index = 1; index < labels.length - 1; index++) {
+						const parent = labels.slice(index).join(".");
+						const sites = await get(
+							`/api/hosting/v1/websites?domain=${parent}`,
 						);
+						if (websiteRows(sites).some((row) => at(row, "domain") === parent))
+							throw new CloudLaneFailure(
+								`${domain} is a subdomain of a site you already have, and Hostinger cannot delete those; nothing was created`,
+							);
+					}
 					return { micros: 0, currency: "USD" };
 				},
 			};

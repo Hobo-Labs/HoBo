@@ -222,6 +222,8 @@ Fail-closed rules worth knowing:
   exactly one unconditional flat-rate metered charge. Everything else is
   `pricingStatus: "unknown"`, which the legacy matcher ranks last, not free.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Contracts and gates
 
 - **Protobuf** — `data-models/provider_manifest.proto` is the record source;

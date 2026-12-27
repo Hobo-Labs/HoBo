@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file provider_local.proto.
  */
 export const file_provider_local: GenFile = /*@__PURE__*/
-  fileDesc("ChRwcm92aWRlcl9sb2NhbC5wcm90bxITaG9iby5wcm92aWRlci5sb2NhbCLtAQoaTG9jYWxEZWZpbml0aW9uQ2xhaW1SZWNvcmQSFQoNZGVmaW5pdGlvbl9pZBgBIAEoCRITCgtwcm92aWRlcl9pZBgCIAEoCRIXCg9zZWVkX3Byb2R1Y3RfaWQYAyABKAkSDAoEcG9ydBgEIAEoCRITCgtwcm9maWxlX2lkcxgFIAMoCRIUCgxleGVjdXRvcl9yZWYYBiABKAkSGgoSdHJ1c3RfZXZpZGVuY2VfcmVmGAcgASgJEiAKGGV2aWRlbmNlX3NpZ25hdHVyZV92YWxpZBgIIAEoCBITCgtjb25mb3JtYW5jZRgJIAEoCSJXChRMb2NhbEVuZ2luZUdhcFJlY29yZBIXCg9zZWVkX3Byb2R1Y3RfaWQYASABKAkSFgoObWlzc2luZ19lbmdpbmUYAiABKAkSDgoGcmVhc29uGAMgASgJIl0KF0xvY2FsUGh5c2ljYWxOYW1lUmVjb3JkEhcKD3NlZWRfcHJvZHVjdF9pZBgBIAEoCRISCgpsb2dpY2FsX2lkGAIgASgJEhUKDXBoeXNpY2FsX25hbWUYAyABKAliBnByb3RvMw");
+  fileDesc("ChRwcm92aWRlcl9sb2NhbC5wcm90bxITaG9iby5wcm92aWRlci5sb2NhbCLtAQoaTG9jYWxEZWZpbml0aW9uQ2xhaW1SZWNvcmQSFQoNZGVmaW5pdGlvbl9pZBgBIAEoCRITCgtwcm92aWRlcl9pZBgCIAEoCRIXCg9zZWVkX3Byb2R1Y3RfaWQYAyABKAkSDAoEcG9ydBgEIAEoCRITCgtwcm9maWxlX2lkcxgFIAMoCRIUCgxleGVjdXRvcl9yZWYYBiABKAkSGgoSdHJ1c3RfZXZpZGVuY2VfcmVmGAcgASgJEiAKGGV2aWRlbmNlX3NpZ25hdHVyZV92YWxpZBgIIAEoCBITCgtjb25mb3JtYW5jZRgJIAEoCSJXChRMb2NhbEVuZ2luZUdhcFJlY29yZBIXCg9zZWVkX3Byb2R1Y3RfaWQYASABKAkSFgoObWlzc2luZ19lbmdpbmUYAiABKAkSDgoGcmVhc29uGAMgASgJIl0KF0xvY2FsUGh5c2ljYWxOYW1lUmVjb3JkEhcKD3NlZWRfcHJvZHVjdF9pZBgBIAEoCRISCgpsb2dpY2FsX2lkGAIgASgJEhUKDXBoeXNpY2FsX25hbWUYAyABKAkiRQocTG9jYWxSZW1haW5pbmdSZXNvdXJjZVJlY29yZBIVCg1waHlzaWNhbF9uYW1lGAEgASgJEg4KBnJlYXNvbhgCIAEoCSJuChVMb2NhbERvd25SZXBvcnRSZWNvcmQSDwoHcmV2b2tlZBgBIAMoCRJECglyZW1haW5pbmcYAiADKAsyMS5ob2JvLnByb3ZpZGVyLmxvY2FsLkxvY2FsUmVtYWluaW5nUmVzb3VyY2VSZWNvcmRiBnByb3RvMw");
 
 /**
  * One claimed localhost seed product, projected for denominator accounting.
@@ -156,4 +156,48 @@ export type LocalPhysicalNameRecord = Message<"hobo.provider.local.LocalPhysical
  */
 export const LocalPhysicalNameRecordSchema: GenMessage<LocalPhysicalNameRecord> = /*@__PURE__*/
   messageDesc(file_provider_local, 2);
+
+/**
+ * @generated from message hobo.provider.local.LocalRemainingResourceRecord
+ */
+export type LocalRemainingResourceRecord = Message<"hobo.provider.local.LocalRemainingResourceRecord"> & {
+  /**
+   * @generated from field: string physical_name = 1;
+   */
+  physicalName: string;
+
+  /**
+   * @generated from field: string reason = 2;
+   */
+  reason: string;
+};
+
+/**
+ * Describes the message hobo.provider.local.LocalRemainingResourceRecord.
+ * Use `create(LocalRemainingResourceRecordSchema)` to create a new message.
+ */
+export const LocalRemainingResourceRecordSchema: GenMessage<LocalRemainingResourceRecord> = /*@__PURE__*/
+  messageDesc(file_provider_local, 3);
+
+/**
+ * @generated from message hobo.provider.local.LocalDownReportRecord
+ */
+export type LocalDownReportRecord = Message<"hobo.provider.local.LocalDownReportRecord"> & {
+  /**
+   * @generated from field: repeated string revoked = 1;
+   */
+  revoked: string[];
+
+  /**
+   * @generated from field: repeated hobo.provider.local.LocalRemainingResourceRecord remaining = 2;
+   */
+  remaining: LocalRemainingResourceRecord[];
+};
+
+/**
+ * Describes the message hobo.provider.local.LocalDownReportRecord.
+ * Use `create(LocalDownReportRecordSchema)` to create a new message.
+ */
+export const LocalDownReportRecordSchema: GenMessage<LocalDownReportRecord> = /*@__PURE__*/
+  messageDesc(file_provider_local, 4);
 
