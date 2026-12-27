@@ -23,7 +23,7 @@ describe("TypeScript HTTP application deployment loader", () => {
 						body: {
 							path: request.path,
 							body: request.body,
-							header: request.headers["x-proof"],
+							header: request.headers["x-proof"] ?? null,
 						},
 					};
 				},
