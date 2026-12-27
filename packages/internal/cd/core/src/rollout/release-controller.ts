@@ -3,6 +3,14 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest, sha256Digest } from "../artifacts/digest.js";
 import type { ReleaseDispatch } from "../authz/release.js";
+import {
+	AuthorityUnchecked,
+	assertActive,
+	checked,
+	refuseUnchecked,
+	unchecked,
+	uncheckedRefusal,
+} from "../authz/unchecked.js";
 import { canonicalJson } from "../builds/canonical.js";
 import {
 	isJsonNumber,
@@ -243,8 +251,21 @@ export async function readReleaseRollout(
 	}
 	return { progress, version, paused };
 }
-export function createReleaseController(d: ReleaseControllerPorts) {
+export function createReleaseController(ports: ReleaseControllerPorts) {
+	const d: ReleaseControllerPorts = {
+		...ports,
+		current: (plan, ctx) => checked(ctx, () => ports.current(plan, ctx)),
+		dispatch: (request, ctx) =>
+			checked(ctx, () => ports.dispatch(request, ctx)),
+		inspect: (step, ctx) => checked(ctx, () => ports.inspect(step, ctx)),
+		holds: (lease, step, ctx) =>
+			checked(ctx, () => ports.holds(lease, step, ctx)),
+	};
 	const read = (plan: ReviewedPlan) => readReleaseRollout(d.store, plan);
+	const failed = <T>(error: T, ctx: CdContext) =>
+		error instanceof AuthorityUnchecked
+			? refuseUnchecked(error, ctx)
+			: changed();
 	const authorized = (
 		plan: ReviewedPlan,
 		s: Step,
@@ -296,8 +317,8 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				{ expectedSeq: version, tenant: d.tenant, actor: ctx.principal },
 			);
 			return { ok: true, value: version + 1 };
-		} catch {
-			return changed();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	async function advance(
@@ -323,12 +344,12 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 			const done = new Set<string>();
 			let stopped = false;
 			const active = async () => {
-				if (
-					ctx.signal?.aborted ||
-					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) >= 0 ||
-					!(await d.current(plan, ctx))
-				)
-					return false;
+				assertActive(ctx);
+				const live =
+					compareInstants(instant(ctx.now()), instant(plan.expiresAt)) < 0 &&
+					(await d.current(plan, ctx));
+				assertActive(ctx);
+				if (!live) return false;
 				const latest = await read(plan);
 				return !latest.paused && latest.version === current.version && intact();
 			};
@@ -373,7 +394,7 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 							step.target.provider === "yard"
 						)
 							return "PENDING";
-						throw error;
+						throw unchecked(error, ctx);
 					}
 					if (lease.campId !== step.target.campId) return "REVOKED";
 					const request = {
@@ -402,10 +423,13 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 						provider,
 						ctx,
 					);
-					if (!effect.ok)
+					if (!effect.ok) {
+						const undecided = uncheckedRefusal(effect);
+						if (undecided) throw undecided;
 						return effect.reasons[0]?.code === "REVOKED"
 							? "REVOKED"
 							: "UNKNOWN_OUTCOME";
+					}
 					if (effect.value.status !== "accepted") return "UNKNOWN_OUTCOME";
 					if (!startedAt) startedAt = ctx.now();
 					if (provider.reconcile) {
@@ -499,8 +523,8 @@ export function createReleaseController(d: ReleaseControllerPorts) {
 				ok: true,
 				value: { state, version: current.version, steps: results },
 			};
-		} catch {
-			return changed();
+		} catch (error) {
+			return failed(error, ctx);
 		}
 	}
 	return { advance, control };

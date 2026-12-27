@@ -7,6 +7,14 @@ import type {
 } from "@hobo/core";
 import { compareInstants, instant } from "@hobo/core/order";
 import { parseDigest } from "../artifacts/digest.js";
+import { uncheckedDecision } from "../authz/release.js";
+import {
+	AuthorityUnchecked,
+	assertActive,
+	checked,
+	refuseUnchecked,
+	uncheckedRefusal,
+} from "../authz/unchecked.js";
 import { refuse } from "../builds/reasons.js";
 import { isConflict, leaseRunner } from "../fanout/journal.js";
 import type {
@@ -197,6 +205,7 @@ export function createReleaseContinuation({
 			requestDigest,
 			requestRef: digestOf([tenant, request.idempotencyKey]),
 			subject: digestOf(subject),
+			expiresAt: subject.expiresAt,
 			request: {
 				...request,
 				reason: "Continue reviewed release",
@@ -253,7 +262,9 @@ export function createReleaseContinuation({
 				"Use a reviewed release controller",
 			);
 		const submitted = schedule(command, ctx, authority);
-		if (!submitted || ctx.signal?.aborted)
+		if (ctx.signal?.aborted)
+			return refuseUnchecked(new AuthorityUnchecked("CANCELLED"), ctx);
+		if (!submitted)
 			return refuse(
 				"REVOKED",
 				"Unscoped release submission",
@@ -285,12 +296,8 @@ export function createReleaseContinuation({
 			if (Number(d.generation) >= subject.generation && !renewed)
 				return conflict();
 		}
-		const result = await admit(command, ctx).catch(() =>
-			refuse(
-				"UNAVAILABLE",
-				"Release admission unavailable",
-				"Check current grant and reviewed plan",
-			),
+		const result = await admit(command, ctx).catch((error) =>
+			refuseUnchecked(error, ctx),
 		);
 		if (!result.ok) return result;
 		const refs = result.value;
@@ -316,7 +323,6 @@ export function createReleaseContinuation({
 			...submitted,
 			admission: digestOf(refs),
 			planDigest: subject.planDigest,
-			expiresAt: subject.expiresAt,
 		});
 		return (await append(last?.seq ?? 0, ctx.principal, scheduled, data))
 			? result
@@ -365,8 +371,10 @@ export function createReleaseContinuation({
 			...(service.signal ? [service.signal] : []),
 			AbortSignal.timeout(90000),
 		]);
-		const principal = await restore(authority, signal).catch(() => undefined);
-		if (signal.aborted) return;
+		const principal = await checked({ signal }, () =>
+			restore(authority, signal),
+		);
+		assertActive({ signal });
 		if (
 			principal?.kind !== "user" ||
 			principal.delegatedBy ||
@@ -374,15 +382,14 @@ export function createReleaseContinuation({
 		)
 			return "REVOKED" as const;
 		const ctx = { ...service, principal, signal };
-		const role = await ports
-			.role(principal, request, ctx)
-			.catch(() => undefined);
+		const role = await checked(ctx, () => ports.role(principal, request, ctx));
+		assertActive(ctx);
 		if (
 			role !== (request.verb === "execute" ? "executor" : "incident-operator")
 		)
 			return "REVOKED" as const;
-		const subject = await ports.current(request, ctx).catch(() => undefined);
-		if (signal.aborted) return;
+		const subject = await checked(ctx, () => ports.current(request, ctx));
+		assertActive(ctx);
 		if (
 			subject?.state !== "ready" ||
 			subject.tenant !== tenant ||
@@ -393,11 +400,14 @@ export function createReleaseContinuation({
 			digestOf(subject) !== d.subject
 		)
 			return "STALE_PLAN" as const;
-		const decision = await ports
-			.authorize(request, subject, ctx)
-			.catch(() => undefined);
-		if (signal.aborted) return;
-		if (!decision?.allowed || decision.reason !== "AUTHORIZED")
+		const decision = await checked(ctx, () =>
+			ports.authorize(request, subject, ctx),
+		);
+		assertActive(ctx);
+		const undecided = uncheckedDecision(decision);
+		if (undecided) throw undecided;
+		if (decision.reason === "STALE_PLAN") return "STALE_PLAN" as const;
+		if (!decision.allowed || decision.reason !== "AUTHORIZED")
 			return "REVOKED" as const;
 		if (compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0)
 			return "STALE_PLAN" as const;
@@ -432,7 +442,7 @@ export function createReleaseContinuation({
 			)
 				return;
 			const live = await revalidate(d, service);
-			if (!live || live === "REVOKED" || live === "STALE_PLAN") return;
+			if (live === "REVOKED" || live === "STALE_PLAN") return;
 			const { command, ctx } = live;
 			const { subject } = command;
 			if (
@@ -466,6 +476,13 @@ export function createReleaseContinuation({
 		if (!planDigest || !ports.controller.unsent) return false;
 		return ports.controller.unsent(planDigest, service).catch(() => false);
 	}
+	function recheckable<T>(error: T): AuthorityUnchecked {
+		if (error instanceof AuthorityUnchecked) return error;
+		throw error;
+	}
+	function postponed(undecided: AuthorityUnchecked) {
+		if (undecided.reason !== "CANCELLED") throw undecided;
+	}
 	async function tick(service: CdContext) {
 		if (service.tenant !== tenant || service.signal?.aborted) return;
 		const last = await head();
@@ -490,13 +507,18 @@ export function createReleaseContinuation({
 		await lease(stream, async () => {
 			if ((await head())?.seq !== last.seq) return;
 
-			const live = await revalidate(d, service);
-			if (!live) return;
+			const live = await revalidate(d, service).catch(recheckable);
+			if (live instanceof AuthorityUnchecked) {
+				if (Number(d.expiresAt) <= service.now())
+					return stop(last.seq, d, service.principal, "STALE_PLAN");
+				return postponed(live);
+			}
 			if (live === "REVOKED" || live === "STALE_PLAN")
 				return stop(last.seq, d, service.principal, live);
 			const { command, ctx } = live;
 			const { signal } = ctx;
 			const { subject } = command;
+			const claimed = last.seq + 1;
 			if (
 				!(await append(
 					last.seq,
@@ -506,18 +528,23 @@ export function createReleaseContinuation({
 				))
 			)
 				return;
-			if (
-				signal.aborted ||
-				compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0
-			)
-				return stop(last.seq + 1, d, service.principal, "STALE_PLAN");
+			const reschedule = async (undecided: AuthorityUnchecked) => {
+				await append(claimed, service.principal, scheduled, d);
+				return postponed(undecided);
+			};
+			if (signal.aborted)
+				return reschedule(new AuthorityUnchecked("CANCELLED"));
+			if (compareInstants(instant(subject.expiresAt), instant(ctx.now())) <= 0)
+				return stop(claimed, d, service.principal, "STALE_PLAN");
 			const result = await ports.controller
 				.dispatch(command, ctx)
 				.catch(() => undefined);
 			if (result?.ok && result.pending) {
-				await append(last.seq + 1, service.principal, scheduled, d);
+				await append(claimed, service.principal, scheduled, d);
 				return;
 			}
+			const undecided = result?.ok === false && uncheckedRefusal(result);
+			if (undecided) return reschedule(undecided);
 			const code = result?.ok ? "settled" : result?.reasons[0]?.code;
 			const reason =
 				code === "settled" ||
@@ -527,7 +554,7 @@ export function createReleaseContinuation({
 				code === "INSUFFICIENT_EVIDENCE"
 					? code
 					: "UNKNOWN_OUTCOME";
-			await stop(last.seq + 1, d, service.principal, reason);
+			await stop(claimed, d, service.principal, reason);
 		});
 	}
 	return { record, submit, tick, authorizeContent };

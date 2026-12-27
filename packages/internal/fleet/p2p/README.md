@@ -91,3 +91,7 @@ from which the usage projection (materialized view) is built. It runs no actor,
 keeps no snapshot and has no read store.
 
 The transport tests wait for the handler calls they expect and do not sleep.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

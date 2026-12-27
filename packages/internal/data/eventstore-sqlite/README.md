@@ -39,6 +39,8 @@ Several processes can open the same new file at once: one creates the schema and
 the others wait for it. If the rollback journal remains after the five-second
 lock wait, opening fails and the files stay unchanged. An active writer can
 hold the lock that long, so this alone does not establish that it crashed.
+Opening fails at once, with the files unchanged, when SQLite reports that the
+journal must be replayed: it says so only when no writer holds the lock.
 
 ## Engine profiles
 

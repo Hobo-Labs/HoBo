@@ -1193,51 +1193,23 @@ rejects reuse of a workload token.
 
 ### Setup mode
 
-While the relay cannot start (its config-service folder is incomplete, or the
-store refuses or does not answer), `/mcp` is served by the relay's
-[setup-mode MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode) instead of 503,
-so an MCP client such as a claude.ai custom connector can connect without
-credentials and read `relay_setup_status`. Only a host with a configured writer
-can offer the owner a private form through `relay_setup_provide`. `/.well-known/*` answers 404 (no OAuth: the connector
-connects without authorization), and `/readyz`, webhooks, the account API and
-every other route still answer 503, so CI traffic is refused exactly as before.
-Setup mode needs the production host name Vercel sets
-(`VERCEL_PROJECT_PRODUCTION_URL`) for its origin; without it `/mcp` answers 503.
-Once the relay starts, `/mcp` is the account-authenticated server again.
+When startup fails, the public Vercel entry serves a read-only
+[setup MCP server](../../packages/internal/providers/ci/gh-actions/README.md#setup-mode)
+at `/mcp`. The only tool, `relay_setup_status`, reports the startup state and
+the names of missing or invalid entries. It returns `writable: false` and
+`providable: []` even when the runtime has a store binding. Each request can
+reach a different function instance. Initialization issues no MCP session ID.
 
-- **What it offers** (`src/relay-setup.ts`): every entry of the relay
-  runtime configuration schema except the keys derived from the App private
-  key, each checked by that entry's own parser before anything is written
-  (a pasted private key whose line breaks were lost is restored first).
-- **Who may write.** The relay's own identity is Viewer and stays so. Values
-  are written with the store's `hobo-secret-writer` identity (Universal Auth,
-  the identity HoBo's MCP capture already uses): the owner creates a client
-  secret limited to one use and a few minutes in the store and types its
-  client ID and secret into the same form. The relay logs in once (no retry),
-  writes each accepted entry to the folder its loader reads, and revokes the
-  token. An entry already there is overwritten only if its metadata has
-  `managed-by` = `hobo`. The relay checks every entry before the first write:
-  if one lacks the mark, nothing is written, the outcome is
-  `ownership-unproven` and `remedy` lists every such entry. Add the metadata in
-  Infisical to hand an entry over, or rename it. A revoke the store does not answer with `200` fails the write
-  (`RevocationUnconfirmedError`, reported as `store-unavailable`), even after
-  every entry was written, so no write is reported while the writer token may
-  still be live. Possession of that one-use secret is the owner's
-  authentication: the
-  relay stores no credential and verifies nothing itself. Without an Infisical
-  config source (the `env` source of local runs and previews), nothing is
-  writable. If `writable` is false in production, verify the owner store
-  binding and qualify a prebuilt deployment through HoBo CD. Never request
-  values or store coordinates in chat.
-- **What leaves the relay**: names and outcome codes only. The form's values go
-  from the owner's client to the relay and on to the store; they are never in a
-  tool result, an error or a log line (`test/relay-setup.test.ts`,
-  [`relay-setup-mcp.test.ts`](../../packages/internal/providers/ci/gh-actions/test/relay-setup-mcp.test.ts)). The boundary is
-  [`contracts/relay-setup-mcp.pact.json`](contracts/relay-setup-mcp.pact.json).
-- **Statelessness.** A form's answer is a separate HTTP request that must
-  reach the function instance that asked. Vercel usually routes a single
-  owner's requests to one warm instance; when it does not, the form times out
-  as `form-unavailable` and the owner asks again with a new one-use secret.
+Setup requires the origin from `VERCEL_PROJECT_PRODUCTION_URL`. Without it,
+`/mcp` answers 503. During setup, OAuth discovery answers 404, `/healthz`
+still identifies the build, and `/readyz`, webhooks and account routes
+answer 503. Once startup succeeds, the relay serves the account-authenticated
+MCP tools again. See the [setup contract](contracts/relay-setup-mcp.pact.json)
+and [entry tests](test/relay-setup.test.ts).
+
+Use the [private owner workflow](CONFIG-SERVICE.md#recovering-an-unconfigured-relay)
+to recover the configuration. A public status check cannot change the store.
+Keep credentials out of ordinary MCP forms, tool arguments and chat.
 
 Queue messages and configuration follow **parse, don't validate**:
 `parseRelayQueueMessage` parses a queue payload into the derived types

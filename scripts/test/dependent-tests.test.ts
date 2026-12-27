@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -20,8 +21,11 @@ import {
 	BUILD_TASK_MB,
 	batchWorkspaceBuild,
 	buildTaskConcurrency,
+	concurrentTasks,
 	createWalker,
+	diskScratchPath,
 	exportTarget,
+	memoryScratchRefusal,
 	planCommands,
 	planDependentTests,
 	planHasWorkspaceWork,
@@ -36,6 +40,7 @@ import {
 	type TestGraph,
 	type TestPlan,
 	turboTestGraph,
+	unreclaimableCgroupMib,
 	vitestShardsForUnit,
 	workspaceTestsNeedChromium,
 } from "../ci/dependent-tests.mts";
@@ -509,6 +514,7 @@ describe("parallel workspace shards", () => {
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
 			HOBO_CI_BATCH_BUILD: "0",
 			HOBO_TURBO_INVOKER: "pnpm",
+			HOBO_TURBO_CONCURRENCY: "100%",
 			HOBO_TURBO_USE_AFFECTED: "0",
 			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
@@ -631,6 +637,10 @@ if (process.env.FIXTURE_MODE === "seed") {
 }
 assert.equal(built, "new");
 const scratch = process.env.TMPDIR;
+if (process.env.FIXTURE_MODE === "lone") {
+  appendFileSync("../../lone.fixture-log", scratch + "\\n");
+  process.exit(0);
+}
 assert.equal(process.env.TMP, scratch);
 assert.equal(process.env.TEMP, scratch);
 assert.ok(Buffer.byteLength(scratch) <= 27);
@@ -721,6 +731,28 @@ if (process.env.FIXTURE_MODE === "parallel") {
 		const b = readFileSync(join(cwd, "b.fixture-log"), "utf8").trim();
 		assert.notEqual(a, b);
 		assert.ok(!existsSync(a) && !existsSync(b));
+		const roomy = memoryScratchRefusal({ starting: 8 }) === undefined;
+		const checkMemory = (output: string, used: readonly string[]) => {
+			const refused = output.includes("::notice title=Workspace tests keep");
+			if (roomy) assert.equal(refused, false, output);
+			assert.equal(
+				used.every((path) => path.startsWith("/dev/shm/")),
+				!refused,
+				used.join(" "),
+			);
+		};
+		checkMemory(shards.stdout, [a, b]);
+		const lone = run(
+			process.execPath,
+			[planner, "--shard=0/1", "--run"],
+			"lone",
+		);
+		succeeded(lone);
+		const used = readFileSync(join(cwd, "lone.fixture-log"), "utf8")
+			.trim()
+			.split("\n");
+		checkMemory(lone.stdout, used);
+		for (const path of used) assert.ok(!existsSync(path), path);
 		write("packages/lib/input", "broken");
 		const failed = run(process.execPath, command);
 		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
@@ -745,6 +777,72 @@ if (process.env.FIXTURE_MODE === "parallel") {
 			},
 			(context) => runNativeShards(workers, context, count),
 		);
+});
+
+describe("workspace test files in memory", () => {
+	const refusal = (
+		commands: { starting: number; running?: number },
+		room: { freeMib?: number; availableMib?: number; scripts?: boolean } = {},
+	) =>
+		memoryScratchRefusal(commands, {
+			fileSystem: () => ({ inMemory: true, freeMib: room.freeMib ?? 100_000 }),
+			availableMib: () => room.availableMib ?? 100_000,
+			runsScripts: () => room.scripts ?? true,
+		});
+	it("counts the tasks a Turbo concurrency allows", () => {
+		for (const [concurrency, tasks] of [
+			["100%", 4],
+			["50%", 2],
+			["10%", 1],
+			["3", 3],
+		] as const)
+			assert.equal(concurrentTasks(concurrency, 4), tasks);
+	});
+	it("counts a container's memory without the file cache it can drop", () => {
+		const mib = 1024 * 1024;
+		const stat = `anon ${300 * mib}\nshmem ${100 * mib}\ninactive_file ${200 * mib}\nactive_file ${50 * mib}\nslab 1\n`;
+		assert.equal(unreclaimableCgroupMib(`${700 * mib}\n`, stat), 450);
+	});
+	it("refuses a directory on disk or one that is missing", () => {
+		assert.match(
+			String(memoryScratchRefusal({ starting: 1 }, { directory: "/proc" })),
+			/not held in memory/u,
+		);
+		assert.match(
+			String(
+				memoryScratchRefusal(
+					{ starting: 1 },
+					{ directory: join(tmpdir(), "absent") },
+				),
+			),
+			/unusable: ENOENT/u,
+		);
+	});
+	it("never offers memory as the disk to fall back to", {
+		skip: !existsSync("/dev/shm"),
+	}, () => {
+		assert.equal(diskScratchPath("/dev/shm"), undefined);
+		assert.equal(diskScratchPath("/tmp"), realpathSync("/tmp"));
+	});
+	it("refuses once files, tests or running commands could exhaust memory", () => {
+		const commands = { starting: 1, running: 3 };
+		assert.equal(
+			refusal(commands, { freeMib: 2048, availableMib: 3584 }),
+			undefined,
+		);
+		assert.match(
+			String(refusal(commands, { freeMib: 2047 })),
+			/shm has 2047 MiB free of the 2048 MiB/u,
+		);
+		assert.match(
+			String(refusal(commands, { availableMib: 3583 })),
+			/runner has 3583 MiB of memory left of the 3584 MiB/u,
+		);
+		assert.match(
+			String(refusal(commands, { scripts: false })),
+			/cannot run a script/u,
+		);
+	});
 });
 
 const manifest = (name: string, test: string, extra = {}) =>

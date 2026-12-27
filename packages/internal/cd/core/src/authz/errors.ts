@@ -34,6 +34,23 @@ export const AUTHZ_FAILURES = Object.freeze({
 
 export type AuthzFailureCode = keyof typeof AUTHZ_FAILURES;
 
+const UNDECIDED = {
+	"cd-authz-denied": false,
+	"separation-of-duties": false,
+	"cd-authz-unrecorded": true,
+	"cd-authz-unknown-action": false,
+	"cd-authz-tenant-mismatch": false,
+	"cd-authz-policy-error": true,
+} as const satisfies Record<AuthzFailureCode, boolean>;
+
+function isAuthzFailure(code: string): code is AuthzFailureCode {
+	return Object.hasOwn(UNDECIDED, code);
+}
+
+export function undecidedPolicy(code: string): boolean {
+	return isAuthzFailure(code) && UNDECIDED[code];
+}
+
 export function authzReason(
 	code: AuthzFailureCode,
 	message: string,

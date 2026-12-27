@@ -1112,7 +1112,15 @@ candidate keeps isolated homes and SQLite setup. The development project retains
 setup. Scripts test workers share Node bytecode within each validation job.
 Workspace shard batches share one prerequisite build even with a single test worker.
 Each remaining shard runs against those build outputs with isolated scratch space
-and with Turbo test-result replay disabled. Suites that rebuild those outputs or
+and with Turbo test-result replay disabled. That space, and that of a job running
+one shard, is under `/dev/shm` when it is held in memory and can run a script. Each
+command checks this as it starts: it needs 512 MiB for its own files and for those of
+each command still running, plus 1.5 GiB of memory for its tests. A command that
+finds less keeps its files on disk, where every SQLite commit waits for its file to be
+written and a test with a hundred commits runs at the speed of the disk. That is a
+temporary directory outside the checkout, even if `TMPDIR` points back to `/dev/shm`.
+A notice titled "Workspace tests keep their files on disk" gives the reason for the
+first one that does. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
 A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
 elicitation eval is fenced with the MCP cold start and the owner ceremony.

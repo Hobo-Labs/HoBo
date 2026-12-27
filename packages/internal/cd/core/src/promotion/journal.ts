@@ -122,6 +122,7 @@ export type AppendOne = Readonly<{
 	meta?: JsonObject;
 	tenant: string;
 	actor: PrincipalRef;
+	failed?<T>(error: T): void;
 	fence?: () => Promise<void>;
 	expectedSeq?: number;
 }>;
@@ -147,7 +148,9 @@ export async function appendOnce(
 			);
 			const event = result.appended[0] ?? result.deduped[0];
 			if (event) return event;
-		} catch {}
+		} catch (error) {
+			input.failed?.(error);
+		}
 	}
 	return undefined;
 }

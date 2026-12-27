@@ -1,6 +1,6 @@
 {
-  "supported": 56,
-  "total": 60,
+  "supported": 57,
+  "total": 61,
   "definitions": [
     {
       "name": "McpToolDecisionEffect",
@@ -235,15 +235,21 @@
       "supported": true
     },
     {
-      "name": "GraphProposal",
+      "name": "GraphProposalVerb",
       "file": "pipeline_graph.cue",
       "line": 102,
       "supported": true
     },
     {
+      "name": "GraphProposal",
+      "file": "pipeline_graph.cue",
+      "line": 103,
+      "supported": true
+    },
+    {
       "name": "PipelineGraph",
       "file": "pipeline_graph.cue",
-      "line": 110,
+      "line": 111,
       "supported": true
     },
     {
@@ -255,31 +261,31 @@
     {
       "name": "ObservationBatch",
       "file": "observation_page.cue",
-      "line": 23,
+      "line": 24,
       "supported": true
     },
     {
       "name": "ObservationCursor",
       "file": "observation_page.cue",
-      "line": 27,
+      "line": 28,
       "supported": true
     },
     {
       "name": "ObservationQuery",
       "file": "observation_page.cue",
-      "line": 28,
+      "line": 29,
       "supported": true
     },
     {
       "name": "ObservationSource",
       "file": "observation_page.cue",
-      "line": 31,
+      "line": 32,
       "supported": true
     },
     {
       "name": "ObservationPage",
       "file": "observation_page.cue",
-      "line": 32,
+      "line": 33,
       "supported": true
     },
     {
