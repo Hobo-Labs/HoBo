@@ -24,3 +24,7 @@ the reference proof for the `@hobo/agents-acp` session engine.
 - **Live lane (credential-gated):** `HOBO_GEMINI_LIVE=1` +
   `GEMINI_API_KEY` (broker-minted) spawns the real binary under the
   sandbox posture via the connector's stdio lane.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
