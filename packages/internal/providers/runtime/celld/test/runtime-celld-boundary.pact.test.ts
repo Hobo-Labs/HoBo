@@ -2,22 +2,26 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { CelldConfigError, createCelldRuntimeHost } from "../src/index.js";
 
-const pact = JSON.parse(
+type Request = {
+	readonly method: string;
+	readonly path: string;
+	readonly body: Parameters<typeof createCelldRuntimeHost>[0];
+};
+
+type Interaction = {
+	readonly description: string;
+	readonly request: Request;
+	readonly response: ReturnType<typeof answer>;
+};
+
+const pact: { readonly interactions: readonly Interaction[] } = JSON.parse(
 	readFileSync(
 		new URL("../contracts/runtime-celld-boundary.pact.json", import.meta.url),
 		"utf8",
 	),
 );
 
-function answer({
-	method,
-	path,
-	body,
-}: {
-	method: string;
-	path: string;
-	body: Parameters<typeof createCelldRuntimeHost>[0];
-}) {
+function answer({ method, path, body }: Request) {
 	if (`${method} ${path}` !== "POST /runtime-host/doctor")
 		throw new Error(`no route for ${path}`);
 	try {
