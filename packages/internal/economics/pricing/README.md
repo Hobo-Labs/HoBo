@@ -9,6 +9,8 @@ commercial terms only.
 
 `@hobo/economics-pricing/testing` exports the quote-scenario fixtures (`makeScenario`, `workload`, `usage`, `perUnitCharge` and the fixed instants and digests) that other packages use in their tests. They import it by package name; `test/fixtures.ts` re-exports it for this package's own tests.
 
+The package `typecheck` covers the checks under `model/`.
+
 ## Scope
 
 - In scope: offline provider-price rating for routing. External provider quotes
