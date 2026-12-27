@@ -47,7 +47,7 @@ oracleProperty({
 		statement:
 			"Every locally final charge requires a positive integral, safe parent ledger sequence and a settled receipt matching all pinned financial, execution, identity, charge and evidence coordinates.",
 		authority:
-			"docs/design/shared-budget-policy.md, reservation lifecycle and positive settlement receipts",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, reservation lifecycle and positive settlement receipts",
 		limits:
 			"Tests CI acceptance of the parent receipt. The authority's ledger persistence and quote hash construction have their own contracts.",
 	},

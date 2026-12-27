@@ -332,7 +332,7 @@ oracleProperty({
 		statement:
 			"Each funding authority has one current policy and period. Its revision binds immutable content, retired identities stay retired, and same-period spending and observations survive account removal and renaming. Refused writes cannot advance the journal.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution, Signals, observations and replay; packages/internal/ci/README.md, allocation snapshots",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Admission and execution, Signals, observations and replay; packages/internal/ci/core/README.md, allocation snapshots",
 		limits:
 			"Changes durable CI configurations without outstanding leases. Settlement and release test the receipts required for an open liability.",
 	},
@@ -448,7 +448,7 @@ oracleProperty({
 		statement:
 			"A manual period can retire after all of its native executions have final usage or a verified cancellation. A reservation in a different tenant or budget cannot hold this period open.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution, step 7, and Signals, observations and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Admission and execution, step 7, and Signals, observations and replay",
 		limits:
 			"The parent is a real SQLite budget authority. Final-usage and unused-work evidence is supplied by trusted fixture adapters for a single funded pipeline.",
 	},
@@ -623,7 +623,7 @@ oracleProperty({
 		statement:
 			"Renaming a provider offer requires an observation newer than the previous snapshot and at least as recent as native work for the same payer. Delayed reconciliation cannot move the provider's actual usage time.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay; packages/internal/ci/README.md, allocation snapshots",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Signals, observations and replay; packages/internal/ci/core/README.md, allocation snapshots",
 		limits:
 			"A single local paid pipeline is cancelled unused or settled after completion. A different provider or provider account is an independent financial bucket.",
 	},
@@ -753,7 +753,7 @@ oracleProperty({
 		statement:
 			"An account may adopt shared funding after its outstanding local work completes. Unrelated local obligations keep their original payer and allow another account to adopt shared funding.",
 		authority:
-			"docs/design/shared-budget-policy.md, Admission and execution and Signals, observations and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Admission and execution and Signals, observations and replay",
 		limits:
 			"Two local accounts have different native payers. One reserves a pipeline before the proposed funding change.",
 	},
@@ -841,7 +841,7 @@ oracleProperty({
 		statement:
 			"A configuration event without the configuration it certifies cannot replace the last known funding authority, whether rebuilding its projection or proposing a new revision.",
 		authority:
-			"docs/design/shared-budget-policy.md, Signals, observations and replay",
+			"https://linear.app/quickdeploy-ai/document/shared-budget-policy-archived-design-395a0b23a1c4, Signals, observations and replay",
 		limits:
 			"A real SQLite journal starts from one committed policy. The next event is a valid configuration record or a record with the configuration missing.",
 	},
@@ -987,7 +987,7 @@ oracleProperty({
 		statement:
 			"A funding configuration requires a valid publication instant at or after the usage it asserts. A rejected publication preserves the prior journal and spending snapshot.",
 		authority:
-			"packages/ci-gh-actions/README.md, allocation snapshots and observation publication",
+			"packages/internal/providers/ci/gh-actions/README.md, allocation snapshots and observation publication",
 		limits:
 			"Exercises first and subsequent durable configuration writes, including snapshots with account and native usage evidence.",
 	},
