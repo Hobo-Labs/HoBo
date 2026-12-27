@@ -1,3 +1,7 @@
+export {
+	compileHostedWorkflow,
+	type HostedMachine,
+} from "./hosted-workflow.js";
 export { createCliDockerDriver } from "./isolated-worker/cli-docker-driver.js";
 export { defaultWorkerDatabasePath } from "./isolated-worker/worker-store.js";
 export {

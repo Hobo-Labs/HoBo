@@ -1979,6 +1979,62 @@ of 10 minutes, doubling up to an hour, one job is sent as a trial, and a job tha
 starts clears the record. The 10 minutes start when the relay first sees the job
 queued, so time spent waiting for a deployment approval is not a miss.
 
+**Compiling a hosted workflow before it queues.** Keep the source outside
+`.github/workflows`, for example in `.hobo/test.yml`. Give HoBo the following
+job in an otherwise ordinary Actions workflow.
+
+```yaml
+on: [push]
+jobs:
+  test:
+    runs-on: hobo
+    hobo:
+      machine:
+        requirements:
+          labels: { os: linux, arch: x64, vcpus: "2", memoryGb: "7" }
+    steps:
+      - run: node --version
+```
+
+Use the runner host SDK to generate the workflow GitHub reads. Review and
+commit the generated file alongside its source. Regenerate after each edit.
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
+import { compileHostedWorkflow } from "@hobo/ci-gh-actions/runner-host";
+
+const compiled = compileHostedWorkflow(
+  readFileSync(".hobo/test.yml", "utf8"),
+  "https://hobo-ci.vercel.app",
+  { vcpus: 2, memoryGb: 7 },
+);
+writeFileSync(".github/workflows/test.yml", compiled);
+```
+
+The optional third argument supplies a shared minimum. A job's machine
+replaces it. Compact numeric fields and Bindle labels normalize to the
+same request. Linux x64 is the default. Use `runs-on: hobo@blacksmith`
+with `hobo.label: blacksmith-8vcpu-ubuntu-2404` to request that native
+label, or `hobo@custom/lab` to restrict routing to an existing integration
+with ID `lab`. Each pin narrows the eligible set. Configure the integration,
+its labels, repositories and visibility at `/ci/providers`. For a public
+Jog job also enable the repository in Jog.
+
+Each generated routing job gets only OIDC permission. The relay checks the
+active run and returns a native label before GitHub schedules the payload.
+A relay that cannot acknowledge the request, or a set of unhealthy or unqualified
+runners, fails this route. The routing job has a three-minute execution limit.
+A label alone cannot guarantee that a provider starts its job.
+
+When a requested limit is unknown, the default is to skip the machine.
+Set `unknown: probe` inside `machine` to allow an otherwise eligible runner
+after known matches run out. The generated first step records the measured
+CPU count, platform and RAM in bytes in the job log and fails on a shortfall.
+Probing never overrides a known mismatch. It does not persist new catalog
+entries. Keep instructions requiring a successful measurement in ordinary
+steps. The compiler refuses failure handlers on discovery jobs.
+
+
 **Asking for a provider's label.** `POST /ci/providers/route` answers from the
 same records. It skips a provider that is unhealthy, and one whose matching
 enabled offer has no free slot, no budget left or no confirmed price; while the

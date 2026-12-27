@@ -54,6 +54,8 @@ function askedFor(params: URLSearchParams): string {
 		params.get("platform") ?? DEFAULT_PLATFORM,
 		params.get("provider"),
 		params.get("label"),
+		params.get("integration"),
+		params.get("unknown"),
 	].filter((value) => value);
 	return `runner route (${asked.join(", ").slice(0, 200)})`;
 }
@@ -118,6 +120,11 @@ function chooseProvider(
 	passedOver: RunnerRouteSkip[] = [],
 	standing: ProviderStanding = () => undefined,
 ) {
+	const discovery = params.get("unknown");
+	const integration = params.get("integration");
+	if (discovery !== null && discovery !== "skip" && discovery !== "probe")
+		return undefined;
+	if (integration === "") return undefined;
 	const needs = machineNeeds(params);
 	if (!needs) return undefined;
 	const wanted = params.get("provider"),
@@ -132,6 +139,7 @@ function chooseProvider(
 		platform: string;
 	}>;
 	let chosen: Choice | undefined;
+	let probe: { choice: Choice; skip: RunnerRouteSkip } | undefined;
 	let lastResort: { choice: Choice; skip: RunnerRouteSkip } | undefined;
 	for (const policy of [...settings.routing].sort(
 		(a, b) => a.priority - b.priority || a.id.localeCompare(b.id),
@@ -156,7 +164,10 @@ function chooseProvider(
 			pass("not_configured", "it is set up for another organization");
 			continue;
 		}
-		if (wanted && key !== wanted) {
+		if (
+			(wanted && key !== wanted) ||
+			(integration && integration !== entry.id)
+		) {
 			pass("not_provider_label", "the workflow asked for another provider");
 			continue;
 		}
@@ -205,14 +216,45 @@ function chooseProvider(
 		const offered = [...labels, ...extras].filter(
 			(value) => !requested || requested === value,
 		);
-		const shortfall = (value: string) => {
-			const machine = labelMachine(key, value, !run.repository.private);
-			return machine && machineShortfall(needs, machine);
+		const choiceOf = (label: string): Choice => ({
+			provider: key,
+			label,
+			runner: extras.includes(label) ? label : adapter.hostLabel(label, run.id),
+			platform,
+		});
+		const fitting: string[] = [];
+		const unknown: string[] = [];
+		let reason: string | undefined;
+		for (const value of offered) {
+			const capacity = labelMachine(key, value, !run.repository.private);
+			const shortage = capacity && machineShortfall(needs, capacity);
+			if (shortage) {
+				reason ??= shortage;
+				continue;
+			}
+			if (
+				discovery !== null &&
+				((needs.vcpus !== undefined && !Number.isFinite(capacity?.vcpus)) ||
+					(needs.memoryGb !== undefined &&
+						!Number.isFinite(capacity?.memoryGb)))
+			)
+				unknown.push(value);
+			else fitting.push(value);
+		}
+		const considerProbe = (skip: RunnerRouteSkip) => {
+			if (chosen || probe || discovery !== "probe") return;
+			const label = unknown.find((value) => !standing(key, value));
+			if (label) probe = { choice: choiceOf(label), skip };
 		};
-		const fitting = offered.filter((value) => !shortfall(value));
-		const [tooSmall] = offered;
-		if (!fitting.length && tooSmall) {
-			pass("no_size", shortfall(tooSmall) ?? "its machines are too small");
+		if (!fitting.length && offered.length) {
+			considerProbe(
+				pass(
+					"no_size",
+					unknown.length
+						? "the declared capacity needs measurement"
+						: (reason ?? "its machines are too small"),
+				),
+			);
 			continue;
 		}
 		if (!fitting.length) {
@@ -228,12 +270,6 @@ function chooseProvider(
 			pass("ranked_lower", `${chosen.provider} comes first in the priority`);
 			continue;
 		}
-		const choiceOf = (label: string): Choice => ({
-			provider: key,
-			label,
-			runner: extras.includes(label) ? label : adapter.hostLabel(label, run.id),
-			platform,
-		});
 		const refused = fitting.flatMap((label) => {
 			const refusal = standing(key, label);
 			return refusal ? [{ label, ...refusal }] : [];
@@ -248,10 +284,17 @@ function chooseProvider(
 			const refusal = unhealthy ?? refused[0];
 			if (!refusal) continue;
 			const skip = pass(refusal.reason, refusal.detail);
+			considerProbe(skip);
 			if (unhealthy) lastResort ??= { choice: choiceOf(unhealthy.label), skip };
 			continue;
 		}
 		chosen = choiceOf(open);
+	}
+	if (discovery !== null) {
+		if (chosen) return { ...chosen, probe: false };
+		if (!probe) return undefined;
+		passedOver.splice(passedOver.indexOf(probe.skip), 1);
+		return { ...probe.choice, probe: true };
 	}
 	if (chosen || !lastResort) return chosen;
 	passedOver.splice(passedOver.indexOf(lastResort.skip), 1);
@@ -259,13 +302,10 @@ function chooseProvider(
 }
 
 function routeOf(chosen: ReturnType<typeof chooseProvider>) {
-	return (
-		chosen && {
-			provider: chosen.provider,
-			runner: chosen.runner,
-			platform: chosen.platform,
-		}
-	);
+	if (!chosen) return undefined;
+	const { provider, runner, platform } = chosen;
+	const result = { provider, runner, platform };
+	return "probe" in chosen ? { ...result, probe: chosen.probe } : result;
 }
 
 export function selectProvider(...asked: Parameters<typeof chooseProvider>) {

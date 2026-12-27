@@ -57,6 +57,12 @@ export function offerMachine(
 		)?.machine;
 	}
 	if (offer.backend !== "gh-actions") return undefined;
+	if (offer.provider === "jog") {
+		const size = /^jog(?:-max)?(?:-(2|4|8|16|32)vcpu)?$/.exec(offer.runsOn);
+		if (!size) return undefined;
+		const vcpus = Number(size[1] ?? 2);
+		return { vcpus, memoryGb: 4 * vcpus };
+	}
 	const modelled = runnerModelForOffer(offer)?.machine;
 	if (modelled) return modelled;
 	const size = [...githubRunnerCatalog.hosted.values()]
