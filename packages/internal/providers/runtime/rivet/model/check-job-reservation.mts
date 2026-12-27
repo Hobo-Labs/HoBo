@@ -38,7 +38,7 @@ try {
 			"ELSE IF reservation # payload[r]",
 			"NoFalseConflict",
 		],
-	];
+	] as const;
 	for (const [index, [from, to, invariant]] of cases.entries()) {
 		if (!model.includes(from)) throw new Error(`Missing mutation ${index}`);
 		check(
