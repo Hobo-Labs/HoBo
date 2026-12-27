@@ -15,7 +15,7 @@ import {
 	writeFileSync,
 	writeSync,
 } from "node:fs";
-import { availableParallelism, tmpdir, totalmem } from "node:os";
+import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import process from "node:process";
 import { buildWorkspace } from "../dev/build-workspace.mts";
@@ -2334,8 +2334,30 @@ const SHARD_SCRATCH_PREFIX = "hs-";
 
 const MEMORY_SCRATCH = "/dev/shm";
 const TMPFS_MAGIC = 0x01021994;
-const MEBIBYTE = 1024 * 1024;
 const MEMORY_SCRATCH_MIB_PER_COMMAND = 512;
+const TEST_PROCESS_MIB_PER_COMMAND = 1536;
+
+export function unreclaimableCgroupMib(
+	currentBytes: string,
+	stat: string,
+): number {
+	const cached = [...stat.matchAll(/^(?:in)?active_file (\d+)$/gmu)].reduce(
+		(bytes, [, count]) => bytes + Number(count),
+		0,
+	);
+	return Math.max(0, Math.ceil((Number(currentBytes) - cached) / MIB));
+}
+
+function availableMemoryMib(): number {
+	const host = Math.floor(freemem() / MIB);
+	const limit = cgroupMemoryMaxMb();
+	if (limit === undefined) return host;
+	const read = (file: string) => readFileSync(`/sys/fs/cgroup/${file}`, "utf8");
+	return Math.min(
+		host,
+		limit - unreclaimableCgroupMib(read("memory.current"), read("memory.stat")),
+	);
+}
 
 function runsScriptsFrom(directory: string): boolean {
 	const probe = mkdtempSync(join(directory, "exec-"));
@@ -2348,18 +2370,37 @@ function runsScriptsFrom(directory: string): boolean {
 	}
 }
 
-export function memoryScratchRefusal(
-	commands: number,
-	directory: string = MEMORY_SCRATCH,
-	runsScripts: (directory: string) => boolean = runsScriptsFrom,
-): string | undefined {
-	try {
+const memoryScratchProbes = {
+	directory: MEMORY_SCRATCH,
+	fileSystem: (directory: string) => {
 		const { type, bavail, bsize } = statfsSync(directory);
-		if (type !== TMPFS_MAGIC) return `${directory} is not held in memory`;
-		const free = Math.floor((bavail * bsize) / MEBIBYTE);
-		const needed = commands * MEMORY_SCRATCH_MIB_PER_COMMAND;
-		if (free < needed)
-			return `${directory} has ${free} MiB free of the ${needed} MiB that ${commands} concurrent commands may need`;
+		return {
+			inMemory: type === TMPFS_MAGIC,
+			freeMib: Math.floor((bavail * bsize) / MIB),
+		};
+	},
+	runsScripts: runsScriptsFrom,
+	availableMib: availableMemoryMib,
+};
+
+export function memoryScratchRefusal(
+	{ starting, running = 0 }: Readonly<{ starting: number; running?: number }>,
+	probes: Partial<typeof memoryScratchProbes> = {},
+): string | undefined {
+	const { directory, fileSystem, runsScripts, availableMib } = {
+		...memoryScratchProbes,
+		...probes,
+	};
+	const files = (starting + running) * MEMORY_SCRATCH_MIB_PER_COMMAND;
+	const memory = files + starting * TEST_PROCESS_MIB_PER_COMMAND;
+	try {
+		const { inMemory, freeMib } = fileSystem(directory);
+		if (!inMemory) return `${directory} is not held in memory`;
+		if (freeMib < files)
+			return `${directory} has ${freeMib} MiB free of the ${files} MiB that the running commands may need`;
+		const available = availableMib();
+		if (available < memory)
+			return `the runner has ${available} MiB of memory left of the ${memory} MiB that the running commands may need`;
 		if (!runsScripts(directory)) return `${directory} cannot run a script`;
 		return undefined;
 	} catch (error) {
@@ -2367,11 +2408,20 @@ export function memoryScratchRefusal(
 	}
 }
 
-function memoryScratchParent(commands: number): string | undefined {
-	const refusal = memoryScratchRefusal(commands);
+let diskNoticeShown = false;
+
+function memoryScratchParent(
+	starting: number,
+	running = 0,
+): string | undefined {
+	const refusal = memoryScratchRefusal({ starting, running });
 	if (refusal === undefined) return MEMORY_SCRATCH;
+	const command = diskNoticeShown
+		? ""
+		: "::notice title=Workspace tests keep their files on disk::";
+	diskNoticeShown = true;
 	console.log(
-		`::notice title=Workspace tests keep their files on disk::${refusal}. Every SQLite commit in them waits for the disk.`,
+		`${command}${refusal}. Every SQLite commit in tests on disk waits for it.`,
 	);
 	return undefined;
 }
@@ -2386,16 +2436,8 @@ export function concurrentTasks(
 	return Number.isFinite(tasks) ? Math.max(1, Math.floor(tasks)) : cpus;
 }
 
-function workspaceScratchParent(preferred: string, commands: number): string {
-	const memory = memoryScratchParent(commands);
-	const candidates = [
-		...(memory ? [memory] : []),
-		tmpdir(),
-		"/tmp",
-		preferred,
-		MEMORY_SCRATCH,
-	];
-	for (const dir of new Set(candidates)) {
+function workspaceScratchParent(preferred: string): string {
+	for (const dir of new Set([tmpdir(), "/tmp", preferred, MEMORY_SCRATCH])) {
 		if (!isAbsolute(dir)) continue;
 		try {
 			const canonical = realpathSync(dir);
@@ -2489,7 +2531,8 @@ async function runWorkspaceShards(
 		);
 	timing({ phase: "plan", commands: work });
 	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
-	const scratchParent = workspaceScratchParent(root, concurrency);
+	const scratchParent = workspaceScratchParent(root);
+	let running = 0;
 	if (shared.build.length > 0) {
 		const started = performance.now();
 		const packages = shared.build
@@ -2534,7 +2577,13 @@ async function runWorkspaceShards(
 		const dir = join(root, `workspace-shard-${item.shard}`);
 		mkdirSync(dir, { recursive: true });
 		const log = join(dir, `command-${item.position}.log`);
-		const scratch = mkdtempSync(join(scratchParent, SHARD_SCRATCH_PREFIX));
+		const scratch = mkdtempSync(
+			join(
+				memoryScratchParent(1, running) ?? scratchParent,
+				SHARD_SCRATCH_PREFIX,
+			),
+		);
+		running += 1;
 		const state = join(scratch, "state");
 		const config = join(scratch, "config");
 		mkdirSync(state, { mode: 0o700 });
@@ -2570,6 +2619,7 @@ async function runWorkspaceShards(
 				child.once("close", (exit) => resolve(exit ?? 1));
 			});
 		} finally {
+			running -= 1;
 			closeSync(fd);
 			rmSync(scratch, { recursive: true, force: true });
 		}
