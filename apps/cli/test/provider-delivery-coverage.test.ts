@@ -199,7 +199,7 @@ describe("I14: typed refusal for everything that is not a delivery target", () =
 			const refusal = providerDeliveryRefusal(key);
 			expect(refusal?.code).toBe("RESOLVER_PRODUCT_UNSUPPORTED");
 			expect(refusal?.message).toContain("definitions for selection");
-			expect(refusal?.message).toContain("local apply/down executor");
+			expect(refusal?.message).toContain("local apply executor");
 		}
 	});
 

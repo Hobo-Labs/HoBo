@@ -479,7 +479,7 @@ export const PROVIDER_DELIVERY_COVERAGE: readonly ProviderDeliveryCoverage[] =
 		refused(
 			LOCAL_PROVIDER_ID,
 			"@hobo/cloud-local",
-			"The local provider supplies definitions for selection, but has no delivery resolver or local apply/down executor yet.",
+			"The local provider supplies definitions for selection, but has no delivery resolver or local apply executor yet. Its down loop only removes resources a host registered.",
 			"use a delivery-capable hosting provider until local realization is wired into the runtime and composition root",
 		),
 		refused(
