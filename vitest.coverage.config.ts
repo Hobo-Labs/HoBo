@@ -15,41 +15,58 @@ import { isNodeTestFile } from "./scripts/lib/unit-test-selection.ts";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
 
-type ExportTarget = { default?: string };
+type Manifest = {
+	name?: string;
+	exports?: Record<string, { default?: string }>;
+	imports?: Record<string, string>;
+};
+
+function readManifest(manifest: string): Manifest {
+	return JSON.parse(readFileSync(path.join(root, manifest), "utf8"));
+}
+
+function sourceOfBuilt(target: string): string | undefined {
+	const [, dir, module] = target.match(/^(.+)\/dist\/(.+)\.js$/u) ?? [];
+	if (dir === undefined || module === undefined) return undefined;
+	return [`src/${module}.ts`, `src/${module}.tsx`, `${module}.ts`]
+		.map((source) => path.join(dir, source))
+		.find((source) => existsSync(source));
+}
 
 function workspaceSources(): ReadonlyMap<string, string> {
 	const sources = new Map<string, string>();
+	const add = (specifier: string, dir: string, target = "") => {
+		const source = sourceOfBuilt(path.join(root, dir, target));
+		if (source !== undefined) sources.set(specifier, source);
+	};
 	const manifests = globSync("{packages,apps,tools}/**/package.json", {
 		cwd: root,
 		exclude: (name) =>
 			["node_modules", "dist"].includes(path.basename(String(name))),
 	});
 	for (const manifest of manifests) {
-		const dir = path.join(root, path.dirname(manifest));
-		const { name, exports = {} } = JSON.parse(
-			readFileSync(path.join(root, manifest), "utf8"),
-		) as { name?: string; exports?: Record<string, ExportTarget> };
+		const { name, exports = {} } = readManifest(manifest);
 		if (!name?.startsWith("@hobo/")) continue;
-		for (const [subpath, target] of Object.entries(exports)) {
-			const module = target.default?.match(/^\.\/dist\/(.+)\.js$/)?.[1];
-			if (module === undefined) continue;
-			const source = [".ts", ".tsx"]
-				.map((extension) => path.join(dir, "src", module + extension))
-				.find((candidate) => existsSync(candidate));
-			if (source !== undefined)
-				sources.set(path.posix.join(name, subpath), source);
-		}
+		for (const [subpath, target] of Object.entries(exports))
+			add(
+				path.posix.join(name, subpath),
+				path.dirname(manifest),
+				target.default,
+			);
 	}
+	const { imports = {} } = readManifest("package.json");
+	for (const [specifier, target] of Object.entries(imports))
+		add(specifier, ".", target);
 	return sources;
 }
 
-function resolveWorkspaceSources(): Plugin {
+export function resolveWorkspaceSources() {
 	const sources = workspaceSources();
 	return {
 		name: "hobo-workspace-sources",
 		enforce: "pre",
-		resolveId: (specifier) => sources.get(specifier),
-	};
+		resolveId: (specifier: string) => sources.get(specifier),
+	} satisfies Plugin;
 }
 
 const contractSuites = "{packages,apps,tools}/**/contracts/**/*.test.ts";

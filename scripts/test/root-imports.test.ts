@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
 import { describe, it } from "node:test";
 import type { JsonValue } from "#hobo/core/json";
+import { resolveWorkspaceSources } from "../../vitest.coverage.config.ts";
 import { createWalker, exportTarget } from "../ci/dependent-tests.mts";
 import { reach } from "../ci/job-scope.mts";
 import { importGraph } from "../ci/plan-replay.mts";
@@ -96,6 +97,49 @@ function owner(specifier: string): Readonly<{ dir: string }> {
 	assert.ok(found, `${specifier} names no workspace package`);
 	return found;
 }
+
+type Resolve = (specifier: string) => string | undefined;
+
+function loadedFromTwoPlaces(resolve: Resolve): string[] {
+	return [...imports].flatMap(([specifier, target]) => {
+		const { dir } = owner(specifier);
+		const subpath = specifier.split("/").slice(2).join("/");
+		const manifest: Readonly<{
+			exports?: Readonly<Record<string, JsonValue>>;
+		}> = JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8"));
+		const published =
+			manifest.exports &&
+			exportTarget(manifest, subpath === "" ? "." : `./${subpath}`);
+		const loaded = resolve(specifier) ?? join(root, target);
+		const named =
+			published &&
+			(resolve(`@${specifier.slice(1)}`) ?? join(root, dir, published));
+		return loaded.includes("/dist/") || (named && named !== loaded)
+			? [specifier]
+			: [];
+	});
+}
+
+describe("the coverage lane", () => {
+	const { resolveId } = resolveWorkspaceSources();
+
+	it("loads a workspace module from one source file under either spelling", () => {
+		assert.deepEqual(loadedFromTwoPlaces(resolveId), []);
+	});
+
+	it("is refused when it follows #hobo imports to where Node finds them", () => {
+		const split = loadedFromTwoPlaces((specifier) =>
+			imports.has(specifier) ? undefined : resolveId(specifier),
+		);
+		assert.ok(split.includes("#hobo/core"));
+		assert.deepEqual(
+			split,
+			[...imports]
+				.filter(([, target]) => target.includes("/dist/"))
+				.map(([specifier]) => specifier),
+		);
+	});
+});
 
 describe("the root package's #hobo imports", () => {
 	it("name a module the package publishes through its exports", () => {
