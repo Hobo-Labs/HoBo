@@ -197,7 +197,6 @@ function commandIdOf(result: Agent37ExecResult, fallback: string): string {
 	return fallback;
 }
 
-// public-contract: the runner bootstrap contract verifies this single-use script.
 export const START_AGENT37_RUNNER = `set -eu
 umask 077
 cd "$HOME"

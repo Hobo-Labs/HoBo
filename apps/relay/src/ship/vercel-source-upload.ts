@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof -- SAFETY: this provider boundary validates untrusted deployment and missing-file responses before use. */
+/* oxlint-disable anti-slop/no-unknown-parameters, anti-slop/no-unsafe-dictionary-type, anti-slop/no-runtime-typeof */
 import { createHash } from "node:crypto";
 import { readBoundedJsonResponse } from "./bounded-json-response.js";
 import type { PinnedGitSource } from "./pinned-git-source.js";

@@ -98,10 +98,8 @@ function ownerOutside(options: {
 function handOffInput(see: (line: string) => void): PrepareInput {
 	const run: Pick<CommandRunInput, "emitProgress" | "flags"> = {
 		emitProgress: see,
-		// SAFETY: the preparation reads only progress and these output flags.
 		flags: { json: false, quiet: false } as CommandRunInput["flags"],
 	};
-	// SAFETY: the preparation reads only progress and these output flags.
 	return {
 		action: "up",
 		projectDir: "/box/project",
@@ -113,7 +111,6 @@ function handOffInput(see: (line: string) => void): PrepareInput {
 	};
 }
 
-/** Everything the owner was shown, and the run's own words if it refused. */
 function ownerFacingText(shown: readonly string[], outcome: PrepareOutcome) {
 	return [
 		...shown,
@@ -163,7 +160,6 @@ const LOCATOR = {
 	write: async () => undefined,
 };
 
-/** Vercel's device grant: approved once the owner enters the code. */
 function vercel() {
 	let approved = false;
 	const issuedCode = "WXYZ-1234";

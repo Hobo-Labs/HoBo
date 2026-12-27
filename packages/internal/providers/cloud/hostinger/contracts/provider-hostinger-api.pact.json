@@ -799,7 +799,7 @@
 			}
 		},
 		{
-			"description": "the zone is replaced in full with the authored records",
+			"description": "the authored record set replaces the one with the same name and type",
 			"providerStates": [
 				{
 					"name": "dns stale"
@@ -874,7 +874,7 @@
 			}
 		},
 		{
-			"description": "deleting the zone's records resets it",
+			"description": "deleting the authored record set by name and type is accepted",
 			"providerStates": [
 				{
 					"name": "dns held"
@@ -885,7 +885,16 @@
 				"path": "/api/dns/v1/zones/example.com",
 				"headers": {
 					"accept": "application/json",
-					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"filters": [
+						{
+							"name": "@",
+							"type": "A"
+						}
+					]
 				}
 			},
 			"response": {
@@ -910,7 +919,16 @@
 				"path": "/api/dns/v1/zones/example.com",
 				"headers": {
 					"accept": "application/json",
-					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
+					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd",
+					"content-type": "application/json"
+				},
+				"body": {
+					"filters": [
+						{
+							"name": "@",
+							"type": "A"
+						}
+					]
 				}
 			},
 			"response": {
@@ -981,7 +999,7 @@
 					"data": [],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 0
 					}
 				}
@@ -1023,7 +1041,7 @@
 					],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 1
 					}
 				}
@@ -1065,7 +1083,7 @@
 					],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 1
 					}
 				}
@@ -1107,7 +1125,7 @@
 					],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 1
 					}
 				}
@@ -1132,7 +1150,7 @@
 					"content-type": "application/json"
 				},
 				"body": {
-					"name": "appdb",
+					"name": "u123456_appdb",
 					"user": "appuser",
 					"password": "c0rrect-horse-battery-staple",
 					"website_domain": "example.com"
@@ -1157,7 +1175,7 @@
 			],
 			"request": {
 				"method": "GET",
-				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=u123456_appdb&per_page=100",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
@@ -1172,7 +1190,7 @@
 					"data": [],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 0
 					}
 				}
@@ -1187,7 +1205,7 @@
 			],
 			"request": {
 				"method": "GET",
-				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=u123456_appdb&per_page=100",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
@@ -1201,8 +1219,8 @@
 				"body": {
 					"data": [
 						{
-							"name": "appdb",
-							"user": "appuser",
+							"name": "u123456_appdb",
+							"user": "u123456_appuser",
 							"domain": "example.com",
 							"permissions": {},
 							"created_at": "2026-08-19T12:00:00Z",
@@ -1215,7 +1233,7 @@
 					],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 1
 					}
 				}
@@ -1230,7 +1248,7 @@
 			],
 			"request": {
 				"method": "DELETE",
-				"path": "/api/hosting/v1/accounts/u123456/databases/appdb",
+				"path": "/api/hosting/v1/accounts/u123456/databases/u123456_appdb",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
@@ -1255,7 +1273,7 @@
 			],
 			"request": {
 				"method": "GET",
-				"path": "/api/hosting/v1/accounts/u123456/databases?search=appdb",
+				"path": "/api/hosting/v1/accounts/u123456/databases?search=u123456_appdb&per_page=100",
 				"headers": {
 					"accept": "application/json",
 					"authorization": "Bearer fakehostingeraccounttoken0123456789abcd"
@@ -1269,8 +1287,8 @@
 				"body": {
 					"data": [
 						{
-							"name": "appdb_staging",
-							"user": "appuser",
+							"name": "u123456_appdb_staging",
+							"user": "u123456_appuser",
 							"domain": "example.com",
 							"permissions": {},
 							"created_at": "2026-08-19T12:00:00Z",
@@ -1283,7 +1301,7 @@
 					],
 					"meta": {
 						"current_page": 1,
-						"per_page": 15,
+						"per_page": 100,
 						"total": 1
 					}
 				}
@@ -1319,6 +1337,6 @@
 		"pactSpecification": {
 			"version": "3.0.0"
 		},
-		"note": "Hand-authored from Hostinger's published OpenAPI document (https://developers.hostinger.com/openapi/openapi.json, read 2026-12-19): VPS.V1.VirtualMachine.VirtualMachineCollection and VirtualMachineResource for GET /api/vps/v1/virtual-machines and /{virtualMachineId}, SetupRequest, HostnameUpdateRequest and VPS.V1.Action.ActionResource for setup, hostname, start and restart, DNS.V1.Zone.RecordCollection and UpdateRequest for /api/dns/v1/zones/{domain} with its documented 404 on DELETE, Hosting.V1.Websites.WebsiteCollection with PaginationMetaSchema and the case-insensitive substring domain filter, CreateWebsiteRequest, Hosting.V1.Databases.DatabaseCollection with the search filter, CreateDatabaseRequest, and Common.SuccessEmptyResource for the accepted writes. providerStates name the account each world starts in. Ids, tokens, the password and addresses are synthetic. No provider has verified this pact."
+		"note": "Hand-authored from Hostinger's published OpenAPI document (https://developers.hostinger.com/openapi/openapi.json, read 2026-12-27): VPS.V1.VirtualMachine.VirtualMachineCollection and VirtualMachineResource for GET /api/vps/v1/virtual-machines and /{virtualMachineId}, SetupRequest, HostnameUpdateRequest and VPS.V1.Action.ActionResource for setup, hostname, start and restart, DNS.V1.Zone.RecordCollection and UpdateRequest for /api/dns/v1/zones/{domain} with its documented 404 on DELETE, Hosting.V1.Websites.WebsiteCollection with PaginationMetaSchema and the case-insensitive substring domain filter, CreateWebsiteRequest, Hosting.V1.Databases.DatabaseCollection with the search filter, CreateDatabaseRequest, and Common.SuccessEmptyResource for the accepted writes. providerStates name the account each world starts in. Ids, tokens, the password and addresses are synthetic. No provider has verified this pact."
 	}
 }

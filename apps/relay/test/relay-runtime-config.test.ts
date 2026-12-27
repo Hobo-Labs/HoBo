@@ -488,7 +488,6 @@ describe("secretless first: keys the relay derives (ADR-0179 amendment)", () => 
 		for (const name of RELAY_DERIVED_KEYS)
 			expect(config[name]).toBe(deriveRelayKey(pem, name));
 		expect(config.HOBO_CI_SESSION_KEY).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-		// Distinct keys per purpose.
 		expect(new Set(RELAY_DERIVED_KEYS.map((name) => config[name])).size).toBe(
 			3,
 		);
