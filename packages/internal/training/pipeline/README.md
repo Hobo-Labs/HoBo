@@ -124,3 +124,7 @@ provider in this repository and are not supported contracts:
 - `human-approval-safety-gate`
 - `training-promotion-policy-gate`
 - `training-trajectory-store`
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
