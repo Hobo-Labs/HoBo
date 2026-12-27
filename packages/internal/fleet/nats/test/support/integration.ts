@@ -54,7 +54,7 @@ export async function startIntegration(nats: TestNats): Promise<Integration> {
 	const responder: Subscription = await startCalloutResponder({
 		servers: [nats.url],
 		credentials: nats.provisioned.staticCredentials.authority,
-		...nats.callout,
+		...nats.provisioned.calloutSeeds,
 		scopedSeeds: nats.provisioned.scopedSeeds,
 		registry: authority.registry,
 		replay: authority.replay,

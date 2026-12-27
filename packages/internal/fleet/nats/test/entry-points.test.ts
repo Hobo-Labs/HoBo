@@ -20,7 +20,6 @@ import { mintConnectToken } from "../src/bus/connect-token.js";
 import {
 	authorityBusOver,
 	calloutResponderOver,
-	calloutSeeds,
 	connectAuthorityBus,
 	createNatsBusConnector,
 	natsBusConnectorOver,
@@ -82,6 +81,13 @@ function scopedSeedsOf(keys: ReturnType<typeof tenantKeys>) {
 	};
 }
 
+function calloutSeedsOf(keys: TenantKeys) {
+	return {
+		xkeySeed: decoder.decode(keys.xkey.getSeed()),
+		accountSigningSeed: decoder.decode(keys.accountSigning.getSeed()),
+	};
+}
+
 describe("provisionTopology", () => {
 	it("pushes the account, creates every stream, and is idempotent", async () => {
 		const pushed = acceptAccounts(server);
@@ -101,6 +107,15 @@ describe("provisionTopology", () => {
 			"witness",
 		]);
 		expect(first.scopedSeeds).toEqual(scopedSeedsOf(keys));
+		expect(first.calloutSeeds).toEqual(calloutSeedsOf(keys));
+		expect(first.signingKeys).toEqual({
+			account: [keys.accountSigning.getPublicKey()],
+			scoped: {
+				observer: [keys.scoped.observer.getPublicKey()],
+				executor: [keys.scoped.executor.getPublicKey()],
+				dispatcher: [keys.scoped.dispatcher.getPublicKey()],
+			},
+		});
 		expect(server.streamNames().sort()).toEqual(
 			topologySpecs(1)
 				.map((spec) => spec.name)
@@ -187,11 +202,15 @@ describe("provisionTopology after a rotation (L42)", () => {
 				scoped: { observer: [], executor: [rotatedExecutor], dispatcher: [] },
 			},
 		});
-		await provisionTopologyOver(server.clients, input());
+		const provisioned = await provisionTopologyOver(server.clients, input());
 		expect(signingOf(pushed.at(-1))).toEqual([
 			keys.accountSigning.getPublicKey(),
 			`executor:${rotatedExecutor}`,
 		]);
+		expect(provisioned.signingKeys).toEqual({
+			account: [keys.accountSigning.getPublicKey()],
+			scoped: { observer: [], executor: [rotatedExecutor], dispatcher: [] },
+		});
 	});
 
 	it("lists the signing keys it is given, from the internal options", async () => {
@@ -462,7 +481,7 @@ describe("startCalloutResponder", () => {
 		const responder = await calloutResponderOver(server.clients, {
 			servers: SERVERS,
 			credentials: await staticCredentials(keys, "authority"),
-			...calloutSeeds({ operatorSigningSeed, tenant: TENANT }),
+			...calloutSeedsOf(keys),
 			scopedSeeds: scopedSeedsOf(keys),
 			registry: tenant.bus.registry,
 			replay: tenant.bus.replay,
@@ -529,7 +548,7 @@ describe("the entry points on the real client", () => {
 			startCalloutResponder({
 				servers,
 				credentials,
-				...calloutSeeds({ operatorSigningSeed, tenant: TENANT }),
+				...calloutSeedsOf(keys),
 				scopedSeeds: scopedSeedsOf(keys),
 				registry: tenant.bus.registry,
 				replay: tenant.bus.replay,

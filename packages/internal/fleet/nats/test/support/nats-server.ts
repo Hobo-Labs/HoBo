@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseTenantId, type TenantId } from "@hobo/core";
 import { createOperator, encodeOperator } from "@nats-io/jwt";
-import { calloutSeeds, provisionTopology } from "../../src/bus/index.js";
+import { provisionTopology } from "../../src/bus/index.js";
 import { mintSystemAccount, systemAccount } from "../../src/bus/nats-jwt.js";
 
 const decoder = new TextDecoder();
@@ -126,7 +126,6 @@ export type TestNats = Readonly<{
 	operatorSigningSeed: string;
 	tenant: TenantId;
 	provisioned: Awaited<ReturnType<typeof provisionTopology>>;
-	callout: ReturnType<typeof calloutSeeds>;
 	stop(): Promise<void>;
 }>;
 
@@ -190,7 +189,6 @@ export async function startNats(tenant = "acme"): Promise<TestNats> {
 		operatorSigningSeed,
 		tenant: tenantId,
 		provisioned,
-		callout: calloutSeeds({ operatorSigningSeed, tenant: tenantId }),
 		async stop() {
 			server.kill("SIGTERM");
 			await new Promise((resolve) => server.once("exit", resolve));

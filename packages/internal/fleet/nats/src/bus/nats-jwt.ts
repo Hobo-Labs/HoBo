@@ -240,23 +240,35 @@ export function tenantKeys(
 	};
 }
 
-export function mintAccount(
+export function derivedSigningKeys(
 	keys: TenantKeys,
-	tenant: TenantId,
-	operatorSigningSeed: string,
 	templates: readonly DeviceTemplate[] = DEVICE_TEMPLATES,
-): Promise<string> {
+): AccountSigningKeys {
 	const listed = new Set(templates);
 	const scoped = (template: DeviceTemplate) =>
 		listed.has(template) ? [keys.scoped[template].getPublicKey()] : [];
-	return mintAccountWithSigningKeys(keys, tenant, operatorSigningSeed, {
+	return {
 		account: [keys.accountSigning.getPublicKey()],
 		scoped: {
 			observer: scoped("observer"),
 			executor: scoped("executor"),
 			dispatcher: scoped("dispatcher"),
 		},
-	});
+	};
+}
+
+export function mintAccount(
+	keys: TenantKeys,
+	tenant: TenantId,
+	operatorSigningSeed: string,
+	templates: readonly DeviceTemplate[] = DEVICE_TEMPLATES,
+): Promise<string> {
+	return mintAccountWithSigningKeys(
+		keys,
+		tenant,
+		operatorSigningSeed,
+		derivedSigningKeys(keys, templates),
+	);
 }
 
 export function withAccountSigningKey(

@@ -46,9 +46,10 @@ skip without it unless `CI` is set, and the lane's checks run them with it.
   twice therefore yields the same account and keys, which is what makes
   `provisionTopology` idempotent with no store of its own. Whoever holds the
   operator signing seed can already sign any account, so the derivation
-  widens nothing. `calloutSeeds({ operatorSigningSeed, tenant })` answers the
-  two seeds the callout needs beside the scoped ones: its `xkeySeed`, whose
-  public half is in the account JWT, and the `accountSigningSeed`.
+  widens nothing. `provisionTopology` also answers `calloutSeeds`, the two
+  seeds the callout needs beside the scoped ones (its `xkeySeed`, whose public
+  half is in the account JWT, and the `accountSigningSeed`), and
+  `signingKeys`, the public keys the account lists once it is published.
 - **Who signs a callout answer.** The device's user JWT is signed by its
   template's scoped key, which is what limits the device. The authorization
   response around it is signed by the account signing key: `nats-server` 2.15.4

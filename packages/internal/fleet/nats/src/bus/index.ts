@@ -22,7 +22,7 @@ import {
 	type AccountSigningKeys,
 	accountOfCredentials,
 	auditRoleOfCredentials,
-	mintAccount,
+	derivedSigningKeys,
 	mintAccountWithSigningKeys,
 	signingKeysOfAccountJwt,
 	staticCredentials,
@@ -57,6 +57,8 @@ type Provisioned = Readonly<{
 		Record<"authority" | "witness" | "provisioner" | "sentinel", string>
 	>;
 	scopedSeeds: Readonly<Record<"observer" | "executor" | "dispatcher", string>>;
+	calloutSeeds: Readonly<{ xkeySeed: string; accountSigningSeed: string }>;
+	signingKeys: AccountSigningKeys;
 }>;
 
 type AuthorityInput = Readonly<{
@@ -95,6 +97,8 @@ export function provisionTopology(
 		scopedSeeds: Readonly<
 			Record<"observer" | "executor" | "dispatcher", string>
 		>;
+		calloutSeeds: Readonly<{ xkeySeed: string; accountSigningSeed: string }>;
+		signingKeys: AccountSigningKeys;
 	}>
 > {
 	return provisionTopologyOver(NATS, input);
@@ -110,21 +114,19 @@ export async function provisionTopologyOver(
 	options: ProvisionOptions = {},
 ): Promise<Provisioned> {
 	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
-	const mint = (signing: AccountSigningKeys | undefined) =>
-		signing === undefined
-			? mintAccount(keys, input.tenant, input.operatorSigningSeed)
-			: mintAccountWithSigningKeys(
-					keys,
-					input.tenant,
-					input.operatorSigningSeed,
-					signing,
-				);
-	const supplied = options.signingKeys;
-	if (supplied !== undefined)
+	const mint = (signing: AccountSigningKeys) =>
+		mintAccountWithSigningKeys(
+			keys,
+			input.tenant,
+			input.operatorSigningSeed,
+			signing,
+		);
+	let signingKeys = options.signingKeys ?? derivedSigningKeys(keys);
+	if (options.signingKeys !== undefined)
 		await pushAccount(
 			input.servers,
 			input.operatorSigningSeed,
-			await mint(supplied),
+			await mint(signingKeys),
 			clients,
 		);
 	else
@@ -137,11 +139,9 @@ export async function provisionTopologyOver(
 					published === undefined
 						? undefined
 						: signingKeysOfAccountJwt(published, keys.account.getPublicKey());
-				return mint(
-					listed === undefined
-						? undefined
-						: withAccountSigningKey(listed, keys),
-				);
+				if (listed !== undefined)
+					signingKeys = withAccountSigningKey(listed, keys);
+				return mint(signingKeys);
 			},
 			clients,
 		);
@@ -173,16 +173,11 @@ export async function provisionTopologyOver(
 			executor: seedText(keys.scoped.executor.getSeed()),
 			dispatcher: seedText(keys.scoped.dispatcher.getSeed()),
 		},
-	};
-}
-
-export function calloutSeeds(
-	input: Readonly<{ operatorSigningSeed: string; tenant: TenantId }>,
-) {
-	const keys = tenantKeys(input.operatorSigningSeed, input.tenant);
-	return {
-		xkeySeed: seedText(keys.xkey.getSeed()),
-		accountSigningSeed: seedText(keys.accountSigning.getSeed()),
+		calloutSeeds: {
+			xkeySeed: seedText(keys.xkey.getSeed()),
+			accountSigningSeed: seedText(keys.accountSigning.getSeed()),
+		},
+		signingKeys,
 	};
 }
 
