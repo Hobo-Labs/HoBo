@@ -1117,9 +1117,10 @@ one shard, is under `/dev/shm` when it is held in memory and can run a script. E
 command checks this as it starts: it needs 512 MiB for its own files and for those of
 each command still running, plus 1.5 GiB of memory for its tests. A command that
 finds less keeps its files on disk, where every SQLite commit waits for its file to be
-written and a test with a hundred commits runs at the speed of the disk. A notice
-titled "Workspace tests keep their files on disk" gives the reason for the first one
-that does. Suites that rebuild those outputs or
+written and a test with a hundred commits runs at the speed of the disk. That is a
+temporary directory outside the checkout, even if `TMPDIR` points back to `/dev/shm`.
+A notice titled "Workspace tests keep their files on disk" gives the reason for the
+first one that does. Suites that rebuild those outputs or
 hash them as a source fence run exclusively after the concurrent shard commands.
 A suite that starts `hobo-mcp` from source rebuilds them, so the Agent SDK
 elicitation eval is fenced with the MCP cold start and the owner ceremony.

@@ -2049,11 +2049,11 @@ function runPlan(
 		if (exit !== 0) return exit;
 	}
 	const concurrency = process.env.HOBO_TURBO_CONCURRENCY ?? "100%";
-	const memory = memoryScratchParent(concurrentTasks(concurrency));
-	const scratch = memory && mkdtempSync(join(memory, SHARD_SCRATCH_PREFIX));
-	const env = scratch
-		? { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch }
-		: process.env;
+	const parent =
+		memoryScratchParent(concurrentTasks(concurrency)) ??
+		diskScratchParent(process.env.LANE_TMP ?? tmpdir());
+	const scratch = mkdtempSync(join(parent, SHARD_SCRATCH_PREFIX));
+	const env = { ...process.env, TMPDIR: scratch, TMP: scratch, TEMP: scratch };
 	let status = 0;
 	try {
 		for (const args of planCommands(
@@ -2070,7 +2070,7 @@ function runPlan(
 			if (exit !== 0) status = exit;
 		}
 	} finally {
-		if (scratch) rmSync(scratch, { recursive: true, force: true });
+		rmSync(scratch, { recursive: true, force: true });
 	}
 	return status;
 }
@@ -2436,25 +2436,30 @@ export function concurrentTasks(
 	return Number.isFinite(tasks) ? Math.max(1, Math.floor(tasks)) : cpus;
 }
 
-function workspaceScratchParent(preferred: string): string {
-	for (const dir of new Set([tmpdir(), "/tmp", preferred, MEMORY_SCRATCH])) {
+export function diskScratchPath(dir: string): string | undefined {
+	const canonical = realpathSync(dir);
+	if (
+		canonical === MEMORY_SCRATCH ||
+		canonical.startsWith(`${MEMORY_SCRATCH}/`) ||
+		Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
+			MAX_SHARD_SCRATCH_PATH_BYTES
+	)
+		return undefined;
+	return canonical;
+}
+
+function diskScratchParent(preferred: string): string {
+	for (const dir of new Set([tmpdir(), "/tmp", preferred, "/var/tmp"])) {
 		if (!isAbsolute(dir)) continue;
 		try {
-			const canonical = realpathSync(dir);
-			if (
-				Buffer.byteLength(join(canonical, `${SHARD_SCRATCH_PREFIX}XXXXXX`)) >
-				MAX_SHARD_SCRATCH_PATH_BYTES
-			)
-				continue;
+			const canonical = diskScratchPath(dir);
+			if (!canonical) continue;
 			accessSync(canonical, constants.W_OK | constants.X_OK);
-			const git = spawnSync(
-				"git",
-				["-C", canonical, "rev-parse", "--git-dir"],
-				{
-					encoding: "utf8",
-					env: { ...process.env, LC_ALL: "C" },
-				},
-			);
+			const git = spawnSync("git", ["rev-parse", "--git-dir"], {
+				cwd: canonical,
+				encoding: "utf8",
+				env: { ...process.env, LC_ALL: "C" },
+			});
 			if (
 				git.status === 128 &&
 				/not a git repository/u.test(git.stderr) &&
@@ -2531,7 +2536,6 @@ async function runWorkspaceShards(
 		);
 	timing({ phase: "plan", commands: work });
 	const concurrency = Math.max(1, Math.min(work.length, Math.floor(workers)));
-	const scratchParent = workspaceScratchParent(root);
 	let running = 0;
 	if (shared.build.length > 0) {
 		const started = performance.now();
@@ -2579,7 +2583,7 @@ async function runWorkspaceShards(
 		const log = join(dir, `command-${item.position}.log`);
 		const scratch = mkdtempSync(
 			join(
-				memoryScratchParent(1, running) ?? scratchParent,
+				memoryScratchParent(1, running) ?? diskScratchParent(root),
 				SHARD_SCRATCH_PREFIX,
 			),
 		);

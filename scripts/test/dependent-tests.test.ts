@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -22,6 +23,7 @@ import {
 	buildTaskConcurrency,
 	concurrentTasks,
 	createWalker,
+	diskScratchPath,
 	exportTarget,
 	memoryScratchRefusal,
 	planCommands,
@@ -512,6 +514,7 @@ describe("parallel workspace shards", () => {
 			PATH: `${toolPath}${delimiter}${process.env.PATH}`,
 			HOBO_CI_BATCH_BUILD: "0",
 			HOBO_TURBO_INVOKER: "pnpm",
+			HOBO_TURBO_CONCURRENCY: "100%",
 			HOBO_TURBO_USE_AFFECTED: "0",
 			HOBO_TEST_MAX_WORKERS: String(workers),
 			LANE_TMP: scratch,
@@ -749,7 +752,7 @@ if (process.env.FIXTURE_MODE === "parallel") {
 			.trim()
 			.split("\n");
 		checkMemory(lone.stdout, used);
-		for (const path of used) assert.equal(existsSync(path), path === scratch);
+		for (const path of used) assert.ok(!existsSync(path), path);
 		write("packages/lib/input", "broken");
 		const failed = run(process.execPath, command);
 		assert.equal(failed.status, 1, failed.stdout + failed.stderr);
@@ -814,6 +817,12 @@ describe("workspace test files in memory", () => {
 			),
 			/unusable: ENOENT/u,
 		);
+	});
+	it("never offers memory as the disk to fall back to", {
+		skip: !existsSync("/dev/shm"),
+	}, () => {
+		assert.equal(diskScratchPath("/dev/shm"), undefined);
+		assert.equal(diskScratchPath("/tmp"), realpathSync("/tmp"));
 	});
 	it("refuses once files, tests or running commands could exhaust memory", () => {
 		const commands = { starting: 1, running: 3 };
