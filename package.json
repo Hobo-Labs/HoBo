@@ -18,6 +18,7 @@
 		"#hobo/ci-core/stranded-sweep": "./packages/internal/ci/core/src/stranded-sweep.ts",
 		"#hobo/ci-gh-actions": "./packages/internal/providers/ci/gh-actions/dist/index.js",
 		"#hobo/ci-gh-actions/arc-runner-caches": "./packages/internal/providers/ci/gh-actions/src/arc-runner-caches.ts",
+		"#hobo/ci-gh-actions/domain": "./packages/internal/providers/ci/gh-actions/dist/domain/index.js",
 		"#hobo/ci-gh-actions/isolated-worker/deps-build-docker-reserve": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/deps-build-docker-reserve.ts",
 		"#hobo/ci-gh-actions/isolated-worker/image-gc": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/image-gc.ts",
 		"#hobo/ci-gh-actions/isolated-worker/job-memory-config": "./packages/internal/providers/ci/gh-actions/src/isolated-worker/job-memory-config.ts",

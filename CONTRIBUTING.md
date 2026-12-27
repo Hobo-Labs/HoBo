@@ -198,6 +198,9 @@ task depends on that build in `turbo.json`. Turbo includes the entire closure
 of root workspace dependencies in every task hash, including test files.
 Only the shared source-only model checker stays linked at the root for the
 verification skills. Packages still declare their own workspace dependencies.
+The domain checks in `scripts/checks/model-contracts.mts` run through
+`tsconfig.domain-models.json` and resolve those imports from the root. The
+mapper under `scripts/checks/model-mapper/` has its own package scope.
 
 Use TypeScript 7.1.2 for every workspace, starter and transitive compiler
 dependency. Use `typescript/ast` and `typescript/sync` for new compiler API
