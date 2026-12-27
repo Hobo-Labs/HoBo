@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CdContext } from "@hobo/cd-core";
-import type { HttpTransport } from "@hobo/core";
+import { type HttpTransport, TRANSPORT_METHODS } from "@hobo/core";
 import { MatchersV3, PactV4, Verifier } from "@pact-foundation/pact";
 import { afterAll, beforeAll, expect, it, onTestFinished, vi } from "vitest";
 import {
@@ -275,10 +275,15 @@ it("holds the fake PagerDuty of the other tests to the same contract", async () 
 	const server = createServer(async (request, response) => {
 		let body = "";
 		for await (const chunk of request) body += chunk;
+		const method = TRANSPORT_METHODS.find((known) => known === request.method);
+		if (method === undefined)
+			throw new Error(`the verifier sent ${request.method}`);
 		const answer = await world.http({
 			url: `https://${PAGERDUTY_HOSTS.us}${request.url}`,
-			method: request.method ?? "GET",
+			method,
 			headers: {},
+			timeoutMs: 5_000,
+			maxResponseBytes: 1_000_000,
 			...(body ? { body } : undefined),
 		});
 		response.writeHead(answer.status, { "content-type": "application/json" });

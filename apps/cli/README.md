@@ -3616,7 +3616,10 @@ An embedding host can pass `providerHost` to `serveHoboMcpOn` from
 the fifth argument to `startOwnerService(projectDir, bindingFile, runtime,
 state, providerHost)`. Its canonical project directory must match the
 owner service. Each private control client negotiates form support on
-connect and approves each use. The HTTPS reader and the separate device
+connect and approves each use. Disconnecting a client on a registry-backed
+control socket signals cancellation to its pending requests, including
+provider discovery. Providers should honor the abort signal promptly so
+the next client can connect. The HTTPS reader and the separate device
 pairing flow retain their existing Bitwarden requirements.
 Use `registeredProviders(relayDirectory, registrations)`
 to scope offers to a canonical project directory, Yard provider, project,

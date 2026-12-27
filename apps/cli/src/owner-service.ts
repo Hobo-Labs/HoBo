@@ -115,6 +115,7 @@ export async function startOwnerService(
 					await serveMcpStdio({
 						server: owner.server,
 						session,
+						cancelOnDisconnect: providerHost !== undefined,
 						auth: localOperatorAuth(),
 						input,
 						output: target,

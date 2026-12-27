@@ -20,6 +20,7 @@ Run `pnpm --dir apps/site typecheck` to refresh Astro declarations and check
 components with TypeScript 7.1 through the workspace tsrs CLI. The command
 allows external code so the pinned `@astrojs/ts-content-mapper` can translate
 `.astro` files and map diagnostics back to their original lines.
+It covers every test, including those under `contracts/`.
 
 ## Hosting Examples
 
