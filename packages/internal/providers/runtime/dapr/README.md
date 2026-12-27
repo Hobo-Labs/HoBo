@@ -164,3 +164,7 @@ it against `createDaprRuntimeHost`.
 - Full Dapr workflow engine parity (activity-name map is the supported surface)
 - Every Dapr building block beyond actors + pub/sub messaging
 - Replacing the default in-process wasm component-host
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.

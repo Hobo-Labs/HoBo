@@ -1,5 +1,6 @@
 import {
 	createMeteringBus,
+	MessagingDeliveryError,
 	MessagingDeliveryExhaustedError,
 	type MeteringBus,
 	parseConsumerGroupId,
@@ -14,7 +15,6 @@ import {
 	createDaprMessaging,
 	createInMemoryDaprClient,
 	defaultDaprRuntimeConfig,
-	MessagingDeliveryError,
 } from "../src/index.js";
 
 const CONFIG = defaultDaprRuntimeConfig("acme", "prod");
