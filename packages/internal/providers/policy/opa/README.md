@@ -15,9 +15,11 @@ structure. Change both sides together so that they stay assignable.
   (`effect`, `reasons[]`, `policyIds[]`) lowers onto the engine-neutral gate
   decision. A reason without a known `plane` gets `policy`, and a reason without
   a `message` gets its `code`.
-- **Fail-closed**: transport errors, non-200s, undefined results, and unknown
-  effects DENY with `policy-engine-unavailable` / `policy-denied` — an
-  unreachable policy engine never allows.
+- **Fail-closed**: transport errors, non-200s, a body that is not JSON, a
+  `tokenProvider` that throws, undefined results, and unknown effects DENY with
+  `policy-engine-unavailable` / `policy-denied`, so `evaluate` returns a reason
+  in each of these cases. The denial does not repeat the `tokenProvider` error
+  text, which could hold credential material.
 - **Governed by default**: every decision OPA returns (allow included) records a
   `policy.Decided` fact with engine id `opa/rego@v1`. A
   `policy-engine-unavailable` denial records no fact.
