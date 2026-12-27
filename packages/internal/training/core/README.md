@@ -68,3 +68,7 @@ hashes. Materialized views / projections (with snapshots feeding read
 stores) serve candidate lineage and training telemetry; the drained trace
 spans are the per-step evidence those views ingest. This package itself
 appends nothing — it is the pure engine those actors call behind the port.
+
+## Testing
+
+The package `typecheck` covers every file under `test/`.
