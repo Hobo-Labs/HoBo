@@ -1,6 +1,3 @@
-# A complete provider manifest for a fictional provider. Every price here is
-# invented; a real manifest transcribes the provider's published list prices
-# and says where and when they were checked (billing.source).
 schema: hobo.provider-manifest/v1
 
 provider:
@@ -20,7 +17,6 @@ auth:
     - urn:acme:inference
   tokenLifetimeSec: 3600
   flows:
-    # OAuth 2.0 authorization code + PKCE, endpoints discovered from metadata.
     - id: console-oauth
       description: A human grants an agent scoped access.
       scopes:
@@ -36,7 +32,6 @@ auth:
         grant: device-code
         deviceAuthorizationEndpoint: https://auth.acme-cloud.example.com/oauth/device
         tokenEndpoint: https://auth.acme-cloud.example.com/oauth/token
-    # auth.md agent registration: discovery starts from the protected resource.
     - id: agent-registration
       scopes:
         - name: inference:invoke
@@ -78,9 +73,6 @@ capabilities:
       stability: preview
       products: [llm-large]
 
-# API descriptions. `hobo-provider-manifest generate` turns an OpenAPI spec
-# into a TypeScript client and, because this provider runs no MCP server of
-# its own, a code-mode MCP server.
 api:
   specs:
     - id: pets
@@ -100,8 +92,6 @@ billing:
     checkedAt: 2026-11-10
     note: Fictional list prices.
 
-  # The vocabulary of things this provider bills for. Categories and units are
-  # open: add "material", "license", "seat" ... without changing any code.
   billables:
     - id: gpu-time
       category: hardware
@@ -135,7 +125,6 @@ billing:
       increment: 0.25
 
   products:
-    # Hardware, two ways: metered by the second, or a flat monthly reservation.
     - id: gpu-a1
       kind: hardware
       plans:
@@ -144,13 +133,12 @@ billing:
             - id: gpu-seconds
               metered:
                 billable: gpu-time
-                package: { per: 3600, amount: 1.80 }   # 1.80 per GPU-hour, pro-rata
+                package: { per: 3600, amount: 1.80 }
         - id: reserved-monthly
           charges:
             - id: reservation
               recurring: { interval: monthly, amount: 900.00, per: instance }
 
-    # A managed database: flat monthly fee plus tiered storage.
     - id: pg-flex
       kind: service
       billables: [instance]
@@ -170,7 +158,6 @@ billing:
                     - { upTo: 500, unitPrice: 0.12 }
                     - { unitPrice: 0.09 }
 
-    # AI usage, three ways: per token, per workload, or a monthly subscription.
     - id: llm-large
       kind: ai
       plans:
@@ -198,8 +185,6 @@ billing:
               metered:
                 billable: input-tokens
                 package: { per: 1000000, amount: 2.50 }
-        # A model the rating kernel cannot execute: declared, reported as
-        # unrated, never priced as zero.
         - id: spot
           charges:
             - id: auction
@@ -207,7 +192,6 @@ billing:
                 model: x-spot-auction
                 params: { floor: "0.20" }
 
-    # Materials: sold in indivisible quarter-kilogram spools.
     - id: print-farm
       kind: material
       plans:

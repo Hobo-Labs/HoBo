@@ -492,7 +492,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
   with no mounted store installs from the registry. Mounted layers must match both the
   checkout and the payload marker before replacing workspace links.
   Every job that checks out a sparse file list or cone is held to the files its
-  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts` follows each
+  `run:` steps execute: `scripts/checks/sparse-checkout-closure.mts`, through
+  `requiredClosure` in `scripts/lib/required-closure.mts`, follows each
   invoked script's relative and `#hobo/...` imports (dynamic ones too, type-only
   ones not) and the root `package.json` that declares the latter, the
   files it reads beside itself and, for an entry script, the files it reads from
