@@ -9,6 +9,7 @@
 		"test/relay-desktop.test.ts",
 		"test/cd-canary-detection.test.ts",
 		"test/cd-canary-trial.test.ts",
+		"test/owner-bitwarden-bootstrap.test.ts",
 		"test/cd-release-watch.test.ts",
 		"test/cd-release-watch-detection.test.ts",
 		"test/live-machine-supervisor.test.ts",

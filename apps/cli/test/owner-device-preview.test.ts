@@ -16,6 +16,8 @@ function render(html: string, url: string, copy = vi.fn(async () => {})) {
 			Object.defineProperties(win, {
 				isSecureContext: { value: true },
 				TextEncoder: { value: TextEncoder },
+				TextDecoder: { value: TextDecoder },
+				AbortSignal: { value: AbortSignal },
 				crypto: { value: webcrypto },
 				BroadcastChannel: { value: BroadcastChannel },
 			});
@@ -112,5 +114,63 @@ it("supports manual copy when both clipboard APIs are unavailable", async () => 
 	} finally {
 		win.dispatchEvent(new win.Event("pagehide"));
 		win.close();
+	}
+});
+
+it("reads a paired phone's next step after a non-retryable intermediary response without repeating an answer", async () => {
+	const { createOwnerDevice } = await import("../src/owner-device.js");
+	const device = createOwnerDevice("relay");
+	const url = `${origin}/${device.fingerprint}`;
+	const tab = render(
+		ownerDeviceView("fixture", device.expires, true),
+		`${url}#${device.code}`,
+	);
+	const prompts = async () => {
+		await device.paired;
+		await device.request("elicitation/create", {
+			mode: "form",
+			message: "First",
+			requestedSchema: { properties: {} },
+		});
+		await device.request("elicitation/create", {
+			mode: "form",
+			message: "Next",
+			requestedSchema: { properties: {} },
+		});
+	};
+	const pending = prompts();
+	let lost = false;
+	let resumed = 0;
+	let repeated = 0;
+	let dropped = "";
+	const submit = tab.document.querySelector("button");
+	const message = () => tab.document.querySelector("#message")?.textContent;
+	try {
+		Object.defineProperty(tab, "fetch", {
+			value: async (_url: string, init: RequestInit) => {
+				const packet = JSON.parse(String(init.body));
+				const reply = device.packet(packet);
+				if (packet.seq === 0 && lost) resumed++;
+				if (lost && packet.body === dropped) repeated++;
+				if (message() === "First" && !lost) {
+					lost = true;
+					dropped = packet.body;
+					return new Response(null, { status: 421 });
+				}
+				return reply
+					? new Response(reply)
+					: new Response(null, { status: 403 });
+			},
+		});
+		submit?.click();
+		await vi.waitFor(() => expect(message()).toBe("First"), { timeout: 4000 });
+		submit?.click();
+		await vi.waitFor(() => expect(message()).toBe("Next"), { timeout: 4000 });
+		expect(resumed).toBe(1);
+		expect(repeated).toBe(0);
+	} finally {
+		device.close();
+		tab.close();
+		await pending;
 	}
 });
