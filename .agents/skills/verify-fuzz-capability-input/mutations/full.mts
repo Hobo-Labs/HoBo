@@ -11,42 +11,42 @@ import {
 const cases: readonly (readonly [string, string, string])[] = [
 	[
 		"skip-add-validation",
-		"const captured = captureVerbs(verbs);",
-		"const captured = [...verbs];"
+		"Object.freeze(checkedVerbs(verbs))",
+		"Object.freeze([...verbs])"
 	],
 	[
 		"skip-attenuation-validation",
-		"const captured = captureVerbs(keep);",
-		"const captured = [...keep];"
+		"const ownedKeep = checkedVerbs(keep);",
+		"const ownedKeep = [...keep];"
 	],
 	[
 		"retain-caller-array",
-		"const captured = [...verbs];",
-		"const captured = verbs;"
+		"const owned = [...verbs];",
+		"const owned = verbs;"
 	],
 	[
 		"incorrect-event",
-		"verbs: captured.join(\",\"),",
+		"verbs: ownedVerbs.join(\",\"),",
 		"verbs: \"read\","
 	],
 	[
 		"widen-attenuation",
-		"captured.filter((verb) => allowed.has(verb))",
-		"captured"
+		"ownedKeep.filter((verb) => allowed.has(verb))",
+		"ownedKeep"
 	],
 	[
 		"late-add-validation",
-		"const captured = captureVerbs(verbs);",
+		"const ownedVerbs = Object.freeze(checkedVerbs(verbs));",
 		""
 	],
 	[
 		"late-attenuation-validation",
-		"const captured = captureVerbs(keep);",
+		"const ownedKeep = checkedVerbs(keep);",
 		""
 	],
 	[
 		"skip-array-check",
-		"if (!Array.isArray(verbs)) throw new Error(\"fuzz.invalid_verbs\");",
+		"if (!Array.isArray(verbs)) throw new TypeError(\"invalid capability verb\");",
 		""
 	]
 ];
@@ -60,7 +60,7 @@ function special(name: string, mutated: string): string {
 		changed = replaceOnce(
 			changed,
 			site,
-			"this.#advanceClock();\n\t\tconst captured = captureVerbs(verbs);\n\t\tthis.#capabilities.set(capabilityId, {",
+			"this.#advanceClock();\n\t\tconst ownedVerbs = Object.freeze(checkedVerbs(verbs));\n\t\tthis.#capabilities.set(capabilityId, {",
 		);
 	}
 	if (name === "late-attenuation-validation") {
@@ -70,7 +70,7 @@ function special(name: string, mutated: string): string {
 		changed = replaceOnce(
 			changed,
 			site,
-			"this.#advanceClock();\n\t\tconst captured = captureVerbs(keep);\n\t\tconst allowed = new Set(cap.verbs);",
+			"this.#advanceClock();\n\t\tconst ownedKeep = checkedVerbs(keep);\n\t\tconst allowed = new Set(cap.verbs);",
 		);
 	}
 	return changed;
