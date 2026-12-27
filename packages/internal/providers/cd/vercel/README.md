@@ -257,6 +257,11 @@ and axe checks in light and dark. It needs Playwright's Chromium: run
 `PLAYWRIGHT_CHROMIUM_PATH`. The workspace test lane installs its own through
 `scripts/ci/chromium.sh`.
 
+`test/governance-clients.test.ts` starts the built `hobo-mcp`, `hobo serve cd`,
+`hobo cd` and the hosted mount on one CD journal and reads a Camp's governance
+state through each. It fails when the clients disagree, or when the client table
+in `apps/mcp/README.md` differs from what they answered.
+
 `test/cd-yard.test.ts` checks the platform cron against `CD_TICK_SCHEDULE`,
 imported from `@hobo/cd` (a devDependency), so turbo builds the CD app first
 and impact selection reruns the test when the schedule changes.

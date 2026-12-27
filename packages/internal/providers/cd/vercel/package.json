@@ -27,6 +27,7 @@
 		"@hobo/yard-vercel": "workspace:*"
 	},
 	"devDependencies": {
+		"@hobo/bindles": "workspace:*",
 		"@hobo/camps": "workspace:*",
 		"@hobo/cd": "workspace:*",
 		"@hobo/cloud-vercel": "workspace:*",
@@ -34,13 +35,14 @@
 		"@hobo/identity-core": "workspace:*",
 		"@hobo/junctions": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
+		"@hobo/sdk": "workspace:*",
 		"@hobo/yards": "workspace:*",
 		"axe-core": "4.14.1",
 		"playwright": "1.62.1"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.test.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../../../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "vitest run"
 	}
