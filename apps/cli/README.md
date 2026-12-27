@@ -344,9 +344,10 @@ none of the routes of `hobo serve control`.
   member of the organization that lists its project. After a hand-over to someone
   outside the organization, the pages say "Missing".
 - Under "Capabilities", an owner or operator requests a provider by its manifest
-  and an owner who did not request it approves or refuses that version.
-  `hobo plan` and `hobo deploy` do not use these decisions yet: they read the
-  providers added with `hobo add` and `hobo registry add`.
+  and an owner who did not request it approves or refuses that version. A
+  provider that is already added is listed with a button that requests a review
+  of the installed version. [Capability reviews](#capability-reviews) says where
+  a decision applies.
 
 Add `marketplace` to let people browse a registry's entries:
 
@@ -1734,6 +1735,18 @@ route changes remain owner-managed.
 - A refused `hobo ci up` stays refused for its commit. Deliver a new commit.
 - Approving a private provider lets plans select it. Deploying to it also needs an installed implementation. A manifest alone cannot provision anything.
 
+## Capability reviews
+
+Wherever an [organization catalog](#organization-catalogs) applies, the organization's reviews apply too. Both must allow a provider.
+
+- A provider added with `hobo add` or `hobo registry add` is refused until the organization approves exactly the installed version. Installing a changed manifest needs a new review. The refusal names the version and, after a decision, the owner's reason.
+- The providers that HoBo sets up itself, `@hobo/cloud-cloudflare` and `local`, need no review. The catalog decides about them.
+- HoBo CD and Yards know a provider only by its ID. They refuse one that an owner refused in every version decided on.
+- Nobody can approve their own request, so an organization needs a second owner to use an added provider.
+- If the reviews cannot be read, planning stops. `hobo down` does not read them, so a running deployment can still be removed.
+
+The limits listed for catalogs hold here too: with a remote broker, `hobo up` reads neither.
+
 ## Deployment and build execution
 
 Without a selected live cloud backend, product `up` hosts the source Bindle in
@@ -2715,6 +2728,8 @@ refused rather than shadowed.
   To hand an existing resource to the deployment, list the name the refusal
   quotes in `HOBO_IMPORT_RESOURCES`, separated by commas. A resource that
   carries another deployment's mark is refused all the same.
+  Tests read a project's deployment id with `deploymentIdFor`; they never spell
+  out the folder name.
 - **`destroy` refuses what it cannot route.** "Already gone" at the provider is
   success (the resolvers treat a 404 that way), but a teardown whose plan cannot
   be recovered throws rather than reporting a green no-op over a real, billed

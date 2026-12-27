@@ -784,9 +784,27 @@ export function yardTrails(
 				);
 				if (
 					params?.yardMigration !== yardMigration ||
-					(!source && input.intent !== "promote")
+					(!source && !["promote", "rollback"].includes(input.intent))
 				)
 					throw new Error("Invalid migration pin.");
+				if (!source && input.intent === "rollback") {
+					const record = await read(
+						deps,
+						handle(tenant, campId, build.buildId),
+					);
+					if (
+						!record ||
+						record.source ||
+						record.plan !== resolved.planHash ||
+						record.yardMigration !== yardMigration ||
+						record.grants !== (await grants(file, move, build.buildId)) ||
+						(await handoverState(
+							move,
+							handoverRead(move, scope, record.sourceSetId, ctx),
+						)) !== "contracted"
+					)
+						throw new Error("The restored Set has no completed migration.");
+				}
 				if (input.intent !== "rollback")
 					await remember(deps, ctx, {
 						id,

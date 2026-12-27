@@ -2299,6 +2299,9 @@ importers:
       '@hobo/manifest-bindings':
         specifier: workspace:*
         version: link:../../manifest/bindings
+      '@hobo/manifest-contribution':
+        specifier: workspace:*
+        version: link:../../manifest/contribution
       '@hobo/manifest-declaration':
         specifier: workspace:*
         version: link:../../manifest/declaration
@@ -7290,6 +7293,9 @@ importers:
       '@hobo/management':
         specifier: workspace:*
         version: link:../../core/management
+      '@hobo/manifest-contribution':
+        specifier: workspace:*
+        version: link:../../manifest/contribution
       '@hobo/manifest-provider':
         specifier: workspace:*
         version: link:../../manifest/provider

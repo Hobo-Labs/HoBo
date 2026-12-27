@@ -49,7 +49,7 @@ export function harness(options: HarnessOptions = {}) {
 	const store = new MemoryEventStore(c.now);
 	const build = new FakeBuild();
 	const pipelines = new FakePipelines();
-	const desired = new FakeDesired();
+	const desired = new FakeDesired(() => c.now());
 	const resolver = new FakeResolver(desired);
 	const gate = new FakeGate();
 	const rollouts = new FakeRollouts();

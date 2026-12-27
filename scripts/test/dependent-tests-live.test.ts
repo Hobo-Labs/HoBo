@@ -450,14 +450,26 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			const byEntry = plan(source);
 			assert.ok(byEntry.full.length + Object.keys(byEntry.subsets).length > 1);
 			for (const input of [`${dir}/package.json`, `${dir}/tsconfig.json`]) {
-				const byInput = plan(input);
+				const byInput = planDependentTests([input], repo);
+				if (byInput.mode === "all") {
+					assert.equal(
+						createWalker(repo).reaches(
+							"vitest.config.ts",
+							new Set([input]),
+							true,
+						),
+						input,
+						byInput.reason,
+					);
+					continue;
+				}
 				for (const whole of byEntry.full)
 					assert.ok(byInput.full.includes(whole), `${input}: ${whole}`);
 				for (const [pkg, files] of Object.entries(byEntry.subsets))
 					for (const file of files)
 						assert.ok(
 							byInput.full.includes(pkg) ||
-								byInput.subsets[pkg]?.includes(file),
+								byInput.subsets.get(pkg)?.includes(file),
 							`${input}: ${pkg}/${file}`,
 						);
 			}
