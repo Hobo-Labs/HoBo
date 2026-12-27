@@ -1,14 +1,4 @@
-/**
- * Trail definition parsing, phase ordering, and the history store.
- *
- * A Trail is a migration plan: the ordering decides what runs against a live
- * system and in what order, and the history decides what is skipped on the
- * next run. Both failures are silent and destructive — a cutover that runs
- * before the dual-write it depends on moves traffic to a store that is not
- * populated yet, and a history that skips a step whose content changed applies
- * a migration nobody ran.
- */
-/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion -- malformed fixtures require boundary casts. */
+/* oxlint-disable anti-slop/require-safety-comment-for-type-assertion */
 import { describe, expect, it } from "vitest";
 import {
 	defineTrail,
@@ -22,7 +12,6 @@ import {
 import type { JsonObject } from "../src/json.js";
 
 function step(id: string, kind: string, extra: JsonObject = {}) {
-	// SAFETY: test steps intentionally bypass the production parser.
 	return { id, kind, ...extra } as never;
 }
 
@@ -39,9 +28,6 @@ describe("defineTrail", () => {
 		});
 		expect(trail.schemaVersion).toBe(TRAIL_DEFINITION_SCHEMA);
 		expect(trail.contentHash).toMatch(/^sha256:[a-f0-9]{64}$/u);
-		// Frozen: a definition is hashed and then handed to a runner, so a
-		// caller mutating it afterwards would run something the hash does not
-		// describe.
 		expect(Object.isFrozen(trail)).toBe(true);
 		expect(Object.isFrozen(trail.steps)).toBe(true);
 	});
@@ -52,8 +38,6 @@ describe("defineTrail", () => {
 			version: "1.0.0",
 			recipeList: ["identity.continuous"],
 		});
-		// A pure identity-continuous trail names only a recipe; requiring a step
-		// would make the documented minimal form unusable.
 		expect(trail.steps).toEqual([]);
 		expect(trail.recipeList).toEqual(["identity.continuous"]);
 	});
@@ -64,8 +48,6 @@ describe("defineTrail", () => {
 			version: "1.0.0",
 			steps: [step("s1", "schema")],
 		});
-		// Absent rather than an empty array, so the content hash of a
-		// step-only trail does not depend on whether the author spelled the key.
 		expect(Object.hasOwn(trail, "recipeList")).toBe(false);
 	});
 
@@ -75,10 +57,7 @@ describe("defineTrail", () => {
 			{ id: "t1", steps: [step("s1", "schema")] },
 			{ id: "", version: "1.0.0", steps: [step("s1", "schema")] },
 		]) {
-			// The pair identifies the trail in history; without both, two
-			// different migrations could share a history row.
 			expectRejection(
-				// SAFETY: malformed fixtures intentionally bypass the parser type.
 				() => defineTrail(input as never),
 				"trail-definition-invalid",
 			);
@@ -87,7 +66,6 @@ describe("defineTrail", () => {
 
 	it("requires either steps or a recipe list", () => {
 		expectRejection(
-			// SAFETY: this fixture omits required fields to test rejection.
 			() => defineTrail({ id: "t1", version: "1.0.0" } as never),
 			"trail-definition-empty",
 		);
@@ -98,8 +76,7 @@ describe("defineTrail", () => {
 					version: "1.0.0",
 					steps: [],
 					recipeList: [],
-					// SAFETY: this fixture omits required fields to test rejection.
-				} /* SAFETY: malformed fixture intentionally bypasses the parser type. */ as never),
+				} as never),
 			"trail-definition-empty",
 		);
 	});
@@ -119,7 +96,6 @@ describe("defineTrail", () => {
 				defineTrail({
 					id: "t1",
 					version: "1.0.0",
-					// SAFETY: malformed step fixture tests parser rejection.
 					steps: [{ id: "s1" } as never],
 				}),
 			"trail-step-invalid",
@@ -127,9 +103,6 @@ describe("defineTrail", () => {
 	});
 
 	it("refuses a dependency on a step that does not exist", () => {
-		// Caught at definition time rather than at run time: the runner would
-		// otherwise start the trail and fail partway, leaving a live system
-		// half-migrated.
 		expectRejection(
 			() =>
 				defineTrail({
@@ -142,8 +115,6 @@ describe("defineTrail", () => {
 	});
 
 	it("refuses a definition carrying a plaintext secret", () => {
-		// Definitions are content-hashed, stored, and shown in plans. A secret
-		// in one is a secret in every copy of the migration history.
 		for (const payload of [
 			{ data: { password: "hunter2" } },
 			{ data: { apiKey: "abc" } },
@@ -164,8 +135,6 @@ describe("defineTrail", () => {
 	});
 
 	it("allows an ordinary description that merely mentions a key by name", () => {
-		// The screen is deliberately blunt, so this pins where the line falls:
-		// `keyName` does not match the pattern, `apiKey` does.
 		expect(() =>
 			defineTrail({
 				id: "t1",
@@ -181,8 +150,6 @@ describe("defineTrail", () => {
 			version: "1.0.0",
 			steps: [step("s1", "schema")],
 		});
-		// `*` means every target. Defaulting to an empty list would make a trail
-		// that names no target silently apply nowhere.
 		expect(trail.targets).toEqual(["*"]);
 		expect(trail.description).toBe("");
 	});
@@ -198,8 +165,6 @@ describe("defineTrail", () => {
 			version: "1.0.0",
 			steps: [step("s1", "schema", { description: "now with a description" })],
 		});
-		// The hash is what history compares against; if it ignored a field, an
-		// edited migration would be skipped as already applied.
 		expect(changed.contentHash).not.toBe(base.contentHash);
 		expect(
 			defineTrail({
@@ -240,9 +205,6 @@ describe("wireTrailPhaseDependencies", () => {
 			step("b-dual", "continuous-dual-data"),
 		]);
 		const validation = wired.find((s) => s.id === "z-validate");
-		// Without this edge, Kahn's alphabetical tie-break would be the only
-		// thing ordering them — and a validation that runs before the work it
-		// validates reports a green migration that has not happened.
 		expect(validation?.dependsOn).toEqual(["a-schema", "b-dual"]);
 	});
 
@@ -252,8 +214,6 @@ describe("wireTrailPhaseDependencies", () => {
 			step("b-validate", "validation"),
 			step("c-schema", "schema"),
 		]);
-		// Cutover gates on validation, not on the raw work: the point of a
-		// validation phase is that nothing switches over until it passes.
 		expect(wired.find((s) => s.id === "a-cutover")?.dependsOn).toEqual([
 			"b-validate",
 		]);
@@ -264,8 +224,6 @@ describe("wireTrailPhaseDependencies", () => {
 			step("a-cutover", "cutover"),
 			step("b-schema", "schema"),
 		]);
-		// A trail with no validation phase must still not cut over first. This is
-		// the fallback gate.
 		expect(wired.find((s) => s.id === "a-cutover")?.dependsOn).toEqual([
 			"b-schema",
 		]);
@@ -288,17 +246,12 @@ describe("wireTrailPhaseDependencies", () => {
 			step("a-schema", "schema"),
 			step("b-validate", "validation", { dependsOn: ["a-schema"] }),
 		]);
-		// Union, not replace: an author's ordering is additional information,
-		// not a competing one.
 		expect(wired.find((s) => s.id === "b-validate")?.dependsOn).toEqual([
 			"a-schema",
 		]);
 	});
 
 	it("never makes a step depend on itself", () => {
-		// A validation step is not a work step, so it cannot appear in its own
-		// gate — but the `deps.delete(s.id)` guard is what makes that true for a
-		// step whose kind changes later.
 		const wired = wireTrailPhaseDependencies([
 			step("a", "validation"),
 			step("b", "schema"),
@@ -323,8 +276,6 @@ describe("wireTrailPhaseDependencies", () => {
 			step("z-validate", "validation"),
 			...kinds.map((kind, index) => step(`w${index}`, kind)),
 		]);
-		// A kind missing from the work list would let validation run before it,
-		// which is the ordering bug this function exists to prevent.
 		expect(wired.find((s) => s.id === "z-validate")?.dependsOn).toHaveLength(
 			kinds.length,
 		);
@@ -342,8 +293,6 @@ describe("orderTrailSteps", () => {
 			step("z-first", "schema"),
 			step("a-second", "validation"),
 		]);
-		// The whole point of the phase wiring: `a-second` sorts first
-		// alphabetically and must still run second.
 		expect(ordered.map((s) => s.id)).toEqual(["z-first", "a-second"]);
 	});
 
@@ -361,8 +310,6 @@ describe("orderTrailSteps", () => {
 			"schema",
 			"val",
 		]);
-		// Work before validation before cutover. Any other order moves traffic to
-		// a store that is not ready.
 		expect(position("schema")).toBeLessThan(position("val"));
 		expect(position("dual")).toBeLessThan(position("val"));
 		expect(position("val")).toBeLessThan(position("cut"));
@@ -374,8 +321,6 @@ describe("orderTrailSteps", () => {
 			step("a", "schema"),
 			step("c", "schema"),
 		];
-		// The queue is re-sorted on every push, so free nodes come out
-		// alphabetically — a stable plan is what makes two runs comparable.
 		expect(orderTrailSteps(steps).map((s) => s.id)).toEqual(["a", "b", "c"]);
 		expect(orderTrailSteps([...steps].reverse()).map((s) => s.id)).toEqual([
 			"a",
@@ -396,8 +341,6 @@ describe("orderTrailSteps", () => {
 	});
 
 	it("throws on a dependency that is not in the step set", () => {
-		// `orderTrailSteps` is reachable directly, not only through
-		// `defineTrail`, so it repeats the check rather than assuming one ran.
 		expectRejection(
 			() => orderTrailSteps([step("a", "schema", { dependsOn: ["ghost"] })]),
 			"trail-step-dep-missing",
@@ -424,8 +367,7 @@ describe("TrailHistoryStore", () => {
 			status: "applied",
 			appliedAt: "2026-08-08T00:00:00.000Z",
 			...overrides,
-			// SAFETY: override fixtures intentionally bypass the production parser.
-		}) /* SAFETY: override fixture intentionally bypasses the parser type. */ as never;
+		}) as never;
 
 	it("records an entry and stamps the schema version", () => {
 		const store = new TrailHistoryStore();
@@ -438,8 +380,6 @@ describe("TrailHistoryStore", () => {
 		const store = new TrailHistoryStore();
 		const first = store.record(entry());
 		const second = store.record(entry());
-		// A re-run must not append a second row. Two rows for one step would
-		// double-count in any report and make `isApplied` ambiguous.
 		expect(second).toBe(first);
 		expect(store.list()).toHaveLength(1);
 	});
@@ -456,8 +396,6 @@ describe("TrailHistoryStore", () => {
 	it("scopes a row by trail, step, target and tenant together", () => {
 		const store = new TrailHistoryStore();
 		store.record(entry());
-		// Each of the four is part of the key. If any were ignored, one tenant's
-		// applied migration would mark another's as done.
 		for (const override of [
 			{ trailId: "t2" },
 			{ stepId: "s2" },
@@ -476,10 +414,7 @@ describe("TrailHistoryStore", () => {
 		store.record(entry({ stepId: "failed-step", status: "failed" }));
 
 		expect(store.isApplied("t1", "applied-step", "prod", "acme")).toBe(true);
-		// A baseline is "this already existed"; it must skip the step exactly as
-		// an applied row does, which is the whole reason baselining exists.
 		expect(store.isApplied("t1", "baseline-step", "prod", "acme")).toBe(true);
-		// A failed row must not skip: re-running is the correct response.
 		expect(store.isApplied("t1", "failed-step", "prod", "acme")).toBe(false);
 		expect(store.isApplied("t1", "never-run", "prod", "acme")).toBe(false);
 	});
@@ -502,8 +437,6 @@ describe("TrailHistoryStore", () => {
 		expect(store.list({ target: "prod" })).toHaveLength(3);
 		expect(store.list({ trailId: "t1" })).toHaveLength(3);
 		expect(store.list({ tenant: "acme", trailId: "t2" })).toHaveLength(1);
-		// An empty filter is not a filter — omitting it must list everything
-		// rather than nothing.
 		expect(store.list()).toHaveLength(4);
 		expect(store.list({})).toHaveLength(4);
 	});
@@ -521,16 +454,12 @@ describe("TrailHistoryStore", () => {
 		const repaired = store.repair(entry({ checksum: "sha256:new" }));
 		expect(repaired.status).toBe("repaired");
 		expect(repaired.checksum).toBe("sha256:new");
-		// In place, not appended: repair is the sanctioned way past the checksum
-		// guard, and leaving the old row would keep tripping it.
 		expect(store.list()).toHaveLength(1);
 	});
 
 	it("repairs a row that does not exist yet by inserting it", () => {
 		const store = new TrailHistoryStore();
 		const repaired = store.repair(entry());
-		// An operator repairing a history that was lost entirely must not have to
-		// fabricate a row first.
 		expect(repaired.status).toBe("repaired");
 		expect(store.list()).toHaveLength(1);
 	});
@@ -538,10 +467,6 @@ describe("TrailHistoryStore", () => {
 	it("does not report a repaired row as applied", () => {
 		const store = new TrailHistoryStore();
 		store.repair(entry());
-		// Pinning what the code does rather than what reads as tidier:
-		// `isApplied` accepts only `applied` and `baseline`, so a repaired step
-		// runs again on the next pass. That is the safer direction — a repair
-		// means the content changed, and the new content has not been applied.
 		expect(store.isApplied("t1", "s1", "prod", "acme")).toBe(false);
 	});
 
@@ -556,8 +481,6 @@ describe("stepChecksum", () => {
 	it("is stable for the same step and differs for a changed one", () => {
 		const a = stepChecksum({ id: "s1", kind: "schema" });
 		expect(stepChecksum({ id: "s1", kind: "schema" })).toBe(a);
-		// The checksum is what the history guard compares; if it ignored a
-		// field, an edited migration would be skipped as unchanged.
 		expect(stepChecksum({ id: "s1", kind: "data-transform" })).not.toBe(a);
 	});
 
