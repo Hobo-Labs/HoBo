@@ -6,7 +6,7 @@ import {
 	MAX_REQUEST_RUNES,
 	requestDashboard,
 	type Sampler,
-} from "./compose-request.js";
+} from "../core/compose-request.js";
 
 type WidgetLibrary = Parameters<typeof composeDashboard>[0];
 

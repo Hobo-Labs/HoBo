@@ -1,6 +1,6 @@
 import { type Composition, composeDashboard } from "@hobo/ui-widgets";
-import { checkSampleFailure } from "./_generated/cue/claude_app/parse.js";
-import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+import { DEFAULT_DASHBOARD } from "../config/default-dashboard.js";
+import { checkSampleFailure } from "../src/_generated/cue/claude_app/parse.js";
 
 type WidgetLibrary = Parameters<typeof composeDashboard>[0];
 

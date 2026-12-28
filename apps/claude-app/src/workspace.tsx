@@ -1,15 +1,12 @@
 import type { ParsedAction } from "@hobo/ui-widgets";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { HoboApp, Setup, widgetLibrary } from "./app.js";
-import type { CommandCaller } from "./command-run.js";
-import type { SettingsAccess } from "./command-settings.js";
-import { type CommandFocus, Commands } from "./commands.js";
-import type { Sampler } from "./compose-request.js";
-import { Composer } from "./composer.js";
-import { type ObservationWatcher, observationSources } from "./connector.js";
-import { DEFAULT_TITLE, defaultDashboard } from "./default-dashboard.js";
-import type { AppInstaller, DesktopBridge } from "./desktop.js";
-import { InstallOffer } from "./install-offer.js";
+import type { SettingsAccess } from "../config/command-settings.js";
+import {
+	DEFAULT_TITLE,
+	defaultDashboard,
+} from "../config/default-dashboard.js";
+import type { CommandCaller } from "../core/command-run.js";
+import type { Sampler } from "../core/compose-request.js";
 import {
 	listPins,
 	type PinnedDashboardRecord,
@@ -17,7 +14,16 @@ import {
 	pinDashboard,
 	removePin,
 	savePin,
-} from "./pins.js";
+} from "../core/pins.js";
+import {
+	type ObservationWatcher,
+	observationSources,
+} from "../platform/connector.js";
+import { HoboApp, Setup, widgetLibrary } from "./app.js";
+import { type CommandFocus, Commands } from "./commands.js";
+import { Composer } from "./composer.js";
+import type { AppInstaller, DesktopBridge } from "./desktop.js";
+import { InstallOffer } from "./install-offer.js";
 import { VERBS } from "./verb-catalog.js";
 
 export type PinAccess = Readonly<{ db: PinStore; userId: string }>;

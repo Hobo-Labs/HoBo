@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ParsedCommandSettings } from "./_generated/cue/claude_app/parse.js";
-import {
-	type CommandCaller,
-	type CommandOutcome,
-	commandInput,
-	runCommand,
-} from "./command-run.js";
 import {
 	EMPTY_SETTINGS,
 	readSettings,
 	type SettingsAccess,
 	writeSettings,
-} from "./command-settings.js";
-import type { Sampler } from "./compose-request.js";
+} from "../config/command-settings.js";
+import {
+	type CommandCaller,
+	type CommandOutcome,
+	commandInput,
+	runCommand,
+} from "../core/command-run.js";
+import type { Sampler } from "../core/compose-request.js";
+import type { ParsedCommandSettings } from "./_generated/cue/claude_app/parse.js";
 import { explainOutcome } from "./explain.js";
 import { ReplyView } from "./reply-view.js";
 import {

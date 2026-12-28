@@ -6,8 +6,8 @@ import {
 import {
 	type ParsedSourceStatus,
 	parseSourceStatus,
-} from "./_generated/cue/claude_app/parse.js";
-import type { SourceStatus } from "./_generated/cue/claude_app/types.js";
+} from "../src/_generated/cue/claude_app/parse.js";
+import type { SourceStatus } from "../src/_generated/cue/claude_app/types.js";
 
 export const MONITOR_SERVER = "host:hobo-monitor";
 export const MONITOR_TOOLS = [
