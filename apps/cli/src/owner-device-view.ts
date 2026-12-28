@@ -48,6 +48,7 @@ function refusal(code){
  HOBO_CI_BITWARDEN_API:'HoBo could not complete the request to Bitwarden.',
  HOBO_CI_BITWARDEN_ACCOUNT:'The Bitwarden account could not be used for this project.',
  HOBO_CI_BITWARDEN_ORGANIZATION:'HoBo could not select an eligible Bitwarden organization.',
+ HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN:'Bitwarden approved your login. HoBo could not verify ownership of a collection, project or machine account and left it unchanged. Keep the existing resource private and use separate managed storage.',
  HOBO_CI_BITWARDEN_NOT_APPROVED:'The Bitwarden device request was not approved in time.',
  HOBO_OWNER_SELECTION_INVALID:'The saved selection could not be verified. The original file is unchanged.',
  HOBO_OWNER_PROVIDER_REJECTED:'The provider rejected the saved session. HoBo stopped without requesting another login.',
@@ -62,7 +63,7 @@ function refusal(code){
  HOBO_STORE_GUARD:'HoBo could not safely update the store settings on this host.'
  }[code]||'HoBo could not establish a session with your store.';
  end(reason+' No deployment started. You can close this tab. HoBo has the result code.');
- $('heading').textContent='Store sign-in incomplete';
+ $('heading').textContent=code==='HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN'?'Bitwarden ownership check':'Store sign-in incomplete';
  note.hidden=false;note.textContent=code;
 }
 ${OWNER_RECOVERY_VIEW}

@@ -174,3 +174,36 @@ it("reads a paired phone's next step after a non-retryable intermediary response
 		await pending;
 	}
 });
+
+it("shows the resource ownership refusal after a successful Bitwarden approval", async () => {
+	const { createOwnerDevice } = await import("../src/owner-device.js");
+	const device = createOwnerDevice("relay");
+	const tab = render(
+		ownerDeviceView("fixture", device.expires, true),
+		`${origin}/${device.fingerprint}#${device.code}`,
+	);
+	const refusal = "HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN";
+	try {
+		device.progress("HoBo · refused · " + refusal);
+		device.progress("Stopped");
+		Object.defineProperty(tab, "fetch", {
+			value: async (_url: string, init: RequestInit) =>
+				new Response(device.packet(JSON.parse(String(init.body)))),
+		});
+		tab.document.querySelector("button")?.click();
+		await vi.waitFor(() =>
+			expect(tab.document.querySelector("aside")?.textContent).toBe(refusal),
+		);
+		expect(tab.document.querySelector("#heading")?.textContent).toBe(
+			"Bitwarden ownership check",
+		);
+		const message = tab.document.querySelector("#message")?.textContent;
+		expect(message).toContain("approved");
+		expect(message).toContain("unchanged");
+		expect(message).toContain("No deployment started");
+		expect(tab.document.querySelector("form")?.hidden).toBe(true);
+	} finally {
+		device.close();
+		tab.close();
+	}
+});

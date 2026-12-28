@@ -288,6 +288,14 @@ it.skipIf(!supportsOwnerGuard())(
 					{ status: "refused", code: "HOBO_CI_BITWARDEN_API_KEY_REJECTED" },
 					"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
 				],
+				[
+					{
+						status: "sign-in-needed",
+						code: "HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN",
+						reason: "private detail",
+					},
+					"HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN",
+				],
 				[{ status: "refused", code: "private detail" }, "HOBO_OWNER_SIGN_IN"],
 				[{ status: "invalid" }, "HOBO_STORE_INVALID"],
 				[{ status: "write-guard-unavailable" }, "HOBO_STORE_GUARD"],

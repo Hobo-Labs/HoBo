@@ -3538,6 +3538,13 @@ host refuses a changed region or a self-hosted endpoint. The key alone cannot
 authorize a deployment. A live store session, complete settings, release
 approval and a persistent runtime reader are still required.
 
+An ownership check can stop setup after Bitwarden approves the login.
+`HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN` means HoBo could not identify
+a managed collection, project or machine account. Keep any unrelated
+resources unchanged. Creating separate managed storage leaves existing
+credentials in their original location. Review the destination before
+authorizing any writes.
+
 ### Owner recovery transitions
 
 When GitHub cannot show an App registration, check the slug and registration
