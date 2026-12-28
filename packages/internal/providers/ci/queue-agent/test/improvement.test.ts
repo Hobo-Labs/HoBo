@@ -95,7 +95,9 @@ function fixture(
 		nowMs: () => 1,
 		reserveWindow,
 		readToken: async () => "read",
-		writeToken: async () => "write",
+		writeToken: vi
+			.fn<ImprovementHost["writeToken"]>()
+			.mockResolvedValue("write"),
 		fetch: send,
 	};
 	const ports = createImprovementPorts(host, p);
@@ -133,7 +135,7 @@ it("keeps the fingerprint stable across measurement windows and omits private in
 	).toBeUndefined();
 });
 it("blocks observation, exhausted quotas and rate limits before mutation", async () => {
-	const { ports, input, current, send, reserveWindow } = fixture(
+	const { host, ports, input, current, send, reserveWindow } = fixture(
 		proposal().issue,
 	);
 	current.mockResolvedValueOnce({
@@ -149,9 +151,54 @@ it("blocks observation, exhausted quotas and rate limits before mutation", async
 	send.mockResolvedValueOnce(new Response(null, { status: 429 }));
 	await expect(ports.dispatch(input, lease)).rejects.toThrow("429");
 	expect(send.mock.calls.every(([, op]) => op?.method === "GET")).toBe(true);
+	expect(host.writeToken).not.toHaveBeenCalled();
 });
+it.each([
+	["create", "unavailable"],
+	["update", "blank"],
+] as const)(
+	"refuses issue %s when publisher credentials are %s and keeps reconciliation read-only",
+	async (operation, failure) => {
+		const prior = proposal();
+		const { issue } =
+			operation === "update"
+				? proposal(55, { priorNumber: 444, priorDigest: prior.bodyDigest })
+				: prior;
+		const claim = vi.fn(() => true);
+		const { host, ports, input, send, issued, reserveWindow } = fixture(
+			issue,
+			claim,
+		);
+		if (operation === "update")
+			send.mockResolvedValueOnce(
+				Response.json([{ ...issued, body: prior.issue.body }]),
+			);
+		if (failure === "blank") host.writeToken.mockResolvedValue(" \t ");
+		else
+			host.writeToken.mockRejectedValue(new Error("private provider details"));
+		await expect(ports.dispatch(input, lease)).rejects.toThrow(
+			new Error(
+				"Issue publisher unavailable. Check the publisher installation's Issues write permission. Reconcile the reservation without repeating the write.",
+			),
+		);
+		send.mockResolvedValueOnce(Response.json([issued]));
+		await expect(ports.lookup(input, lease)).resolves.toMatchObject({
+			operationDigest: lease.operationDigest,
+		});
+		expect(host.writeToken).toHaveBeenCalledExactlyOnceWith(
+			scope.installation,
+			"issues",
+		);
+		expect(reserveWindow).toHaveBeenCalledOnce();
+		expect(claim).not.toHaveBeenCalled();
+		expect(send.mock.calls.map(([, init]) => init?.method)).toEqual([
+			"GET",
+			"GET",
+		]);
+	},
+);
 it("reconciles lost creates and respects manually closed and deterministic health issues", async () => {
-	const { ports, input, send, issued } = fixture(proposal().issue);
+	const { host, ports, input, send, issued } = fixture(proposal().issue);
 	send
 		.mockResolvedValueOnce(Response.json([]))
 		.mockRejectedValueOnce(new Error("lost"))
@@ -165,6 +212,7 @@ it("reconciles lost creates and respects manually closed and deterministic healt
 	expect(receipt).toMatchObject({ operationDigest: lease.operationDigest });
 	expect(await ports.dispatch(input, lease)).toEqual(receipt);
 	await expect(ports.dispatch(input, lease)).rejects.toThrow("deterministic");
+	expect(host.writeToken).toHaveBeenCalledOnce();
 	expect(
 		send.mock.calls.filter(([, op]) => op?.method === "POST"),
 	).toHaveLength(1);

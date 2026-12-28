@@ -326,6 +326,18 @@ export async function verifyImprovementClosure(
 	});
 }
 
+const IssueWriteToken = z.string().regex(/^[!-~]+$/u);
+
+async function issueWriteToken(host: ImprovementHost, installation: number) {
+	try {
+		return IssueWriteToken.parse(await host.writeToken(installation, "issues"));
+	} catch {
+		throw new Error(
+			"Issue publisher unavailable. Check the publisher installation's Issues write permission. Reconcile the reservation without repeating the write.",
+		);
+	}
+}
+
 export function createImprovementPorts(host: ImprovementHost, p: Improvement) {
 	if (!prepared.has(p)) throw new Error("improvement not prepared");
 	const receipt = (lease: Lease, row: Issue) => {
@@ -367,7 +379,7 @@ export function createImprovementPorts(host: ImprovementHost, p: Improvement) {
 				))
 			)
 				throw new Error("issue window exhausted");
-			const token = await host.writeToken(p.installation, "issues");
+			const token = await issueWriteToken(host, p.installation);
 			await check(host, p);
 			const now = host.nowMs();
 			if (
