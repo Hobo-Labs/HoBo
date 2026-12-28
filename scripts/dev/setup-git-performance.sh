@@ -11,6 +11,30 @@ set_default() {
 }
 
 set_default checkout.workers 0
+set_default alias.sparse-review "$(cat <<'ALIAS'
+!sparse_review() {
+  if [ "$#" -lt 3 ]; then
+    echo "usage: git sparse-review <new-path> <ref> <directory>..." >&2
+    return 2
+  fi
+  case "$1" in
+    /*) dest=$1 ;;
+    *) dest=${GIT_PREFIX:-}$1 ;;
+  esac
+  rev=$(git rev-parse --verify --end-of-options "$2^{commit}") || return 1
+  shift 2
+  for dir do
+    if [ -z "$dir" ] || [ "$(git cat-file -t "$rev:$dir" 2>/dev/null)" != tree ]; then
+      echo "Expected a tracked repository-relative directory: $dir" >&2
+      return 2
+    fi
+  done
+  git worktree add --detach --no-checkout -- "$dest" "$rev" &&
+    git -C "$dest" sparse-checkout set --cone --sparse-index -- .githooks "$@" &&
+    git -C "$dest" checkout --detach HEAD
+}; sparse_review
+ALIAS
+)"
 if ! git config --get core.untrackedCache >/dev/null && git update-index --test-untracked-cache; then
 	set_default core.untrackedCache true
 fi
