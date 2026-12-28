@@ -164,44 +164,78 @@ describe("the bitwarden SecretsPort", () => {
 		).toThrow(BitwardenError);
 	});
 
-	it("creates a key only once: a second create-only sees the first", async () => {
-		const { world, client } = replays.open([STATES.empty, STATES.claimed], {
-			lifecycle: {
-				initial: "empty",
-				created: "claimed",
-				creates: [CREATE],
-				answers: {
-					empty: { [LIST]: EMPTY_LIST },
-					claimed: {
-						[LIST]: "secrets.list returns the one claim HOBO_CD_CLAIM_1",
+	it.each(["immediate", "delayed", "absent"] as const)(
+		"creates a key only once when visibility is %s",
+		async (visibility) => {
+			const { world, client } = replays.open([STATES.empty, STATES.claimed], {
+				lifecycle: {
+					initial: "empty",
+					created: "claimed",
+					creates: [CREATE],
+					answers: {
+						empty: { [LIST]: EMPTY_LIST },
+						claimed: {
+							[LIST]: "secrets.list returns the one claim HOBO_CD_CLAIM_1",
+						},
 					},
+					transitions: { [CREATE]: "claimed" },
 				},
-				transitions: { [CREATE]: "claimed" },
-			},
-		});
-		const port = createBitwardenSecretsPort({ client, binding });
-		const first = await port.createOnly?.("HOBO_CD_CLAIM_1", "fixture-claim-1");
-		const second = await port.createOnly?.(
-			"HOBO_CD_CLAIM_1",
-			"fixture-claim-2",
-		);
-		expect(first).toMatchObject({ created: true });
-		expect(second).toEqual({ created: false });
-		expect(await port.access("HOBO_CD_CLAIM_1")).toMatchObject({
-			material: "fixture-claim-1",
-		});
-		expect(world.countCreates()).toBe(1);
-		expect(world.calls.map(callLine)).toEqual([
-			LIST,
-			CREATE,
-			LIST,
-			GET,
-			LIST,
-			GET,
-			LIST,
-			GET,
-		]);
-	});
+				wrap: (transport) => {
+					let empty: Awaited<ReturnType<typeof transport>> | undefined;
+					let checks = 0;
+					return async (request) => {
+						const reply = await transport(request);
+						if (!request.url.endsWith("/secrets.list")) return reply;
+						if (!empty) {
+							empty = reply;
+							return reply;
+						}
+						if (
+							visibility === "absent" ||
+							(visibility === "delayed" && ++checks < 3)
+						)
+							return empty;
+						return reply;
+					};
+				},
+			});
+			const port = createBitwardenSecretsPort({ client, binding });
+			const save = port.createOnly?.("HOBO_CD_CLAIM_1", "fixture-claim-1");
+			if (visibility === "absent") {
+				await expect(save).rejects.toMatchObject({ code: "invalid-response" });
+				expect(world.calls.map(callLine)).toEqual([
+					LIST,
+					CREATE,
+					LIST,
+					LIST,
+					LIST,
+				]);
+				return;
+			}
+			const first = await save;
+			const second = await port.createOnly?.(
+				"HOBO_CD_CLAIM_1",
+				"fixture-claim-2",
+			);
+			expect(first).toMatchObject({ created: true });
+			expect(second).toEqual({ created: false });
+			expect(await port.access("HOBO_CD_CLAIM_1")).toMatchObject({
+				material: "fixture-claim-1",
+			});
+			expect(world.countCreates()).toBe(1);
+			expect(world.calls.map(callLine)).toEqual([
+				LIST,
+				CREATE,
+				...(visibility === "delayed" ? [LIST, LIST] : []),
+				LIST,
+				GET,
+				LIST,
+				GET,
+				LIST,
+				GET,
+			]);
+		},
+	);
 
 	it("lets exactly one of two racing create-only calls win, and keeps one secret", async () => {
 		const { world, client } = replays.open(
