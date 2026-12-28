@@ -7,7 +7,7 @@ import {
 	redirectReceiverFrom,
 	safePublicOrigin,
 	tunnelCommand,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import {

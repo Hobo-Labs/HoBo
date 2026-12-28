@@ -4,8 +4,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { create, toJsonString } from "@bufbuild/protobuf";
-import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci";
 import type { QueueProfile } from "@hobo/ci-agent/ai-sdk";
+import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci-cli";
 import {
 	ConfigurationSchema,
 	ConfigurationStateSchema,

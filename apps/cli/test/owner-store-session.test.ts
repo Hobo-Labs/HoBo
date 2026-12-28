@@ -2,7 +2,7 @@ import {
 	type OwnerStore,
 	OwnerStoreOperationUncertainError,
 	type StoreSignOut,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 	hostingerResolverRegistry,

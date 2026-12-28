@@ -14,7 +14,6 @@ import {
 import { buildAlchemyAuthDoctorSection } from "./alchemy-auth-bootstrap.js";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { buildBindingDeliveryDoctorSection } from "./binding-delivery-doctor.js";
-import { deployEnvironment } from "./compose.js";
 import {
 	type DeployTargetDescription,
 	describeDeployTarget,
@@ -25,6 +24,7 @@ import { isJsonString } from "./json.js";
 import { buildLocalHostingDoctorSection } from "./local-hosting-doctor.js";
 import { buildMessagingDoctorSection } from "./messaging-doctor.js";
 import type { OwnerSessionStatus } from "./owner-store-session.js";
+import { deployEnvironment } from "./platform/compose.js";
 import { readTenant } from "./tenant.js";
 import {
 	buildToolchainDoctorSection,

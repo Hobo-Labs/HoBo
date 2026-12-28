@@ -20,7 +20,7 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";
+import { createHostingBudgetAuthorityBridge } from "../src/core/hosting-budget-authority.js";
 
 const NOW = Date.parse("2026-10-30T12:00:00Z"),
 	END = NOW + 3_600_000;

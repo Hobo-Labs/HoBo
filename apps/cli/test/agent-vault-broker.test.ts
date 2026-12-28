@@ -3,7 +3,7 @@ import {
 	type AgentVaultProxyRoute,
 	AgentVaultProxyStartError,
 	type LaunchAgentVaultProxy,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	type AgentVaultService,
 	type AgentVaultSessionService,

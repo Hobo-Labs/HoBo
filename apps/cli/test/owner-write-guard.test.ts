@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
-import { OwnerStoreOperationUncertainError } from "@hobo/ci/owner-store-errors";
+import { OwnerStoreOperationUncertainError } from "@hobo/ci-cli/owner-store-errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
 import { typescriptLoaderFile } from "../src/typescript-loader-file.js";

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { OwnerStore } from "@hobo/ci";
+import type { OwnerStore } from "@hobo/ci-cli";
 import {
 	AutoscalingRunnerSetSchema,
 	withRunnerCaches,

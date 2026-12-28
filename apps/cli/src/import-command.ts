@@ -17,17 +17,17 @@ import type { EventInput, PrincipalRef } from "@hobo-labs/core";
 import { PULUMI_STATE_PASSPHRASE_MISSING } from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import { canonicalManifestHash } from "@hobo-labs/sdk";
 import {
-	deployEnvironment,
-	type EstateResourceState,
-	readPulumiEstate,
-	selectPulumiEstateAdapter,
-} from "./compose.js";
-import {
 	cloneAsJson,
 	isJsonObject,
 	type JsonObject,
 	type JsonValue,
 } from "./json.js";
+import {
+	deployEnvironment,
+	type EstateResourceState,
+	readPulumiEstate,
+	selectPulumiEstateAdapter,
+} from "./platform/compose.js";
 import { projectScope, visibleDeployment } from "./project-ownership.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 import { deploymentOwnerMark } from "./resolver-iac-provider.js";

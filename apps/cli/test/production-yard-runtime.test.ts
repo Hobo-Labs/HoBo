@@ -8,12 +8,12 @@ import {
 	createSqliteBudgetAdmissionAuthority,
 } from "@hobo/economics-broker";
 import { afterEach, describe, expect, it } from "vitest";
+import { createHostingBudgetAuthorityBridge } from "../src/core/hosting-budget-authority.js";
+import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
 import {
 	createProductionYardRuntime,
 	type ProductionYardRuntimeOptions,
-} from "../src/compose.js";
-import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";
-import { createDurableHostingMutationJournal } from "../src/hosting-mutation-journal.js";
+} from "../src/platform/compose.js";
 import { createResolverHostingTransitionProvider } from "../src/resolver-hosting-provider.js";
 
 const dispose: (() => void)[] = [];

@@ -5,7 +5,7 @@ import {
 	journalMemberUrlEntry,
 	prepareJournalFleet,
 } from "@hobo/cd";
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 

@@ -36,8 +36,8 @@ import {
 	runProxied,
 	SURROGATE_PATTERN,
 } from "@hobo/secrets-opensesame";
-import type { DefaultYardRuntimeOptions } from "./compose.js";
 import { parseJsonValue } from "./json.js";
+import type { DefaultYardRuntimeOptions } from "./platform/compose.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 import { nodeOptionsForRun } from "./relaunch-node-options.js";
 

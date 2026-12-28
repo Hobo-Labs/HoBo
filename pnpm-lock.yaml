@@ -700,9 +700,9 @@ importers:
       '@hobo/cd-source-adapters':
         specifier: workspace:*
         version: link:../../packages/internal/providers/cd/sources
-      '@hobo/ci':
+      '@hobo/ci-cli':
         specifier: workspace:*
-        version: link:../ci
+        version: link:../ci/cli
       '@hobo/ci-core':
         specifier: workspace:*
         version: link:../../packages/internal/ci/core

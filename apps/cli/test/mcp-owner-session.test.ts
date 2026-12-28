@@ -14,7 +14,7 @@ import {
 	ownerStoreSessionEnvironment,
 	secretStoreLocatorPath,
 	withStoreWriteLock,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { CapturedSecret } from "@hobo/mcp";
 import { fileSettingsStore } from "@hobo/ui-connect";

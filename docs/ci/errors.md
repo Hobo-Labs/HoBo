@@ -56,9 +56,9 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/cli/src/ci-connect.ts` |
 | [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/owner-device-delivery.ts` |
 | [`HOBO_CI_DEPLOY_AUTH_REQUIRED`](#hobo_ci_deploy_auth_required) | `apps/cli/src/ci-relay-deploy-credential.ts`, `apps/cli/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/cli/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/cli/src/ci-relay-yard.ts` |
-| [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_CONFLICT`](#hobo_ci_deploy_binding_conflict) | `apps/cli/src/platform/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_MALFORMED`](#hobo_ci_deploy_binding_malformed) | `apps/cli/src/platform/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_BINDING_UNAVAILABLE`](#hobo_ci_deploy_binding_unavailable) | `apps/cli/src/platform/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_BINDLE_PROVIDER`](#hobo_ci_deploy_bindle_provider) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BUDGET_EXHAUSTED`](#hobo_ci_deploy_budget_exhausted) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_BUILD_FAILED`](#hobo_ci_deploy_build_failed) | `apps/cli/src/vercel-prebuilt.ts` |
@@ -74,7 +74,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_DEPLOY_NOT_READY`](#hobo_ci_deploy_not_ready) | `apps/cli/src/ci-relay-delivery.ts`, `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_NOT_STAGED`](#hobo_ci_deploy_not_staged) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_NO_ANSWER`](#hobo_ci_deploy_no_answer) | `apps/cli/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_NO_CAMP`](#hobo_ci_deploy_no_camp) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_NO_CAMP`](#hobo_ci_deploy_no_camp) | `apps/cli/src/platform/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_NO_HTTP_ENTRY`](#hobo_ci_deploy_no_http_entry) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_PLANNED`](#hobo_ci_deploy_planned) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_PREVIEW_COMMIT_UNVERIFIED`](#hobo_ci_deploy_preview_commit_unverified) | `apps/cli/src/ci-relay-deploy.ts` |
@@ -85,7 +85,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_DEPLOY_ROLLBACK_FAILED`](#hobo_ci_deploy_rollback_failed) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_ROLLBACK_TARGET_UNKNOWN`](#hobo_ci_deploy_rollback_target_unknown) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_ROLLED_BACK`](#hobo_ci_deploy_rolled_back) | `apps/cli/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_SETTING_REFUSED`](#hobo_ci_deploy_setting_refused) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_SETTING_REFUSED`](#hobo_ci_deploy_setting_refused) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/platform/ci-relay-yard.ts` |
 | [`HOBO_CI_DEPLOY_SOURCE_UNPINNED`](#hobo_ci_deploy_source_unpinned) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_STAGED_NOT_READY`](#hobo_ci_deploy_staged_not_ready) | `apps/cli/src/vercel-prebuilt.ts` |
 | [`HOBO_CI_DEPLOY_STAGE_FAILED`](#hobo_ci_deploy_stage_failed) | `apps/cli/src/vercel-prebuilt.ts` |
@@ -93,7 +93,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_DEPLOY_VERIFICATION_FAILED`](#hobo_ci_deploy_verification_failed) | `apps/cli/src/ci-relay-delivery.ts` |
 | [`HOBO_CI_DEPLOY_VERIFY_ORIGIN_UNSET`](#hobo_ci_deploy_verify_origin_unset) | `apps/cli/src/ci-relay-deploy.ts` |
 | [`HOBO_CI_DEPLOY_YARD_PROVIDER`](#hobo_ci_deploy_yard_provider) | `apps/cli/src/ci-relay-deploy.ts` |
-| [`HOBO_CI_DEPLOY_YARD_UNREADABLE`](#hobo_ci_deploy_yard_unreadable) | `apps/cli/src/ci-relay-yard.ts` |
+| [`HOBO_CI_DEPLOY_YARD_UNREADABLE`](#hobo_ci_deploy_yard_unreadable) | `apps/cli/src/platform/ci-relay-yard.ts` |
 | [`HOBO_CI_FLEET_CACHES_FAILED`](#hobo_ci_fleet_caches_failed) | `apps/cli/src/ci-fleet-caches.ts` |
 | [`HOBO_CI_FLEET_CACHES_NO_CLUSTER`](#hobo_ci_fleet_caches_no_cluster) | `apps/cli/src/ci-fleet-caches.ts` |
 | [`HOBO_CI_FLEET_CACHES_UNEXPECTED_OBJECT`](#hobo_ci_fleet_caches_unexpected_object) | `apps/cli/src/ci-fleet-caches.ts` |
@@ -600,7 +600,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_CONFLICT
 
-Returned from `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Messages:
 
@@ -616,7 +616,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_MALFORMED
 
-Returned from `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Messages:
 
@@ -640,7 +640,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_BINDING_UNAVAILABLE
 
-Returned from `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Message:
 
@@ -896,7 +896,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_NO_CAMP
 
-Returned from `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Messages:
 
@@ -1089,7 +1089,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_SETTING_REFUSED
 
-Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Messages:
 
@@ -1224,7 +1224,7 @@ What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_YARD_UNREADABLE
 
-Returned from `apps/cli/src/ci-relay-yard.ts`.
+Returned from `apps/cli/src/platform/ci-relay-yard.ts`.
 
 Messages:
 

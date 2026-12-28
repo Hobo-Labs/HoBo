@@ -1,5 +1,9 @@
 import { isDeepStrictEqual } from "node:util";
-import { hasSecretStoreLocator, ownerStore, workloadOidcOf } from "@hobo/ci";
+import {
+	hasSecretStoreLocator,
+	ownerStore,
+	workloadOidcOf,
+} from "@hobo/ci-cli";
 import { parseArgv } from "@hobo/commands/argv";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import {

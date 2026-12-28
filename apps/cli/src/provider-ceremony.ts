@@ -1,4 +1,4 @@
-import { openInBrowser } from "@hobo/ci";
+import { openInBrowser } from "@hobo/ci-cli";
 import type {
 	CommandModule,
 	CommandResult,

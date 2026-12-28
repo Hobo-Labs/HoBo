@@ -10,7 +10,7 @@ import {
 	loadClaimState,
 	rebuildClaimState,
 } from "../src/claim-plane.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { createServeControlCommand } from "../src/serve-control-command.js";
 import {
 	sweepTrials,

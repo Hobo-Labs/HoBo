@@ -75,9 +75,9 @@ import { cdPrincipal, jobTokenCredentials } from "./cd-runtime.js";
 import { type CdStoreOpener, openCdStore } from "./cd-store.js";
 import { campIdOf, staticTopologyReader, yardTopology } from "./cd-topology.js";
 import { RelayDeploymentReadRefusal } from "./ci-relay-verify.js";
-import { loadRelayJoinedYards } from "./ci-relay-yard.js";
 import { openHomeCatalogs, relayCatalogs } from "./home-catalogs.js";
 import { isJsonString, type JsonObject, parseJsonObject } from "./json.js";
+import { loadRelayJoinedYards } from "./platform/ci-relay-yard.js";
 
 export const RELAY_DELIVERY_FILE = "deploy/delivery.ts";
 

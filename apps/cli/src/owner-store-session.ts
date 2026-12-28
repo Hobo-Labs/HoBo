@@ -22,7 +22,7 @@ import {
 	storeLabel,
 	VERCEL_DEPLOY_ENTRIES,
 	withoutSecretEnv,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createGithubAppTransport } from "@hobo/ci-gh-actions";
 import type { BitwardenBinding } from "@hobo/relay/preflight";
 import { SECRET_STORE_BINDING_ENTRY } from "@hobo/secrets-claim-adapters";

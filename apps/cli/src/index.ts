@@ -264,22 +264,7 @@ export {
 	type CloudflareDeployProviderOptions,
 	createCloudflareDeployProvider,
 } from "./cloudflare-deploy-provider.js";
-export {
-	bootstrapDefaultProviders,
-	createDefaultCollectionTarget,
-	createDefaultDevRuntime,
-	createDefaultYardRuntime,
-	createProductionYardRuntime,
-	type DefaultDevRuntimeOptions,
-	type DefaultYardRuntimeOptions,
-	type EstateResourceState,
-	type ProductionYardRuntimeOptions,
-	readPulumiEstate,
-	type SelectIacProviderDeps,
-	selectIacProvider,
-	selectPulumiEstateAdapter,
-	toRegistrableProvider,
-} from "./compose.js";
+export { createHostingBudgetAuthorityBridge } from "./core/hosting-budget-authority.js";
 export {
 	authorizationHeaders,
 	type CredentialPresenter,
@@ -342,7 +327,6 @@ export {
 	servePrivateOnHost,
 	toRuntimeHostKind,
 } from "./host-registry.js";
-export { createHostingBudgetAuthorityBridge } from "./hosting-budget-authority.js";
 export {
 	createDurableHostingCredentialScopeReplayStore,
 	createHostingCredentialScopeIssuer,
@@ -505,6 +489,22 @@ export {
 } from "./operation-binding.js";
 export { inferenceGrant } from "./operational-session.js";
 export type { OperationsSession } from "./operations.js";
+export {
+	bootstrapDefaultProviders,
+	createDefaultCollectionTarget,
+	createDefaultDevRuntime,
+	createDefaultYardRuntime,
+	createProductionYardRuntime,
+	type DefaultDevRuntimeOptions,
+	type DefaultYardRuntimeOptions,
+	type EstateResourceState,
+	type ProductionYardRuntimeOptions,
+	readPulumiEstate,
+	type SelectIacProviderDeps,
+	selectIacProvider,
+	selectPulumiEstateAdapter,
+	toRegistrableProvider,
+} from "./platform/compose.js";
 export {
 	type LoadedPluginExtension,
 	type LoadedPluginReport,

@@ -1,5 +1,5 @@
-import type { OwnerChannel } from "@hobo/ci";
-import { machineRunner, whichOnPath } from "@hobo/ci";
+import type { OwnerChannel } from "@hobo/ci-cli";
+import { machineRunner, whichOnPath } from "@hobo/ci-cli";
 import {
 	AGENT37_API_KEY_REF,
 	createAgent37ClientFromCredentials,

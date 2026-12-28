@@ -18,7 +18,7 @@ import {
 	createPagerDutyRotation,
 	readPagerDutyConfig,
 } from "@hobo/cd-pagerduty";
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import type { DurableEventStore, HttpTransport } from "@hobo/core";
 import {
 	OWNER_CREDENTIAL_SCHEME,

@@ -18,7 +18,6 @@ import {
 	createBrokerAwareUpCommand,
 } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
@@ -28,6 +27,7 @@ import { ownerOfferAuthority, pinOfferOwner } from "../src/offer-authority.js";
 import { createOfferCommand } from "../src/offer-command.js";
 import { authorizeAcceptedOffer } from "../src/offer-gate.js";
 import { readOfferEvents } from "../src/offer-journal.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import {
 	NOW,
 	projectWithStaticSite,

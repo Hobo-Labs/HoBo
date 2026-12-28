@@ -243,7 +243,7 @@ async function isUncommitted(
 async function isBundled(projectDir: string): Promise<boolean> {
 	const [{ cdProjectDir }, { ciProjectDir }] = await Promise.all([
 		import("@hobo/cd"),
-		import("@hobo/ci"),
+		import("@hobo/ci-cli"),
 	]);
 	return [cdProjectDir(), ciProjectDir()].includes(projectDir);
 }

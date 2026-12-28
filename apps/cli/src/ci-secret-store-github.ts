@@ -10,13 +10,12 @@ import {
 	resolveGithubOidcSubject,
 } from "@hobo/secrets-claim-adapters";
 import { githubAppInstallationRef } from "@hobo/secrets-locators/github-app";
-
-import { loadRelayYard } from "./ci-relay-yard.js";
 import {
 	type CiSecretStoreInput,
 	SecretStoreBindingRefusal,
 } from "./ci-secret-store.js";
 import { isJsonString } from "./json.js";
+import { loadRelayYard } from "./platform/ci-relay-yard.js";
 
 /** `--repo`, else the relay Yard's repository, else undefined. */
 export async function relayRepository(

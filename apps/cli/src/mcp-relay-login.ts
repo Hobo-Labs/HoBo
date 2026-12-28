@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import type { HttpsOrigin } from "@hobo/ci";
+import type { HttpsOrigin } from "@hobo/ci-cli";
 import { z } from "zod";
 
 import type { JsonObject } from "./json.js";

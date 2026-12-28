@@ -1,4 +1,4 @@
-import { parseBitwardenApiKey, parseHttpsOrigin } from "@hobo/ci";
+import { parseBitwardenApiKey, parseHttpsOrigin } from "@hobo/ci-cli";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { isJsonObject, isJsonString } from "./json.js";
 import { type ClientRequest, storeFieldsSchema } from "./mcp-store-choice.js";

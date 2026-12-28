@@ -7,7 +7,7 @@ import {
 import { availableParallelism, homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { create, fromJsonString } from "@bufbuild/protobuf";
-import { openInBrowser } from "@hobo/ci";
+import { openInBrowser } from "@hobo/ci-cli";
 import { createGithubActionsWorkRunner } from "@hobo/ci-gh-actions";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
 import { fromBinary, toBinary } from "@hobo/core/protobuf";

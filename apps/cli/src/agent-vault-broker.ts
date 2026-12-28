@@ -4,7 +4,7 @@ import {
 	agentVaultProxyFetch,
 	type LaunchAgentVaultProxy,
 	type OwnerAgentVault,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	type ProviderIssuedId,
 	providerIssuedId,

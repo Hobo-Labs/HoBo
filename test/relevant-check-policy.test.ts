@@ -1078,7 +1078,7 @@ test("unrelated docs, config, or skill edits do not select the Agent Plugins gat
 });
 
 test("promotion reuses the same job's CLI build and still exercises the bundle", () => {
-	const files = ["apps/cli/src/compose.ts"];
+	const files = ["apps/cli/src/platform/compose.ts"];
 	const options = {
 		promotion: true,
 		pluginCheckCoveredExternally: true,
@@ -1603,7 +1603,7 @@ const isTestWorkspaceDeps = (check: Check) =>
 
 test("the files of #6281 select lint:test-deps, which owner-service.test.ts failed", () => {
 	const files = [
-		"apps/cli/deploy/owner-host/README.md",
+		"apps/cli/platform/owner-host/README.md",
 		"apps/cli/src/ci-relay-deploy.ts",
 		"apps/cli/src/ci-relay-preflight.ts",
 		"apps/cli/src/mcp-serve.ts",

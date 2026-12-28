@@ -1,4 +1,4 @@
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import {
 	collectStream,
 	type IacOutputs,

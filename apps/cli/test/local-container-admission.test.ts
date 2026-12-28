@@ -31,7 +31,6 @@ import { resolveEmbeddedBindlePlacement } from "../src/broker-runtime.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { applyClaimCommand, loadClaimState } from "../src/claim-plane.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import {
 	appendServerEvent,
 	type ServerHold,
@@ -41,6 +40,7 @@ import { installRuntime } from "../src/installed-runtimes.js";
 import * as containers from "../src/local-containers.js";
 import { localTrialRef } from "../src/local-trial.js";
 import { operationalSession } from "../src/operational-session.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import {
 	holdLocalDeployment,
 	localDeploymentHidden,

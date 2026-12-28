@@ -1,5 +1,8 @@
-import type { MarketplaceAttachment, RelayTarget } from "./ci-relay-yard.js";
 import { isJsonArray, isJsonObject, type JsonValue } from "./json.js";
+import type {
+	MarketplaceAttachment,
+	RelayTarget,
+} from "./platform/ci-relay-yard.js";
 
 export type VercelCliArgs = readonly string[];
 

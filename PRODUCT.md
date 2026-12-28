@@ -123,7 +123,7 @@ the owner made honest scope binding, and future work must not fabricate these
 away:
 
 - The infrastructure engine is an **in-memory Pulumi stand-in** until a live
-  path is turned on (`HONEST SCOPE` in `apps/cli/src/compose.ts`). A default
+  path is turned on (`HONEST SCOPE` in `apps/cli/src/platform/compose.ts`). A default
   `hobo up` runs the app on this computer and creates nothing at a provider.
 - Packages are **pre-release and not published to npm**.
 

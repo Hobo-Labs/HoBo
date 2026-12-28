@@ -39,8 +39,8 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { runClaimCeremony } from "../src/claim-ceremony.js";
 import { applyClaimCommand, rebuildClaimState } from "../src/claim-plane.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { holdLocalDeployment } from "../src/project-ownership.js";
 
 const stores: RuntimeLocalEventStore[] = [];

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci";
+import { type OpenedSecretStore, secretStoreLocatorPath } from "@hobo/ci-cli";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";

@@ -41,7 +41,7 @@ import {
 } from "../src/cd-runtime.js";
 import { campIdOf } from "../src/cd-topology.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { CATALOG_REALIZER_LABELS as L } from "../src/provider-hosting-catalog.js";
 import { runInput } from "./support/cd-fakes.js";
 import { releaseFixture } from "./support/cd-release-inputs.js";

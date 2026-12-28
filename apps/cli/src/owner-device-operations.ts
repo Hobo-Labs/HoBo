@@ -10,7 +10,7 @@ import {
 	OwnerSelectionChangedError,
 	scopeForOwnerProject,
 	whichOnPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { capabilityForTool, scopeAuthorizesCapability } from "@hobo/mcp";
 import { ownerForFamily } from "./cli.js";
 import { isJsonObject, isJsonString } from "./json.js";

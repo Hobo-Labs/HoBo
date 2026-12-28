@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { OwnerStoreOperationUncertainError } from "@hobo/ci";
+import { OwnerStoreOperationUncertainError } from "@hobo/ci-cli";
 import { parseArgv, parseLifecycleArgs } from "@hobo/commands";
 import {
 	type AuthContext,

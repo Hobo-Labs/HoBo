@@ -18,7 +18,7 @@ description: Verify quote authorization, hosting budget admission, execution cla
 - `packages/internal/economics/broker/test/budget-authority.property.test.ts`: generated actual-code cases.
 - `packages/internal/economics/broker/test/budget-admission-denial.test.ts`: definitive denial and uncertain commit classification.
 - `packages/internal/economics/broker/src/budget-fence-settlement.ts` and `packages/internal/economics/broker/test/fenced-budget-settlement.test.ts`: receiver- and finance-signed settlement verification, with generated adversarial histories.
-- `apps/cli/src/hosting-budget-authority.ts` and `apps/cli/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
+- `apps/cli/src/core/hosting-budget-authority.ts` and `apps/cli/test/hosting-budget-authority.test.ts`: existing SQLite-backed composition examples exercise the bridge from cloud planning and transitions to the broker authority.
 - `packages/internal/economics/broker/src/budget-sqlite.ts` and `budget-postgres.ts` implement external persistence but are not themselves proven by these checks.
 - `packages/internal/economics/broker/src/yard-placement/deploy.ts` consumes this authority; its whole execution and provider effects are not proven here.
 

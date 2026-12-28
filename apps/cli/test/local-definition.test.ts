@@ -8,8 +8,8 @@ import { z } from "zod";
 import { LocalDeploymentReceiptSchema } from "../src/_generated/composition_pb.js";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import type { startLocalDeployment } from "../src/local-deployment.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { callMcpTool } from "./support/mcp-tool.js";
 
 const Answer = z.object({

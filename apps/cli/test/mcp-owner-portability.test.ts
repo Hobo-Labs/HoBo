@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { secretStoreLocatorPath } from "@hobo/ci";
+import { secretStoreLocatorPath } from "@hobo/ci-cli";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

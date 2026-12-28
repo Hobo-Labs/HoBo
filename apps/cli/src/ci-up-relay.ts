@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CredentialResolver } from "@hobo/cd-core";
-import { withoutSecretEnv } from "@hobo/ci";
+import { withoutSecretEnv } from "@hobo/ci-cli";
 import { vercelPlatformDrift } from "@hobo/cloud-vercel";
 import {
 	type CommandModule,
@@ -25,11 +25,14 @@ import { LIVE_EXECUTION } from "./execution.js";
 
 export { relayCommitSnapshot } from "./ci-relay-snapshot.js";
 
-import { loadRelayJoinedYards, loadRelayYard } from "./ci-relay-yard.js";
 import { ownerSecretStoreBindingStore } from "./ci-secret-store.js";
 import { parseJsonValue } from "./json.js";
 import { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
+import {
+	loadRelayJoinedYards,
+	loadRelayYard,
+} from "./platform/ci-relay-yard.js";
 
 // `hobo ci up|plan` place the CI project through the relay's own Yards
 // (`packages/ci-vercel/deploy/yard.ts`): the Vercel Yard that runs the relay as

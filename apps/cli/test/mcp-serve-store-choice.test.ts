@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import {
 	OwnerSelectionChangedError,
 	StoreOperationUncertainError,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { composeHoboMcp } from "../src/mcp-serve.js";

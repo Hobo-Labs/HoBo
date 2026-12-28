@@ -8,7 +8,7 @@ import {
 	ONE_PASSWORD_SERVICE_ACCOUNT_CAPTURE,
 	type OwnerChannel,
 	type OwnerJobs,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	createSecretCaptureApp,
 	linkField,

@@ -7,7 +7,7 @@
 
 import { create } from "@bufbuild/protobuf";
 import type { CredentialResolver } from "@hobo/cd-core";
-import { storeOwnershipRefusal } from "@hobo/ci";
+import { storeOwnershipRefusal } from "@hobo/ci-cli";
 import type { ClaimBundle, ClaimItem } from "@hobo/claims";
 import { ClaimError } from "@hobo/claims";
 import type { CommandResult, YardRuntime } from "@hobo/commands";
@@ -31,7 +31,6 @@ import {
 } from "@hobo/secrets-claim-adapters";
 
 import { defaultHoboHome } from "./bare-metal-yard.js";
-import { loadRelayYard } from "./ci-relay-yard.js";
 import {
 	runCiSecretStoreConnect,
 	runCiSecretStoreVerify,
@@ -54,6 +53,7 @@ import {
 	OwnerCredentialUnavailable,
 	type OwnerStoreEntries,
 } from "./owner-store-session.js";
+import { loadRelayYard } from "./platform/ci-relay-yard.js";
 
 // The options of `hobo ci secret-store`, as `parseCiArgs` names them.
 export const CI_SECRET_STORE_OPTIONS = [

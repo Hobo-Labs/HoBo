@@ -4,7 +4,7 @@ import {
 	VercelDeviceError,
 	vercelDeviceTeam,
 } from "@hobo/cd";
-import { storeOwnershipRefusal, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import { storeOwnershipRefusal, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci-cli";
 import {
 	createVercelClient,
 	VercelApiError,

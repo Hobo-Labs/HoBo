@@ -12,7 +12,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { deriveOwnerSignInCacheKey, scopeForOwnerProject } from "@hobo/ci";
+import { deriveOwnerSignInCacheKey, scopeForOwnerProject } from "@hobo/ci-cli";
 import type { BitwardenBinding } from "@hobo/relay/preflight";
 import { z } from "zod";
 

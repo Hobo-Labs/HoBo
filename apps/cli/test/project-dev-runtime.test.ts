@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { resolveProjectDevRuntime } from "../src/compose.js";
+import { resolveProjectDevRuntime } from "../src/platform/compose.js";
 
 const dirs: string[] = [];
 afterEach(async () => {

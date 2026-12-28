@@ -4,7 +4,7 @@ import {
 	storeOwnershipRefusal,
 	VERCEL_DEPLOY_ENTRIES,
 	withPreparedStoreWriteLock,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { isJsonString } from "./json.js";
 import {
 	OwnerDeviceFailure,

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { installableProvidersFor } from "../src/add-command.js";
 import "../src/cli.js";
-import { toRegistrableProvider } from "../src/compose.js";
+import { toRegistrableProvider } from "../src/platform/compose.js";
 import { createSecretStoreProvider } from "../src/secret-store-providers.js";
 
 const CI_PROJECT = repoPath(import.meta.url, "apps/ci/");

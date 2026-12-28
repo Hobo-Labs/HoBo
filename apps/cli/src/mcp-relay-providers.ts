@@ -1,11 +1,11 @@
 import { relayServiceOf } from "@hobo-labs/platform-sdk/providers/vercel";
-import { loadRelayYard } from "./ci-relay-yard.js";
 import { isJsonString } from "./json.js";
 import {
 	type ProviderTarget,
 	providerHostFor,
 	selectProviders,
 } from "./mcp-provider-host.js";
+import { loadRelayYard } from "./platform/ci-relay-yard.js";
 
 export async function relayProviders(
 	cwd: string,

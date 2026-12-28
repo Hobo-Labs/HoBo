@@ -1,4 +1,4 @@
-import { openInBrowser } from "@hobo/ci";
+import { openInBrowser } from "@hobo/ci-cli";
 import { isUnattended } from "../operational-session.js";
 import { runRelayDesktop } from "../relay-desktop.js";
 

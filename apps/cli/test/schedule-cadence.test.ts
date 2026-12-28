@@ -12,7 +12,7 @@ import { repoPath } from "@hobo/repo-root";
 import { describe, expect, it } from "vitest";
 
 import { relayPlatformDrift } from "../src/ci-up-relay.js";
-import { toRegistrableProvider } from "../src/compose.js";
+import { toRegistrableProvider } from "../src/platform/compose.js";
 
 function planned(definition: ReturnType<typeof bindle>) {
 	const manifest = collectBindleManifest(

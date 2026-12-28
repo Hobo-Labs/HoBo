@@ -7,7 +7,7 @@ import {
 	type OwnerStoreDeps,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { ownerStoreEnvironment } from "./owner-store-env.js";
 

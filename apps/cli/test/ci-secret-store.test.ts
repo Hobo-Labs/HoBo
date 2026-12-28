@@ -32,8 +32,8 @@ import {
 	claimStreamFor,
 	rebuildClaimState,
 } from "../src/claim-plane.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import {
 	keepInOwnerStore,
 	OWNER_STORE_BINDING,

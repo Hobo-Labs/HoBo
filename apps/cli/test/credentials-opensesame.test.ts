@@ -24,11 +24,6 @@ import { repoPath } from "@hobo/repo-root";
 import { SURROGATE_PATTERN } from "@hobo/secrets-opensesame";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-	createDefaultYardRuntime,
-	selectIacProvider,
-	selectPulumiEstateAdapter,
-} from "../src/compose.js";
-import {
 	CREDENTIAL_BINDINGS_FILE,
 	OPENSESAME_PASS_ENV,
 	OpenSesameCredentialsError,
@@ -44,6 +39,11 @@ import {
 	workingDirOf,
 } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
+import {
+	createDefaultYardRuntime,
+	selectIacProvider,
+	selectPulumiEstateAdapter,
+} from "../src/platform/compose.js";
 
 const FAKE_OPENSESAME = repoPath(
 	import.meta.url,

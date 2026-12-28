@@ -43,7 +43,7 @@ import {
 	CiFleetCacheScaleSetSchema,
 	CiFleetCachesSchema,
 } from "./_generated/ci_fleet_pb.js";
-import { loadOptionalHoboRelays } from "./hobo-config.js";
+import { loadOptionalHoboRelays } from "./config/hobo-config.js";
 
 const CREDENTIAL_SCOPE = "hobo-ci-fleet-caches";
 const CI_PROJECT_PATH = ".hobo/ci.json";

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import type { OwnerChannel } from "@hobo/ci";
+import type { OwnerChannel } from "@hobo/ci-cli";
 import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
@@ -10,7 +10,7 @@ import type { CommandResult } from "@hobo/commands";
 import { AGENT37_API_KEY_REF } from "@hobo/runners-agent37";
 import { z } from "zod";
 import { writeCiConnectConfig } from "./ci-connect.js";
-import { loadOptionalHoboRelays } from "./hobo-config.js";
+import { loadOptionalHoboRelays } from "./config/hobo-config.js";
 import {
 	cloneAsJson,
 	isJsonArray,

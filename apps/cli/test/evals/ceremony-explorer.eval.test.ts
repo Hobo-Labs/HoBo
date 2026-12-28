@@ -1,4 +1,4 @@
-import { check, REACHES_FRONTIER } from "@hobo/ci";
+import { check, REACHES_FRONTIER } from "@hobo/ci-cli";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
 

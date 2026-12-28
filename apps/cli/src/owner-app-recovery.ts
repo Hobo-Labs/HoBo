@@ -1,4 +1,7 @@
-import { GITHUB_APP_CREDENTIAL_KEYS, storeOwnershipRefusal } from "@hobo/ci";
+import {
+	GITHUB_APP_CREDENTIAL_KEYS,
+	storeOwnershipRefusal,
+} from "@hobo/ci-cli";
 import {
 	acceptRelaySetupValue,
 	RELAY_SETUP_ENTRIES,

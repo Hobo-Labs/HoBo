@@ -18,14 +18,14 @@ import {
 import { checkHostingHost } from "./_generated/cue/hobo/parse.js";
 import type { HostingHost } from "./_generated/cue/hobo/types.js";
 import { createCdOwnerSessions } from "./cd-release-session.js";
+import { hostedCiPlan } from "./hosted-billing.js";
+import { createStorageMeter, postgresDatabaseBytes } from "./hosted-storage.js";
+import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
 import {
 	createProductionYardRuntime,
 	type ProductionYardRuntime,
 	type ProductionYardRuntimeOptions,
-} from "./compose.js";
-import { hostedCiPlan } from "./hosted-billing.js";
-import { createStorageMeter, postgresDatabaseBytes } from "./hosted-storage.js";
-import { createDurableHostingMutationJournal } from "./hosting-mutation-journal.js";
+} from "./platform/compose.js";
 import { createResolverHostingTransitionProvider } from "./resolver-hosting-provider.js";
 import { certificateServes } from "./tls-identity.js";
 

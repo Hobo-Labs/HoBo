@@ -35,7 +35,7 @@ import type { CommandResult } from "@hobo/commands";
 import { z } from "zod";
 import { CiRepositoryLinkSchema } from "./_generated/composition_pb.js";
 import type { CiCommand, CiCommandContext } from "./ci-commands.js";
-import { loadOptionalHoboRelays } from "./hobo-config.js";
+import { loadOptionalHoboRelays } from "./config/hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 
 const DAY_MS = 86_400_000;

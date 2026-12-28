@@ -6,7 +6,7 @@ import {
 	type OwnerStoreDeps,
 	ownerStore,
 	ownerStoreSessionEnvironment,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { isLifecycleAction } from "@hobo/commands/shell";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
 import { resolveAgentPrincipal } from "./credential-presenter.js";

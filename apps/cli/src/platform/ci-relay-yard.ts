@@ -35,8 +35,8 @@ import {
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
-} from "./json.js";
-import { typeCheckTypeScriptModule } from "./typescript-module-import.js";
+} from "../json.js";
+import { typeCheckTypeScriptModule } from "../typescript-module-import.js";
 
 // Where a relay project keeps its Yard: outside `src/`, so the build the
 // platform runs does not compile it.

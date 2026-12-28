@@ -1,5 +1,5 @@
-export type { OwnerWriteGuardPlatform } from "@hobo/ci/owner-write-guard";
+export type { OwnerWriteGuardPlatform } from "@hobo/ci-cli/owner-write-guard";
 export {
 	OwnerWriteGuardUnavailableError,
 	ownerWriteGuard,
-} from "@hobo/ci/owner-write-guard";
+} from "@hobo/ci-cli/owner-write-guard";

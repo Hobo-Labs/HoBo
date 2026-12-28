@@ -26,9 +26,9 @@ import {
 	type VercelCliRunner,
 } from "../src/ci-relay-provision.js";
 import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
-import { loadRelayYard } from "../src/ci-relay-yard.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
+import { loadRelayYard } from "../src/platform/ci-relay-yard.js";
 import {
 	keepInOwnerStore,
 	ownerStoreEntries,
