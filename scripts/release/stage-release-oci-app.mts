@@ -388,7 +388,7 @@ export function releaseOciStagingLocation(
 ): ReleaseOciStagingLocation {
 	const root = resolve(options.root ?? defaultRoot);
 	const fallback = {
-		stagingRoot: join(root, "deploy/release/images/.staging", imageId),
+		stagingRoot: join(root, "scripts/release/images/.staging", imageId),
 		hardlink: false,
 	} as const;
 	const env = options.env ?? process.env;
@@ -739,7 +739,7 @@ function stageSite(
 		recursive: true,
 	});
 	cpSync(
-		join(root, "deploy/release/images/hobo-site/httpd.conf"),
+		join(root, "apps/site/deploy/httpd.conf"),
 		join(stagingRoot, spec.configPath),
 	);
 }

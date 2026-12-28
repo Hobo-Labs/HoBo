@@ -38,8 +38,8 @@ describe("release npm scope map", () => {
 		).toThrow(/invalid workspace key/);
 	});
 
-	it("lists every mapped package under deploy/release/", () => {
-		expect(existsSync(join(root, "deploy/release/npm-scope-map.json"))).toBe(
+	it("lists every mapped package under scripts/release/", () => {
+		expect(existsSync(join(root, "scripts/release/npm-scope-map.json"))).toBe(
 			true,
 		);
 	});
