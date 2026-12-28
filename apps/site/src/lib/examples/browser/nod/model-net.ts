@@ -1,5 +1,5 @@
+import { modelHost } from "@hobo/ai/models";
 import type { NetBackend, NetConnection, NetConnectionEvents } from "unkernel";
-import { modelHost } from "./models.js";
 
 export const modelAddress = "198.18.0.10";
 const headerLimit = 64 * 1024;

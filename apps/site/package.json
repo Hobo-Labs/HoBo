@@ -31,6 +31,7 @@
 	"dependencies": {
 		"@astrojs/markdown-remark": "^7.4.0",
 		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/ai": "workspace:*",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/ci-runner-catalog": "workspace:*",
@@ -50,14 +51,10 @@
 		"astro": "^7.4.14"
 	},
 	"devDependencies": {
-		"@ai-sdk/anthropic": "4.0.126",
-		"@ai-sdk/gateway": "4.0.177",
 		"@ai-sdk/harness": "2.0.9",
 		"@ai-sdk/harness-fx": "2.0.9",
 		"@ai-sdk/harness-opencode": "2.0.9",
 		"@ai-sdk/harness-pi": "2.0.9",
-		"@ai-sdk/openai": "4.0.142",
-		"@ai-sdk/openai-compatible": "3.0.110",
 		"@ai-sdk/provider-utils": "5.0.97",
 		"@astrojs/ts-content-mapper": "0.2.1",
 		"@hobo/cloud-github": "workspace:*",

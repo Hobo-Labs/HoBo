@@ -10,10 +10,12 @@ import { Readable } from "node:stream";
 import { setTimeout } from "node:timers/promises";
 import type { HarnessV2 } from "@ai-sdk/harness";
 import { HarnessAgent } from "@ai-sdk/harness/agent";
-import { parseJsonObject } from "@hobo/core/json";
-import { guardLoopbackRequests } from "@hobo/core/loopback";
-import type { ModelMessage, TextStreamPart, ToolSet } from "ai";
-import { type ChatCall, chatError, readChat, writeChat } from "../chat-wire.js";
+import {
+	type ChatCall,
+	chatError,
+	readChat,
+	writeChat,
+} from "@hobo/ai/chat-wire";
 import {
 	type HarnessId,
 	harnesses,
@@ -21,7 +23,10 @@ import {
 	modelHost,
 	type ProviderTag,
 	parseRoute,
-} from "../models.js";
+} from "@hobo/ai/models";
+import { parseJsonObject } from "@hobo/core/json";
+import { guardLoopbackRequests } from "@hobo/core/loopback";
+import type { ModelMessage, TextStreamPart, ToolSet } from "ai";
 import { linuxSandbox } from "./sandbox.mjs";
 
 const toolPrefix = "nod_";

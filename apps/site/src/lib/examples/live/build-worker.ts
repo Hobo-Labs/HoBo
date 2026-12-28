@@ -19,7 +19,7 @@ export async function compile(target: "relay" | "browser") {
 		stdin: {
 			contents:
 				target === "browser"
-					? 'export {priceQuestion,runGateway,loadOffers,planQuestion} from "./gateway/index.ts";'
+					? 'export {priceQuestion,runGateway,loadOffers,planQuestion} from "@hobo/ai";'
 					: `export {relay} from "./worker.ts";`,
 			resolveDir: dirname(fileURLToPath(import.meta.url)),
 		},

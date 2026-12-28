@@ -1,4 +1,4 @@
-import { validBudget } from "./budget.js";
+import { validBudget } from "@hobo/ai/budget";
 
 const scale = 10000;
 const prefix = "hobo:daily:";

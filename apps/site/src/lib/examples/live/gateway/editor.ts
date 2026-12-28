@@ -1,20 +1,20 @@
-import { freeModels, hasFree } from "../../browser/nod/model-plan.js";
-import {
-	type HarnessId,
-	harnessesFor,
-	isHarnessId,
-	isProviderTag,
-} from "../../browser/nod/models.js";
-import { providerExecution } from "../../execution.js";
-import { showExecution } from "../../execution-note.js";
-import { guideElement } from "../../guide-element.js";
 import {
 	customEndpoint,
 	type Endpoints,
 	modelId,
 	type Offer,
 	type Provider,
-} from "./catalog.js";
+} from "@hobo/ai/catalog";
+import { freeModels, hasFree } from "@hobo/ai/model-plan";
+import {
+	type HarnessId,
+	harnessesFor,
+	isHarnessId,
+	isProviderTag,
+} from "@hobo/ai/models";
+import { providerExecution } from "../../execution.js";
+import { showExecution } from "../../execution-note.js";
+import { guideElement } from "../../guide-element.js";
 import { signIn } from "./sign-in.js";
 
 type EditorOptions = {

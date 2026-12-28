@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { inferenceRules } from "@hobo/ai/model-plan";
 import { expect, it } from "vitest";
 import {
 	dataPath,
@@ -7,7 +8,6 @@ import {
 	sharingKnown,
 } from "./data-path.js";
 import { serverEnvironment } from "./guest.js";
-import { inferenceRules } from "./model-plan.js";
 
 const notice = await readFile(new URL("./owner.md", import.meta.url), "utf8");
 const privateRule = inferenceRules.find(({ id }) => id === "private")?.title;
