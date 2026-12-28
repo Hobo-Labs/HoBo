@@ -5,7 +5,18 @@
 <h1 align="center">HoBo</h1>
 
 <p align="center">
-  <a href="#quickstart">Run demo</a> ·
+  Pack your bindle and hitch a ride —<br>
+  <strong>we'll find your app a home.</strong>
+</p>
+
+<p align="center">
+  <a href="docs/reference/live-provider-matrix.md"><img alt="Status: pre-release" src="https://img.shields.io/badge/status-pre--release-995400"></a>
+  <a href="./package.json"><img alt="Node.js 22+" src="https://img.shields.io/badge/Node.js-22%2B-14672c"></a>
+  <a href="./LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-385779"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Run the demo</a> ·
   <a href="#ai-agent-workflow">Agents</a> ·
   <a href="#hobo-ci">CI</a> ·
   <a href="#hobo-cd">CD</a> ·
@@ -14,12 +25,34 @@
 
 **Where should the next request go when your cloud credits run out?**
 HoBo can switch to a healthy host within budget and keep the same URL.
-[Pre-release limits](docs/reference/live-provider-matrix.md)
+
+![One proxy URL stays fixed as host B’s target share rises from 0% to 10%, 50% and 100%. All 12 requests succeeded.](docs/assets/cutover.gif)
+
+In this local test, an 80% budget signal shifts traffic to the cheaper host
+in three steps. All 12 requests succeeded.
+
+<details>
+<summary>What if the health check fails?</summary>
+
+![Host B fails its check at 50%. HoBo restores host A to 100% on the same URL. All nine requests succeeded.](docs/assets/rollback.gif)
+
+In the second run, the check failed at **50%**. HoBo restored all traffic
+to A. All nine requests succeeded.
+
+</details>
+
+> [!NOTE]
+> The replays show [local HTTP tests](packages/internal/economics/dispatcher/test/station-traffic-routing-cutover-e2e.test.ts)
+> with simulated costs. The bars show routing targets. Request counts vary by run.
+> See the [provider matrix](docs/reference/live-provider-matrix.md) for live coverage.
 
 ## Quickstart
 
-**Do not run `npx hobo`.** It runs an unrelated npm package.
-Use `pnpm hobo` from the installed checkout. The [npm package guide](docs/reference/package-namespaces.md#public-npm-packages) lists the CLI, SDKs and other release packages.
+> [!WARNING]
+> **Do not run `npx hobo`.** It runs an unrelated npm package.
+> Use `pnpm hobo` from the installed checkout.
+
+The [npm package guide](docs/reference/package-namespaces.md#public-npm-packages) lists the CLI, SDKs and other release packages.
 
 The demo sends three requests to `/checkout` on local AWS and Cloudflare
 emulators. You won’t need cloud credentials.
@@ -45,9 +78,10 @@ shows where the gateway sent the request. The monthly costs are test inputs.
 | Credit expires | `200 Hello from Cloudflare Workers!` |
 | Cap drops to $2 | `503 budget-exhausted` |
 
-**That last 503 is the budget working.** The credit covered the entire
-Lambda estimate of $8. When it expires, the $3 Worker wins. With only $2
-to spend, the gateway stops the request before it reaches either service.
+> [!TIP]
+> **The final 503 is expected.** The credit covers the $8 Lambda estimate.
+> When it expires, the $3 Worker wins. With only $2 to spend, the gateway
+> stops the request before it reaches either service.
 
 <details>
 <summary>Watch the three requests in a terminal</summary>
@@ -211,6 +245,7 @@ requests, merge groups and pushes to `main`.
 
 Follow the [writing guidelines](docs/index.md#writing-and-maintaining-docs).
 When behavior changes, update the guide and rerun the example.
+Use the [README rubric](docs/development/readme-rubric.md) to review this page.
 
 </details>
 
