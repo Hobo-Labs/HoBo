@@ -1393,7 +1393,7 @@ importers:
         version: link:../../packages/internal/core/stations
       firecrawl:
         specifier: ^4.31.0
-        version: 4.60.0(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
+        version: 4.61.0(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
 
   examples/hello-bindle:
     dependencies:
@@ -15894,7 +15894,7 @@ packages:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
     peerDependencies:
-      supports-color: 11.0.0
+      supports-color: '*'
     peerDependenciesMeta:
       supports-color:
         optional: true
@@ -16887,8 +16887,8 @@ packages:
     resolution: {integrity: sha512-78/PXT1wlLLDgTzDs7sjq9hzz0vXD+zn+7wypEe4fXQxCmdmqfGsEPQxmiCSQI3ajFV91bVSsvNtrJRiW6nGng==}
     engines: {node: '>=10'}
 
-  firecrawl@4.60.0:
-    resolution: {integrity: sha512-hb5nr4mCaB+yF++iS3DPlJv7RgQ8w/XpeoaXcebkMfVnJy8Fnql0CWSgHmNloTKDIkWyr7RA8I2ve/KSWXcosw==}
+  firecrawl@4.61.0:
+    resolution: {integrity: sha512-5MZRq17pN0UvrPHu7bU/XiiAbbAcLmHgmqcX89J0lq0rs0AGXoYkcKi5BayHFa+9aKtyxL/B6abZTzXEaGmV9g==}
     engines: {node: '>=18.0.0'}
 
   flat-cache@6.1.23:
@@ -19316,7 +19316,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -29263,7 +29263,7 @@ snapshots:
       locate-path: 6.0.0
       path-exists: 4.0.0
 
-  firecrawl@4.60.0(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0):
+  firecrawl@4.61.0(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0):
     dependencies:
       axios: 1.22.0(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)
       zod: 4.6.7
