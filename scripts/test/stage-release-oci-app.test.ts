@@ -47,7 +47,13 @@ import {
 } from "../release/stage-release-oci-app.mts";
 import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
 
-readsLiveTree("**/package.json");
+readsLiveTree(
+	"**/package.json",
+	"apps/{ci,cli,mcp,site}/deploy/Dockerfile",
+	"packages/{internal/runtime/wasm,sdk}/deploy/Dockerfile",
+	"tools/schema-tools/deploy/Dockerfile",
+	"packages/internal/fleet/authority/deploy/images/*/Dockerfile",
+);
 const root = join(import.meta.dirname, "..", "..");
 const images = [
 	...loadReleaseOciManifest(root).images,

@@ -295,7 +295,7 @@ Release pipelines publish **composable app images** on top of a runtime-only bas
 
 The static `hobo-fleet-relay` binary also uses the carrier. Fleet authority and witness still require Node. All carrier builds skip staging and stripping Node. Their cache tag depends on the Dockerfile, account files and architecture, so changing the Node version or the availability of `strip` preserves the carrier.
 
-The release manifest lists each application image and its Dockerfile.
+The release manifest lists each application image and its Dockerfile. When adding or moving a Dockerfile, update the `readsLiveTree` patterns in the release tests under `scripts/test/` so a change to that file alone selects the tests that read it.
 
 | Image | Dockerfile |
 | --- | --- |

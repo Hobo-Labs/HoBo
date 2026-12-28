@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import {
 	dockerArchiveManifest,
@@ -33,6 +34,13 @@ import {
 	UnsupportedDockerfile,
 } from "../release/oci-assemble.mts";
 import { RELEASE_SERVICE_IMAGES } from "../release/release-oci-affected.mts";
+
+readsLiveTree(
+	"apps/{ci,cli,mcp,site}/deploy/Dockerfile",
+	"packages/{internal/runtime/wasm,sdk}/deploy/Dockerfile",
+	"tools/schema-tools/deploy/Dockerfile",
+	"packages/internal/fleet/authority/deploy/images/*/Dockerfile",
+);
 
 const root = join(import.meta.dirname, "..", "..");
 const dirs: string[] = [];

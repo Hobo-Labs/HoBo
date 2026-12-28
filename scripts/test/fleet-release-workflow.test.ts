@@ -17,7 +17,10 @@ import {
 	shipsServiceImages,
 } from "../release/push-release-service-image.mts";
 
-readsLiveTree("packages/internal/fleet/p2p/package.json");
+readsLiveTree(
+	"packages/internal/fleet/p2p/package.json",
+	"packages/internal/fleet/authority/deploy/images/hobo-fleet-relay/Dockerfile",
+);
 
 const REPO_ROOT = join(import.meta.dirname, "..", "..");
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), "utf8");
