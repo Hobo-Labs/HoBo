@@ -1,6 +1,7 @@
 # `@hobo/ci`
 
 The CI app owns the relay and preparation lifecycle. The [CLI project](cli/README.md) supplies provider bindings.
+Recovery tools import the compiled CLI from `cli/dist`. The source Bindle reads its configuration from [config/relay.ts](config/relay.ts).
 
 - **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/project`): what CI
   deploys, the hosted CI relay (an HTTP entry, four private queues, a repair

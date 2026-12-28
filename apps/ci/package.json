@@ -12,6 +12,8 @@
 		"LICENSE",
 		".hobo/project.json",
 		"dist",
+		"cli/dist",
+		"config/relay.ts",
 		"src/bindle.ts"
 	],
 	"exports": {
