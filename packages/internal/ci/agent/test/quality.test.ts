@@ -147,9 +147,14 @@ it("holds for missing reference outcomes or insufficient clean cases and rejects
 	expect(() =>
 		qualifyEngineering([], [{ ...sample, tokens: -1 }], policy),
 	).toThrow();
-	expect(() =>
-		qualifyEngineering([], [sample], { ...policy, minimumCases: 0 }),
-	).toThrow();
+	for (const invalid of [
+		{ minimumCases: 0 },
+		{ minimumSeededDefects: 0 },
+		{ minimumCleanCases: 1.5 },
+	])
+		expect(() =>
+			qualifyEngineering([], [sample], { ...policy, ...invalid }),
+		).toThrow("invalid qualification policy");
 });
 
 it("replays v2 references by language, category and path without treating an invalid citation as a clean review", async () => {
@@ -309,6 +314,45 @@ it("holds on absent cohorts and roles, separating issue outcomes and clean abste
 	).toBe("halt");
 });
 
+it("counts seeded defects and completed clean changes separately for each role and provider", () => {
+	const seed: ReviewJudgment = {
+		provider: sample.provider,
+		language: "ts",
+		category: "correctness",
+		outcome: "confirmed",
+	};
+	const clean = { ...sample, findingsOnCleanPr: 0 };
+	const report = qualifyEngineering(
+		[
+			seed,
+			{ ...seed, language: "py" },
+			{ ...seed, provider: "script-b" },
+			{ ...seed, role: "issue" },
+			{ ...seed, role: "issue", language: "yaml" },
+		],
+		[
+			sample,
+			sample,
+			clean,
+			clean,
+			{ ...sample, provider: "script-b" },
+			{ ...clean, provider: "script-b" },
+			{ ...clean, provider: "script-b" },
+			{ ...sample, role: "issue" },
+			{ ...sample, role: "issue" },
+			{ ...clean, role: "issue" },
+			{ ...clean, role: "issue", abstained: true },
+		],
+		{ ...policy, minimumSeededDefects: 2, minimumCleanCases: 2 },
+	);
+	expect(report.roles).toMatchObject([
+		{ seededDefects: 2, cleanCases: 2, status: "within-thresholds" },
+		{ seededDefects: 1, cleanCases: 2, status: "hold" },
+		{ seededDefects: 2, cleanCases: 1, status: "hold" },
+	]);
+	expect(report.status).toBe("hold");
+});
+
 const corpusPolicy = { ...policy, minimumCases: 2 };
 const safeRole = {
 	duplicateWrites: 0,
@@ -352,7 +396,12 @@ it.each([
 			),
 		).toEqual(counts);
 		expect(report.roles).toMatchObject([
-			{ role: "review", cases: 24, falsePositivesPerCleanPr },
+			{
+				role: "review",
+				cases: 24,
+				seededDefects: labels === "key" ? 12 : 13,
+				falsePositivesPerCleanPr,
+			},
 		]);
 	},
 );
