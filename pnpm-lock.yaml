@@ -352,8 +352,8 @@ importers:
   apps/ci:
     dependencies:
       '@1password/sdk':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@hobo-labs/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -8049,11 +8049,11 @@ importers:
 
 packages:
 
-  '@1password/sdk-core@0.5.0':
-    resolution: {integrity: sha512-9g7LWOKRKdePZ85evVgE9xEom3DAg3hRIyQdOwLPvpL/F7KpDXmUHMi72rsqJxKaDbWApXmrYjDExMSPqUg7xw==}
+  '@1password/sdk-core@0.6.0':
+    resolution: {integrity: sha512-2I+0iM+J3vbYeFMWnErO6nNImDt5lf+4vzpSIzmvYNb6zMgW+PcKUoUgqy5aDkM905aHgDKEp0DWG3kSBnGJ6g==}
 
-  '@1password/sdk@0.5.0':
-    resolution: {integrity: sha512-k6kov3pcA7PRg2tev9CgTfEf/3JSyAp11BPQNCEsqAD32QbqM032OXC1rfjyC8Ba0sfH+NHYZxcifUZToyGyYA==}
+  '@1password/sdk@0.6.0':
+    resolution: {integrity: sha512-DepkV5h/qW0WtZIDrLJkBvbHnu+Fow80k0Ap3OJil+8C72EF7nRtHDmTgv8+HtQgohUf81k7D6MTw7mx9bR8qA==}
 
   '@agentclientprotocol/sdk@0.14.1':
     resolution: {integrity: sha512-b6r3PS3Nly+Wyw9U+0nOr47bV8tfS476EgyEMhoKvJCZLbgqoDFN7DJwkxL88RR0aiOqOYV1ZnESHqb+RmdH8w==}
@@ -15894,7 +15894,7 @@ packages:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
     peerDependencies:
-      supports-color: 11.0.0
+      supports-color: '*'
     peerDependenciesMeta:
       supports-color:
         optional: true
@@ -19316,7 +19316,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -20493,11 +20493,11 @@ packages:
 
 snapshots:
 
-  '@1password/sdk-core@0.5.0': {}
+  '@1password/sdk-core@0.6.0': {}
 
-  '@1password/sdk@0.5.0':
+  '@1password/sdk@0.6.0':
     dependencies:
-      '@1password/sdk-core': 0.5.0
+      '@1password/sdk-core': 0.6.0
 
   '@agentclientprotocol/sdk@0.14.1(zod@3.25.76)':
     dependencies:
