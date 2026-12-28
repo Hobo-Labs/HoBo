@@ -31,6 +31,8 @@ builds require the real componentizer toolchain. Product container builds use a
 service Dockerfile through Docker Buildx or self-hosted BuildKit
 (`HOBO_CONTAINER_BUILDER=buildctl`). Tests that need synthetic
 component bytes inject their own `componentize` function.
+The build digest test compares `hobo build` with a direct `@hobo/runtime-componentize`
+call. That package records the expected digest beside its toolchain pins.
 
 ## Yard deployment
 
