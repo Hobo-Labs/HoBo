@@ -815,7 +815,7 @@ Replacing the engines was measured too, on the same machine. With any anti-slop 
 
 ## Fast local checks with Turborepo
 
-`typecheck` depends on `^build` only. `@hobo/economics-calculator#typecheck` also depends on its own `build`, because its type tests include `model/`, whose verification models import the package's own `dist/`.
+By default, `typecheck` depends on `^build`. The `@hobo-labs/engine`, `@hobo/economics-calculator` and `@hobo/economics-routing` typechecks also depend on their own `build` because their verification models import modules from the package’s `dist/` directory.
 
 The portable MCP bundle targets Node.js. Alchemy's alternate Bun platform modules and Sigil's optional React DevTools remain runtime imports.
 
