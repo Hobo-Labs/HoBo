@@ -17,7 +17,7 @@ import {
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { createOwnerDevice } from "../src/owner-device.js";
 import { deliverPaired } from "../src/owner-device-delivery.js";
-import { withOwnerDevice } from "../src/owner-device-host.js";
+import { desktopListener, withOwnerDevice } from "../src/owner-device-host.js";
 import { runPairedOperations } from "../src/owner-device-operations.js";
 import { recoverStore } from "../src/owner-device-recovery.js";
 import {
@@ -189,31 +189,24 @@ async function checkDesktop(flags: {
 	privatePreview?: boolean;
 	chatgptPreview?: boolean;
 }) {
-	const listener = createServer().listen(0, "127.0.0.1");
-	await once(listener, "listening");
-	const address = listener.address();
-	listener.close();
-	await once(listener, "close");
-	if (!address || isJsonString(address)) throw Error();
-	const port = address.port;
-	const origin = `http://127.0.0.1:${port}`;
+	const announce = vi.fn();
 	const abort = new AbortController();
 	const ready = Promise.withResolvers<string>();
 	const task = withOwnerDevice(
 		{
-			origin,
-			port,
+			...desktopListener,
 			scope: "test",
 			...flags,
-			localDesktop: true,
 			signal: abort.signal,
 			invite: ready.resolve,
-			announce: vi.fn(),
+			announce,
 		},
 		vi.fn(),
 	);
 	try {
-		const url = await ready.promise;
+		const url = await Promise.race([ready.promise, task.then(() => "")]);
+		const { origin } = new URL(url);
+		expect(origin).toMatch(/^http:\/\/127\.0\.0\.1:[1-9]\d+$/);
 		const intro = await fetch(url);
 		expect(await intro.text()).toContain("fill in your one-time code");
 		const start = await fetch(url, {
@@ -227,6 +220,13 @@ async function checkDesktop(flags: {
 		expect(start.status).toBe(303);
 		const location = start.headers.get("location");
 		if (!location) throw Error();
+		expect(new URL(location).origin).toBe(origin);
+		expect(announce).toHaveBeenCalledWith(
+			expect.objectContaining({
+				verificationUri: location.split("#")[0],
+				previewUri: expect.stringContaining(origin + "/#"),
+			}),
+		);
 		expect(new URL(location).hash).toMatch(/^#[A-F0-9]{10}$/);
 		const response = await fetch(location);
 		expect(response.status).toBe(200);

@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 import { guardLoopbackRequests } from "@hobo/core/loopback";
-import { parseJsonObject } from "./json.js";
+import { isJsonString, parseJsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import { createOwnerDevice } from "./owner-device.js";
 import {
@@ -16,6 +16,12 @@ import {
 	ownerDeviceStartView,
 } from "./owner-device-frame.js";
 import { ownerDeviceView } from "./owner-device-view.js";
+
+export const desktopListener = {
+	localDesktop: true,
+	origin: "http://127.0.0.1:0",
+	port: 0,
+} as const;
 
 export type DeviceNotice = {
 	verificationUri: string;
@@ -55,14 +61,14 @@ export async function withOwnerDevice<T>(
 	) => Promise<T>,
 ) {
 	const site = URL.parse(options.origin);
-	const origin = site?.origin;
+	let origin = site?.origin;
 	const local = options.localDesktop === true;
 	const privatePreview = options.privatePreview === true;
 	const embedded = !local && !privatePreview && options.chatgptPreview === true;
 	const preview = privatePreview || options.chatgptPreview === true;
 	const validTransport = local
 		? Number.isInteger(options.port) &&
-			options.port >= 1024 &&
+			(options.port === 0 || options.port >= 1024) &&
 			options.origin === `http://127.0.0.1:${options.port}`
 		: site?.protocol === "https:";
 	if (
@@ -241,6 +247,18 @@ export async function withOwnerDevice<T>(
 	try {
 		server.listen(options.port, local ? "127.0.0.1" : "0.0.0.0");
 		await once(server, "listening");
+		if (local && options.port === 0) {
+			const bound = server.address();
+			if (
+				!bound ||
+				isJsonString(bound) ||
+				bound.address !== "127.0.0.1" ||
+				bound.port < 1024
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_HOST_UNAVAILABLE");
+			site.port = String(bound.port);
+			origin = site.origin;
+		}
 		if (ended) throw new OwnerDeviceFailure("HOBO_OWNER_PAIRING_CLOSED");
 		if (invitation) {
 			if (local && options.browserOpenTimeoutMs !== undefined) {

@@ -3380,7 +3380,8 @@ at the repository root.
 pnpm -C apps/cli run relay:desktop
 ```
 
-HoBo opens the invitation in the local browser without a hosted preview or
+HoBo reserves an available port on `127.0.0.1` and uses that listener for the
+invitation and pairing. It opens the local browser without a hosted preview or
 ChatGPT sign-in. Keep the terminal open. If the invitation page doesn't load
 within one minute, HoBo closes the invitation. Check your default browser
 before retrying. Once the page loads, select **Start pairing**, then
