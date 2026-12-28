@@ -1,12 +1,12 @@
 # The relay's config service
 
-Phase 3 of ADR-0179 (PR #1887):
-the hosted relay reads its configuration and secrets from a separate service,
-read-only, and holds no secret to do it. Which service is decided when the
-HoBo deployment runs, not beforehand: HoBo routes `secrets.config-service/v1`
-to a store, provisions it and hands it to the owner by claim
-([below](#where-the-store-comes-from-chosen-at-deploy-handed-over-by-claim)).
-For a direct OIDC store the relay reads through [`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
+The relay reads one configuration through the service selected by the
+owner store binding. Start with the connected owner session. For Bitwarden,
+use the [owner-operated reader](#bitwarden-through-an-owner-operated-reader).
+The reader checks the Vercel workload identity and approved deployment.
+Direct OIDC deployments use
+[`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
+A Bitwarden deployment needs no second store.
 
 What exists now: the loader (`src/relay-runtime-config.ts`), the adapter,
 `hobo ci app create`, and (phase 6) the relay's Yard and its delivery through
@@ -461,9 +461,9 @@ session when `hobo ci` or `hobo cd` runs and never commits or prints them.
 No store coordinate is a Vercel variable. The config-service binding of the
 relay's Yard ([`deploy/yard.ts`](deploy/yard.ts)) names the capability and the
 path its coordinates are bundled at (`bundledBindingFile`), and asks the deploy
-for no input. `hobo ci deploy` writes the relay's six
-coordinates from the owner store session into that path for the duration of
-`vercel build` only. A `--set` of an `INFISICAL_*` coordinate is refused like
+for no input. `hobo ci deploy` stages the selected binding from the owner
+store session at that path for the duration of `vercel build` only.
+A `--set` of an `INFISICAL_*` coordinate is refused like
 any other undeclared setting. A build made any other way carries no
 coordinates, so its production `/readyz` stays not ready and HoBo never
 qualifies it.
@@ -506,14 +506,12 @@ the project to Git, or adopt an unrelated deployment. Verify production
 at the intended SHA, then check the authenticated CI tools with a scoped
 identity. A setup response cannot qualify the relay for CI.
 
-**`hobo ci deploy` delivers through HoBo CD.** Run with a deploy token
-(by hand, see the [README](README.md#deploying-the-relay-with-hobo)), it
-records the commit as a build, delivers it to preview and verifies it there
-(`/healthz` only: the preview Camp has no config-service binding, so its
-`/readyz` answers 503 `started:false`), then promotes it to production only
-because preview qualified it, sets the production Camp's non-secret
-configuration, waits for READY and verifies `/healthz` and `/readyz` (each must
-answer 200). Production is not deployed until preview qualifies the commit.
+**`hobo ci deploy` delivers through HoBo CD.** Preview stages a production
+build without assigning production domains. Check the pinned commit, project
+and READY deployment record. Preview qualification does not authorize a
+production runtime read. Promote the same qualified build with the same
+journal and verify the served commit at `/healthz` and HTTP 200 at
+`/readyz`. A setup response is insufficient even if the endpoint answers.
 For the prebuilt recovery path, HoBo attempts the rollback described in
 [the relay guide](README.md#deploying-the-relay-with-hobo), including what to
 remove first when the previous build is from before account plans. With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
