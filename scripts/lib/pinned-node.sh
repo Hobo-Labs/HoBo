@@ -7,6 +7,9 @@ matches_node_pin() {
 }
 
 use_pinned_node() {
+	if [ -z "${CI:-}" ] && [ -d "$1/node_modules" ]; then
+		export NODE_COMPILE_CACHE="${NODE_COMPILE_CACHE:-$1/node_modules/.cache/node-compile-cache}"
+	fi
 	node_pin=$(sed -n '/^\[tools\]/,/^\[/s/^node = "\([0-9.]*\)"$/\1/p' "$1/mise.toml")
 	if [ -z "$node_pin" ]; then
 		echo "$2: $1/mise.toml pins no Node version under [tools]." >&2
