@@ -129,7 +129,7 @@ test("the gate mirrors every clause of release-npm's condition except the switch
 	assert.equal(prerequisites?.length, 6);
 });
 
-const settingPath = "deploy/release/npm-publication.json";
+const settingPath = "scripts/release/npm-publication.json";
 const gate = job("release-main-train-gate");
 const settingScript =
 	/\n {8}id: npm\n {8}run: \|\n((?: {10}.*\n)+)/u.exec(gate)?.[1] ?? "";
@@ -137,7 +137,7 @@ const settingScript =
 function readSetting(text: string) {
 	const cwd = mkdtempSync(join(tmpdir(), "hobo-npm-publication-"));
 	try {
-		mkdirSync(join(cwd, "deploy/release"), { recursive: true });
+		mkdirSync(join(cwd, "scripts/release"), { recursive: true });
 		writeFileSync(join(cwd, settingPath), text);
 		writeFileSync(join(cwd, "output"), "");
 		const { status } = spawnSync("bash", ["-e", "-c", settingScript], {

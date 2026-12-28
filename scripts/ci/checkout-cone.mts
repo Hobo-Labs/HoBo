@@ -20,7 +20,6 @@ export const S0_DIRECTORY_CONES = [
 	".mise",
 	".optimizexp",
 	"apps",
-	"deploy",
 	"docs",
 	"examples",
 	"external",

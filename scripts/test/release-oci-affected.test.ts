@@ -223,9 +223,9 @@ const BASE = {
 		packageManager: "pnpm@10.33.4",
 	}),
 	"turbo.json": json(TURBO),
-	"deploy/release/oci-images.json": json(MANIFEST),
+	"scripts/release/oci-images.json": json(MANIFEST),
 	"mise.lock": "node 24\n",
-	"deploy/release/images/hobo-runtime/Dockerfile": "FROM scratch\n",
+	"scripts/release/images/hobo-runtime/Dockerfile": "FROM scratch\n",
 	"packages/internal/providers/ci/gh-actions/deploy/ci-runner/Dockerfile":
 		"FROM debian\n",
 	"packages/internal/core/kernel/package.json": pkg("@hobo/core"),
@@ -373,7 +373,7 @@ describe("affected release OCI images", () => {
 		const manifest = json({ ...MANIFEST, images: [image("hobo-sdk")] });
 		const base = {
 			...BASE,
-			"deploy/release/oci-images.json": manifest,
+			"scripts/release/oci-images.json": manifest,
 			"scripts/ci/sdk-package-list.mts":
 				'export const SDK_PACKAGES = ["@hobo/core"] as const;',
 		};
@@ -418,7 +418,7 @@ describe("affected release OCI images", () => {
 		};
 		const base = {
 			...BASE,
-			"deploy/release/oci-images.json": json(manifest),
+			"scripts/release/oci-images.json": json(manifest),
 			"scripts/release/bundle-distribution.mts": "old rewrite\n",
 			"scripts/release/npm-publish-scope.mts": "old scope\n",
 		};
@@ -540,7 +540,7 @@ describe("affected release OCI images", () => {
 
 	it.each([
 		"mise.lock",
-		"deploy/release/images/hobo-runtime/Dockerfile",
+		"scripts/release/images/hobo-runtime/Dockerfile",
 		"scripts/release/build-release-oci-image.mts",
 		"scripts/release/assemble-release-image.mts",
 		"scripts/release/oci-assemble.mts",
@@ -569,11 +569,11 @@ describe("affected release OCI images", () => {
 			),
 		};
 		expect(
-			affected({ "deploy/release/oci-images.json": json(manifest) }),
+			affected({ "scripts/release/oci-images.json": json(manifest) }),
 		).toEqual(["hobo-site"]);
 		expect(
 			affected({
-				"deploy/release/oci-images.json": json({ ...MANIFEST, owner: "x" }),
+				"scripts/release/oci-images.json": json({ ...MANIFEST, owner: "x" }),
 			}),
 		).toEqual(ALL);
 	});
@@ -585,7 +585,7 @@ describe("affected release OCI images", () => {
 		};
 		const base = {
 			...BASE,
-			"deploy/release/oci-images.json": json(sdkManifest),
+			"scripts/release/oci-images.json": json(sdkManifest),
 			[image("hobo-sdk").dockerfile]: "FROM toolchain\n",
 		};
 		const sdkPackages = (id: string) =>
@@ -605,7 +605,7 @@ describe("affected release OCI images", () => {
 			"scripts/release/fixtures/financial-sdk-scenario.json",
 			"scripts/ci/vendor-runtime-grounding.mts",
 			"scripts/release/npm-publish-scope.mts",
-			"deploy/release/npm-scope-map.json",
+			"scripts/release/npm-scope-map.json",
 		]) {
 			expect(isReleaseOciLayerNoise(path), path).toBe(false);
 			expect(changed(path), path).toEqual(["hobo-sdk", "hobo-cli", "hobo-mcp"]);
@@ -622,14 +622,14 @@ describe("affected release OCI images", () => {
 	it("treats an image the base does not have as new", () => {
 		const base = {
 			...BASE,
-			"deploy/release/oci-images.json": json({
+			"scripts/release/oci-images.json": json({
 				...MANIFEST,
 				images: MANIFEST.images.filter((entry) => entry.id !== "hobo-site"),
 			}),
 		};
 		expect(
 			affected(
-				{ "deploy/release/oci-images.json": json(MANIFEST) },
+				{ "scripts/release/oci-images.json": json(MANIFEST) },
 				undefined,
 				base,
 			),
@@ -705,7 +705,7 @@ describe("release input trees in a partial clone", () => {
 				"package.json": '{"packageManager":"pnpm@10"}\n',
 				"pnpm-lock.yaml": "lockfileVersion: 9\n",
 				"turbo.json": "{}\n",
-				"deploy/release/oci-images.json": '{"images":[]}\n',
+				"scripts/release/oci-images.json": '{"images":[]}\n',
 			};
 			for (const [path, text] of Object.entries(files)) {
 				const destination = join(origin, path);

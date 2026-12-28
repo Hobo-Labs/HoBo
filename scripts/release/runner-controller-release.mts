@@ -32,7 +32,7 @@ export const CONTROLLER_INDEX = `index.${CONTROLLER_ARTIFACT}.json`;
 export const CONTROLLER_BUNDLE = `${CONTROLLER_INDEX}.sigstore.json`;
 export const CONTROLLER_BRANCH = "runner-controller-releases";
 export const CONTROLLER_SETTING =
-	"deploy/release/runner-controller-publication.json";
+	"scripts/release/runner-controller-publication.json";
 const VERSION = /^release-(?<publishedAt>[0-9]{14})-(?<image>v[0-9a-f]{12})$/u;
 const GITHUB_ISSUER = "https://token.actions.githubusercontent.com";
 const RAW_HOST = "https://raw.githubusercontent.com";
