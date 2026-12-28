@@ -117,13 +117,13 @@ it("supports manual copy when both clipboard APIs are unavailable", async () => 
 	}
 });
 
-it("reads a paired phone's next step after a non-retryable intermediary response without repeating an answer", async () => {
+it("pairs an approved phone once and reads the next step after a non-retryable intermediary response without repeating an answer", async () => {
 	const { createOwnerDevice } = await import("../src/owner-device.js");
 	const device = createOwnerDevice("relay");
 	const url = `${origin}/${device.fingerprint}`;
 	const tab = render(
-		ownerDeviceView("fixture", device.expires, true),
-		`${url}#${device.code}`,
+		ownerDeviceView("fixture", device.expires, "approved-phone"),
+		`${url}#code=${device.code}`,
 	);
 	const prompts = async () => {
 		await device.paired;
@@ -162,7 +162,8 @@ it("reads a paired phone's next step after a non-retryable intermediary response
 					: new Response(null, { status: 403 });
 			},
 		});
-		submit?.click();
+		expect(tab.location.href).toBe(url);
+		expect(tab.document.querySelector("[name=pin]")).toBeNull();
 		await vi.waitFor(() => expect(message()).toBe("First"), { timeout: 4000 });
 		submit?.click();
 		await vi.waitFor(() => expect(message()).toBe("Next"), { timeout: 4000 });
@@ -207,3 +208,29 @@ it("shows the resource ownership refusal after a successful Bitwarden approval",
 		tab.close();
 	}
 });
+
+it.each([
+	"",
+	"#ABCDEF0123",
+	"#code=bad",
+	"#code=ABCDEF0123&code=ABCDEF0123",
+	"?prefill=x",
+])(
+	"closes an incomplete approved phone link %s without a code prompt",
+	(suffix) => {
+		const url = `${origin}/${key}`;
+		const tab = render(
+			ownerDeviceView("fixture", expires(), "approved-phone"),
+			url + suffix,
+		);
+		try {
+			expect(tab.location.href).toBe(url);
+			expect(tab.document.querySelector("form")?.hidden).toBe(true);
+			expect(tab.document.querySelector("#message")?.textContent).toContain(
+				"original",
+			);
+		} finally {
+			tab.close();
+		}
+	},
+);

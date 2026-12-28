@@ -6,21 +6,22 @@ import { deviceFrame, OWNER_RECOVERY_VIEW } from "./owner-device-frame.js";
 export function ownerDeviceView(
 	nonce: string,
 	expiresAt: number,
-	prefill = false,
+	prefill: boolean | "approved-phone" = false,
 ) {
+	const phone = prefill === "approved-phone";
 	return (
 		deviceFrame(
 			nonce,
-			"Pair this browser",
+			phone ? "Connecting to HoBo" : "Pair this browser",
 			`<p id="scope"></p>
-<p id="message" role="status">Enter the 10-character code from your private HoBo invitation. Keep this tab open while you sign in.</p>
-<form autocomplete="off"><div id="fields"><label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time></div><p role="alert" id="error"></p><div class="hobo-actions"><button>Pair browser</button><button type="button" id="back" hidden>Back</button><button type="button" id="cancel">Cancel</button></div></form>`,
-			"Only pair a request you started. Never enter a master password, recovery phrase or MFA code here.",
+<p id="message" role="status">${phone ? "Opening the private review…" : "Enter the 10-character code from your private HoBo invitation. Keep this tab open while you sign in."}</p>
+<form autocomplete="off"><div id="fields">${phone ? "" : `<label>Pairing code<input required autofocus name="pin" maxlength="12" spellcheck="false" autocapitalize="characters" autocomplete="one-time-code" aria-describedby="remaining error"></label><time id="remaining"></time>`}</div><p role="alert" id="error"></p><div class="hobo-actions"><button${phone ? " hidden" : ""}>${phone ? "Continue" : "Pair browser"}</button><button type="button" id="back" hidden>Back</button><button type="button" id="cancel">Cancel</button></div></form>`,
+			"Review only a request you started. Never enter a master password, recovery phrase or MFA code here.",
 		) +
 		`
 <script nonce="${nonce}">
 const $=id=>document.getElementById(id),form=document.querySelector('form'),submit=form.querySelector('button'),cancel=$('cancel'),back=$('back'),fields=$('fields');
-const expiry=${expiresAt},card=document.querySelector('main'),note=document.querySelector('aside'),pin=fields.firstElementChild,remaining=$('remaining');
+const phone=${phone},expiry=${expiresAt},card=document.querySelector('main'),note=document.querySelector('aside'),pin=fields.firstElementChild,remaining=$('remaining');
 function countdown(){
  if(stopped||seq>0)return;
  const seconds=Math.ceil((expiry-Date.now())/1000);
@@ -49,6 +50,8 @@ function refusal(code){
  HOBO_CI_BITWARDEN_NEEDS_API_KEY:'Bitwarden enrollment did not receive a complete personal API key.',
  HOBO_CI_BITWARDEN_API_KEY_REJECTED:'Bitwarden rejected the key. Check that the account region matches.',
  HOBO_CI_BITWARDEN_API:'HoBo could not complete the request to Bitwarden.',
+ HOBO_CI_STORE_OPERATION_UNCERTAIN:'HoBo could not confirm a store change. Another sign-in cannot confirm it. HoBo has paused setup until the original operation can be verified.',
+ HOBO_OWNER_STORE_UNAVAILABLE:'The store did not confirm sign-in. HoBo stopped without repeating your approval.',
  HOBO_CI_BITWARDEN_ACCOUNT:'The Bitwarden account could not be used for this project.',
  HOBO_CI_BITWARDEN_ORGANIZATION:'HoBo could not select an eligible Bitwarden organization.',
  HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN:'Bitwarden approved your login. HoBo could not verify ownership of a collection, project or machine account and left it unchanged. Keep the existing resource private and use separate managed storage.',
@@ -94,7 +97,12 @@ function render(prompt,stage,deadline){
   return
  }
  if(!prompt){
- if(stage.startsWith('HoBo · refused · '))return refusal(stage.split(' · ').pop());
+ if(stage.startsWith('HoBo · refused · ')){
+  const code=stage.split(' · ').pop();
+  refusal(code);
+  if(code==='HOBO_CI_STORE_OPERATION_UNCERTAIN')$('heading').textContent='Store change unconfirmed';
+  return
+ }
  if(stage.startsWith('HoBo · failed · '))return end('Deployment failed. Check the delivery journal before retrying. '+stage.split(' · ').pop());
  $('heading').textContent=stage==='HoBo · running'?'Deploying relay':'Browser paired';$('scope').hidden=true;
  if(stage==='HoBo · running')$('message').textContent='Your owner session is connected. Keep this tab open while HoBo checks the deployment.';
@@ -219,7 +227,7 @@ async function cycle(){
  if(error.message==='closed')return end('The pairing response could not be recovered. No action was resubmitted.');
  if(resuming)return end('This tab can no longer resume the owner session. Check for another connected tab or an expired session.');
  if(seq===0&&Date.now()>=expiry)return end('Code expired. Request a fresh pairing link.');
- if(seq===0&&error.message==='refused'&&Date.now()<expiry){
+ if(!phone&&seq===0&&error.message==='refused'&&Date.now()<expiry){
  key=null;pub=null;fields.replaceChildren(pin,remaining);
  $('heading').textContent='Pair this browser';$('error').textContent='Code not accepted. Check the code in your latest message and try again.';
  submit.disabled=false;submit.hidden=false;form.elements.pin.focus()
@@ -234,14 +242,19 @@ back.onclick=()=>{
  outgoing={answer:{id,action:'decline',content:{}}};cycle()
 };
 cancel.onclick=()=>{if(!key)return end('Cancelled');outgoing={cancel:true};clearActions();form.hidden=true;$('message').textContent='Cancelling…';cycle()};
+async function pair(code){
+ try{await start();if(stopped){key=null;return}}catch{return end('Open the complete secure link in a supported browser.')}
+ outgoing={code};$('heading').textContent='Connecting';
+ clearActions();submit.hidden=true;back.hidden=true;cycle()
+}
 form.onsubmit=async event=>{
  event.preventDefault();if(stopped||submit.disabled||submit.hidden)return;submit.disabled=true;$('error').textContent='';
  if(!key){
+  if(phone)return;
   const code=form.elements.pin.value.trim().toUpperCase().replaceAll('-','');
   if(!/^[0-9A-F]{10}$/.test(code)){$('error').textContent='Enter all 10 characters from the message.';submit.disabled=false;form.elements.pin.focus();return}
  form.elements.pin.value='';
- try{await start();if(stopped){key=null;return}}catch{return end('Open the complete secure link in a supported browser.')}
-  outgoing={code};$('heading').textContent='Connecting';
+  return pair(code);
  }else{
   const content=Object.create(null);
   for(const input of fields.querySelectorAll('input,select'))if(input.name&&!input.disabled&&input.value)content[input.name]=input.type==='checkbox'?input.checked:pemValues.get(input)??input.value;
@@ -249,7 +262,11 @@ form.onsubmit=async event=>{
  }
  clearActions();submit.hidden=true;back.hidden=true;cycle()
 };
-if(${prefill}&&(location.hash||location.search)){
+let invitation;
+if(phone){
+ invitation=!location.search&&/^#code=([A-F0-9]{10})$/.exec(location.hash)?.[1];
+ history.replaceState(null,'',location.pathname);
+}else if(${prefill === true}&&(location.hash||location.search)){
  const fragment=location.hash,handle=new URLSearchParams(location.search).get('prefill');
  history.replaceState(null,'',location.pathname);
  const input=form.elements.pin;
@@ -278,6 +295,10 @@ else if(saved()){
  $('heading').textContent='Reconnecting';
  $('message').textContent='Checking your existing HoBo session…';
  start().then(()=>{if(!stopped){outgoing={resume:saved()};cycle()}}).catch(()=>end('Unable to reconnect securely.'));
+}else if(phone){
+ if(!invitation||Date.now()>=expiry)end('This phone link is incomplete or expired. Return to the original HoBo tab.');
+ else pair(invitation);
+ invitation=null;
 }else countdown();
 </script></html>`
 	);

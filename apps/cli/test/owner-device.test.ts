@@ -703,6 +703,10 @@ it("requires a deliberate retry and never replays approval or exposes provider d
 	const choose = vi.fn(async () => result);
 	expect(await recoverStore(decline, controller.signal, choose)).toBe(result);
 	expect(choose).toHaveBeenCalledOnce();
+	expect(
+		await recoverStore(decline, controller.signal, choose, "reviewed"),
+	).toBe(result);
+	expect(choose).toHaveBeenCalledTimes(2);
 	expect(decline).toHaveBeenCalledOnce();
 	expect(JSON.stringify(decline.mock.calls)).not.toContain("private-fixture");
 	const approve = vi.fn(async () => ({
@@ -1281,3 +1285,83 @@ it("refuses cancellation before opening the host and preserves only a typed outc
 	});
 	expect(announce).not.toHaveBeenCalled();
 });
+
+it.skipIf(!supportsOwnerGuard())(
+	"shows the blocked change on the phone and refuses another review before consent",
+	async () => {
+		const { realpath } = await import("node:fs/promises");
+		const cwd = await realpath(
+			await mkdtemp(join(tmpdir(), "hobo-phone-store-")),
+		);
+		const { scopeForOwnerProject, StoreOperationUncertainError } = await import(
+			"@hobo/ci"
+		);
+		const { ownerWriteGuard } = await import("../src/owner-write-guard.js");
+		const { preparePhoneOwner } = await import("../src/owner-phone-host.js");
+		const operations = await import("../src/owner-device-operations.js");
+		const delivery = await import("../src/owner-device-delivery.js");
+		const { takeOwnerBitwardenKey } = await import(
+			"../src/owner-bitwarden-bootstrap.js"
+		);
+		const account = takeOwnerBitwardenKey({
+			bw_client_id: "user.00000000-0000-0000-0000-000000000000",
+			bw_client_secret: "p".repeat(26),
+		});
+		const report = vi.fn();
+		const revision = "a".repeat(40);
+		vi.stubEnv("XDG_STATE_HOME", cwd);
+		vi.stubEnv("XDG_CONFIG_HOME", cwd);
+		let device: ReturnType<typeof createOwnerDevice> | undefined;
+		try {
+			const guard = ownerWriteGuard(scopeForOwnerProject("ci", cwd), cwd);
+			vi.spyOn(operations, "verifyCheckout").mockResolvedValue(undefined);
+			vi.spyOn(delivery, "preflightRelay").mockResolvedValue(undefined);
+			const review = vi.spyOn(account, "review");
+			const authorize = vi
+				.spyOn(operations, "openReviewedBitwarden")
+				.mockImplementation(async (_mcp, _cwd, _ask, _signal, progress) => {
+					guard.markUncertain();
+					progress("refused", "HOBO_OWNER_STORE_UNAVAILABLE");
+					throw Error("private-fixture");
+				});
+			const deploy = vi
+				.spyOn(operations, "runPairedOperations")
+				.mockRejectedValue(Error());
+			const open = await preparePhoneOwner(cwd, revision, account, report);
+			device = await open();
+			const { packet, answer } = client(device);
+			device.packet(packet(0, { code: device.code }));
+			await device.paired;
+			const prompt = answer(1, device.packet(packet(1, {})) ?? "").prompt;
+			if (!isJsonObject(prompt) || !isJsonString(prompt.id)) throw Error();
+			device.packet(
+				packet(2, {
+					answer: {
+						action: "accept",
+						id: prompt.id,
+						content: { BWS_SERVER: "us", useKey: true },
+					},
+				}),
+			);
+			const refused = "HOBO_CI_STORE_OPERATION_UNCERTAIN";
+			await vi.waitFor(() =>
+				expect(report).toHaveBeenCalledWith("stopped", refused),
+			);
+			expect(answer(3, device.packet(packet(3, {})) ?? "").stage).toBe(
+				`HoBo · refused · ${refused}`,
+			);
+			await expect(
+				preparePhoneOwner(cwd, revision, account, report),
+			).rejects.toBeInstanceOf(StoreOperationUncertainError);
+			expect(review).toHaveBeenCalledOnce();
+			expect(authorize).toHaveBeenCalledOnce();
+			expect(deploy).not.toHaveBeenCalled();
+		} finally {
+			device?.close();
+			account.clear();
+			vi.restoreAllMocks();
+			vi.unstubAllEnvs();
+			await rm(cwd, { recursive: true, force: true });
+		}
+	},
+);

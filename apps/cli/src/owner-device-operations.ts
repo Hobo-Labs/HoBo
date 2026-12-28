@@ -120,20 +120,26 @@ async function choosePairedStore(
 	request: ClientRequest,
 	signal: AbortSignal,
 	report: Report,
+	mode: "interactive" | "reviewed" = "interactive",
 ) {
-	const result = await recoverStore(request, signal, async (prompt) => {
-		server.session.privateRequest = prompt;
-		try {
-			return await server.session.storeChoice?.callTool(
-				CHOOSE_SECRET_STORE_TOOL,
-				{ ...scope, reselect: true },
-				{ formElicitation: true, apps: false },
-				prompt,
-			);
-		} finally {
-			server.session.privateRequest = request;
-		}
-	});
+	const result = await recoverStore(
+		request,
+		signal,
+		async (prompt) => {
+			server.session.privateRequest = prompt;
+			try {
+				return await server.session.storeChoice?.callTool(
+					CHOOSE_SECRET_STORE_TOOL,
+					{ ...scope, reselect: true },
+					{ formElicitation: true, apps: false },
+					prompt,
+				);
+			} finally {
+				server.session.privateRequest = request;
+			}
+		},
+		mode,
+	);
 	checkOwnerSignal(signal);
 	if (
 		result?.structuredContent?.status !== "established" ||
@@ -279,7 +285,7 @@ export async function openReviewedBitwarden(
 		return request(method, params);
 	};
 	authorizeOwner(server, scope, reviewed);
-	await choosePairedStore(server, scope, reviewed, signal, report);
+	await choosePairedStore(server, scope, reviewed, signal, report, "reviewed");
 	if (server.sessions.status(cwd, "ci").store !== "Bitwarden")
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 }

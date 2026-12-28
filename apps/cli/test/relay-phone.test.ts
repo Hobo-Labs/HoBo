@@ -1,8 +1,10 @@
 import { once } from "node:events";
 import { request } from "node:http";
+import { JSDOM } from "jsdom";
 import { expect, it, vi } from "vitest";
 import { isJsonString } from "../src/json.js";
 import { phoneAccess, phoneServer } from "../src/relay-phone.js";
+import { phonePage } from "../src/relay-phone-view.js";
 
 const origin = "https://sb-example.vercel.run";
 
@@ -100,4 +102,50 @@ it("never promotes a stale phone request", () => {
 	now = 11 * 60 * 1000;
 	expect(access.approve(id)).toBe(false);
 	expect(access.pending()).toEqual([]);
+});
+
+it("opens only the visible, confirmed phone once even when the open reply is lost", async () => {
+	let stage = "new",
+		hidden = false;
+	const opened = vi.fn();
+	const win = new JSDOM(phonePage("fixture", "a".repeat(40)), {
+		url: origin,
+		runScripts: "dangerously",
+		beforeParse(win) {
+			Object.defineProperty(win.document, "hidden", { get: () => hidden });
+			Object.defineProperty(win, "fetch", {
+				value: async (path: string, init: RequestInit) => {
+					if (path === "/open") {
+						opened(init.method);
+						throw Error();
+					}
+					if (path === "/request") stage = "waiting";
+					return Response.json({ stage });
+				},
+			});
+		},
+	}).window;
+	const change = () =>
+		win.document.dispatchEvent(new win.Event("visibilitychange"));
+	try {
+		const button = win.document.querySelector("button");
+		await vi.waitFor(() => expect(button?.disabled).toBe(false));
+		button?.click();
+		await vi.waitFor(() => expect(button?.textContent).toContain("Waiting"));
+		expect(opened).not.toHaveBeenCalled();
+		stage = "approved";
+		hidden = true;
+		change();
+		expect(opened).not.toHaveBeenCalled();
+		hidden = false;
+		change();
+		change();
+		await vi.waitFor(() => expect(opened).toHaveBeenCalledWith("POST"));
+		change();
+		await new Promise<void>((resolve) => setImmediate(resolve));
+		expect(opened).toHaveBeenCalledOnce();
+		expect(button?.disabled).toBe(true);
+	} finally {
+		win.close();
+	}
 });

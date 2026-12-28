@@ -33,7 +33,14 @@ export async function recoverStore<
 	request: ClientRequest,
 	signal: AbortSignal,
 	choose: (prompt: ClientRequest) => Promise<T | undefined>,
+	mode: "interactive" | "reviewed" = "interactive",
 ) {
+	if (mode === "reviewed") {
+		checkOwnerSignal(signal);
+		const result = await choose(request);
+		checkOwnerSignal(signal);
+		return result;
+	}
 	let selected: string | undefined;
 	for (;;) {
 		checkOwnerSignal(signal);
