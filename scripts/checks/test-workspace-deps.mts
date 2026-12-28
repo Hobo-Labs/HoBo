@@ -653,7 +653,9 @@ export function scanTestWorkspaceDeps(
 		packages.map(({ name, dir, build }) => ({
 			name,
 			dir,
-			out: outputDirs(root, dir, build),
+			out: outputDirs(root, dir, build).filter(
+				(output) => !byDir.has(`${dir}/${output}`),
+			),
 		})),
 	);
 	const reachedBy = new Map<string, RuntimeReaches>();

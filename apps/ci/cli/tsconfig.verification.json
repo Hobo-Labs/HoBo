@@ -4,6 +4,6 @@
 		"noEmit": true,
 		"rootDir": "."
 	},
-	"include": ["verification"],
+	"include": ["verification", "test/contracts", "test/project.test.ts"],
 	"exclude": []
 }

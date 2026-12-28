@@ -1247,6 +1247,27 @@ describe("checkTestWorkspaceDeps", () => {
 		);
 	});
 
+	it("attributes a nested workspace build to its own package", () => {
+		const file = "packages/app/test/nested.test.ts";
+		within(
+			{
+				...base,
+				"pnpm-workspace.yaml":
+					base["pnpm-workspace.yaml"] + '  - "packages/lib/cli"\n',
+				"packages/app/package.json": manifest("@s/app"),
+				"packages/lib/tsconfig.json": JSON.stringify({
+					compilerOptions: { outDir: "cli/dist" },
+				}),
+				"packages/lib/cli/package.json": manifest("@s/cli"),
+				[file]: `${SPAWN}${JOIN}spawn(process.execPath, [join(process.cwd(), "packages", "lib", "cli", "dist", "x.js")]);\n`,
+			},
+			(dir) =>
+				assert.deepEqual(unmodelledIn(dir), [
+					reaching(file, "@s/cli", "*/packages/lib/cli/dist/x.js"),
+				]),
+		);
+	});
+
 	it("reads a package's build output directory from the tsconfig its build compiles with, else dist", () => {
 		const reach = (path: string) =>
 			`${SPAWN}${JOIN}spawn(process.execPath, [join(process.cwd(), ${path})]);\n`;
