@@ -19,14 +19,10 @@ See the Bindles and Yards section of `AGENTS.md`.
 
 ## Agent tooling
 The repo-local **sdlc** skill coordinates implementation and review under the repository-wide rules; **`/sdlc --finish`** lands the session (commit, merge `origin/main` in, one PR per workstream, squash-merge bottom up; see the skill's `--finish` section). Each workstream is one small, independently testable change to at most one workspace package. Use the **gh-stack** skill for every cross-package feature. Give each package layer its own PR against the layer below it. Follow [One package per PR](CONTRIBUTING.md#one-package-per-pr).
-This repo is wired with the agent tools listed in the docs/development/agent-tooling.md table for Claude Code, Cursor, and Codex (Superpowers also targets GitHub Copilot CLI) — see **[`AGENTS.md`](AGENTS.md)** for the full table and **[`docs/development/agent-tooling.md`](docs/development/agent-tooling.md)** for setup/keys/risks. Quick map:
-- **superpowers** (`obra/Superpowers`) — plugin: code-review, TDD, and debugging workflows; store planning and design documents externally; enabled repo-wide via `.claude/settings.json`; loads at session start.
-- **mattpocock/skills** — engineering disciplines incl. **`grilling`** (design interviews without creating ADRs), `domain-modeling`, `codebase-design`, `tdd`; checked in, no setup.
+Personal skills and plugins live in [Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles). See [agent tooling](docs/development/agent-tooling.md) for project settings.
+
 - **impeccable** (`pbakaus/impeccable`) — design skill (23 commands: `/impeccable shape|critique|audit|polish`, dials like `bolder`/`quieter`). **Always-on for UI/TUI/dashboard work** — do not wait to be asked (see **AGENTS.md “Visual quality”**). `PRODUCT.md` holds product truth; visual tokens and components live in source. Do not run commands that write design documents into the repository. Its daily phone-home (from `scripts/context.mjs` run as a command — the hook does **not** fetch) is disabled by `IMPECCABLE_NO_UPDATE_CHECK=1` in `.claude/settings.json`, which covers Claude Code sessions; the config-file opt-out is cwd-relative and misses subdirectories; it installs a per-edit hook for Codex/Cursor/Copilot only.
-- **Higgsfield MCP** — official hosted image/video generation (`mcp__higgsfield__*`); account OAuth, no key in-repo, needs human approval before use.
-- **ponytail** — minimalist-solution skill (YAGNI/stdlib-first); `/ponytail`, `/ponytail-review`, `/ponytail-audit` (invocation-based, no keys).
-- **headroom** and **Serena** — opt-in MCP servers, not in the committed configs (see AGENTS.md “MCP wiring”).
-- **gbrain** — MCP server for knowledge-graph memory (needs `gbrain init` + an embedding key; **sends content to that provider**).
+- **headroom**, **Serena** and **gbrain** are optional. Remote gbrain providers receive embedding and query text.
 
 Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
 

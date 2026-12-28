@@ -1,5 +1,4 @@
 {
-  "$comment": "Project-scoped MCP servers for Claude Code (auto-discovered). hobo = HoBo's own MCP server from source (the CLI verbs, the secret-capture MCP App, and the store-choice picker the hobo-deploy skill uses; no keys); serena = semantic code retrieval/editing through language servers (no keys); headroom = local token-compression (no keys); gbrain = knowledge-graph memory via scripts/agent/mcp-gbrain.sh (fails closed without binary/provider; run gbrain init and choose local Ollama or an API-key provider; remote providers receive embedding/query text); higgsfield = official hosted image/video generation at mcp.higgsfield.ai (account OAuth, no key stored here; project scope means a human must approve it before use; prompt content is sent to Higgsfield). See AUTH.md, AGENTS.md and docs/agent-tooling.md. Install binaries with: bash scripts/agent/setup-tools.sh --help",
   "mcpServers": {
     "hobo": {
       "command": "bash",
@@ -8,16 +7,6 @@
         "root=$(git rev-parse --show-toplevel) || exit 1; cd \"$root\" || exit 1; exec node --import ./scripts/lib/ts-loader.mts apps/cli/src/bin/hobo-mcp.ts"
       ],
       "timeout": 1800000
-    },
-    "gbrain": {
-      "command": "bash",
-      "args": [
-        "scripts/agent/mcp-gbrain.sh"
-      ]
-    },
-    "higgsfield": {
-      "type": "http",
-      "url": "https://mcp.higgsfield.ai/mcp"
     },
     "hobo-relay": {
       "type": "http",

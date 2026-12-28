@@ -323,12 +323,12 @@ A test whose own imports Sovra cannot resolve (a dynamic template-literal `impor
 
 ## The tools
 
-### superpowers — `obra/Superpowers` (MIT)
-A **plugin** (skills library + methodology), v6.0.3, from the `obra/superpowers-marketplace`. Adds a structured development workflow — **brainstorming** (design refinement via questions), **writing-plans**, **test-driven-development**, **systematic-debugging**, **subagent-driven-development**, **requesting/receiving-code-review**, **using-git-worktrees**, **verification-before-completion**, **dispatching-parallel-agents**, **finishing-a-development-branch**, `using-superpowers`, `writing-skills` (14 skills total). **No API keys** (optional `SUPERPOWERS_DISABLE_TELEMETRY=1`). A `SessionStart` hook loads the skills, so **enable, then start a fresh session**.
-- **Install (per agent):** Claude Code is wired repo-portably via [`../../.claude/settings.json`](../../.claude/settings.json) (`extraKnownMarketplaces` + `enabledPlugins`) — opening the repo auto-enables it. Codex / Copilot install per-machine: `<agent> plugin marketplace add obra/superpowers-marketplace && <agent> plugin install superpowers@superpowers-marketplace` (the setup script runs these when those CLIs are present). Unlike the skills tools, this is a **global plugin**, not committed skill files.
+### Personal agent settings
+
+[Hobo-Labs/dotfiles](https://github.com/Hobo-Labs/dotfiles) maintains reusable skills, including Ponytail, media generation and general engineering tools. Run `bash ~/.hobo-dotfiles/scripts/install-skills.sh` after bootstrap to link them in your home directory. The dotfiles README covers optional plugins, RTK hooks and MCP servers. A project-only checkout requires none of these.
 
 ### mattpocock/skills — `mattpocock/skills` (MIT)
-A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, diagnosis, testing, and implementation while following the common repository policy. They require no API keys. Keep planning and design documents in HoBo Linear or another authorized external tool. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
+A checked-in collection of engineering skills lives in `.claude/skills/` and `.agents/skills/`. The skills cover domain modeling, code structure, testing, and implementation while following the common repository policy. They require no API keys. Keep planning and design documents in HoBo Linear or another authorized external tool. The `triage` skill records rejected requests in Linear and searches Linear for earlier rejections, instead of keeping an `.out-of-scope/` folder in the repository.
 
 ### impeccable — `pbakaus/impeccable` (Apache-2.0)
 A **design skill** for AI harnesses (npm `impeccable`, homepage
@@ -390,18 +390,6 @@ when updating the vendored server. The test in
   in each harness so relative imports use the correct command prefix. Recheck
   shared links after an upstream update.
 
-### Higgsfield MCP — `mcp.higgsfield.ai` (hosted, official)
-The **official hosted** MCP connector for Higgsfield AI image/video generation
-(30+ models). Registered in [`../../.mcp.json`](../../.mcp.json) as an HTTP server at
-`https://mcp.higgsfield.ai/mcp`.
-- **Auth:** account **OAuth**, not an API key — **no credential is stored in
-  this repo**. Sign in via `/mcp` in Claude Code.
-- **Approval:** project-scoped MCP servers start as *pending approval*; a human
-  must approve the server before it can be used. That is deliberate and cannot
-  be done on your behalf.
-- **Risk:** generation requests and any prompt content are sent to Higgsfield.
-  Treat it like the other network-egress tools in this table.
-
 ### HoBo relay MCP — `hobo-relay` (hosted)
 
 Every harness's repo-level config registers `hobo-relay`, an HTTP MCP server at
@@ -417,61 +405,6 @@ rewrites the four entries from `.hobo/hobo.json` and `--check` fails when any of
 them points elsewhere; `scripts/test/harness-mcp.test.ts` runs that check. The
 local `hobo` server stays registered beside it for the CLI verbs.
 
-### higgsfield-auth — repo-local skill
-Mints and rotates the Higgsfield MCP token. **The standard OAuth flow cannot
-complete here**: Higgsfield chooses between two flows `client_capability_based`,
-Claude Code is listed under `authorization_code_pkce`, and that path needs
-`http://localhost:<port>/callback` pre-registered with their Clerk tenant — it
-is not, so `clerk.higgsfield.ai` *and* Higgsfield's own `/oauth2/authorize`
-proxy both reject it with `redirect_uri does not match…`. Running `/mcp`
-reproduces the error rather than fixing it.
-
-The skill uses their **`device_code`** flow instead (endpoints published in no
-`.well-known` path — only in the service's OpenAPI doc) and installs the result
-as a plain `Authorization: Bearer` header.
-
-```sh
-node .claude/skills/higgsfield-auth/scripts/hf-auth.mjs ensure   # refresh only if needed
-node .claude/skills/higgsfield-auth/scripts/hf-auth.mjs status   # 0 healthy / 2 due / 1 none
-node .claude/skills/higgsfield-auth/scripts/hf-auth.mjs login    # device flow, needs the user
-```
-
-- **Access tokens last one hour**, refresh tokens 7 days — and each refresh
-  rolls that window, so a running daemon makes one `login` effectively
-  permanent. `ensure` refreshes if due *and* starts the background refresher.
-- The daemon is **single-instance via an O_EXCL lock**, because two loops would
-  consume each other's rotated tokens and break the chain. It logs to
-  `~/.higgsfield/daemon.log` and exits rather than spinning when the refresh
-  token is dead.
-- The daemon **re-verifies its claim every iteration**, not just at startup, and
-  exits when it has lost it. Claiming once is not enough: a machine suspended
-  past the staleness window has already been taken over by whoever ran `start`
-  on wake, and a heartbeat that silently no-ops would leave two loops consuming
-  each other's rotated tokens. `stop` deliberately ignores the staleness filter,
-  since "no daemon running" while one is running is the one answer it must never
-  give.
-- The lock holds a **uid and is heartbeated**, not just a pid. Pids are
-  recycled, so a dead daemon's pid reappearing as an unrelated process would
-  make `kill(pid, 0)` report it live forever and wedge `start` until a manual
-  `stop`; `EPERM` did the same. A lock idle past 45 minutes is therefore
-  abandoned regardless of its pid — safe, since a live holder never sleeps more
-  than 15. Takeover is confirmed by re-reading the uid, so two starters
-  recovering from the same abandoned lock cannot both claim it.
-- **Refresh tokens rotate on every use** and the old one dies immediately.
-  Never call `/refresh` with curl during a session — that consumes the stored
-  token and the next `ensure` fails. The store is written atomically at `0600`,
-  and the response is **merged over** it rather than replacing it: a refresh
-  that returns no new `refresh_token` (the ordinary non-rotating shape) would
-  otherwise erase the stored one and force an interactive login.
-- Credentials live in `~/.higgsfield/token.json` and `~/.claude.json`, **never**
-  in the committed `.mcp.json`.
-- Restart Claude Code after `login` or a header-changing `refresh`.
-
-### ponytail — `DietrichGebert/ponytail` (MIT)
-A **minimalist-coding skill**: channels a senior dev who pushes the laziest solution that works — YAGNI (does this need to exist?), standard library before custom code, native platform features before dependencies, one line before fifty. Commands: `/ponytail [lite|full|ultra]`, `/ponytail-review` (review a diff for over-engineering), `/ponytail-audit` (whole-repo bloat scan), `/ponytail-debt` (harvest `ponytail:` shortcut comments into a ledger), `/ponytail-gain`, `/ponytail-help`. **No API keys; no third-party data transmission.** Installed (6 skills) to `.claude/skills/ponytail*` (Claude Code) and `.agents/skills/ponytail*` (Cursor + Codex).
-- **Invocation-based here, not always-on.** Run `/ponytail` to activate it for a session. (Upstream also supports an always-on plugin install via `/plugin marketplace add DietrichGebert/ponytail` → `/plugin install ponytail@ponytail` in Claude Code; we use the skills route to keep it opt-in and committable.) Optional global config: `~/.config/ponytail/config.json` or `PONYTAIL_DEFAULT_MODE`.
-
-
 ### tgrep — `microsoft/tgrep` (MIT)
 A **trigram-indexed grep** for fast exact/regex search in large local checkouts. It is a local binary with no keys and no data egress. Use `pnpm run search <pattern>` before tests or semantic search; it runs `tgrep` and falls back to `rg` when `tgrep` is not installed, passing your arguments through unchanged. The setup script installs it in the common/devcontainer layer when possible: existing `tgrep` wins; otherwise it tries a GitHub release download through `gh`, then `cargo install --git https://github.com/microsoft/tgrep.git --locked tgrep-cli`. It does not pipe an unpinned download into a shell or archive tool (`scripts/checks/pinned-downloads.mts`).
 
@@ -482,7 +415,7 @@ A **structural search and rewrite** tool for AST-shaped queries. The repo pins `
 A **semantic-code MCP server**: it gives coding agents IDE-like symbol search, reference lookup, and safer symbol-aware edits/refactors through language servers. It is agent/harness agnostic because it speaks MCP; this repo exposes one shared launcher, [`../../scripts/agent/mcp-serena.sh`](../../scripts/agent/mcp-serena.sh) (fails closed with setup remediation when the binary is missing), which is opt-in: no committed MCP config starts it, because evals on Claude Sonnet 5.5 showed no gain and about 11% more cost per task. Add the wrapper to your own MCP config to use it. The launcher keeps runtime state under the gitignored checkout `.serena/runtime` and disables Serena's optional dashboard windows so read-only homes and port-restricted agent sandboxes can still start the stdio server; an explicit `SERENA_HOME` or trailing launcher arguments override those defaults. The setup script runs the idempotent `serena init` even when the binary is already installed. Codex gives local MCP servers 30 seconds to initialize because Serena's first project scan can exceed Codex's 10-second default. The Vitest agent-tooling test guards the launcher environment and dashboard flag; Protobuf, CUE, and PACT are not involved in this local shell boundary. No API keys. Serena may install/use language-server dependencies for the languages in the checkout.
 
 ### RTK — `rtk-ai/rtk` (Apache-2.0)
-A **Rust Token Killer command proxy** that compresses noisy shell-command output before it reaches coding agents. It is local, uses no API keys, and supports direct use (`rtk git status`, `rtk pnpm test:file <file>`, `rtk gain`) plus hook initialization for Claude Code/Copilot (`rtk init -g`), Codex (`rtk init -g --codex`), and Cursor (`rtk init -g --agent cursor`). The setup script installs it in the common/devcontainer layer when possible (existing `rtk`, Homebrew, then Cargo; never an unpinned upstream install script) and initializes hooks only in the selected agent-specific layer.
+A **Rust Token Killer command proxy** that compresses noisy shell-command output before it reaches coding agents. It is local, uses no API keys, and supports direct use (`rtk git status`, `rtk pnpm test:file <file>`, `rtk gain`) plus hook initialization for Claude Code/Copilot (`rtk init -g`), Codex (`rtk init -g --codex`), and Cursor (`rtk init -g --agent cursor`). The setup script installs it in the common/devcontainer layer when possible (existing `rtk`, Homebrew, then Cargo; never an unpinned upstream install script). Configure hooks separately through your personal dotfiles.
 
 ### hobo — HoBo's own MCP server (this repo)
 
@@ -683,7 +616,7 @@ Repo-local skills keep Codex-valid `SKILL.md` frontmatter. `pnpm run docs:okf` v
 
 ## Progressive setup
 
-Start with the common layer, then add one supported agent shim only when you need it:
+Start with the common layer, then inspect one supported client only when you need it:
 
 ```bash
 bash scripts/agent/setup-tools.sh --help                 # flags only (no install)
@@ -700,24 +633,20 @@ bash scripts/agent/setup-tools.sh --agent copilot --no-gbrain
 
 The setup command stops if it cannot enter the checkout before making changes.
 
-The common layer installs agent-agnostic runtimes (`tgrep`, repo-pinned `ast-grep`, `rtk`, `serena`, `headroom`, `skillopt-train`, `skillopt-sleep`, and the **`github/gh-stack`** GitHub CLI extension for stacked PRs) and leaves per-agent plugin/skill registration alone. Agent-specific layers only install shims for the selected supported client. Devcontainers run the common layer by default through [`.devcontainer/post-create.sh`](../../.devcontainer/post-create.sh), avoiding prompts, global CLI mutations, and optional gbrain setup during container creation.
+The common layer installs agent-agnostic runtimes (`tgrep`, repo-pinned `ast-grep`, `rtk`, `serena`, `headroom`, `skillopt-train`, `skillopt-sleep`, and the **`github/gh-stack`** GitHub CLI extension for stacked PRs) and leaves per-agent plugin/skill registration alone. The client flags show which project files each client reads without editing user settings. Devcontainers run the common layer by default through [`.devcontainer/post-create.sh`](../../.devcontainer/post-create.sh), avoiding prompts, global CLI mutations, and optional gbrain setup during container creation.
 
 ## Per-agent wiring
-| | MCP servers (hobo, hobo-relay, gbrain, Higgsfield; Serena and headroom opt-in) | Skills (mattpocock, ponytail, impeccable) | Plugin / optimizer |
-|---|---|---|---|
-| **Claude Code** | `.mcp.json` (auto-discovered) | `.claude/skills/` (incl. mattpocock) | `.claude/settings.json` for Superpowers; SkillOpt can run offline |
-| **Cursor** | `.cursor/mcp.json` | `.agents/skills/` + `.cursor/rules/` | — (no plugin support) |
-| **Codex** | trusted-project `.codex/config.toml`; copy to `~/.codex/config.toml` or use `codex mcp add …` for a global fallback | `.agents/skills/` + `AGENTS.md` | `codex plugin marketplace add/install` (per-machine); SkillOpt can run offline |
-| **GitHub Copilot CLI** | `.vscode/mcp.json` (`hobo-relay`) | — | `copilot plugin marketplace add/install` (per-machine) |
 
-Committed so a clone is wired up: `.mcp.json`, `.cursor/`, `.vscode/mcp.json`, `.codex/config.toml`, `.claude/skills/`, `.agents/skills/`, shared MCP wrapper scripts, `AGENTS.md`, `CLAUDE.md`, `skills-lock.json`. Opening the repo in Claude Code/Cursor will prompt to start the `hobo` + `serena` + `headroom` + `gbrain` MCP servers — decline if unwanted.
+Claude Code reads `.mcp.json`, Cursor reads `.cursor/mcp.json` and trusted Codex projects load `.codex/config.toml`. All three register `hobo` and `hobo-relay`. VS Code registers only `hobo-relay` through `.vscode/mcp.json`. Gemini uses `.gemini/settings.json` for repository hooks and context.
+
+Project skills live in `.agents/skills/` with Claude links in `.claude/skills/`. Keep repository policy hooks and project launchers here. Personal tools must work from the user's home directory without writing into the checkout.
 
 ## Install
 ```bash
 bash scripts/agent/setup-tools.sh --help        # flags only (no install)
 bash scripts/agent/setup-tools.sh --common-only --no-gbrain # common/devcontainer-safe layer
-bash scripts/agent/setup-tools.sh --agent codex --no-gbrain # add one supported agent shim
-bash scripts/agent/setup-tools.sh              # common + all supported shims
+bash scripts/agent/setup-tools.sh --agent codex --no-gbrain # inspect one supported client
+bash scripts/agent/setup-tools.sh              # common tools and configuration summary
 bash scripts/agent/setup-tools.sh --no-skillopt # skip microsoft/SkillOpt install
 ```
 Requires: Node ≥18 (`npx`/`pnpm`) for ast-grep and skills, Python ≥3.10 (`pip`) for headroom/SkillOpt, `uv` (or Python to install `uv`) for Serena, GitHub CLI or Cargo for tgrep, Homebrew or Cargo for RTK, and Bun for gbrain. Put `$HOME/.local/bin` (RTK, headroom, Serena fallback, SkillOpt CLIs) and `$HOME/.bun/bin` (gbrain) on your `PATH`.

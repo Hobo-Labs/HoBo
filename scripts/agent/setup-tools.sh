@@ -9,9 +9,9 @@ Usage: bash scripts/agent/setup-tools.sh [options]
 Install/configure coding-agent tools for this repo (progressive layers).
 
 Options:
-  --common-only          Common/devcontainer-safe layer only (no agent CLI shims)
-  --agent NAME           One agent: claude-code | cursor | codex | copilot
-  --agents a,b           Comma-separated agent list
+  --common-only          Common/devcontainer-safe layer only
+  --agent NAME           Show settings for: claude-code | cursor | codex | copilot
+  --agents a,b           Show settings for a comma-separated agent list
   --no-gbrain            Skip gbrain (zero-key path; recommended first run)
   --no-skillopt          Skip microsoft/SkillOpt install
   -h, --help             Show this help and exit 0 (no install)
@@ -59,7 +59,6 @@ done
 say() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 want_agent() { case ",$AGENT_FILTER," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
-NPX() { env -u NODE_OPTIONS npx "$@"; }
 
 say "Probing runtimes"
 for c in node npx pnpm python3 pip3 uv cargo gh curl tar brew serena headroom rtk tgrep skillopt-train skillopt-sleep bun claude codex copilot; do
@@ -133,19 +132,14 @@ else echo "  SKIP: brew or cargo missing for rtk"; fi
 say "Serena (oraios/serena) -> uv tool + shared MCP wrapper"
 if have serena; then
   echo "  serena present ($(serena --version 2>/dev/null || echo '?')) — skip reinstall"
-  serena init >/dev/null 2>&1 && echo "  initialized / already initialized" || echo "  init FAILED"
 elif have uv; then
   uv tool install -p 3.13 serena-agent \
     && echo "  installed ($(command -v serena >/dev/null && serena --version 2>/dev/null || echo '?'))" || echo "  FAILED"
-  SERENA_BIN="$(command -v serena || printf '%s/.local/bin/serena' "$HOME")"
-  "$SERENA_BIN" init 2>/dev/null && echo "  initialized" || echo "  init skipped / already initialized"
 elif have python3; then
   python3 -m pip install --user uv 2>/dev/null \
     || python3 -m pip install --user --break-system-packages uv
   "$HOME/.local/bin/uv" tool install -p 3.13 serena-agent \
     && echo "  installed ($(command -v serena >/dev/null && serena --version 2>/dev/null || echo '?'))" || echo "  FAILED"
-  SERENA_BIN="$(command -v serena || printf '%s/.local/bin/serena' "$HOME")"
-  "$SERENA_BIN" init 2>/dev/null && echo "  initialized" || echo "  init skipped / already initialized"
 else echo "  SKIP: uv/python3 missing"; fi
 
 say "headroom (chopratejas/headroom) -> pip + MCP server"
@@ -185,10 +179,10 @@ fi
 say "Shared MCP config"
 echo "  Claude Code: ./.mcp.json (auto-discovered)."
 echo "  Cursor:      ./.cursor/mcp.json."
-echo "  Codex:       copy ./.codex/config.toml into ~/.codex/config.toml or use codex mcp add."
+echo "  Codex:       trust this checkout to load .codex/config.toml."
 
 if [ "$COMMON_ONLY" = "1" ]; then
-  say "Agent-specific setup skipped (--common-only)"
+  say "Agent configuration summary skipped (--common-only)"
   echo "  Next: rerun with --agent claude-code|cursor|codex|copilot when you know which client to configure."
   say "Done"
   echo "Ensure these are on PATH: $HOME/.local/bin (rtk/headroom/uv/serena/skillopt), $HOME/.bun/bin (gbrain)."
@@ -196,53 +190,12 @@ if [ "$COMMON_ONLY" = "1" ]; then
   exit 0
 fi
 
-say "skills CLI installs -> selected Claude Code/Cursor/Codex skill dirs"
-if have npx; then
-  for ag in claude-code cursor codex; do
-    want_agent "$ag" || continue
-    NPX --yes skills add "DietrichGebert/ponytail" --project --copy -a "$ag" -s '*' -y \
-      && echo "  ponytail installed for $ag" || echo "  ponytail FAILED for $ag"
-  done
-  echo "  Repository engineering skills are already checked in."
-else echo "  SKIP: npx missing"; fi
-
-say "Register MCP servers in selected CLIs when present"
-if want_agent claude-code && have claude; then
-  claude mcp add serena -- bash scripts/agent/mcp-serena.sh 2>/dev/null && echo "  claude: added serena" || echo "  claude: serena already present / skipped"
-  claude mcp add headroom -- bash scripts/agent/mcp-headroom.sh 2>/dev/null && echo "  claude: added headroom" || echo "  claude: headroom already present / skipped"
-  [ "$WANT_GBRAIN" = "1" ] && { claude mcp add gbrain -- bash scripts/agent/mcp-gbrain.sh 2>/dev/null && echo "  claude: added gbrain" || echo "  claude: gbrain already present / skipped"; }
-fi
-if want_agent codex; then
-  if have codex; then
-    codex mcp add serena -- bash scripts/agent/mcp-serena.sh 2>/dev/null && echo "  codex: added serena" || echo "  codex: serena skipped"
-    codex mcp add headroom -- bash scripts/agent/mcp-headroom.sh 2>/dev/null && echo "  codex: added headroom" || echo "  codex: skipped"
-    [ "$WANT_GBRAIN" = "1" ] && { codex mcp add gbrain -- bash scripts/agent/mcp-gbrain.sh 2>/dev/null && echo "  codex: added gbrain" || echo "  codex: skipped"; }
-  else
-    echo "  Codex: CLI not found — use .codex/config.toml as the progressive setup reference."
-  fi
-fi
-
-
-say "RTK hooks -> selected coding agents"
-if have rtk; then
-  mkdir -p "$HOME/.claude" "$HOME/.cursor"
-  want_agent claude-code && { rtk init -g --auto-patch 2>/dev/null && echo "  claude-code: initialized" || echo "  claude-code: skipped / already initialized"; }
-  want_agent codex && { rtk init -g --codex 2>/dev/null && echo "  codex: initialized" || echo "  codex: skipped / already initialized"; }
-  want_agent cursor && { rtk init -g --agent cursor --auto-patch 2>/dev/null && echo "  cursor: initialized" || echo "  cursor: skipped / already initialized"; }
-  want_agent copilot && { rtk init -g --auto-patch 2>/dev/null && echo "  copilot: initialized via default hook" || echo "  copilot: skipped / already initialized"; }
-else echo "  SKIP: rtk missing; rerun common layer after installing it"; fi
-
-say "superpowers (obra/Superpowers) -> selected plugin marketplaces"
-for pair in "claude-code:claude" "codex:codex" "copilot:copilot"; do
-  ag="${pair%%:*}"; cli="${pair##*:}"
-  want_agent "$ag" || continue
-  if have "$cli"; then
-    "$cli" plugin marketplace add obra/superpowers-marketplace 2>/dev/null \
-      && "$cli" plugin install superpowers@superpowers-marketplace 2>/dev/null \
-      && echo "  $cli: installed superpowers" || echo "  $cli: skipped / already present"
-  else echo "  $cli: CLI not found — install superpowers via its /plugin marketplace when available."; fi
-done
-echo "  NOTE: superpowers skills load at SESSION START — open a fresh session to use them."
+say "Project configuration"
+want_agent claude-code && echo "  Claude Code: .claude/settings.json and .mcp.json"
+want_agent cursor && echo "  Cursor: .cursor/hooks.json and .cursor/mcp.json"
+want_agent codex && echo "  Codex: .codex/hooks.json and .codex/config.toml"
+want_agent copilot && echo "  Copilot: .vscode/mcp.json"
+echo "  Optional user skills and integrations: https://github.com/Hobo-Labs/dotfiles"
 
 say "Done"
 echo "Ensure these are on PATH: $HOME/.local/bin (rtk/headroom/uv/serena/skillopt), $HOME/.bun/bin (gbrain)."

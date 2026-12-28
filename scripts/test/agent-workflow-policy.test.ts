@@ -31,7 +31,7 @@ test("agent setup preserves existing harness instructions and checked-in skills"
 		writeFileSync(instructions, "preserve repository policy\n");
 		for (const name of [".windsurf", ".clinerules", ".opencode"])
 			writeFileSync(join(directory, name, "sentinel"), "keep\n");
-		const log = join(directory, "npx.log");
+		const log = join(directory, "agent.log");
 		for (const name of [
 			"tgrep",
 			"rtk",
@@ -41,11 +41,12 @@ test("agent setup preserves existing harness instructions and checked-in skills"
 			"pnpm",
 			"mkdir",
 			"npx",
+			"codex",
 		]) {
 			const file = join(binaries, name);
 			writeFileSync(
 				file,
-				name === "npx"
+				name === "npx" || name === "codex"
 					? '#!/bin/sh\nprintf "%s\\n" "$*" >> "$TASK_AGENT_INSTALL_LOG"\n'
 					: "#!/bin/sh\nexit 0\n",
 			);
@@ -78,12 +79,32 @@ test("agent setup preserves existing harness instructions and checked-in skills"
 		);
 		for (const name of [".windsurf", ".clinerules", ".opencode"])
 			assert.ok(existsSync(join(directory, name, "sentinel")));
-		const calls = readFileSync(log, "utf8");
-		assert.match(calls, /DietrichGebert\/ponytail/u);
-		assert.doesNotMatch(calls, /mattpocock\/skills/u);
+		assert.equal(existsSync(log), false);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
+});
+
+test("project clients register only HoBo servers and leave plugins to users", () => {
+	for (const file of [".mcp.json", ".cursor/mcp.json"]) {
+		const config = JSON.parse(readFileSync(file, "utf8"));
+		assert.deepEqual(Object.keys(config.mcpServers).sort(), [
+			"hobo",
+			"hobo-relay",
+		]);
+	}
+	const codex = readFileSync(".codex/config.toml", "utf8");
+	assert.deepEqual(
+		Array.from(
+			codex.matchAll(/^\[mcp_servers\.([^\]]+)\]/gmu),
+			([, name]) => name,
+		).sort(),
+		["hobo", "hobo-relay"],
+	);
+	const claude = JSON.parse(readFileSync(".claude/settings.json", "utf8"));
+	assert.ok(claude.hooks.SessionStart.length);
+	assert.equal(claude.enabledPlugins, undefined);
+	assert.equal(claude.extraKnownMarketplaces, undefined);
 });
 
 test("agent guidance requires implementation instead of planning artifacts", () => {

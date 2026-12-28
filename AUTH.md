@@ -25,7 +25,7 @@ These need **no API keys** and stay local-first:
 | Tool | Notes |
 |---|---|
 | Serena, headroom, RTK | Local MCP/CLI |
-| improve, ponytail, superpowers skills | No keys; Superpowers may have optional telemetry (`SUPERPOWERS_DISABLE_TELEMETRY=1`) |
+| Optional dotfiles skills and plugins | No keys; Superpowers may have optional telemetry (`SUPERPOWERS_DISABLE_TELEMETRY=1`) |
 | tgrep, ast-grep | Local binaries |
 | optimizexp review loop | Local bus + scorer; no network |
 
@@ -38,8 +38,8 @@ pnpm run doctor                                          # includes agent-toolin
 ```
 
 `pnpm run doctor` treats missing **gbrain** as a **warn** (exit 0 for zero-key): it prints a copy-pasteable
-`bash scripts/agent/setup-tools.sh --common-only --no-gbrain` line plus this file. Decline the gbrain MCP
-in your agent UI unless you intentionally opt in.
+`bash scripts/agent/setup-tools.sh --common-only --no-gbrain` line plus this file. Register gbrain in your personal MCP settings only
+after choosing an embedding provider.
 
 ### Tools that need keys (opt-in)
 
@@ -68,7 +68,7 @@ gbrain MCP is launched via [`scripts/agent/mcp-gbrain.sh`](scripts/agent/mcp-gbr
 |---|---|---|
 | Claude Code | `.mcp.json` | `.claude/skills/` |
 | Cursor | `.cursor/mcp.json` | `.agents/skills/` |
-| Codex | `~/.codex/config.toml` (from `.codex/config.toml`) | `.agents/skills/` |
+| Codex | `.codex/config.toml` (trusted project) | `.agents/skills/` |
 
 ## Related
 
