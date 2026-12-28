@@ -79,6 +79,7 @@ const PACKAGE_DIRECTORY_TIERS: readonly (readonly [
 	["apps/cli", "package:3"],
 	["apps/cd", "package:3"],
 	["apps/ci", "package:3"],
+	["apps/ci/cli", "package:3"],
 	["packages/internal/providers/iac/alchemy", "adapter:2"],
 	["packages/internal/providers/iac/crossplane", "adapter:2"],
 	["packages/internal/providers/iac/pulumi", "adapter:2"],
