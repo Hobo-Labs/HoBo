@@ -80,7 +80,7 @@ After publication, run `npx @hobo-labs/cli@alpha --help` for the CLI.
 Avoid `npx hobo`. It resolves an unrelated package. For a checkout, follow
 the [repository instructions](../../README.md).
 
-[Export definitions](../../scripts/release/distributions.mts) · [Public names](../../deploy/release/npm-scope-map.json)
+[Export definitions](../../scripts/release/distributions.mts) · [Public names](../../scripts/release/npm-scope-map.json)
 
 ## Workspace packages
 

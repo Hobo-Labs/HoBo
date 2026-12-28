@@ -388,7 +388,7 @@ export function releaseOciStagingLocation(
 ): ReleaseOciStagingLocation {
 	const root = resolve(options.root ?? defaultRoot);
 	const fallback = {
-		stagingRoot: join(root, "deploy/release/images/.staging", imageId),
+		stagingRoot: join(root, "scripts/release/images/.staging", imageId),
 		hardlink: false,
 	} as const;
 	const env = options.env ?? process.env;

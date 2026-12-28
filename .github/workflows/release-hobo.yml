@@ -37,7 +37,6 @@ env:
     apps
     tools
     test/setup
-    deploy
     external
     examples
     .mise/locks
@@ -220,18 +219,18 @@ jobs:
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
-            deploy/release/npm-publication.json
-            deploy/release/runner-controller-publication.json
+            scripts/release/npm-publication.json
+            scripts/release/runner-controller-publication.json
       - name: Read the committed npm publication setting
         id: npm
         run: |
-          setting="$(tr -d '[:space:]' < deploy/release/npm-publication.json)"
+          setting="$(tr -d '[:space:]' < scripts/release/npm-publication.json)"
           if [ "$setting" = '{"publish":true}' ]; then
             publish=true
           elif [ "$setting" = '{"publish":false}' ]; then
             publish=false
           else
-            echo '::error::deploy/release/npm-publication.json must be {"publish": true} or {"publish": false}'
+            echo '::error::scripts/release/npm-publication.json must be {"publish": true} or {"publish": false}'
             exit 1
           fi
           echo "npm_publish=${publish}" | tee -a "$GITHUB_OUTPUT"
@@ -239,13 +238,13 @@ jobs:
         id: runner-controller
         if: env.MAIN_TRAIN == 'true'
         run: |
-          setting="$(tr -d '[:space:]' < deploy/release/runner-controller-publication.json)"
+          setting="$(tr -d '[:space:]' < scripts/release/runner-controller-publication.json)"
           if [ "$setting" = '{"publish":true}' ]; then
             publish=true
           elif [ "$setting" = '{"publish":false}' ]; then
             publish=false
           else
-            echo '::error::deploy/release/runner-controller-publication.json must be {"publish": true} or {"publish": false}'
+            echo '::error::scripts/release/runner-controller-publication.json must be {"publish": true} or {"publish": false}'
             exit 1
           fi
           echo "runner_controller_publish=${publish}" | tee -a "$GITHUB_OUTPUT"
@@ -1424,7 +1423,7 @@ jobs:
           [ "${#results[@]}" -eq 6 ] || met=false
           for result in "${results[@]}"; do [ "$result" = "success" ] || met=false; done
           if [ "${NPM_RESULT:-}" = "skipped" ] && [ "${NPM_PUBLISH:-}" = "false" ] && [ "$met" = true ] && [ "${SDK_TAG:-}" = "false" ]; then
-            msg="npm publication is switched off (deploy/release/npm-publication.json on main): this release ships without npm packages."
+            msg="npm publication is switched off (scripts/release/npm-publication.json on main): this release ships without npm packages."
             echo "::notice title=npm not published::$msg"
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then echo "- $msg" >> "$GITHUB_STEP_SUMMARY"; fi
             exit 0

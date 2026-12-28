@@ -30,7 +30,6 @@ env:
     apps
     tools
     docs
-    deploy
     external
     examples
     .mise/locks
