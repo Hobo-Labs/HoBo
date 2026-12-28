@@ -163,7 +163,13 @@ async function deploy(
 					options.fetch ?? options.vercel?.fetch ?? unreachable().fetch,
 				vercelBuild:
 					options.vercel !== undefined
-						? fakeVercelBuild(options.vercel).run
+						? fakeVercelBuild(
+								options.vercel,
+								join(
+									options.cwd ?? relayFixtureDir,
+									"deploy/secret-store.binding.json",
+								),
+							).run
 						: async () => {
 								throw new Error("no build may run");
 							},
@@ -1420,7 +1426,10 @@ it("delivers preview through three approved host ports without reading an owner 
 							kind: "deployment",
 							provider: "vercel",
 							client,
-							build: fakeVercelBuild(vercel).run,
+							build: fakeVercelBuild(
+								vercel,
+								join(relayFixtureDir, "deploy/secret-store.binding.json"),
+							).run,
 							provision: async () => {
 								throw Error("unexpected provision");
 							},

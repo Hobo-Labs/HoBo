@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { JsonObject } from "../../src/json.js";
 import type { VercelBuildRunner } from "../../src/vercel-prebuilt.js";
@@ -122,6 +123,15 @@ export function prebuiltVercel(
 	return { fetch, state };
 }
 
+export function packagedBinding(cwd: string, bundle: string, name: string) {
+	return join(
+		cwd,
+		".vercel/output/functions/api",
+		`${name}.func`,
+		relative(cwd, bundle),
+	);
+}
+
 export function fakeVercelBuild(
 	vercel: ReturnType<typeof prebuiltVercel>,
 	bundle?: string,
@@ -136,6 +146,19 @@ export function fakeVercelBuild(
 					? readFileSync(bundle, "utf8")
 					: undefined,
 			);
+		if (args[0] === "build" && bundle && existsSync(bundle)) {
+			for (const name of [
+				"relay",
+				"intake",
+				"queue",
+				"plan-usage",
+				"lease-steps",
+			]) {
+				const target = packagedBinding(options.cwd, bundle, name);
+				mkdirSync(dirname(target), { recursive: true });
+				copyFileSync(bundle, target);
+			}
+		}
 		if (args[0] === "deploy") {
 			const meta: Record<string, string> = {};
 			args.forEach((arg, index) => {

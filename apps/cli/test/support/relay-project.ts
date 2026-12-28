@@ -11,6 +11,7 @@ export function createRelayProject(
 	try {
 		for (const declaration of [
 			"src/bindle.ts",
+			"vercel.json",
 			"deploy/connections.ts",
 			"deploy/delivery.ts",
 			"deploy/yard.ts",
