@@ -23,7 +23,7 @@ Check [when Pact fits](https://docs.pact.io/getting_started/what_is_pact_good_fo
 For owned message boundaries, follow the [Pact JS message guide](https://docs.pact.io/implementation_guides/javascript/docs/messages).
 Use independent examples, pass the generated message to the real consumer,
 and verify the provider output before removing temporary files in a finally block.
-Run `pnpm --filter @hobo/ci-platform test` for the [Station example](../../../../apps/ci-platform/test/contracts/defaults.pact.test.ts).
+Run `pnpm --filter @hobo/ci-platform test` for the [Station example](../../../../apps/ci/platform/test/contracts/defaults.pact.test.ts).
 New static `*.pact.json` files fail the guard. Preserve legacy replay coverage
 during migration. Keep third-party examples separate from verified contracts.
 

@@ -645,6 +645,12 @@ receive two shards. The application build suite runs once. All five tasks
 share the existing worker pool. At four workers the fifth task waits for a
 slot, which must be counted in the critical path.
 
+Run `node scripts/test/workspace-test-isolation.test.ts` to verify that CLI
+tests which rebuild the workspace run in the first shard. The check uses
+`pnpm` to list the files in each shard. If it reports `spawnSync pnpm EPERM`,
+rerun it where the process can launch pnpm and capture its output. An empty
+file list from a failed subprocess tells you nothing about shard assignment.
+
 The native Turbo shard tests build a temporary workspace with its own package
 names. They select Turbo inside that workspace even when the parent runner
 uses the cold batch build for HoBo.
