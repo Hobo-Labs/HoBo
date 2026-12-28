@@ -225,10 +225,15 @@ export function bundleDistributions(
 					}
 					target = local(out, "dist/compiler.cjs");
 				} else if (spec.startsWith(".")) {
-					const ref = join(dirname(path), spec).replace(
-						/^apps\/cd\/src\/(continuity|resources)\.js$/u,
-						"apps/cd/dist/$1.js",
-					);
+					const ref = join(dirname(path), spec)
+						.replace(
+							/^apps\/ci\/config\/relay\.js$/u,
+							"apps/ci/dist/config/relay.js",
+						)
+						.replace(
+							/^apps\/cd\/src\/(continuity|resources)\.js$/u,
+							"apps/cd/dist/$1.js",
+						);
 					target = local(
 						out,
 						visit(owner, types ? ref.replace(/\.js$/u, ".d.ts") : ref),

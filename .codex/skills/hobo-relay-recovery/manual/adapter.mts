@@ -244,7 +244,7 @@ async function child() {
 	);
 	vault.clear();
 	const { encryptEncString } = await import(
-		"../../../../apps/ci/dist/bitwarden-crypto.js"
+		"../../../../apps/ci/cli/dist/platform/bitwarden-crypto.js"
 	);
 	const infisical = globalThis.fetch;
 	const projection = {
@@ -455,7 +455,7 @@ async function child() {
 	writer = false;
 	forgetDeviceStore(cwd);
 	const { ownerLocator, saveOwnerSignInCache, scopeForOwnerProject } =
-		await import("../../../../apps/ci/dist/index.js");
+		await import("../../../../apps/ci/cli/dist/index.js");
 	await ownerLocator({ cwd }).write({
 		HOBO_SECRET_STORE: "infisical",
 		INFISICAL_PROJECT_ID: "00000000-0000-0000-0000-000000000001",

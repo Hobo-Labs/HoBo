@@ -1,0 +1,10 @@
+syntax = "proto3";
+
+package hobo.ci;
+
+message RelayConfigService {
+  string access = 1;
+  repeated string holds = 2;
+  string authentication = 3;
+  uint32 refresh_seconds = 4;
+}

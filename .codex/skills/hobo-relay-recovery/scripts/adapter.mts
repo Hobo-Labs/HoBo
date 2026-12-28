@@ -16,7 +16,7 @@ import {
 	openSecretStore,
 	ownerStore,
 	scopeForOwnerProject,
-} from "../../../../apps/ci/dist/index.js";
+} from "../../../../apps/ci/cli/dist/index.js";
 import { readRelayDeployToken } from "../../../../apps/cli/dist/ci-relay-deploy-credential.js";
 import {
 	type RelayPreflight,

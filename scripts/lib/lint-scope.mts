@@ -24,7 +24,7 @@ const TOOL_STATE = [
 
 const VENDORED = ["external", "tools/oxlint/anti-slop"];
 
-const THIRD_PARTY_DATA = ["apps/ci/src/eff-long-wordlist.ts"];
+const THIRD_PARTY_DATA = ["apps/ci/cli/src/eff-long-wordlist.ts"];
 
 const TEST_CORPORA = [
 	"scripts/test/fixtures/archive-join",

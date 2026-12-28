@@ -25,7 +25,7 @@ export const WORKER_ENTRIES = [
 	"apps/cli/dist/typescript-loader.js",
 	"packages/internal/runtime/local/dist/eventstore/storage-worker.js",
 	"packages/internal/providers/data/node-sqlite/dist/install.js",
-	"apps/ci/dist/isolated-owner-fetch-child.js",
+	"apps/ci/cli/dist/isolated-owner-fetch-child.js",
 ];
 
 export const EXTERNAL = [

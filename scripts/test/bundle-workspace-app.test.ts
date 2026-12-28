@@ -280,7 +280,7 @@ it("resolves aggregate SDK imports only from their verified source workspaces", 
 		assert.equal(result.kube, "@hobo/cloud-kubernetes");
 		assert.equal(result.iac, "@hobo/iac-pulumi");
 		await manifest("..", "unrelated");
-		const worker = join(root, "apps/ci/dist/isolated-owner-fetch-child.js");
+		const worker = join(root, "apps/ci/cli/dist/isolated-owner-fetch-child.js");
 		await write(worker, "export {};");
 		await assert.rejects(bundleWorkspaceApp(options), /no workspace package/u);
 		await rm(worker);

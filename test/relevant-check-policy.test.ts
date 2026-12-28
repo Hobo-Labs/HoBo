@@ -1026,7 +1026,7 @@ test("agent-plugin changes select the Agent Plugins 1.0.0 gate", () => {
 		"scripts/agent/check-plugin.ts",
 		"scripts/lib/nbgv-release-version.mts",
 		"tools/agent-skills/src/index.ts",
-		"apps/ci/src/hand-off-audit.ts",
+		"apps/ci/cli/src/hand-off-audit.ts",
 		"apps/cli/src/bin/hobo-mcp.ts",
 		"tools/agent-plugins/schemas/1.0.0/mcp.schema.json",
 		"docs/development/agent-tooling.md",

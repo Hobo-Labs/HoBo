@@ -57,7 +57,13 @@ export function isCatalogSource(path: string): boolean {
 			.split("/")
 			.every(
 				(segment) =>
-					segment !== "node_modules" && !segment.startsWith("_generated"),
+					![
+						"dist",
+						"test",
+						"contracts",
+						"verification",
+						"node_modules",
+					].includes(segment) && !segment.startsWith("_generated"),
 			)
 	);
 }

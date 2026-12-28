@@ -61,6 +61,7 @@ export type PackedCliBundle = Readonly<{ digest: string }>;
 
 const NO_BUILD_SCRIPT = "<NONEXISTENT>";
 const DIST_OUTPUT = "dist/**";
+const CLI_OUTPUT = "cli/dist/**";
 const GENERATED_SOURCE = /^src\/([A-Za-z0-9._/-]+)(?<!\.d)\.ts$/u;
 
 function compiledSource(output: string): string | undefined {
@@ -75,7 +76,7 @@ function compiledSources(task: {
 	outputs: readonly string[];
 }): string[] {
 	const compiled = task.outputs
-		.filter((output) => output !== DIST_OUTPUT)
+		.filter((output) => output !== DIST_OUTPUT && output !== CLI_OUTPUT)
 		.map(compiledSource);
 	if (
 		!task.outputs.includes(DIST_OUTPUT) ||
@@ -96,7 +97,8 @@ function closure<Entry extends CliBundleEntry>(
 }
 
 export function cliBundlePlan(dryRunJson: string): PlannedCliPackage[] {
-	return cliBuildPlan(dryRunJson).packages;
+	const { packages, nested } = cliBuildPlan(dryRunJson);
+	return closure([...packages, ...nested]);
 }
 
 export function cliBuildPlan(dryRunJson: string) {
@@ -105,6 +107,7 @@ export function cliBuildPlan(dryRunJson: string) {
 	const builds = dryRun.data.tasks.filter(
 		(task) => task.command !== NO_BUILD_SCRIPT,
 	);
+	const nested: PlannedCliPackage[] = [];
 	const packages = closure(
 		builds.map((task) => {
 			const compiled = compiledSources(task);
@@ -113,6 +116,12 @@ export function cliBuildPlan(dryRunJson: string) {
 				throw new Error(
 					`${task.package} lives at ${JSON.stringify(task.directory)}, not under packages/, apps/, tools/ or external/`,
 				);
+			if (task.outputs.includes(CLI_OUTPUT))
+				nested.push({
+					package: task.package,
+					directory: posix.join(task.directory, "cli"),
+					compiledSources: [],
+				});
 			return { ...entry.data, compiledSources: compiled };
 		}),
 	);
@@ -125,7 +134,7 @@ export function cliBuildPlan(dryRunJson: string) {
 			!steps.some((step) => /^(?:tsc|tsgo)\s/u.test(step))
 		);
 	});
-	return { packages, batch };
+	return { packages, batch, nested };
 }
 
 function run(command: string, args: readonly string[], cwd: string): string {

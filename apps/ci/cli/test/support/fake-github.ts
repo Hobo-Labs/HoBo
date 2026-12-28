@@ -1,0 +1,83 @@
+import { createVerify, generateKeyPairSync } from "node:crypto";
+import { createGithubAppManifest } from "@hobo/ci-gh-actions";
+import { githubAppManifestPact as PACT } from "../../contracts/github-app-manifest.js";
+
+export function pactGithub(RELAY: string, OWNER_ID: number) {
+	const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+		modulusLength: 2048,
+	});
+	const PEM = privateKey.export({ type: "pkcs1", format: "pem" }).toString();
+
+	const reviewed = createGithubAppManifest({
+		name: "HoBo CI",
+		relayUrl: RELAY,
+		manifestCallbackUrl: `${RELAY}/ci/app-bootstrap/callback`,
+		installationCallbackUrl: `${RELAY}/ci/app-registration/install-callback`,
+	});
+
+	interface FakeGithub {
+		readonly fetch: typeof fetch;
+		readonly calls: string[];
+	}
+
+	/** The pact's requests, in order: what the flow must call. */
+	const PACT_CALLS = PACT.interactions.map(
+		(interaction) =>
+			`${interaction.request.method} ${interaction.request.path}`,
+	);
+
+	// GitHub, answering from the pact: the reviewed permissions and events are
+	// added to the App bodies and the per-run key replaces the pem placeholder.
+	function fakeGithub(ownerId = OWNER_ID, ownerType = "User"): FakeGithub {
+		const calls: string[] = [];
+		const spent = new Set<string>();
+		return {
+			calls,
+			async fetch(input, init) {
+				const url = new URL(String(input));
+				const call = `${init?.method ?? "GET"} ${url.pathname}`;
+				calls.push(call);
+				if (call.endsWith("/conversions")) {
+					if (spent.has(call))
+						return new Response('{"message":"Not Found"}', { status: 404 });
+					spent.add(call);
+				}
+				if (call.startsWith("GET /app")) {
+					const bearer = new Headers(init?.headers).get("authorization");
+					const parts = bearer?.replace(/^Bearer /u, "").split(".") ?? [];
+					if (
+						parts.length !== 3 ||
+						!parts[2] ||
+						!createVerify("RSA-SHA256")
+							.update(`${parts[0]}.${parts[1]}`)
+							.verify(publicKey, Buffer.from(parts[2], "base64url"))
+					)
+						return new Response(null, { status: 401 });
+				}
+				const interaction = PACT.interactions.find(
+					(candidate) =>
+						`${candidate.request.method} ${candidate.request.path}` === call,
+				);
+				if (interaction === undefined)
+					return new Response('{"message":"not found"}', { status: 404 });
+				const declared = interaction.response.body;
+				const body = {
+					...declared,
+					...("owner" in declared
+						? {
+								owner: { id: ownerId, type: ownerType },
+								permissions: reviewed.defaultPermissions,
+								events: reviewed.defaultEvents,
+							}
+						: undefined),
+					...("pem" in declared ? { pem: PEM } : undefined),
+				};
+				return new Response(JSON.stringify(body), {
+					status: interaction.response.status,
+					headers: { "content-type": "application/json" },
+				});
+			},
+		};
+	}
+	return { publicKey, PEM, reviewed, PACT, PACT_CALLS, fakeGithub };
+}

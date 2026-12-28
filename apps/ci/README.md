@@ -1,8 +1,9 @@
 # `@hobo/ci`
 
-HoBo's CI as a HoBo project. It is three things:
+The CI app owns the relay and preparation lifecycle. The [CLI project](cli/README.md) supplies provider bindings.
+The typecheck builds both projects before checking the lifecycle and contract tests. The release bundle carries both `dist` and `cli/dist`. Recovery tools import the compiled CLI from `cli/dist`. The source Bindle reads its configuration from [config/relay.ts](config/relay.ts).
 
-- **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/bindle`): what CI
+- **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/project`): what CI
   deploys, the hosted CI relay (an HTTP entry, four private queues, a repair
   schedule, a cache it may lose, a read-only config service). It names no
   provider.
@@ -11,7 +12,7 @@ HoBo's CI as a HoBo project. It is three things:
   changed declaration is an upsert, `--what-if` changes nothing, and
   `hobo ci down` then `hobo ci up` re-creates it. This package is the CI
   project `hobo ci` uses by default (`ciProjectDir()`).
-- **A CLI** (`hobo-ci up|down|plan|status`): the same lifecycle,
+- **The nested CLI** (`hobo-ci up|down|plan|status`): the same lifecycle,
   `hobo ci <action> --project <this package>`, run by the `hobo` on PATH.
 
 ## What the relay Bindle declares
@@ -27,7 +28,7 @@ credentials live in the secret store the config service reads.
 | `RELAY_REPAIR_SCHEDULE` | Puts a repair tick on the repair queue every 15 minutes. |
 | `relayCache` | What the cache needs: Redis command semantics with per-key expiry, atomic increments and create-if-absent. A store reached over TCP serves the same port as a REST one. |
 | `relayConfigService` | One revisioned config document and a set of secrets, read with the workload identity, never written by the relay, cached for at most a minute. |
-| `relayConfig` | Every setting by name; no value lives here. `env` fields may be set with `hobo ci deploy --set`; `secret` fields are held by the config service. |
+| `relayConfig` | The base settings. `@hobo/ci/bindle` adds the GitHub fields used by the hosted relay. `env` fields may be set with `hobo ci deploy --set`; `secret` fields are held by the config service. |
 | `RELAY_CONTINUITY` | Every stateful resource is `rebuildable`: GitHub is the source of truth, so nothing is copied. A lost cache is rebuilt by name, the schedule refills the repair queue, webhook and queued-job repair recover lost deliveries and steps from GitHub, and `hobo ci up` rebuilds what the config service holds. Usage queued for the plan host is the exception: only the queue holds it, so a lost `hobo-ci-plan-usage` message is not billed. |
 
 ## `hobo ci up` connects GitHub first
@@ -73,7 +74,7 @@ at `/tmp/.git` or `/workspace/.git`. The session check recognizes these
 mounts while still refusing state directories inside Git repositories.
 For a persistent workspace, keep the checkout, build and user-only state
 on storage that survives sleep. Place `XDG_STATE_HOME` outside the checkout.
-After a build, `node apps/ci/verification/owner-sign-in-cache.mts [seed]` from
+After a build, `node apps/ci/cli/verification/owner-sign-in-cache.mts [seed]` from
 the repository root checks the saved sign-in against corrupted, truncated and
 unsafe files.
 Do not delete or modify a mount to recover a sign-in.
@@ -251,7 +252,7 @@ remains uncertain and HoBo leaves the notes untouched.
 ## Where `hobo ci up` places the relay
 
 `hobo ci plan` and `hobo ci up --what-if` plan against the relay's own Yards
-(`apps/relay/deploy/yard.ts`): the Vercel project `hobo-ci` (Functions,
+(`apps/relay/platform/yard.ts`): the Vercel project `hobo-ci` (Functions,
 Queues, Cron Jobs, the Marketplace cache) and the Yards its junction joins (the
 config service's secret projection, the non-Vercel caches). Every relay resource
 places there, whatever providers this machine has registered. `hobo ci up`
@@ -321,14 +322,14 @@ match the active TLS configuration.
 
 ## Test fixtures
 
-`@hobo/ci/testing/onepassword-service-account` exports `ONE_PASSWORD_TEST_TOKEN`, a synthetic 1Password service-account token whose fields are fixture values on `example.invalid`; it authenticates nothing. `test/support/onepassword-service-account.ts` re-exports it for the CLI and CD tests that still import it by relative path.
+`@hobo/ci/testing/onepassword-service-account` exports `ONE_PASSWORD_TEST_TOKEN`, a synthetic 1Password service-account token whose fields are fixture values on `example.invalid`; it authenticates nothing. `cli/test/support/onepassword-service-account.ts` re-exports it for the CLI and CD tests that still import it by relative path.
 
 ## Architecture rules (AGENTS.md)
 
-- **PACT**: `contracts/pacts/github-app-manifest.pact.json` (conversion, App
+- **PACT**: `cli/contracts/github-app-manifest.ts` (conversion, App
   identity, webhook config), run by the consumer test against a GitHub fake that
   answers from the pact.
-- **Protobuf plus CUE**: `data-models/hobo_ci.proto` / `.cue` (connection
+- **Protobuf plus CUE**: `cli/data-models/hobo_ci.proto` / `.cue` (connection
   config, the prepare step's report, credential references).
 - **Parse, don't validate**: GitHub's conversion answer becomes the derived
   type `ConversionSchema` before any value is used, and the converted App is
