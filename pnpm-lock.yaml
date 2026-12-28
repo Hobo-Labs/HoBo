@@ -258,8 +258,8 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
       '@typescript/typescript-openbsd-x64':
-        specifier: 7.0.2
-        version: 7.0.2
+        specifier: 7.1.2
+        version: 7.1.2
       '@typescript/typescript-sunos-x64':
         specifier: 7.0.2
         version: 7.0.2
@@ -14783,12 +14783,6 @@ packages:
     cpu: [arm64]
     os: [openbsd]
 
-  '@typescript/typescript-openbsd-x64@7.0.2':
-    resolution: {integrity: sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg==}
-    engines: {node: '>=16.20.0'}
-    cpu: [x64]
-    os: [openbsd]
-
   '@typescript/typescript-openbsd-x64@7.1.2':
     resolution: {integrity: sha512-9eVxgWWbFYKitj1QdWooGuGtkRi9/G0voRkavzDSofnCeKk66fGTRnpl77JoeQvrQURQu2NdbE6W+1giO6Mpnw==}
     engines: {node: '>=16.20.0'}
@@ -15894,7 +15888,7 @@ packages:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
     peerDependencies:
-      supports-color: 11.0.0
+      supports-color: '*'
     peerDependenciesMeta:
       supports-color:
         optional: true
@@ -19316,7 +19310,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
@@ -27348,9 +27342,6 @@ snapshots:
     optional: true
 
   '@typescript/typescript-openbsd-arm64@7.1.2':
-    optional: true
-
-  '@typescript/typescript-openbsd-x64@7.0.2':
     optional: true
 
   '@typescript/typescript-openbsd-x64@7.1.2':
