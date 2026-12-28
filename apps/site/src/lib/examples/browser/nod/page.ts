@@ -1,6 +1,6 @@
+import { savedRoutes } from "@hobo/ai/model-plan";
 import { guideElement } from "../../guide-element.js";
 import { modelRoutes } from "./model-choice.js";
-import { savedRoutes } from "./model-plan.js";
 import { mountNod } from "./panel.js";
 
 const run = guideElement<HTMLButtonElement>(document, "[data-run]");

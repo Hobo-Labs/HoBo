@@ -1,7 +1,7 @@
+import { savedRoutes } from "@hobo/ai/model-plan";
 import { availableExamples } from "./browser/available.js";
 import { nodDisk } from "./browser/nod/guest.js";
 import { modelRoutes } from "./browser/nod/model-choice.js";
-import { savedRoutes } from "./browser/nod/model-plan.js";
 import { nodFrame } from "./browser/nod/panel.js";
 import type { Task } from "./browser/tasks.js";
 import { guideElement } from "./guide-element.js";

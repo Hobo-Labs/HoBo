@@ -1,3 +1,7 @@
+import { defaultRoutes } from "@hobo/ai/model-plan";
+import { modelId, type Turn } from "@hobo/ai/model-route";
+import { type Harnesses, modelRouter } from "@hobo/ai/model-router";
+import type { InferenceRoute } from "@hobo/ai/models";
 import {
 	bundledBoot,
 	bundledKernelUrl,
@@ -25,10 +29,6 @@ import type {
 	WorkerMessage,
 } from "./messages.js";
 import { modelBackend } from "./model-net.js";
-import { defaultRoutes } from "./model-plan.js";
-import { modelId, type Turn } from "./model-route.js";
-import { type Harnesses, modelRouter } from "./model-router.js";
-import type { InferenceRoute } from "./models.js";
 import type { ProxyReply, ProxyRequest } from "./protocol.js";
 import { selectModel } from "./select-model.js";
 

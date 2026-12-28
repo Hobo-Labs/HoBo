@@ -1186,6 +1186,9 @@ importers:
       '@bufbuild/protobuf':
         specifier: 2.17.0
         version: 2.17.0
+      '@hobo/ai':
+        specifier: workspace:*
+        version: link:../ai
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
@@ -1238,12 +1241,6 @@ importers:
         specifier: ^7.4.14
         version: 7.5.2(@astrojs/markdown-remark@7.4.0(supports-color@11.0.0))(@types/node@24.19.5)(@vercel/blob@2.9.0)(@vercel/functions@3.13.0(@aws-sdk/credential-provider-web-identity@3.972.90)(ws@8.23.4))(aws4fetch@1.0.20)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
     devDependencies:
-      '@ai-sdk/anthropic':
-        specifier: 4.0.126
-        version: 4.0.126(zod@4.6.7)
-      '@ai-sdk/gateway':
-        specifier: 4.0.177
-        version: 4.0.177(zod@4.6.7)
       '@ai-sdk/harness':
         specifier: 2.0.9
         version: 2.0.9(@aws-sdk/credential-provider-web-identity@3.972.90)(@opentelemetry/api@1.9.1)(ws@8.23.4)(zod@4.6.7)
@@ -1256,12 +1253,6 @@ importers:
       '@ai-sdk/harness-pi':
         specifier: 2.0.9
         version: 2.0.9(@aws-sdk/credential-provider-web-identity@3.972.90)(@modelcontextprotocol/sdk@1.32.3(supports-color@11.0.0)(zod@4.6.7))(@opentelemetry/api@1.9.1)(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.0(supports-color@11.0.0))(supports-color@11.0.0)(undici@8.14.1)(ws@8.23.4)(zod@4.6.7)
-      '@ai-sdk/openai':
-        specifier: 4.0.142
-        version: 4.0.142(zod@4.6.7)
-      '@ai-sdk/openai-compatible':
-        specifier: 3.0.110
-        version: 3.0.110(zod@4.6.7)
       '@ai-sdk/provider-utils':
         specifier: 5.0.97
         version: 5.0.97(zod@4.6.7)

@@ -1,4 +1,9 @@
 import { runInNewContext } from "node:vm";
+import {
+	answerModelRequest,
+	conversation,
+	type Turn,
+} from "@hobo/ai/model-route";
 import { describe, expect, it, vi } from "vitest";
 import { finishSetup, type NodMachine, signedIn, stopNod } from "./guest.js";
 import { downstreamHeaders, upstreamHeaders } from "./ingress.mjs";
@@ -8,7 +13,6 @@ import {
 	parseRequest,
 	toRequest,
 } from "./model-net.js";
-import { answerModelRequest, conversation, type Turn } from "./model-route.js";
 import {
 	forwardPath,
 	injectShim,

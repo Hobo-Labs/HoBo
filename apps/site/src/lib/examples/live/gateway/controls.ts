@@ -1,8 +1,3 @@
-import { guideElement } from "../../guide-element.js";
-import type { RoutingRules } from "../../routing-rules.js";
-import { post } from "../client.js";
-import { remembered, savedAccess } from "../connection/providers.js";
-import { budgeted, dailyLimit } from "../spending.js";
 import {
 	modelId,
 	nativeModels,
@@ -10,11 +5,16 @@ import {
 	offersFresh,
 	providers,
 	type RequestPolicy,
-} from "./catalog.js";
+} from "@hobo/ai/catalog";
+import type { Plan } from "@hobo/ai/policy";
+import { guideElement } from "../../guide-element.js";
+import type { RoutingRules } from "../../routing-rules.js";
+import { post } from "../client.js";
+import { remembered, savedAccess } from "../connection/providers.js";
+import { budgeted, dailyLimit } from "../spending.js";
 import { providerEditor } from "./editor.js";
-import type { Plan } from "./policy.js";
 
-type Client = typeof import("./index.js");
+type Client = typeof import("@hobo/ai");
 type Result = Awaited<ReturnType<Client["runGateway"]>>;
 const money = (value: number) =>
 	value === 0 ? "Free" : Number(value.toPrecision(4)) + "¢";

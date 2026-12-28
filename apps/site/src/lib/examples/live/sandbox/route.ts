@@ -1,4 +1,4 @@
-import { chooseOffer, validBudget } from "../budget.js";
+import { chooseOffer, validBudget } from "@hobo/ai/budget";
 import type { SandboxProvider } from "./providers.js";
 export function chooseSandbox(
 	providers: readonly SandboxProvider[],

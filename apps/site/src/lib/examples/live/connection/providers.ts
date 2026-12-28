@@ -1,5 +1,5 @@
+import { providers } from "@hobo/ai/catalog";
 import type { JsonObject } from "../../../json-inspect.js";
-import { providers } from "../gateway/catalog.js";
 import { SANDBOX_PROVIDERS } from "../sandbox/providers.js";
 
 export const services = [

@@ -1,5 +1,5 @@
-import type { Turn } from "./model-route.js";
-import type { InferenceRoute, ModelReport } from "./models.js";
+import type { Turn } from "@hobo/ai/model-route";
+import type { InferenceRoute, ModelReport } from "@hobo/ai/models";
 
 export type HostMessage =
 	| { type: "start"; memoryMiB: number }

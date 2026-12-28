@@ -1,8 +1,8 @@
+import { validBudget } from "@hobo/ai/budget";
 import type { DestinationDialog } from "../../destination.js";
 import { targetExecution } from "../../execution.js";
 import { guideElement } from "../../guide-element.js";
 import type { RoutingRules } from "../../routing-rules.js";
-import { validBudget } from "../budget.js";
 import { remembered } from "../connection/providers.js";
 import { dailyLimit } from "../spending.js";
 import { SANDBOX_PROVIDERS, type SandboxKind } from "./providers.js";
