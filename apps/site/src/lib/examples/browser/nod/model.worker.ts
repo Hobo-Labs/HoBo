@@ -1,6 +1,6 @@
+import type { Turn } from "@hobo/ai/model-route";
 import { bundledModel } from "./bundled-model.js";
 import type { ModelReply, ModelRequest } from "./messages.js";
-import type { Turn } from "./model-route.js";
 
 declare const self: DedicatedWorkerGlobalScope & {
 	navigator: { deviceMemory?: number };

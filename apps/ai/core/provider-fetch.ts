@@ -59,7 +59,7 @@ export function providerFetch(
 		return fetcher(request.url, {
 			method: request.method,
 			headers,
-			body: init?.body,
+			body: init?.body ?? null,
 			signal: request.signal,
 			credentials: "omit",
 			redirect: "error",
@@ -117,6 +117,7 @@ export async function relayToProvider(
 	path: string,
 	connections: readonly ModelConnection[],
 	fetcher: typeof fetch,
+	hosted = false,
 ): Promise<Response> {
 	const [tag = "", ...rest] = path.split("/");
 	const connection = connections.find((item) => item.tag === tag);
@@ -127,7 +128,16 @@ export async function relayToProvider(
 	const send = providerFetch(connection, fetcher);
 	if (request.method === "GET" && tag === "vercel" && target === gatewayCatalog)
 		return passBack(await send(url, { signal: request.signal }));
-	if (request.method !== "POST" || !inference[connection.tag].includes(target))
+	const generation =
+		hosted &&
+		tag === "openai" &&
+		["/v1/embeddings", "/v1/images/generations", "/v1/audio/speech"].includes(
+			target,
+		);
+	if (
+		request.method !== "POST" ||
+		!(generation || inference[connection.tag].includes(target))
+	)
 		return chatError(404, "HoBo only passes on model requests.");
 	const body = parseJsonObject(await request.text());
 	const other = requestedModels(request, target, body).find(

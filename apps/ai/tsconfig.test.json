@@ -1,0 +1,6 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": { "noEmit": true },
+	"include": ["cli", "core", "platform", "config", "src", "test", "contracts"],
+	"exclude": ["dist", "node_modules"]
+}

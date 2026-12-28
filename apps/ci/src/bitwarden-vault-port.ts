@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
@@ -378,7 +379,12 @@ export function createBitwardenVaultSecretsPort(
 		async createOnly(name, value) {
 			if ((await find(name)) !== undefined) return { created: false };
 			const { saved, winner: confirmed } = await createNote(name, value);
-			const winner = confirmed ?? (await find(name));
+			let winner = confirmed ?? (await find(name));
+			for (const delayMs of [50, 100]) {
+				if (winner !== undefined) break;
+				await delay(delayMs);
+				winner = await find(name);
+			}
 			if (winner === undefined)
 				throw new Error("The Bitwarden server did not list the created note.");
 			if (winner.id === saved.id)

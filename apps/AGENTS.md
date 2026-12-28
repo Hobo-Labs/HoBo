@@ -63,6 +63,7 @@ contracts and data models with their owning project.
 
 | App | Responsibility |
 | --- | --- |
+| [ai/](ai/README.md) | AI gateway, model catalog, cost estimates and provider routing |
 | [ci/](ci/README.md) | CI relay Bindle, owner preparation, [runner platform](ci/platform/README.md) and CI CLI |
 | [relay/](relay/README.md) | Independently deployed CI relay and local CI command |
 | [cd/](cd/README.md) | CD Bindle, deployment lifecycle and CD CLI |

@@ -1,12 +1,11 @@
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import {
 	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../../../json-inspect.js";
-import { chooseOffer } from "../budget.js";
+} from "@hobo/core/json-value";
+import { chooseOffer } from "./budget.js";
 import {
 	type Endpoints,
 	outputTokens,

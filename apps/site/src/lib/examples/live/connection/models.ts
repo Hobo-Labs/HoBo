@@ -1,3 +1,4 @@
+import type { FederatedModels } from "@hobo/ai";
 import {
 	isJsonNumber,
 	isJsonObject,
@@ -5,7 +6,6 @@ import {
 	type JsonObject,
 	parseJsonTree,
 } from "../../../json-inspect.js";
-import type { FederatedModels } from "../gateway/index.js";
 
 function id(value: JsonObject[string] | undefined) {
 	if (!isJsonString(value) || !/^[a-zA-Z0-9_.-]{1,200}$/u.test(value))

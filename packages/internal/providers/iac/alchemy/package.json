@@ -165,13 +165,13 @@
 		"@types/node": "^24.13.2",
 		"@types/pg": "8.23.1",
 		"alchemy": "2.0.0-beta.88",
-		"better-auth": "1.7.30",
+		"better-auth": "1.7.31",
 		"effect": "4.2.1",
 		"pg": "8.23.1",
 		"rivetkit": "3.1.4",
 		"typescript": "7.1.2",
 		"vitest": "^5.1.2",
-		"ws": "8.23.3"
+		"ws": "8.23.4"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.build.json && tsrs -p tsconfig.domain-build.json",

@@ -1,3 +1,4 @@
+import { type ModelReport, noReport } from "@hobo/ai/models";
 import {
 	inspectDevice,
 	placementBlocker,
@@ -5,7 +6,6 @@ import {
 import { moduleWorker } from "../module-worker.js";
 import type { HostMessage, WorkerMessage } from "./messages.js";
 import { modelReport, modelRoutes } from "./model-choice.js";
-import { type ModelReport, noReport } from "./models.js";
 import { portOffer, portRequest } from "./protocol.js";
 
 export type NodProgress = {

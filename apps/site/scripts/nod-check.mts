@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { modelRouter } from "@hobo/ai/model-router";
 import {
 	bundledBoot,
 	createImageFromKwsparse,
@@ -19,7 +20,6 @@ import {
 } from "../src/lib/examples/browser/nod/guest.js";
 import { imageDisk } from "../src/lib/examples/browser/nod/image.js";
 import { modelBackend } from "../src/lib/examples/browser/nod/model-net.js";
-import { modelRouter } from "../src/lib/examples/browser/nod/model-router.js";
 
 const site = resolve(import.meta.dirname, "..");
 const out = join(site, "public/examples/browser/nod");

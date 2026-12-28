@@ -1,6 +1,6 @@
+import { inferenceName } from "@hobo/ai/model-plan";
 import { guideElement } from "../../guide-element.js";
 import { type NodPlaces, type NodSession, startNod } from "./host.js";
-import { inferenceName } from "./model-plan.js";
 
 let closing = Promise.resolve("");
 

@@ -1,4 +1,11 @@
-import { modelReport, modelRoutes } from "../browser/nod/model-choice.js";
+import {
+	freeProviders,
+	nativeModels,
+	type Offer,
+	offersFresh,
+	openTerms,
+	providers,
+} from "@hobo/ai/catalog";
 import {
 	firstModels,
 	firstNames,
@@ -13,7 +20,7 @@ import {
 	planInference,
 	savedInference,
 	saveInference,
-} from "../browser/nod/model-plan.js";
+} from "@hobo/ai/model-plan";
 import {
 	harnesses,
 	type InferenceTarget,
@@ -21,24 +28,17 @@ import {
 	type ModelConnection,
 	noReport,
 	type ProviderTag,
-} from "../browser/nod/models.js";
+} from "@hobo/ai/models";
+import { modelReport, modelRoutes } from "../browser/nod/model-choice.js";
 import type { DestinationDialog } from "../destination.js";
 import { targetExecution } from "../execution.js";
 import { guideElement } from "../guide-element.js";
 import type { RoutingRules } from "../routing-rules.js";
-import {
-	freeProviders,
-	nativeModels,
-	type Offer,
-	offersFresh,
-	openTerms,
-	providers,
-} from "./gateway/catalog.js";
 import { providerEditor } from "./gateway/editor.js";
 import { freeModel, type HostingModel } from "./hosting-costs.js";
 import { joining } from "./pool-ui.js";
 
-type Client = typeof import("./gateway/index.js");
+type Client = typeof import("@hobo/ai");
 const sources = [...freeProviders, ...providers];
 const first = new Map<string, string>(Object.entries(firstModels));
 const chats = (count: number) => `${count} ${count === 1 ? "chat" : "chats"}`;

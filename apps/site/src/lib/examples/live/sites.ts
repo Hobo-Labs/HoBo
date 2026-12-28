@@ -1,9 +1,9 @@
-import { showClass } from "../booking.js";
 import {
 	savedInference,
 	savedRoutes,
 	saveInference,
-} from "../browser/nod/model-plan.js";
+} from "@hobo/ai/model-plan";
+import { showClass } from "../booking.js";
 import { campBinary } from "./build-worker.js";
 
 function site(id: string, title: string, content: string, script: string) {

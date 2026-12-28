@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
+import type { InferenceRoute, ModelReport } from "@hobo/ai/models";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import {
 	isLiveRunCurrent,
@@ -25,10 +26,6 @@ import {
 	nodRevision,
 	sharingDefaults,
 } from "../src/lib/examples/browser/nod/data-path.ts";
-import type {
-	InferenceRoute,
-	ModelReport,
-} from "../src/lib/examples/browser/nod/models.ts";
 import {
 	nodRelease,
 	releaseView,

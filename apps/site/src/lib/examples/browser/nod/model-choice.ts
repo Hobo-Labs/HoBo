@@ -1,5 +1,9 @@
-import { defaultRoutes } from "./model-plan.js";
-import { type InferenceRoute, type ModelReport, noReport } from "./models.js";
+import { defaultRoutes } from "@hobo/ai/model-plan";
+import {
+	type InferenceRoute,
+	type ModelReport,
+	noReport,
+} from "@hobo/ai/models";
 
 function store<T>(initial: T) {
 	let current = initial;

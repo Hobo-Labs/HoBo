@@ -1,3 +1,4 @@
+import { runLocalGateway } from "@hobo/ai";
 import {
 	isJsonArray,
 	isJsonNumber,
@@ -10,8 +11,6 @@ import {
 import { campBinary } from "./build-worker.js";
 import { artifact } from "./bundle.js";
 import type { CloudReceipt, CloudSource } from "./cloud/contract.js";
-
-import { runLocalGateway } from "./gateway/index.js";
 
 import { authorize } from "./policy.js";
 import { nodService, nodServicePath } from "./sites.js";

@@ -1,6 +1,14 @@
 import { isFresh } from "@hobo/core/freshness";
-import type { JsonObject } from "../../../json-inspect.js";
-import { freeModels } from "../../browser/nod/model-plan.js";
+import type { JsonObject } from "@hobo/core/json";
+
+export const keylessServer = (key: string | undefined, endpoint: string) =>
+	key === "local" &&
+	["127.0.0.1", "[::1]", "localhost"].includes(new URL(endpoint).hostname);
+
+export const freeModels = {
+	kilo: "kilo-auto/free",
+	openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free",
+} as const;
 
 export const providers = [
 	{

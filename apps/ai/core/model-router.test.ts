@@ -458,7 +458,8 @@ describe("harness requests to a provider", () => {
 			model?: string,
 		) => {
 			const { route, sent } = setup([connection]);
-			const headers = model ? { "ai-language-model-id": model } : undefined;
+			const headers = new Headers();
+			if (model) headers.set("ai-language-model-id", model);
 			const init = { method: "POST", body: JSON.stringify(body), headers };
 			const { status } = await route(at(`/to/${path}`, init));
 			return [status, sent.length];
