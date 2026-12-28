@@ -7081,11 +7081,11 @@ importers:
   packages/internal/runtime/wit:
     devDependencies:
       '@bytecodealliance/jco':
-        specifier: 1.43.0
-        version: 1.43.0
+        specifier: 1.44.0
+        version: 1.44.0
       '@bytecodealliance/jco-transpile':
-        specifier: 0.25.0
-        version: 0.25.0
+        specifier: 0.26.0
+        version: 0.26.0
       '@hobo/repo-root':
         specifier: workspace:*
         version: link:../../../../tools/repo-root
@@ -7093,8 +7093,8 @@ importers:
         specifier: 24.19.5
         version: 24.19.5
       componentize-qjs:
-        specifier: 0.6.2
-        version: 0.6.2
+        specifier: 0.7.0
+        version: 0.7.0
       typescript:
         specifier: 7.1.2
         version: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
