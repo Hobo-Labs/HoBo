@@ -216,6 +216,37 @@ describe("cliBundlePlan", () => {
 });
 
 describe("packCliBundle + restoreCliBundle", () => {
+	it("restores a nested CLI alongside its parent build", () => {
+		const root = workspace();
+		const bundle = join(root, "nested.tgz");
+		const nested = cliBundlePlan(
+			dryRun([
+				{ package: "@hobo/cli", directory: "apps/cli" },
+				{
+					package: "@hobo/ci",
+					directory: "apps/ci",
+					outputs: ["cli/dist/**", "dist/**"],
+				},
+			]),
+		);
+		mkdirSync(join(root, "apps/ci/dist"), { recursive: true });
+		expect(() =>
+			packCliBundle({ root, plan: nested, revision: REVISION, out: bundle }),
+		).toThrow(/cli\/dist is missing/u);
+		const file = "apps/ci/cli/dist/index.js";
+		mkdirSync(join(root, "apps/ci/cli/dist"), { recursive: true });
+		writeFileSync(join(root, file), "export {};");
+		const { digest } = packCliBundle({
+			root,
+			plan: nested,
+			revision: REVISION,
+			out: bundle,
+		});
+		const restored = workspace();
+		restoreCliBundle({ root: restored, bundle, digest, revision: REVISION });
+		expect(readFileSync(join(restored, file), "utf8")).toBe("export {};");
+	});
+
 	it("round-trips the built closure bound to its revision and digest", () => {
 		const source = workspace();
 		const out = join(mkdtempSync(join(tmpdir(), "hobo-cli-out-")), "cli.tgz");
