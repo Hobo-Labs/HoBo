@@ -51,7 +51,11 @@ describe("anti-slop-codegen no-unsafe-source-interpolation", () => {
 		const override = config.overrides?.find(
 			(entry) => entry.rules?.[RULE] !== undefined,
 		);
-		assert.deepEqual(override?.files, ["packages/**/src/**", "apps/**/src/**"]);
+		assert.deepEqual(override?.files, [
+			"packages/**/src/**",
+			"apps/**/src/**",
+			"apps/*/{config,core,platform,cli,pwa,mcp,acp}/**/*.ts",
+		]);
 		assert.deepEqual(override?.jsPlugins, [
 			{
 				name: "anti-slop-codegen",
