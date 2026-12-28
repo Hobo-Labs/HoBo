@@ -26,7 +26,7 @@ node_modules
 .turbo/
 
 # Host-staged release OCI build contexts
-deploy/release/images/.staging/
+scripts/release/images/.staging/
 
 # State a local deployment leaves beside the project id
 **/.hobo/local-deployment*

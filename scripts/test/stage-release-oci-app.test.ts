@@ -306,7 +306,7 @@ describe("release OCI app staging", () => {
 
 	it("keeps in-repo staging without a store", () => {
 		expect(releaseOciStagingLocation("hobo-cli", { root, env: {} })).toEqual({
-			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
+			stagingRoot: join(root, "scripts/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});
@@ -321,7 +321,7 @@ describe("release OCI app staging", () => {
 				mkdir: () => undefined,
 			}),
 		).toEqual({
-			stagingRoot: join(root, "deploy/release/images/.staging/hobo-cli"),
+			stagingRoot: join(root, "scripts/release/images/.staging/hobo-cli"),
 			hardlink: false,
 		});
 	});

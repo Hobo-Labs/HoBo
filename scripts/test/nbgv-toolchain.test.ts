@@ -87,14 +87,14 @@ describe("nbgv toolchain scope", () => {
 		);
 	});
 
-	it("pins dotnet only under deploy/release/mise.toml (not CI runner contract)", () => {
+	it("pins dotnet only under scripts/release/mise.toml (not CI runner contract)", () => {
 		const rootToml = readFileSync(join(root, "mise.toml"), "utf8");
 		const releaseToml = readFileSync(join(root, NBGV_MISE_TOML), "utf8");
 		expect(rootToml).not.toMatch(/^dotnet\s*=/m);
 		expect(releaseToml).toMatch(/^dotnet\s*=\s*"10\.0\.100"/m);
 	});
 
-	it("root mise.toml lists tools that deploy/release/mise.toml does not", () => {
+	it("root mise.toml lists tools that scripts/release/mise.toml does not", () => {
 		const rootToml = readFileSync(join(root, "mise.toml"), "utf8");
 		const releaseToml = readFileSync(join(root, NBGV_MISE_TOML), "utf8");
 		const pins = (toml: string, name: string) =>
