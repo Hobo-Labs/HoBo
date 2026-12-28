@@ -186,6 +186,9 @@ export interface BitwardenProvisionOptions {
 		readonly url: string;
 		readonly message: string;
 	}) => Promise<boolean | undefined>;
+	readonly approveSeparate?: (
+		kind: "collection" | "project" | "machine account",
+	) => Promise<boolean>;
 	readonly chooseOrganization?: (
 		choices: readonly { readonly value: string; readonly label: string }[],
 	) => Promise<string | undefined>;
@@ -657,28 +660,56 @@ export async function provisionBitwardenAccessToken(
 			}
 		};
 
-		const provisioned = (
+		const separateFrom = new Set<string>();
+		const requireSeparateId = (name: string, id: string) => {
+			const parsed = parseBitwardenId(name, id);
+			if (separateFrom.has(parsed))
+				throw new ProvisionRefusal(
+					`HOBO_${fam}_BITWARDEN_OWNERSHIP_UNPROVEN`,
+					"Bitwarden returned an existing resource instead of separate storage.",
+					["Check the organization before retrying."],
+				);
+			return parsed;
+		};
+		const provisioned = async (
 			kind: "collection" | "project" | "machine account",
 			found: z.infer<typeof named>["data"],
 			byId?: string,
 		) => {
-			const marked = found.find(
+			const marked = found.filter(
 				(entry) => nameOf(entry.name) === BITWARDEN_PROVISIONED_NAME,
 			);
-			if (
-				marked === undefined &&
-				found.some((entry) => nameOf(entry.name) === UNPROVEN_NAME)
-			)
+			if (marked.length > 1)
 				throw new ProvisionRefusal(
 					`HOBO_${fam}_BITWARDEN_OWNERSHIP_UNPROVEN`,
-					`Your Bitwarden organization has a ${kind} named "${UNPROVEN_NAME}" that nothing shows HoBo made, so HoBo left it unchanged.`,
-					[
-						`To hand it to HoBo, rename it to "${BITWARDEN_PROVISIONED_NAME}".`,
-						`To keep it as yours, give it any other name: HoBo then creates its own.`,
-						...(byId === undefined ? [] : [byId]),
-					],
+					`More than one Bitwarden ${kind} has HoBo's managed name.`,
+					["Verify which resource belongs to HoBo before retrying."],
 				);
-			return marked;
+			if (
+				marked.length === 1 ||
+				!found.some((entry) => nameOf(entry.name) === UNPROVEN_NAME)
+			)
+				return marked[0];
+			if (options.privateOwner === true && options.approveSeparate) {
+				const accepted = await Promise.resolve()
+					.then(() => options.approveSeparate?.(kind))
+					.catch(() => {
+						throw ownerChannelFailed();
+					});
+				if (accepted === true) {
+					for (const entry of found) separateFrom.add(entry.id.toLowerCase());
+					return undefined;
+				}
+			}
+			throw new ProvisionRefusal(
+				`HOBO_${fam}_BITWARDEN_OWNERSHIP_UNPROVEN`,
+				`Your Bitwarden organization has a ${kind} named "${UNPROVEN_NAME}" that nothing shows HoBo made, so HoBo left it unchanged.`,
+				[
+					`To hand it to HoBo, rename it to "${BITWARDEN_PROVISIONED_NAME}".`,
+					`To keep it as yours, give it any other name: HoBo then creates its own.`,
+					...(byId === undefined ? [] : [byId]),
+				],
+			);
 		};
 
 		if (storage === "vault") {
@@ -696,7 +727,7 @@ export async function provisionBitwardenAccessToken(
 				collections.find(
 					(candidate) => candidate.id.toLowerCase() === options.collectionId,
 				) ??
-				provisioned("collection", collections) ??
+				(await provisioned("collection", collections)) ??
 				(await call(
 					"creating the collection",
 					created,
@@ -725,7 +756,7 @@ export async function provisionBitwardenAccessToken(
 				kind: "vault",
 				organizationKey: orgKey.toString("base64"),
 				organizationId,
-				collectionId: parseBitwardenId(
+				collectionId: requireSeparateId(
 					"BITWARDEN_COLLECTION_ID",
 					collection.id,
 				),
@@ -738,7 +769,7 @@ export async function provisionBitwardenAccessToken(
 			`${server.api}/organizations/${organizationId}/service-accounts`,
 			{ headers: authed },
 		);
-		const account = provisioned("machine account", accounts.data);
+		const account = await provisioned("machine account", accounts.data);
 		let projectId = options.projectId;
 		if (projectId === undefined) {
 			const projects = await call(
@@ -748,11 +779,11 @@ export async function provisionBitwardenAccessToken(
 				{ headers: authed },
 			);
 			const project =
-				provisioned(
+				(await provisioned(
 					"project",
 					projects.data,
 					"To let HoBo use it as it is, pass its id as BWS_PROJECT_ID (a non-secret setting).",
-				) ??
+				)) ??
 				(await call(
 					"creating the project",
 					created,
@@ -765,7 +796,7 @@ export async function provisionBitwardenAccessToken(
 						}),
 					},
 				));
-			projectId = parseBitwardenId("BWS_PROJECT_ID", project.id);
+			projectId = requireSeparateId("BWS_PROJECT_ID", project.id);
 		}
 
 		const machine =
@@ -782,7 +813,7 @@ export async function provisionBitwardenAccessToken(
 					}),
 				},
 			));
-		const machineId = parseBitwardenId("machine account", machine.id);
+		const machineId = requireSeparateId("machine account", machine.id);
 
 		// 7. Read and write on the project, keeping the account's other grants.
 		const current = await call(
