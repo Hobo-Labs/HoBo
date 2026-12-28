@@ -11,6 +11,6 @@ The underlying `@hobo/ci/project` declaration stays provider-independent.
 
 Run `pnpm --filter @hobo/ci-cli test` from the repository root.
 
-When the parent and CLI builds both list the executable output, the release archive uses the CLI workspace entry once.
+When the parent and CLI builds both list the executable output, the release archive uses the CLI workspace entry once. Each workspace keeps its own TypeScript build record even when both compile the same project.
 
 Use `pnpm --filter @hobo/ci-cli typecheck` to verify the CLI project and provider contract tests. The project test resolves the parent manifest through its package export. The dependency checker assigns output under a nested workspace to that workspace.
