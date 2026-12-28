@@ -9,4 +9,6 @@ The adapters in `src/platform/` bind GitHub connection setup, owner sign-in, the
 store adapters to `prepareCi` from `@hobo/ci/core`. The hosted relay imports
 `@hobo/ci/bindle` to add GitHub fields to the shared relay configuration.
 
+The CLI shares the parent package manifest. Script tests that import the CLI build `@hobo/ci` for both outputs.
+
 Run `pnpm --filter @hobo/ci test` from the repository root.

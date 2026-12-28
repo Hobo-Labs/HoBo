@@ -102,6 +102,13 @@ describe("scheduled and manual scripts verification", () => {
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));
 	});
 
+	it("builds the owning app for imports from its nested CLI project", () => {
+		const files = new Set(["scripts/test/audit-hand-off-transcript.test.ts"]);
+		assert.ok(
+			packagesScriptsTestsImport(undefined, files).includes("@hobo/ci"),
+		);
+	});
+
 	it("provides Chromium only when the reached scripts tests need it", () => {
 		const lane = lanes.find(({ id }) => id === "reached-scripts-tests");
 		assert.equal(lane?.needs.browser, true);

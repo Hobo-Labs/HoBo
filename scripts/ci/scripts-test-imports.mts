@@ -10,6 +10,10 @@ import {
 	selectShard,
 	type TestShard,
 } from "../lib/unit-test-selection.ts";
+import {
+	packageDirFor,
+	readWorkspaceGlobs,
+} from "../lib/workspace-packages.mts";
 import { asObject, asText, type JsonValue } from "./attestation.mts";
 
 const SOURCE_IMPORT =
@@ -37,13 +41,14 @@ export function packagesScriptsTestsImport(
 	const rootImports = readRootImports(readFileSync("package.json", "utf8"));
 	const seen = new Set<string>();
 	const directories = new Set<string>();
+	const globs = readWorkspaceGlobs();
 	for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
 		if (seen.has(file)) continue;
 		seen.add(file);
 		const text = readFileSync(file, "utf8");
 		if (!file.endsWith(".test.ts")) {
 			for (const [, path = ""] of text.matchAll(WORKSPACE_SOURCE_PATH)) {
-				const directory = path.slice(0, -1);
+				const directory = packageDirFor(path, { globs }) ?? path.slice(0, -1);
 				if (existsSync(join(directory, "package.json")))
 					directories.add(directory);
 			}
@@ -54,7 +59,8 @@ export function packagesScriptsTestsImport(
 			const owner = /^((?:packages|apps|tools)\/.+?)\/(?:src|dist)\//u.exec(
 				target,
 			)?.[1];
-			if (owner !== undefined) directories.add(owner);
+			if (owner !== undefined)
+				directories.add(packageDirFor(target, { globs }) ?? owner);
 			else if (target.startsWith("scripts/")) {
 				const source = [
 					target,
