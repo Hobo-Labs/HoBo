@@ -1271,7 +1271,7 @@ describe("openCdRuntime conductor composition", () => {
 			home,
 			cwd: home,
 			topologyFiles: [
-				repoPath(import.meta.url, "deploy/release/train.delivery.ts"),
+				repoPath(import.meta.url, "scripts/release/train.delivery.ts"),
 			],
 		});
 		expect(opened.ok).toBe(false);

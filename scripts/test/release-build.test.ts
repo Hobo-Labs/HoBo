@@ -14,7 +14,6 @@ import {
 	parseReleaseBuildAuthorMessage,
 	releaseBuildStructuredFromFields,
 } from "#hobo/cd-release";
-import { camps, pipelines } from "../../deploy/release/train.delivery.ts";
 import { loadLanes } from "../ci/ci-lanes.mts";
 import { RELEASE_CONTRACT_TESTS } from "../ci/scripts-test-selection.mts";
 import { isManualVerificationTest } from "../lib/manual-verification-tests.mts";
@@ -50,6 +49,7 @@ import {
 	siteTree,
 	startReleasePagesWall,
 } from "../release/create-github-release.mts";
+import { camps, pipelines } from "../release/train.delivery.ts";
 
 type TransportRequest = Parameters<ReleaseHttpTransport>[0];
 

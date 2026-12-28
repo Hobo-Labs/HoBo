@@ -12,7 +12,6 @@
   ],
   "paths": [
     "version.json",
-    "deploy/release/**",
     "apps/cli/deploy/Dockerfile",
     "apps/mcp/deploy/Dockerfile",
     "apps/ci/deploy/Dockerfile",
