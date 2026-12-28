@@ -141,13 +141,29 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 
 ## Devcontainer
 
-- The devcontainer builds mise independently of apt packages. Cursor shares one installation in `/usr/local/bin` between root and node. Both images accept an optional `proxy_ca` build secret for installer downloads.
-- **Image** — install mise from the versioned installer (`https://mise.jdx.dev/v<version>/install.sh`, checked with `sha256sum -c` against a pinned digest) in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
+The [Dockerfile](../../.devcontainer/Dockerfile) starts with digest-pinned Python 3.12 slim and copies Node 24 and npm from a pinned Debian slim image. It installs system packages and checksum-verified mise in the same layer. This limits full filesystem copies on Docker hosts using the VFS storage driver. Python feature 1.8.2 installs pipx tools against the existing interpreter with `version` set to `none`. Keep the [feature lockfile](../../.devcontainer/devcontainer-lock.json) in sync when upgrading.
+
+The devcontainer and Cursor images accept an optional `proxy_ca` build secret for installer downloads. When the host sets `CODEX_PROXY_CERT`, the devcontainer also trusts that public certificate during feature installation and at runtime. Keep that image local and rebuild without cache when the certificate changes.
+
 - **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
 - The act download honors the Node environment proxy settings. Set `NODE_USE_ENV_PROXY=0` to connect directly.
 - **postStart** runs [Git setup](#git-performance) on each restart, including existing workspaces.
-- **Python** stays on 3.12. Feature 1.8.2 keeps the pipx directory owned by the installer until tool installation finishes.
+- pnpm stores packages in `.tools/pnpm-store` so the store and workspace can share files through hard links.
 - **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles`, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.
+
+### Build and verify
+
+Run from the repository root with Docker and the Dev Container CLI installed.
+
+```bash
+time devcontainer build --workspace-folder .
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . bash .devcontainer/verify.sh
+```
+
+For a cold benchmark use a clean builder, then repeat the build to measure cache reuse. Sample `df -B1` on the Docker data filesystem once a second and subtract the initial used space from the peak. The final image size alone excludes temporary layers and build cache.
+
+The privileged Docker-in-Docker feature starts its own daemon. Docker uses classic storage driver selection so it can fall back to VFS on hosts that reject nested overlay mounts. The smoke test runs as `node`, checks the toolchain, then builds and runs a child image from scratch without pulling a test image.
 
 ## Cursor Cloud / Codex / Claude remote
 
