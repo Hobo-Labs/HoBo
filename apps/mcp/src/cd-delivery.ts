@@ -1,3 +1,5 @@
+import { type AuthContext, scopeAuthorizesCapability } from "../core/auth.js";
+import { type CapabilityScope, MCP_TOOL_PORT } from "../core/tool-surface.js";
 import {
 	checkDeliveryReceipt,
 	checkDeliveryRequest,
@@ -7,7 +9,6 @@ import type {
 	DeliveryRequest,
 	DeliveryVerb,
 } from "./_generated/cue/mcp_cd/types.js";
-import { type AuthContext, scopeAuthorizesCapability } from "./auth.js";
 import {
 	type CdAgentContext,
 	cdCaller,
@@ -15,7 +16,6 @@ import {
 	refusal,
 } from "./cd-capabilities.js";
 import type { ToolCallInput, ToolCallResult } from "./server.js";
-import { type CapabilityScope, MCP_TOOL_PORT } from "./tool-surface.js";
 
 export type { DeliveryReceipt, DeliveryRequest, DeliveryVerb };
 

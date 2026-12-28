@@ -5,13 +5,13 @@ import {
 	scopeAuthorizesCapability,
 	type ToolCallInput,
 	toolDecision,
-} from "./auth.js";
-import type { ToolCallResult } from "./server.js";
+} from "../core/auth.js";
 import {
 	capabilityForTool,
 	TOOL_INPUT_SCHEMA,
 	type ToolDescriptor,
-} from "./tool-surface.js";
+} from "../core/tool-surface.js";
+import type { ToolCallResult } from "./server.js";
 
 const actions = ["cancel", "deny", "quarantine", "resume"] as const;
 type Control = (typeof actions)[number];

@@ -3,7 +3,7 @@ import {
 	createRateLimiter,
 	type RateLimitDecision,
 	rateLimitKey,
-} from "../src/rate-limit.js";
+} from "../core/rate-limit.js";
 import { createHoboMcpServer } from "../src/server.js";
 import {
 	authGranting,

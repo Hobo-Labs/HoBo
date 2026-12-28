@@ -3,7 +3,7 @@ import { PassThrough, Writable } from "node:stream";
 
 import { z } from "zod";
 
-import { initializeResult } from "./handshake.js";
+import { initializeResult } from "../src/handshake.js";
 import { prepareSourceWorkspace } from "./source-workspace.js";
 
 const Initialize = z.object({

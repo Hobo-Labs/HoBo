@@ -5,7 +5,7 @@ maps each command tool to a canonical CLI verb over the **same** `@hobo/commands
 path — there is no second implementation of plan/up/down — and gates each call
 by the caller's SVID scope (deny-by-default), with inert tool output.
 
-- `src/tool-surface.ts` — derives the tool list from `CANONICAL_VERBS`
+- `core/tool-surface.ts` — derives the tool list from `CANONICAL_VERBS`
   (NFR-004 parity). Each tool name, CLI verb and capability must agree.
   A mismatch fails `assertToolSurfaceParity`, removes the tool from the
   public and authorized lists, and produces an audited denial before CLI dispatch.
@@ -20,11 +20,11 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   A tool call must answer, so `serve` and `dev --serve` are refused with
   `HOBO_MCP_LONG_RUNNING` and an audited denial; run them in a terminal.
   Their `--help` still runs.
-- `src/auth.ts` — checks SVID scope through `@hobo/identity-core` and records
+- `core/auth.ts` — checks SVID scope through `@hobo/identity-core` and records
   `mcp.ToolCallDecided` decisions. A monitoring grant can further restrict
   which tools, actions and targets the caller may use. Tool output is
   untrusted text and cannot grant access (ADR-0023).
-- `src/rate-limit.ts` — limits calls per tenant and principal when configured.
+- `core/rate-limit.ts` — limits calls per tenant and principal when configured.
   A token bucket controls the rate. A policy can also cap calls in a fixed
   window. Both checks run before authorization and dispatch.
   The clock value is an argument, so the same calls at the same
@@ -32,7 +32,7 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
   credential-audit retention and are never compacted.
 - `src/secret-capture/` — the secret-capture MCP App (below).
 
-The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](src/launch.ts)
+The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](cli/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
 after the handshake. Started from a source checkout, it first runs the
 locked install when `node_modules/.pnpm/lock.yaml` differs from
@@ -465,7 +465,7 @@ remove these projections and retain deterministic HoBo CD checks and alerts.
 
 Started from a source checkout, the server installs the locked dependencies
 when `pnpm-lock.yaml` no longer matches `node_modules`, then builds what
-`@hobo/cli` imports (`src/source-workspace.ts`). The install reuses the pnpm
+`@hobo/cli` imports (`cli/source-workspace.ts`). The install reuses the pnpm
 store recorded in `node_modules/.modules.yaml` through `--store-dir`. A host
 environment that names another store, or none, would otherwise make pnpm
 recreate all of `node_modules` from that store. The server

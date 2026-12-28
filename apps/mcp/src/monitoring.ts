@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
-import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
 import {
 	type AuthContext,
 	scopeAuthorizesCapability,
 	type ToolCallInput,
-} from "./auth.js";
-import { capabilityForTool } from "./tool-surface.js";
+} from "../core/auth.js";
+import { capabilityForTool } from "../core/tool-surface.js";
+import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
 
 export type MonitoringProfile =
 	| "governance-observer"

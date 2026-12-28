@@ -1,6 +1,6 @@
 import { createHoboCli } from "@hobo/commands";
 import { expect, it, vi } from "vitest";
-import { startGovernanceObserver } from "../src/governance-host.js";
+import { startGovernanceObserver } from "../platform/governance-host.js";
 import { restrictMonitoring } from "../src/monitoring.js";
 import { createObservationBudget } from "../src/observations.js";
 import { authGranting } from "./helpers.js";

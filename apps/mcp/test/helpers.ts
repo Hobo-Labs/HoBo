@@ -25,8 +25,8 @@ import {
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-import type { AuthContext } from "../src/auth.js";
-import { MCP_TOOL_CALL_VERB, MCP_TOOL_PORT } from "../src/tool-surface.js";
+import type { AuthContext } from "../core/auth.js";
+import { MCP_TOOL_CALL_VERB, MCP_TOOL_PORT } from "../core/tool-surface.js";
 
 export const HELLO_BINDLE = {
 	schema: "hobo.manifest/v1",

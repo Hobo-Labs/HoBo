@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
+import type { AuthContext } from "../core/auth.js";
 import type {
 	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
-import type { AuthContext } from "./auth.js";
 import type { ObservationProjections } from "./observations.js";
 
 type Read<T> = (signal: AbortSignal) => Promise<T>;
