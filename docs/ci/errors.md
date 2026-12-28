@@ -23,7 +23,7 @@ Agents reach this page through the `hobo-ci` skill (`.claude/skills/hobo-ci/`, m
 `.agents/skills/`), beside `hobo-ci-route-jobs` and `hobo-ci-insights`. The one-page setup guide
 for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../apps/site/public/ci/setup.md).
 
-159 codes.
+160 codes.
 
 | Code | Returned from |
 | --- | --- |
@@ -177,6 +177,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SETUP_ERROR`](#hobo_ci_setup_error) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_STORE_OPERATION_UNCERTAIN`](#hobo_ci_store_operation_uncertain) | `apps/cli/src/mcp-store-choice.ts` |
 | [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `apps/ci/src/prepare.ts` |
 | [`HOBO_CI_TOOL_REQUIRED`](#hobo_ci_tool_required) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_UP_NO_BRANCH`](#hobo_ci_up_no_branch) | `apps/cli/src/ci-up-relay.ts` |
@@ -2406,6 +2407,14 @@ A handed-off run shows no sign-in page: {owner.id} must open without one.
 What to do:
 
 - Choose the store and give its non-secret ids when the run asks; they are kept in your own HoBo settings.
+
+### HOBO_CI_STORE_OPERATION_UNCERTAIN
+
+Returned from `apps/cli/src/mcp-store-choice.ts`.
+
+Message: composed when the command runs.
+
+What to do: follow the message.
 
 ### HOBO_CI_STORE_UNAVAILABLE
 
