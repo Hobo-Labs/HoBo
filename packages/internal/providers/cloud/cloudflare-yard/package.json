@@ -109,7 +109,7 @@
 	},
 	"devDependencies": {
 		"@alchemy.run/cloudflare-runtime": "2.0.0-beta.88",
-		"@distilled.cloud/cloudflare": "1.0.0-rc.23",
+		"@distilled.cloud/cloudflare": "1.0.0-rc.24",
 		"@effect/platform-node": "4.2.1",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/economics-broker": "workspace:*",
