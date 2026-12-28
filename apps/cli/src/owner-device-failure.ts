@@ -95,13 +95,14 @@ export function ownerFailure(
 export async function readOwnerSession<T>(
 	read: () => T | Promise<T>,
 	signal: AbortSignal,
+	retryResult?: (value: T) => boolean,
 ): Promise<T> {
 	for (let attempt = 1; ; attempt++) {
 		if (signal.aborted) throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
 		try {
 			const value = await read();
 			if (signal.aborted) throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
-			return value;
+			if (!retryResult?.(value) || attempt >= OWNER_READ_ATTEMPTS) return value;
 		} catch (error) {
 			if (signal.aborted) throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
 			const code = failureCode.safeParse(error).data?.code;
@@ -115,10 +116,10 @@ export async function readOwnerSession<T>(
 				);
 			if (attempt >= OWNER_READ_ATTEMPTS)
 				throw new OwnerDeviceFailure("HOBO_OWNER_STORAGE_BUSY");
-			await delay(50 * 2 ** (attempt - 1), undefined, { signal }).catch(() => {
-				throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
-			});
 		}
+		await delay(50 * 2 ** (attempt - 1), undefined, { signal }).catch(() => {
+			throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
+		});
 	}
 }
 

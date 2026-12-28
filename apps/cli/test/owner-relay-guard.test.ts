@@ -25,6 +25,10 @@ it
 		"dispatched",
 		"readback",
 		"unchanged",
+		"lost-race",
+		"post-verify",
+		"delayed",
+		"create-version",
 	] as const)(
 	"distinguishes a refused save from an uncertain write with the durable guard: %s",
 	async (mode) => {
@@ -40,7 +44,8 @@ it
 		});
 		const guard = () => ownerWriteGuard(`ci\u0000${cwd}`, cwd);
 		const port = createMemorySecretsPort();
-		await port.put(key, mode === "unchanged" ? current : stale);
+		const creating = mode === "lost-race" || mode === "create-version";
+		if (!creating) await port.put(key, mode === "unchanged" ? current : stale);
 		const load = port.access.bind(port);
 		const save = port.put.bind(port);
 		const put = vi.spyOn(port, "put");
@@ -84,18 +89,66 @@ it
 				await save(name, "changed");
 				return saved;
 			});
+		if (mode === "lost-race" || mode === "create-version")
+			vi.spyOn(port, "createOnly").mockImplementationOnce(
+				async (name, value) => {
+					if (mode === "lost-race") {
+						await save(name, "other");
+						return { created: false };
+					}
+					await save(name, value);
+					return { created: true, versionId: "unexpected-revision" };
+				},
+			);
+		if (mode === "post-verify" || mode === "delayed") {
+			const access = vi
+				.spyOn(port, "access")
+				.mockImplementationOnce(load)
+				.mockImplementationOnce(load);
+			if (mode === "post-verify")
+				access
+					.mockImplementationOnce(load)
+					.mockRejectedValueOnce(Error("private"));
+			else access.mockImplementationOnce(() => load("not-visible-yet"));
+		}
 		const outcome = store.deposit(
 			new Map([[key, current]]),
 			controller.signal,
-			new Map([[key, stale]]),
+			creating ? undefined : new Map([[key, stale]]),
 		);
+		if (mode === "post-verify" || mode === "delayed" || mode === "lost-race") {
+			if (mode === "delayed") await outcome;
+			else
+				await expect(outcome).rejects.toThrow(
+					"The relay store could not be verified.",
+				);
+			guard().assertClear();
+			expect(await store.read(key)).toBe(
+				mode === "lost-race" ? "other" : current,
+			);
+			if (mode === "lost-race") {
+				expect(port.createOnly).toHaveBeenCalledOnce();
+				expect(put).not.toHaveBeenCalled();
+			} else {
+				await store.deposit(new Map([[key, current]]), controller.signal);
+				expect(put).toHaveBeenCalledOnce();
+			}
+			return;
+		}
 		if (mode === "unchanged") await outcome;
-		else if (mode === "dispatched" || mode === "readback")
+		else if (
+			mode === "dispatched" ||
+			mode === "readback" ||
+			mode === "create-version"
+		)
 			await expect(outcome).rejects.toMatchObject({
 				code: "HOBO_OWNER_STORE_RECEIPT_MISSING",
 			});
 		else await expect(outcome).rejects.toThrow();
-		if (mode === "dispatched" || mode === "readback") {
+		if (mode === "create-version") {
+			expect(port.createOnly).toHaveBeenCalledOnce();
+			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
+		} else if (mode === "dispatched" || mode === "readback") {
 			expect(put).toHaveBeenCalledOnce();
 			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
 			const announce = vi.fn(),
