@@ -469,8 +469,8 @@ describe("runner provider eligibility", () => {
 			"E2B stops a Pro sandbox after a day",
 		).toBe("fleet.runtime");
 		expect(
-			refusal(ninety, "daytona-container-4vcpu"),
-			"Daytona's default class shares the host's kernel",
+			refusal(ninety, "arc-remote"),
+			"a scale set pod shares its node's kernel",
 		).toBe("fleet.isolation");
 		expect(refusal(ninety, "daytona-vm-4vcpu")).toBeUndefined();
 		expect(
@@ -802,27 +802,19 @@ describe("prepaid-only runner spending", () => {
 	});
 
 	it("spreads equally priced work to the least loaded eligible provider", () => {
-		const daytona = (
-			id: "daytona-vm-4vcpu" | "daytona-container-4vcpu",
-			activeJobs: number,
-		) => member(id, { activeJobs, prepaid: covered });
+		const e2b = (id: "e2b-hobby-4vcpu" | "e2b-pro-4vcpu", activeJobs: number) =>
+			member(id, { activeJobs, prepaid: covered });
 		expect(
-			prepaidOnly([
-				daytona("daytona-vm-4vcpu", 10),
-				daytona("daytona-container-4vcpu", 2),
-			]).selected?.memberId,
-		).toBe("daytona-container-4vcpu");
+			prepaidOnly([e2b("e2b-hobby-4vcpu", 8), e2b("e2b-pro-4vcpu", 2)]).selected
+				?.memberId,
+		).toBe("e2b-pro-4vcpu");
 		expect(
-			prepaidOnly([
-				daytona("daytona-vm-4vcpu", 2),
-				daytona("daytona-container-4vcpu", 10),
-			]).selected?.memberId,
-		).toBe("daytona-vm-4vcpu");
+			prepaidOnly([e2b("e2b-hobby-4vcpu", 2), e2b("e2b-pro-4vcpu", 50)])
+				.selected?.memberId,
+		).toBe("e2b-hobby-4vcpu");
 		expect(
-			balance([
-				daytona("daytona-vm-4vcpu", 10),
-				daytona("daytona-container-4vcpu", 2),
-			]).selected?.memberId,
-		).toBe("daytona-vm-4vcpu");
+			balance([e2b("e2b-hobby-4vcpu", 8), e2b("e2b-pro-4vcpu", 2)]).selected
+				?.memberId,
+		).toBe("e2b-hobby-4vcpu");
 	});
 });
