@@ -6,18 +6,20 @@
 	"description": "HoBo's CD as a HoBo project: a Bindle (the CD service, its tick, its provider connections and a provider-neutral Postgres journal) deployable with hobo up, a CLI (hobo-cd up|down|plan), the Vercel provider connection hobo cd up runs first, and the Vercel provider junction that hands the connection's credential to convergence for one run.",
 	"type": "module",
 	"bin": {
-		"hobo-cd": "./dist/cli.js"
+		"hobo-cd": "./dist/cli/cli.js"
 	},
 	"files": [
 		"LICENSE",
 		".hobo/project.json",
 		"dist",
-		"src/bindle.ts"
+		"src/bindle.ts",
+		"core/continuity.ts",
+		"core/resources.ts"
 	],
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"default": "./dist/index.js"
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
 		},
 		"./package.json": "./package.json"
 	},
@@ -25,7 +27,7 @@
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/data-postgres": "workspace:*",
-		"@hobo/ci": "workspace:*",
+		"@hobo/ci-cli": "workspace:*",
 		"zod": "4.6.7",
 		"@hobo/secrets-claim-adapters": "workspace:*",
 		"@hobo/iac-alchemy-contracts": "workspace:*",

@@ -7,10 +7,9 @@ import {
 	supportsAtomicOwnerClaim,
 	withPreparedStoreWriteLock,
 	withStoreWriteLock,
-} from "@hobo/ci";
-
-import { cdJournalContinuity } from "./continuity.js";
-import { CD_JOURNAL_MEMBER_PLANS } from "./fleet-plans.js";
+} from "@hobo/ci-cli";
+import { CD_JOURNAL_MEMBER_PLANS } from "../config/fleet-plans.js";
+import { cdJournalContinuity } from "../core/continuity.js";
 
 export const JOURNAL_FLEET_SETTING = "HOBO_CD_POSTGRES_FLEET";
 export const JOURNAL_WITNESS_SETTING = "HOBO_CD_POSTGRES_WITNESSES";

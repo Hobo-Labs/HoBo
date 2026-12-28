@@ -1,4 +1,4 @@
-import { familySettings, type OpenedSecretStore } from "@hobo/ci";
+import { familySettings, type OpenedSecretStore } from "@hobo/ci-cli";
 import type { PreparedStep } from "@hobo/cli-shell";
 import {
 	createInfisicalAdmin,

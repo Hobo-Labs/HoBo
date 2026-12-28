@@ -1,4 +1,4 @@
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import type { TrustedVault } from "@hobo-labs/core";
 import { Yard as VercelYard } from "@hobo-labs/platform-sdk/providers/vercel";
 import {

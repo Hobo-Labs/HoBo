@@ -3,7 +3,7 @@ import {
 	OWNER_CAPTURE_LINE_PREFIX,
 	type OwnerChannel,
 	type SecretStoreOpening,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type {
 	CommandRunInput,
 	PrepareInput,

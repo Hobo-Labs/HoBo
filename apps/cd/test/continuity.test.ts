@@ -4,9 +4,8 @@ import {
 	continuityShortfalls,
 } from "@hobo/economics-backend-routing";
 import { describe, expect, it } from "vitest";
-
+import { cdJournalContinuity } from "../core/continuity.js";
 import cd, { CD_RESOURCES } from "../src/bindle.js";
-import { cdJournalContinuity } from "../src/continuity.js";
 
 describe("HoBo CD continuity", () => {
 	it("declares a policy on every stateful resource", () => {
