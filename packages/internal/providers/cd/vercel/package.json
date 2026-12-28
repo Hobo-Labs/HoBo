@@ -21,7 +21,7 @@
 		"@hobo/cli": "workspace:*",
 		"@hobo/ci": "workspace:*",
 		"@hobo/ui-control-api": "workspace:*",
-		"@vercel/oidc": "4.0.0",
+		"@vercel/oidc": "4.0.9",
 		"@vercel/queue": "0.10.0",
 		"zod": "^4.1.13",
 		"@hobo/yard-vercel": "workspace:*"
