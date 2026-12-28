@@ -1553,7 +1553,7 @@ HoBo cannot start a CI job on any of these.
 
 | Kind | Who starts the machine | Examples |
 |---|---|---|
-| **Label provider** | The runner company. The workflow's `runs-on` label sends the job there, and HoBo only helps choose the label. | Blacksmith, Boat, Depot, Jog, Lizard and the other [hosted providers](https://github.com/Hobo-Labs/HoBo/blob/main/apps/ci-platform/README.md#repository-eligibility-and-provider-settings) |
+| **Label provider** | The runner company. The workflow's `runs-on` label sends the job there, and HoBo only helps choose the label. | Blacksmith, Boat, Depot, Jog, Lizard and the other [hosted providers](https://github.com/Hobo-Labs/HoBo/blob/main/apps/ci/platform/README.md#repository-eligibility-and-provider-settings) |
 | **Companion workflow** | Whoever serves that workflow's own label. The relay dispatches the workflow, which then hosts the HoBo runner. | A GitHub-hosted, Blacksmith or Depot machine |
 | **CI adapter** | The CI engine. It runs a HoBo pipeline and does not serve a queued GitHub job. | Dagger, Cloudflare CI, Azure DevOps |
 
