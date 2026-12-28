@@ -200,7 +200,7 @@ pipeline. With the default local settings, `apply` writes three definitions
 to the Station’s SQLite journal. These commands publish nothing.
 
 ```sh
-pnpm hobo cd pipeline apply --file deploy/release/train.delivery.ts
+pnpm hobo cd pipeline apply --file scripts/release/train.delivery.ts
 pnpm hobo cd pipeline graph hobo-release-oci
 ```
 
@@ -208,7 +208,7 @@ Look for `applied 3 pipelines`, then find `candidate` under the `stable`
 node’s `fromNodes`. On promotion, candidate publishes the image and stable
 verifies the same digest at the registry.
 
-[Release declaration](deploy/release/train.delivery.ts) · [CD commands](apps/cli/CD.md) ·
+[Release declaration](scripts/release/train.delivery.ts) · [CD commands](apps/cli/CD.md) ·
 [Operator runbooks](docs/runbooks/cd/index.md)
 
 ## Repository map

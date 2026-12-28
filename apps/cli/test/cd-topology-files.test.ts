@@ -25,7 +25,7 @@ const RELAY_DELIVERY = repoPath(
 );
 const RELEASE_DELIVERY = repoPath(
 	import.meta.url,
-	"deploy/release/train.delivery.ts",
+	"scripts/release/train.delivery.ts",
 );
 const RUNNER_FLEET = repoPath(
 	import.meta.url,
