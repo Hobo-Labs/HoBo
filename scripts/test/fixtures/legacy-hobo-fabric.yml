@@ -706,7 +706,6 @@ jobs:
         .mise
         .optimizexp
         apps
-        deploy
         docs
         examples
         external

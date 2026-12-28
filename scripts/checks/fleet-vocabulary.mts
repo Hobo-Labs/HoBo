@@ -159,11 +159,10 @@ const RULES: readonly Rule[] = [
 	{
 		rule: 6,
 		pathspecs: [
-			...inPackages("src/**", "test/**", "scripts/**"),
+			...inPackages("src/**", "test/**", "scripts/**", "deploy/**"),
 			"scripts/**",
 			".github/**",
 			".devcontainer/**",
-			"deploy/**",
 		],
 	},
 	{ rule: 8, pathspecs: [...IMPORT_PATHSPECS, ".github/**"] },
@@ -391,7 +390,6 @@ export function scanVocabulary(
 		"scripts",
 		".github",
 		".devcontainer",
-		"deploy",
 	])
 		walk(root, top, files);
 	files.sort();

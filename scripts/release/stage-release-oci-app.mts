@@ -202,6 +202,16 @@ export const RELEASE_SERVICE_STAGE_SPECS = {
 
 export type ReleaseServiceImageId = keyof typeof RELEASE_SERVICE_STAGE_SPECS;
 
+export const SERVICE_IMAGE_IDS: readonly ReleaseServiceImageId[] = [
+	"hobo-fleet-authority",
+	"hobo-fleet-witness",
+	"hobo-fleet-relay",
+];
+
+export function serviceImageDockerfile(id: ReleaseServiceImageId): string {
+	return `packages/internal/fleet/authority/deploy/images/${id}/Dockerfile`;
+}
+
 export function releaseImageBase(imageId: string): ReleaseBase {
 	if (imageId === "hobo-fleet-relay") return "carrier";
 	const kind = Object.entries(RELEASE_OCI_STAGE_SPECS).find(
@@ -378,7 +388,7 @@ export function releaseOciStagingLocation(
 ): ReleaseOciStagingLocation {
 	const root = resolve(options.root ?? defaultRoot);
 	const fallback = {
-		stagingRoot: join(root, "deploy/release/images/.staging", imageId),
+		stagingRoot: join(root, "scripts/release/images/.staging", imageId),
 		hardlink: false,
 	} as const;
 	const env = options.env ?? process.env;
@@ -729,7 +739,7 @@ function stageSite(
 		recursive: true,
 	});
 	cpSync(
-		join(root, "deploy/release/images/hobo-site/httpd.conf"),
+		join(root, "apps/site/deploy/httpd.conf"),
 		join(stagingRoot, spec.configPath),
 	);
 }

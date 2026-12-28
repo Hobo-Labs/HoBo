@@ -123,7 +123,15 @@ updates:
   - package-ecosystem: docker
     directories:
       - /.devcontainer
-      - /deploy/release/images/*
+      - /apps/cli/deploy
+      - /apps/mcp/deploy
+      - /apps/ci/deploy
+      - /apps/site/deploy
+      - /packages/sdk/deploy
+      - /tools/schema-tools/deploy
+      - /packages/internal/runtime/wasm/deploy
+      - /packages/internal/fleet/authority/deploy/images/*
+      - /scripts/release/images/*
       - /packages/internal/providers/ci/gh-actions/deploy
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner/*

@@ -7,7 +7,7 @@ tags: [hobo, fleet, runbook, maintenance, deploy]
 
 # Install and upgrade
 
-The assets are in [`deploy/fleet/`](../../../deploy/fleet/README.md); its
+The assets are in [`packages/internal/fleet/authority/deploy/`](../../../packages/internal/fleet/authority/deploy/README.md); its
 "Before the first start" section is the authoritative list of secrets and
 files. Profiles are described in
 HoBo Fleet.
@@ -23,13 +23,13 @@ HoBo Fleet.
    the secret store. Until then only the test sign-in provider exists.
 3. **Files.** Write `operator.conf` from `<secretPrefix>/operator-jwt`; place
    the NATS, relay and authority TLS material and each workload's OpenBao
-   token as `deploy/fleet/README.md` lists; edit `config/*.json` (issuer
+   token as `packages/internal/fleet/authority/deploy/README.md` lists; edit `config/*.json` (issuer
    origin, tenant, NATS and relay URLs, OpenBao address).
 4. **NATS.** Start NATS (one server standalone, three in high availability).
    Run 2.15.4, the version tested here. Moving an existing fleet to it has an
    order: see [Moving to NATS 2.15.4](#moving-to-nats-2154). Never run a
    version below 2.14.3.
-5. **Provision once.** `docker compose -f deploy/fleet/compose.<profile>.yml
+5. **Provision once.** `docker compose -f packages/internal/fleet/authority/deploy/compose.<profile>.yml
    run --rm provision`, or apply the kustomization and let the
    `hobo-fleet-provision` job run. This is `hobo fleet ops provision
    [--replicas 1|3]`, an operator task; no service holds the provisioner's
@@ -100,7 +100,7 @@ interruption. The data volumes are kept.
 1. Upgrade the servers one at a time first, if their version changes too.
    Compose keeps the old network during this step and warns that its
    configuration has changed.
-2. Run `docker compose -f deploy/fleet/compose.ha.yml up -d --wait` without
+2. Run `docker compose -f packages/internal/fleet/authority/deploy/compose.ha.yml up -d --wait` without
    naming a service. Compose recreates the network and the containers on it.
 3. `docker network inspect hobo-fleet-ha_nats-cluster --format '{{json .Options}}'`
    must show both gateway modes as `isolated`, and the cluster must report

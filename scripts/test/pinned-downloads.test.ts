@@ -10,7 +10,10 @@ import {
 import { readsLiveTree } from "../lib/live-tree.mts";
 import { REPO_ROOT } from "./support/pins-support.ts";
 
-readsLiveTree("**/*.{ts,tsx,mts,mjs,sh,yml}", "**/*Dockerfile*");
+readsLiveTree(
+	"**/*.{sh,bash,ts,mts,cts,tsx,js,mjs,cjs,yml,yaml}",
+	"**/*Dockerfile*",
+);
 
 const FIXTURES = join(REPO_ROOT, "scripts/test/fixtures/pinned-downloads");
 

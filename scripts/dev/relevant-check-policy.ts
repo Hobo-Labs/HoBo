@@ -957,7 +957,7 @@ export function selectRelevantChecks(
 		touched(["tools/cue-ts", "tools/oxlint", "oxlint.config.ts"]) ||
 		touchedAny([
 			/^(?:tools\/[^/]+\/)?vitest[^/]*\.config\.ts$/u,
-			/^(?:\.github|\.optimizexp|deploy)\/.+\.m?ts$/u,
+			/^(?:\.github|\.optimizexp|packages\/internal\/fleet\/authority\/deploy\/test)\/.+\.m?ts$/u,
 		])
 	) {
 		const batchRoot =

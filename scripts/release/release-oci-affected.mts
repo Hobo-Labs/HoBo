@@ -13,14 +13,16 @@ import { OCI_IMAGES_MANIFEST } from "../lib/release-oci-contract.mts";
 import {
 	RELEASE_OCI_STAGE_SPECS,
 	RELEASE_SERVICE_STAGE_SPECS,
+	SERVICE_IMAGE_IDS,
+	serviceImageDockerfile,
 } from "./stage-release-oci-app.mts";
 
 type ReleaseImageSource = Readonly<{ id: string; dockerfile: string }>;
 
 export const RELEASE_SERVICE_IMAGES: readonly ReleaseImageSource[] =
-	Object.keys(RELEASE_SERVICE_STAGE_SPECS).map((id) => ({
+	SERVICE_IMAGE_IDS.map((id) => ({
 		id,
-		dockerfile: `deploy/release/images/${id}/Dockerfile`,
+		dockerfile: serviceImageDockerfile(id),
 	}));
 
 const SERVICE_IMAGE_INPUTS = [
@@ -55,7 +57,7 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"deploy/release/images/hobo-runtime/",
+	"scripts/release/images/hobo-runtime/",
 	"scripts/release/build-release-runtime-image.mts",
 	"scripts/release/bundle-workspace-app.mts",
 ] as const;
@@ -65,7 +67,7 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 	[
 		"hobo-sdk",
 		[
-			"deploy/release/npm-scope-map.json",
+			"scripts/release/npm-scope-map.json",
 			"scripts/release/npm-publish-scope.mts",
 			"scripts/release/bundle-distribution.mts",
 			"scripts/release/sdk-package-list.mts",
@@ -580,7 +582,6 @@ const RELEASE_INPUT_PATHSPECS = [
 	"tools/",
 	"examples/",
 	"external/",
-	"deploy/",
 	"scripts/",
 	"mise.toml",
 	"mise.lock",

@@ -21,4 +21,4 @@ pnpm run skills:mirror-check
 pnpm run typecheck:skills
 pnpm run optimizexp:check
 node --test ".agents/skills/optimizexp/harness/test/*.test.mts"
-pnpm exec vitest run .optimizexp/features deploy/fleet/test
+pnpm exec vitest run .optimizexp/features packages/internal/fleet/authority/deploy/test

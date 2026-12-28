@@ -9,7 +9,7 @@ tags: [hobo, fleet, runbook, maintenance, networking]
 
 The peer-to-peer transport dials devices by the endpoint id in their key
 bundles, punches holes where it can, and relays through HoBo's own relays
-(`deploy/fleet/relay/iroh-relay.toml`) where it cannot. Public relays are
+(`packages/internal/fleet/authority/deploy/relay/iroh-relay.toml`) where it cannot. Public relays are
 never used.
 
 **Signals:** `hobo_fleet_transport_selected` choosing `overlay` or

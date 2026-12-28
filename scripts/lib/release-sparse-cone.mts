@@ -6,7 +6,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { releaseOciInputSparseCones } from "../release/release-oci-affected.mts";
 import { depsContextPaths } from "./deps-key.mts";
-import { loadReleaseOciManifest } from "./release-oci-contract.mts";
+import {
+	loadReleaseOciManifest,
+	OCI_IMAGES_MANIFEST,
+} from "./release-oci-contract.mts";
 import { readWorkspaceMap } from "./workspace-packages.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
@@ -101,7 +104,6 @@ const HOBO_RELEASE_DIR_CONES = [
 	"packages",
 	"apps",
 	"tools",
-	"deploy",
 	"external",
 ] as const;
 
@@ -137,7 +139,6 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"apps",
 		"tools",
 		"docs",
-		"deploy",
 		"external",
 		"examples",
 		".mise/tasks",
@@ -188,9 +189,9 @@ export const RELEASE_CONTRACT_VITEST_FILES = [
 export function filePathsRequiredByReleaseOciContractTests(
 	repoRoot: string,
 ): readonly string[] {
-	const paths = new Set<string>(["deploy/release/npm-scope-map.json"]);
+	const paths = new Set<string>(["scripts/release/npm-scope-map.json"]);
 	const manifest = loadReleaseOciManifest(repoRoot);
-	paths.add(join("deploy", "release", "oci-images.json").replace(/\\/g, "/"));
+	paths.add(OCI_IMAGES_MANIFEST);
 	for (const image of manifest.images) {
 		paths.add(image.dockerfile.replace(/\\/g, "/"));
 	}
@@ -198,7 +199,7 @@ export function filePathsRequiredByReleaseOciContractTests(
 		...RELEASE_CONTRACT_VITEST_FILES.filter(
 			(f) => f !== "scripts/test/release-sparse-cone.test.ts",
 		),
-		"deploy/release/npm-scope-map.json",
+		"scripts/release/npm-scope-map.json",
 	]) {
 		const src = readFileSync(join(repoRoot, rel), "utf8");
 		for (const match of src.matchAll(

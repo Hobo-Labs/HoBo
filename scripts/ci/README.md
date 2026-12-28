@@ -555,7 +555,7 @@ before requesting normal queue entry. Never close and reopen a PR to retry.
 
 `push-release-service-image.mts` publishes the HoBo Fleet service images
 : `hobo-fleet-authority`, `hobo-fleet-witness` and
-`hobo-fleet-relay`, built from `deploy/release/images/<id>/Dockerfile`.
+`hobo-fleet-relay`, built from `packages/internal/fleet/authority/deploy/images/<id>/Dockerfile`.
 
 - The `release-service-images` job of `release-hobo.yml` runs one image per leg,
   one at a time, on the full release train only (an `sdk-v` or `cli-v` tag

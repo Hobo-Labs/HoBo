@@ -340,8 +340,7 @@ async function startIssuer() {
 	};
 }
 
-/** domain-view: the keys of `deploy/fleet/config/*.json` the soak changes. */
-type DeployConfig = {
+type SoakConfigFields = {
 	secretStore: Record<string, string>;
 	signIn?: readonly Readonly<Record<string, string>>[];
 	directory?: readonly Readonly<{
@@ -352,9 +351,9 @@ type DeployConfig = {
 
 function patchConfig(
 	path: string,
-	patch: (config: DeployConfig) => void,
+	patch: (config: SoakConfigFields) => void,
 ): void {
-	const config: DeployConfig = JSON.parse(readFileSync(path, "utf8"));
+	const config: SoakConfigFields = JSON.parse(readFileSync(path, "utf8"));
 	patch(config);
 	writeFileSync(path, `${JSON.stringify(config, null, "\t")}\n`);
 }
@@ -365,7 +364,9 @@ function prepareDeployment(
 	signer: JwtSigner,
 ) {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-fleet-soak-"));
-	cpSync(join(repoRoot, "deploy/fleet"), dir, { recursive: true });
+	cpSync(join(repoRoot, "packages/internal/fleet/authority/deploy"), dir, {
+		recursive: true,
+	});
 	const tls = spawnSync(
 		"bash",
 		[join(dir, "scripts/dev-tls.sh"), join(dir, "secrets")],

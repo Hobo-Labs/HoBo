@@ -16,11 +16,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
+import { loadReleaseOciManifest } from "../lib/release-oci-contract.mts";
 import {
 	dockerArchiveManifest,
 	loadAssembledImage,
 } from "../release/assemble-release-image.mts";
 import { assemblyFromDockerBuild } from "../release/build-release-oci-image.mts";
+import { RELEASE_RUNTIME_DIR } from "../release/build-release-runtime-image.mts";
 import {
 	assembleOciImage,
 	ignored,
@@ -30,6 +33,14 @@ import {
 	readBaseImage,
 	UnsupportedDockerfile,
 } from "../release/oci-assemble.mts";
+import { RELEASE_SERVICE_IMAGES } from "../release/release-oci-affected.mts";
+
+readsLiveTree(
+	"apps/{ci,cli,mcp,site}/deploy/Dockerfile",
+	"packages/{internal/runtime/wasm,sdk}/deploy/Dockerfile",
+	"tools/schema-tools/deploy/Dockerfile",
+	"packages/internal/fleet/authority/deploy/images/*/Dockerfile",
+);
 
 const root = join(import.meta.dirname, "..", "..");
 const dirs: string[] = [];
@@ -756,11 +767,15 @@ describe("oci-assemble", () => {
 	});
 
 	it("parses every release Dockerfile or rejects it as unsupported", () => {
-		const imagesDir = join(root, "deploy", "release", "images");
-		for (const id of readdirSync(imagesDir).filter(
-			(name) => !name.startsWith("."),
-		)) {
-			const text = readFileSync(join(imagesDir, id, "Dockerfile"), "utf8");
+		for (const { id, dockerfile } of [
+			...loadReleaseOciManifest(root).images,
+			...RELEASE_SERVICE_IMAGES,
+			{
+				id: "hobo-runtime",
+				dockerfile: join(RELEASE_RUNTIME_DIR, "Dockerfile"),
+			},
+		]) {
+			const text = readFileSync(join(root, dockerfile), "utf8");
 			try {
 				const plan = planDockerfile(
 					text,
