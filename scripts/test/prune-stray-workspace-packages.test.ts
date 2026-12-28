@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,12 +41,38 @@ function writeFile(root: string, path: string, contents: string): string {
 }
 
 describe("pruneStrayWorkspacePackages", () => {
-	it("removes a packages/* directory without package.json", () => {
-		withWorkspace(FLAT_LAYOUT, (root) => {
-			writeFile(root, "packages/hobo-code/README.md", "leftover\n");
-			const removed = pruneStrayWorkspacePackages(root);
-			assert.deepEqual(removed, [join(root, "packages", "hobo-code")]);
-		});
+	it("clears generated remnants of retired layouts without touching local work", () => {
+		withWorkspace(
+			FAMILY_LAYOUT +
+				'  - "apps/ci"\n  - "apps/ci/platform"\n  - "examples/*"\n',
+			(root) => {
+				writeFile(root, "examples/retired/node_modules/.keep", "");
+				writeFile(root, "packages/old/dist/index.js", "built");
+				writeFile(root, "packages/providers/old/node_modules/.keep", "");
+				const readme = writeFile(root, "apps/draft/README.md", "local");
+				writeFile(root, "apps/draft/dist/index.js", "built");
+				const nested = writeFile(
+					root,
+					"apps/ci/platform/src/index.ts",
+					"local",
+				);
+				const file = writeFile(root, "other/ci/app/dist/index.js", "local");
+				symlinkSync(
+					join(root, "other"),
+					join(root, "packages/internal"),
+					"junction",
+				);
+				assert.deepEqual(pruneStrayWorkspacePackages(root).sort(), [
+					join(root, "examples/retired"),
+					join(root, "packages/old"),
+					join(root, "packages/providers"),
+				]);
+				assert.ok(existsSync(readme));
+				assert.ok(existsSync(nested));
+				assert.ok(existsSync(file));
+				assert.deepEqual(pruneStrayWorkspacePackages(root), []);
+			},
+		);
 	});
 
 	it("keeps a real package directory", () => {
