@@ -2,6 +2,13 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import { appContext } from "../agent/app-context.mts";
+import { readsLiveTree } from "../lib/live-tree.mts";
+
+readsLiveTree(
+	"apps/*/README.md",
+	"apps/*/acp/instructions.md",
+	"apps/*/mcp/description.md",
+);
 
 const root = new URL("../../apps/", import.meta.url);
 for (const entry of readdirSync(root, { withFileTypes: true })) {
