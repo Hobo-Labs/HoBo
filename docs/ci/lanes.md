@@ -31,6 +31,8 @@ A test that reaches a repository file through `repoPath(import.meta.url, ...)`
 from `@hobo/repo-root` is read the same way: dependent-test selection joins the
 call's string arguments into a path from the repository root, and
 `lint:test-deps` joins them after a computed root, as it does for `join`.
+A nested build output such as `cli/dist` requires the complete directory path.
+A reference to `cli` alone does not load the compiled project.
 Scoped installs for CLI tests also include the `hello-bindle` example and
 `@hobo/cd-vercel` Yard workspaces, whose package links are needed when those
 tests copy the Bindle or load the Yard source. The `hobo-mcp` TypeScript

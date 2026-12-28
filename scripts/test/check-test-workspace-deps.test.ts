@@ -1274,6 +1274,7 @@ describe("checkTestWorkspaceDeps", () => {
 				"packages/app/test/b-dist.test.ts": reach(
 					'"packages", "web", "dist", "x.js"',
 				),
+				"packages/app/test/b-parent.test.ts": reach('"packages", "wk", "out"'),
 				"packages/app/test/c-project.test.ts": reach(
 					'"packages", "wk", "out", "esm", "x.js"',
 				),

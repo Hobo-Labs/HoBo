@@ -30,7 +30,7 @@ export interface RuntimeReaches {
 
 interface Form {
 	readonly name: string | undefined;
-	readonly out: ReadonlySet<string>;
+	readonly out: readonly string[][];
 	readonly parts: readonly string[];
 	readonly byName: boolean;
 	readonly whole: boolean;
@@ -86,10 +86,10 @@ export function runtimeReachReader(
 		const key = parts.join("/");
 		groups.set(key, whole || groups.get(key) === true);
 	};
-	const every = new Set(packages.flatMap((pkg) => pkg.out));
+	const every = [...new Set(packages.flatMap((pkg) => pkg.out))].map(segments);
 	for (const { name, dir, out: outputs } of packages) {
 		const parts = dir.split("/");
-		const out = new Set(outputs);
+		const out = outputs.map(segments);
 		add({ name, out, parts, byName: false, whole: parts.length > 1 });
 		add({ name, out, parts: name.split("/"), byName: true, whole: false });
 		parts.slice(1).forEach((_, k) => {
@@ -131,13 +131,18 @@ export function runtimeReachReader(
 					for (const form of forms.get(part) ?? []) {
 						if (!anchored && !(absolute && form.whole)) continue;
 						if (!form.parts.every((item, j) => parts[i + j] === item)) continue;
-						const next = parts[i + form.parts.length];
+						const after = i + form.parts.length;
+						const next = parts[after];
+						const reachesOutput = (start: number) =>
+							form.out.some((output) =>
+								output.every((item, offset) => parts[start + offset] === item),
+							);
 						if (form.name === undefined) {
 							if ((anchor === undefined && !form.whole) || !isComputed(next))
 								continue;
 							const then = parts[i + form.parts.length + 1];
 							if (
-								(then !== undefined && form.out.has(then)) ||
+								reachesOutput(after + 1) ||
 								((then === undefined || isComputed(then)) &&
 									(anchor !== undefined || !form.byName) &&
 									facts.loadsComputed)
@@ -150,7 +155,7 @@ export function runtimeReachReader(
 								(anchor !== undefined && form.parts.length > 1)
 							: form.parts.length > 1 || anchor === "..";
 						if (
-							(next !== undefined && form.out.has(next)) ||
+							reachesOutput(after) ||
 							((next === undefined || isComputed(next)) &&
 								ends &&
 								facts.loadsComputed)

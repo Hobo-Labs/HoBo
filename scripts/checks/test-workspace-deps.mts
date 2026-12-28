@@ -429,8 +429,10 @@ function outputDirs(
 			path,
 		).options.outDir;
 		if (outDir === undefined) continue;
-		const first = relative(base, outDir).split(sep)[0];
-		if (first && first !== ".." && !isAbsolute(first)) out.add(first);
+		const pathFromPackage = relative(base, outDir);
+		if (!pathFromPackage || isAbsolute(pathFromPackage)) continue;
+		const parts = pathFromPackage.split(sep);
+		if (parts[0] !== "..") out.add(parts.join("/"));
 	}
 	return out.size > 0 ? [...out] : ["dist"];
 }
