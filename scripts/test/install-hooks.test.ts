@@ -85,7 +85,7 @@ describe("workspace Git setup", () => {
 		const repo = checkout();
 		const git = (cwd: string, ...args: string[]) =>
 			execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
-		for (const dir of [".githooks", "docs", "other"]) {
+		for (const dir of [".githooks", "docs", "other", "lib[dev]", "libd"]) {
 			mkdirSync(join(repo, dir), { recursive: true });
 			writeFileSync(join(repo, dir, "sample"), dir);
 		}
@@ -112,15 +112,27 @@ describe("workspace Git setup", () => {
 		);
 		assert.notEqual(invalid.status, 0);
 		assert.equal(existsSync(dest), false);
-		git(docs, "sparse-review", relative(docs, dest), "HEAD", "docs");
+		git(
+			docs,
+			"sparse-review",
+			relative(docs, dest),
+			"HEAD",
+			"docs",
+			"lib[dev]",
+		);
 		assert.equal(
 			git(dest, "rev-parse", "HEAD"),
 			git(repo, "rev-parse", "HEAD"),
 		);
 		assert.equal(git(dest, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD");
 		assert.equal(git(dest, "config", "--bool", "index.sparse"), "true");
-		assert.equal(git(dest, "sparse-checkout", "list"), ".githooks\ndocs");
+		assert.equal(
+			git(dest, "sparse-checkout", "list"),
+			".githooks\ndocs\nlib[dev]",
+		);
 		assert.ok(existsSync(join(dest, "docs/sample")));
+		assert.ok(existsSync(join(dest, "lib[dev]/sample")));
+		assert.equal(existsSync(join(dest, "libd/sample")), false);
 		assert.ok(existsSync(join(dest, ".githooks/sample")));
 		assert.equal(existsSync(join(dest, "other/sample")), false);
 		assert.ok(existsSync(join(repo, "other/sample")));

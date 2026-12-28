@@ -288,7 +288,9 @@ git worktree remove ../hobo-review
 ```
 
 The destination is relative to your current directory. The selected directories
-are relative to the repository root at the requested commit. Git creates a
+are relative to the repository root at the requested commit. Quote directory
+names with shell metacharacters, such as `'lib[dev]'`, to select them literally.
+Git creates a
 detached worktree with a sparse index and includes `.githooks`, root files and
 files in ancestor directories. It shares Git objects with the original checkout.
 

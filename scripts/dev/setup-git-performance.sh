@@ -30,7 +30,7 @@ set_default alias.sparse-review "$(cat <<'ALIAS'
     fi
   done
   git worktree add --detach --no-checkout -- "$dest" "$rev" &&
-    git -C "$dest" sparse-checkout set --cone --sparse-index -- .githooks "$@" &&
+    git -C "$dest" sparse-checkout set --cone --sparse-index --skip-checks -- .githooks "$@" &&
     git -C "$dest" checkout --detach HEAD
 }; sparse_review
 ALIAS
