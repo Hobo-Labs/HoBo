@@ -277,9 +277,11 @@ Boy Scout rule in another package gets its own PR too; stack your branch on it
 when your change needs the fix.
 
 Workspace lookup uses the deepest matching pattern in `pnpm-workspace.yaml`.
-A directory that contains a more specific workspace pattern stays a container
-even if the child manifest is missing. Only the parsed patterns are reused.
-Package lookup checks the current manifest each time.
+A wildcard match that also contains a more specific workspace stays a container
+even if the child manifest is missing. List the parent explicitly when it also
+owns a package, as with `apps/ci` and `apps/ci/platform`. Package lookup checks
+the current manifest each time. See the [app](apps/AGENTS.md) and
+[package](packages/AGENTS.md) placement guides before adding a workspace.
 
 A vertical feature spanning packages **requires a PR stack**, even for one
 issue. For example, introduce a compatible contract in `packages/core` against

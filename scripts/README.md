@@ -44,6 +44,19 @@ different entries with one key throw `DuplicateKeyConflict`. The module loads
 the `@hobo/core` kernel sources directly, so it runs before `pnpm install`
 ([`test/input-schemas.test.ts`](test/input-schemas.test.ts)).
 
+## Workspace layout
+
+Use [workspace-packages.mts](lib/workspace-packages.mts) to resolve ownership.
+The CI error catalog uses workspace patterns so nested app sources participate
+in both local generation and Git merges. Check it with
+`node scripts/ci/error-catalog.mts --check`.
+
+The CI [workspace cleanup](ci/prune-stray-workspace-packages.mts) handles
+retired packages left behind by a dependency cache or branch switch. It
+preserves tracked directories, manifests, source files and symlinks. Only
+untracked directories containing exclusively `node_modules/`, `dist/` or
+`.turbo/` output trees qualify, including old package families.
+
 ## CUE and protobuf selection
 
 The validation job runs `node scripts/checks/schema-toolchain.mts` before

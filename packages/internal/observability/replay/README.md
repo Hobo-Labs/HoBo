@@ -155,7 +155,9 @@ real modules + dual fixtures).
 
 Supply a session ID, a clock returning ISO timestamps and the same ordered
 events. Set the tracker's `flushIntervalMs` to zero and explicitly flush at
-the same boundaries to reproduce chunk grouping. Debug events take their
+the same boundaries to reproduce chunk grouping. Without a session ID, each
+recording gets a random one, so sessions that start in the same millisecond
+stay separate. Debug events take their
 default timestamp on capture. Built-in stores accept the recorder's chunk
 time. The tracker drains writes in order and reports write failures from
 `flush()` and `stop()`. Supply the recorded `at` and `seq` to reproduce

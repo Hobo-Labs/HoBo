@@ -176,6 +176,18 @@ describe("tracker + dual fixtures", () => {
 		}
 	});
 
+	it("sessions started in the same millisecond get different ids", () => {
+		const fixtures = createMemoryDualFixtures();
+		const start = () =>
+			createTracker({
+				correlation: buildCorrelation({ stationId: "station:local" }),
+				store: fixtures.blobs,
+				index: fixtures.index,
+				now: () => "2026-01-01T00:00:00.000Z",
+			}).sessionId;
+		expect(start()).not.toBe(start());
+	});
+
 	it("erasing a filesystem session removes its chunks and unshared blobs", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "hobo-replay-erase-"));
 		try {

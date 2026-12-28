@@ -240,6 +240,7 @@ it("captures the supplied instant before buffering and replays identical chunk m
 		const fixtures = createMemoryDualFixtures();
 		let ms = 1_700_000_000_000;
 		const recorder = createDebugReplayRecorder({
+			sessionId: "debug-reproduced",
 			correlation: buildCorrelation({ stationId: "local" }),
 			store: fixtures.blobs,
 			index: fixtures.index,

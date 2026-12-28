@@ -1295,6 +1295,10 @@ lock stays in step with the workflow pins.
 Reusable RelayRunner workflow pins use the same full-SHA form without trailing release comments, so
 Dependabot pin-only updates do not trip `source:guard`; `test/actions-policy.test.ts` accepts both
 forms and `gh actions-lock --verify` still verifies the workflow lockfile.
+A bump of the RelayRunner relay workflow, such as v1.5.0 to v1.7.0, also changes four places that
+Dependabot does not touch: `.github/action-pins.env`, `scripts/checks/action-pin-allowlist.json`, the smoke
+template in `packages/internal/providers/ci/gh-actions/templates/`, and the three reviewed workflow digests in
+`scripts/checks/lint-actions.ts`. `pnpm run actions:lint` lists what is still on the old pin.
 The relay can route the `actions lock` job to a hobo-local runner that has no
 `gh` (the 2026-12-05 merge group for #3525 failed with `gh: command not found`),
 so the job installs the checksum-pinned `gh` 2.106.0 the main gate uses before
