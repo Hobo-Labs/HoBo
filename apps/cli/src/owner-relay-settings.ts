@@ -14,6 +14,7 @@ import type { ClientRequest } from "./mcp-store-choice.js";
 import {
 	checkOwnerSignal,
 	OwnerDeviceFailure,
+	preserveStoreReceiptFailure,
 } from "./owner-device-failure.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
 
@@ -129,7 +130,9 @@ async function retrySettingsRead(
 ) {
 	for (;;) {
 		checkOwnerSignal(signal);
-		const entries = await readSettings(setup, signal).catch(() => undefined);
+		const entries = await readSettings(setup, signal).catch(
+			preserveStoreReceiptFailure,
+		);
 		checkOwnerSignal(signal);
 		if (entries) return entries;
 		const answer = await request("elicitation/create", {
@@ -344,7 +347,9 @@ export async function recoverRelaySettings(
 	while (missing.size) {
 		await approve(request, missing, origin);
 		checkOwnerSignal(signal);
-		await setup.deposit(new Map(missing), signal).catch(() => undefined);
+		await setup
+			.deposit(new Map(missing), signal)
+			.catch(preserveStoreReceiptFailure);
 		checkOwnerSignal(signal);
 		const after = await retrySettingsRead(setup, request, signal);
 		for (const [name, value] of values) {

@@ -27,6 +27,7 @@ import {
 import {
 	checkOwnerSignal,
 	OwnerDeviceFailure,
+	preserveStoreReceiptFailure,
 } from "./owner-device-failure.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
 
@@ -97,7 +98,9 @@ export async function recoverOwnerApp(
 	let consentForKey: string | undefined;
 	for (;;) {
 		checkOwnerSignal(signal);
-		const saved = await readApp(store, signal).catch(() => undefined);
+		const saved = await readApp(store, signal).catch(
+			preserveStoreReceiptFailure,
+		);
 		if (!saved) {
 			await form(
 				"Check read access to the connected Bitwarden project. Your entries are preserved.",
@@ -408,14 +411,19 @@ export async function recoverOwnerApp(
 			)
 			.then(
 				(): DepositOutcome => ({ stored: true }),
-				(error): DepositOutcome => ({
-					stored: false,
-					refusal:
-						error instanceof Error ? storeOwnershipRefusal(error) : undefined,
-				}),
+				(error): DepositOutcome => {
+					preserveStoreReceiptFailure(error);
+					return {
+						stored: false,
+						refusal:
+							error instanceof Error ? storeOwnershipRefusal(error) : undefined,
+					};
+				},
 			);
 		checkOwnerSignal(signal);
-		const after = await readApp(store, signal).catch(() => undefined);
+		const after = await readApp(store, signal).catch(
+			preserveStoreReceiptFailure,
+		);
 		checkOwnerSignal(signal);
 		if (
 			after &&

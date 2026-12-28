@@ -1,4 +1,8 @@
-import type { OwnerStore, StoreSignOut } from "@hobo/ci";
+import {
+	type OwnerStore,
+	OwnerStoreOperationUncertainError,
+	type StoreSignOut,
+} from "@hobo/ci";
 import {
 	HOSTINGER_WEB_HOSTING_PRODUCT_ID,
 	hostingerResolverRegistry,
@@ -77,6 +81,41 @@ function signedIn(owner: OwnerStore): OwnerSignIn {
 }
 
 describe("owner store session", () => {
+	it("withholds access while another save is unconfirmed and reuses the original session when clear", async () => {
+		const port = await storeHolding({});
+		const signIn = vi.fn(
+			signedIn(ownerStoreFor({ chosen: true, id: "bitwarden", port })),
+		);
+		let pending = false;
+		const sessions = createOwnerStoreSessions({
+			signIn,
+			assertCurrent: () => {
+				if (pending) throw new OwnerStoreOperationUncertainError();
+			},
+		});
+		try {
+			await sessions.establish(CWD, "ci");
+			const original = sessions.relaySetup?.(CWD);
+			expect(original).toBeDefined();
+			pending = true;
+			expect(sessions.status(CWD, "ci").established).toBe(false);
+			expect(() => sessions.relaySetup?.(CWD)).toThrow(
+				OwnerStoreOperationUncertainError,
+			);
+			await expect(
+				original?.read("HOBO_CI_GITHUB_APP_ID"),
+			).rejects.toMatchObject({ code: "HOBO_OWNER_STORE_RECEIPT_MISSING" });
+			pending = false;
+			expect(sessions.status(CWD, "ci")).toMatchObject({
+				established: true,
+				store: "Bitwarden",
+			});
+			expect(signIn).toHaveBeenCalledOnce();
+		} finally {
+			await sessions.close();
+		}
+	});
+
 	it("restricts projection reads to the original CI session, binding and runtime keys", async () => {
 		const bitwarden = {
 			kind: "bitwarden-oidc",

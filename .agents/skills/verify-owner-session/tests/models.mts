@@ -85,6 +85,7 @@ try {
 		"host + 1 /\\ phase' = \"probe\" /\\ approved' = approved",
 	);
 	for (const outcome of [
+		"pendingReceipt",
 		"absent",
 		"wrongScope",
 		"rotated",
@@ -105,7 +106,7 @@ try {
 	recovery.mutate(
 		"RetryAll",
 		"OnlyTransient",
-		'result\' = "busy" /\\ attempts',
+		'result\' \\in {"busy","pendingReceipt"} /\\ attempts',
 		"attempts",
 	);
 	recovery.mutate(
@@ -118,6 +119,7 @@ try {
 		"NoRestartSuccess",
 		"NoExhaustion",
 		"NoLateRevocation",
+		"NoPendingRestart",
 	])
 		recovery.witness(invariant);
 
@@ -266,10 +268,14 @@ try {
 	const save = model("VercelSave");
 	save.mutate("SkipOwnership", "OwnershipFirst", "IF writable' THEN", "IF TRUE THEN");
 	save.mutate("SkipTeamCheck", "VerifiedProject", "IF approved' THEN", "IF TRUE THEN");
-	save.mutate("CountRefusal", "NoPhantomWrite", "held' = FALSE", "held' = TRUE");
+	save.mutate("CountRefusal", "NoPhantomWrite", "held' = held", "held' = TRUE");
 	save.mutate("DropHold", "KeepUncertain", "held' = ~matched'", "held' = FALSE");
 	save.mutate("DuplicateSave", "OneDispatch", "sends + 1", "sends + 2");
 	save.mutate("IgnoreReadback", "ReadBeforeSuccess", "IF matched' THEN", "IF TRUE THEN");
+	save.mutate("RepeatGrant", "ReadOnlyRecovery", '{"verify","abandon"}', '{"device","abandon"}');
+	save.mutate("AcceptMismatch", "ReadBeforeSuccess", "IF matched' /\\ ~held", "IF TRUE");
+	save.witness("NoLateReceipt");
+	save.witness("NoAbandonedSave");
 	save.witness("NoApprovedRefusal");
 	save.witness("NoUnknownSave");
 	save.witness("NoVerifiedSave");

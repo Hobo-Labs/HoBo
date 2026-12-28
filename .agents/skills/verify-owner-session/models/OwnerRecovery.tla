@@ -3,7 +3,7 @@ EXTENDS Naturals
 CONSTANT Limit
 VARIABLES phase, host, approved, attempts, result, written
 vars == <<phase, host, approved, attempts, result, written>>
-Outcomes == {"ready", "busy", "absent", "wrongScope", "rotated", "corrupt",
+Outcomes == {"ready", "busy", "pendingReceipt", "absent", "wrongScope", "rotated", "corrupt",
              "deleted", "expired", "revoked", "denied", "cancelled"}
 Phases == {"probe", "review", "restore", "connected", "readback", "stopped", "prompt", "done"}
 Init == /\ written = FALSE
@@ -15,7 +15,7 @@ Read ==
     /\ attempts' = attempts + 1
     /\ phase' = IF result' = "ready"
                 THEN IF phase = "probe" THEN "review" ELSE IF phase = "restore" THEN "connected" ELSE "done"
-                ELSE IF result' = "busy" /\ attempts < Limit - 1
+                ELSE IF result' \in {"busy","pendingReceipt"} /\ attempts < Limit - 1
                      THEN phase ELSE "stopped"
     /\ UNCHANGED <<host, approved, written>>
 Review == /\ phase = "review"
@@ -43,12 +43,13 @@ ReuseOnly == phase # "prompt"
 FreshConsent == /\ (phase \in {"probe", "review"} => approved = 0)
                 /\ (phase \in {"restore", "connected", "readback", "done"} => approved = host)
 OnlyVerified == phase \in {"review", "connected", "done"} => result = "ready"
-OnlyTransient == phase \in {"probe", "restore", "readback"} /\ attempts > 0 => result = "busy"
+OnlyTransient == phase \in {"probe", "restore", "readback"} /\ attempts > 0 => result \in {"busy","pendingReceipt"}
 BoundedReads == phase \in {"probe", "restore", "readback"} => attempts < Limit
 NoReplay == written => phase \in {"readback", "stopped", "done"}
 NoRecoveredWrite == ~(written /\ phase = "done" /\ attempts = Limit)
 Settles == <> Terminal
 NoRestartSuccess == ~(~written /\ host = 2 /\ phase = "done" /\ attempts = Limit)
 NoExhaustion == ~(phase = "stopped" /\ result = "busy" /\ attempts = Limit)
+NoPendingRestart == ~(phase = "stopped" /\ host = 2 /\ result = "pendingReceipt" /\ attempts = Limit)
 NoLateRevocation == ~(phase = "stopped" /\ approved = host /\ result = "revoked")
 =============================================================================

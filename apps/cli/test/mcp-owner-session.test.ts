@@ -1091,6 +1091,27 @@ describe("MCP owner store session", () => {
 				remote: true,
 			});
 			try {
+				const prompt = vi.fn(async () => undefined);
+				for (const host of [mcp, restarted]) {
+					const result = await host.session.storeChoice?.callTool(
+						"choose_secret_store",
+						{ cwd: home, family: "cd" },
+						{ formElicitation: true, apps: false },
+						prompt,
+					);
+					expect(result).toMatchObject({
+						isError: true,
+						structuredContent: {
+							status: "receipt-missing",
+							code: "HOBO_CD_STORE_OPERATION_UNCERTAIN",
+							action: "reconcile-store-operation",
+						},
+					});
+					expect(JSON.stringify(result)).not.toMatch(
+						/synthetic-sign-in|fixture|SYNTHETIC_SETTING|synthetic-project/,
+					);
+				}
+				expect(prompt).not.toHaveBeenCalled();
 				const afterRestart = restarted.owner.storeSettingsFor?.("cd", home);
 				if (!afterRestart) throw new Error("No restarted owner session.");
 				await expect(afterRestart.read()).rejects.toThrow(/uncertain outcome/u);
