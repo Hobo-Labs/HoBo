@@ -7,9 +7,9 @@ supplies the reference inputs. Run these commands from the repository root
 to print the default order and integration declarations and test the app.
 
 ```sh
-pnpm exec turbo run build --filter=@hobo/ci-platform-next
+pnpm exec turbo run build --filter=@hobo/ci-platform
 node apps/ci/platform/dist/cli.js
-pnpm --filter @hobo/ci-platform-next test
+pnpm --filter @hobo/ci-platform test
 ```
 
 The [Station contract test](test/contracts/defaults.pact.test.ts) compares the
