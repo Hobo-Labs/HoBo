@@ -57,11 +57,17 @@ const syncCiphers = z.object({
 	),
 });
 const savedCipher = z.object({ id: z.string(), revisionDate: z.string() });
+const createdCipher = z.object({
+	id: z.guid(),
+	revisionDate: z.iso.datetime({ offset: true }),
+});
 const signedIn = z.object({ access_token: z.string().min(1) });
 
-class UpdateRefused extends Error {}
+class WriteRefused extends Error {}
 
-interface EncryptedUpdate {
+type SyncPurpose = "read" | "confirm";
+
+interface EncryptedNote {
 	readonly name: string;
 	readonly notes: string;
 	readonly fields: readonly CipherField[];
@@ -75,7 +81,8 @@ interface Note {
 	/** Decrypt the value only when it is read. */
 	readonly value: () => string;
 	readonly fields: () => readonly CipherField[];
-	readonly matches: (update: EncryptedUpdate) => boolean;
+	readonly collectionCount: number;
+	readonly matches: (request: EncryptedNote) => boolean;
 }
 
 function createdAt(note: Pick<Note, "creationDate">): number {
@@ -125,7 +132,9 @@ export function createBitwardenVaultSecretsPort(
 		schema: z.ZodType<T>,
 		path: string,
 		init: RequestInit = {},
+		purpose: SyncPurpose = "read",
 	): Promise<T> => {
+		const write = init.method === "PUT" || init.method === "POST";
 		for (let attempt = 0; attempt < 2; attempt++) {
 			const token = bearer ?? (await signIn());
 			const headers = new Headers(init.headers);
@@ -139,15 +148,11 @@ export function createBitwardenVaultSecretsPort(
 			});
 			if (response.status === 401 && attempt === 0) {
 				bearer = undefined;
-				if (init.method !== "PUT") continue;
+				if (!write && purpose !== "confirm") continue;
 			}
-			if (
-				init.method === "PUT" &&
-				response.status >= 400 &&
-				response.status < 500
-			)
-				throw new UpdateRefused(
-					`Bitwarden refused the update (HTTP ${response.status}).`,
+			if (write && response.status >= 400 && response.status < 500)
+				throw new WriteRefused(
+					`Bitwarden refused the ${init.method === "PUT" ? "update" : "create"} (HTTP ${response.status}).`,
 				);
 			if (!response.ok)
 				throw new Error(
@@ -162,8 +167,13 @@ export function createBitwardenVaultSecretsPort(
 	const decrypt = (text: string, key: Buffer) =>
 		decryptEncString(text, key).toString("utf8");
 
-	const notes = async (): Promise<readonly Note[]> => {
-		const sync = await call(syncCiphers, "/sync?excludeDomains=true");
+	const notes = async (purpose?: SyncPurpose): Promise<readonly Note[]> => {
+		const sync = await call(
+			syncCiphers,
+			"/sync?excludeDomains=true",
+			{ redirect: "error" },
+			purpose,
+		);
 		const out: Note[] = [];
 		for (const cipher of sync.ciphers) {
 			if (
@@ -187,10 +197,11 @@ export function createBitwardenVaultSecretsPort(
 				name: decrypt(cipher.name, key),
 				revisionDate: cipher.revisionDate,
 				creationDate: cipher.creationDate ?? cipher.revisionDate,
-				matches: (update) =>
-					cipher.name === update.name &&
-					encryptedNotes === update.notes &&
-					isDeepStrictEqual(cipher.fields, update.fields),
+				collectionCount: cipher.collectionIds.length,
+				matches: (request) =>
+					cipher.name === request.name &&
+					encryptedNotes === request.notes &&
+					isDeepStrictEqual(cipher.fields, request.fields),
 				value: () =>
 					encryptedNotes === undefined ? "" : decrypt(encryptedNotes, key),
 				fields: () =>
@@ -204,10 +215,17 @@ export function createBitwardenVaultSecretsPort(
 		return out;
 	};
 
-	const named = async (name: string) =>
-		(await notes()).filter((note) => note.name === name).sort(oldestNoteFirst);
+	const named = async (name: string, purpose?: SyncPurpose) =>
+		(await notes(purpose))
+			.filter((note) => note.name === name)
+			.sort(oldestNoteFirst);
 
 	const find = async (name: string) => (await named(name))[0];
+
+	const confirmedNote = async (name: string, request: EncryptedNote) => {
+		const [current, duplicate] = await named(name, "confirm");
+		return !duplicate && current?.matches(request) ? current : undefined;
+	};
 
 	const notFound: SecretsAccessResult = {
 		status: "denied",
@@ -243,18 +261,32 @@ export function createBitwardenVaultSecretsPort(
 		reprompt: 0,
 	});
 
-	const createNote = (name: string, value: string) =>
-		call(savedCipher, "/ciphers/create", {
-			method: "POST",
-			headers: { "Content-Type": "application/json; charset=utf-8" },
-			body: JSON.stringify({
-				cipher: body(name, value, [{ type: TEXT_FIELD, ...MARK }]),
-				collectionIds: [options.collectionId],
-			}),
-		});
+	const createNote = async (name: string, value: string) => {
+		const cipher = body(name, value, [{ type: TEXT_FIELD, ...MARK }]);
+		try {
+			const saved = await call(createdCipher, "/ciphers/create", {
+				method: "POST",
+				redirect: "error",
+				headers: { "Content-Type": "application/json; charset=utf-8" },
+				body: JSON.stringify({ cipher, collectionIds: [options.collectionId] }),
+			});
+			return { saved, winner: undefined };
+		} catch (error) {
+			if (error instanceof WriteRefused) throw error;
+			const current = await confirmedNote(name, cipher);
+			if (current?.collectionCount !== 1) throw error;
+			const receipt = createdCipher.safeParse(current);
+			if (
+				!receipt.success ||
+				!(Date.parse(receipt.data.revisionDate) >= createdAt(current))
+			)
+				throw error;
+			return { saved: receipt.data, winner: current };
+		}
+	};
 
 	const create = async (name: string, value: string) => {
-		const saved = await createNote(name, value);
+		const { saved } = await createNote(name, value);
 		return { versionId: saved.revisionDate };
 	};
 
@@ -298,16 +330,14 @@ export function createBitwardenVaultSecretsPort(
 					}),
 				});
 			} catch (error) {
-				if (error instanceof UpdateRefused) throw error;
-				const [current, duplicate] = await named(name);
+				if (error instanceof WriteRefused) throw error;
+				const current = await confirmedNote(name, update);
 				if (
 					!current ||
-					duplicate ||
 					current.id !== existing.id ||
 					!(
 						Date.parse(current.revisionDate) > Date.parse(existing.revisionDate)
-					) ||
-					!current.matches(update)
+					)
 				)
 					throw error;
 				return { versionId: current.revisionDate };
@@ -347,8 +377,8 @@ export function createBitwardenVaultSecretsPort(
 		},
 		async createOnly(name, value) {
 			if ((await find(name)) !== undefined) return { created: false };
-			const saved = await createNote(name, value);
-			const winner = await find(name);
+			const { saved, winner: confirmed } = await createNote(name, value);
+			const winner = confirmed ?? (await find(name));
 			if (winner === undefined)
 				throw new Error("The Bitwarden server did not list the created note.");
 			if (winner.id === saved.id)

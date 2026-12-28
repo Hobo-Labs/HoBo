@@ -11,7 +11,25 @@ import {
 	createBitwardenVaultSecretsPort,
 	oldestNoteFirst,
 } from "../src/bitwarden-vault-port.js";
-import { API_KEY, fakeBitwarden, ORG_ID } from "./support/fake-bitwarden.js";
+import {
+	API_KEY,
+	fakeBitwarden,
+	ORG_ID,
+	OTHER_ORG_ID,
+} from "./support/fake-bitwarden.js";
+
+const server = fakeBitwarden();
+const options = {
+	endpoints: bitwardenEndpoints("us"),
+	apiKey: parseBitwardenApiKey(API_KEY.clientId, API_KEY.clientSecret),
+	deviceId: parseBitwardenDeviceId("8d0f3c2e-1b4a-4c5d-9e6f-7a8b9c0d1e2f"),
+	organizationId: parseBitwardenId("organization", ORG_ID),
+	collectionId: parseBitwardenId(
+		"collection",
+		"88888888-8888-4888-8888-888888888888",
+	),
+	organizationKey: server.orgKey,
+};
 
 it("orders notes the same whatever order the server lists them in, even with an unreadable date", () => {
 	const notes = [
@@ -35,8 +53,118 @@ it("orders notes the same whatever order the server lists them in, even with an 
 	for (const order of orders) expect(order).toEqual(["c", "a", "b"]);
 });
 
+it.each(["put", "createOnly"] as const)(
+	"%s confirms a lost create response only from one exact Bitwarden note, without replay or cleanup",
+	async (operation) => {
+		for (const mode of [
+			"committed",
+			"server error",
+			"truncated reply",
+			"uncommitted",
+			"same plaintext",
+			"re-encrypted name",
+			"re-encrypted marker",
+			"ownership removed",
+			"duplicate",
+			"competing note",
+			"deleted",
+			"wrong type",
+			"wrong organization",
+			"wrong collection",
+			"extra collection",
+			"invalid revision",
+			"stale revision",
+			"invalid id",
+			"read failed",
+			"read refused",
+			"refused",
+		]) {
+			server.ciphers.length = 0;
+			const calls: string[] = [];
+			let redirect: RequestRedirect | undefined;
+			const port = createBitwardenVaultSecretsPort({
+				...options,
+				fetch: async (input, init) => {
+					const path = new URL(String(input)).pathname;
+					if (path === "/ciphers/create" || calls.length > 0)
+						calls.push(`${init?.method ?? "GET"} ${path}`);
+					if (path !== "/ciphers/create") {
+						if (mode === "read failed" && calls.length)
+							throw new Error("offline");
+						if (mode === "read refused" && calls.length)
+							return new Response(null, { status: 401 });
+						if (mode === "deleted" && calls.length)
+							return Response.json({
+								ciphers: server.ciphers.map((note) => ({
+									...note,
+									deletedDate: note.revisionDate,
+								})),
+							});
+						return server.fetch(input, init);
+					}
+					redirect = init?.redirect;
+					if (mode === "refused") return new Response(null, { status: 401 });
+					if (mode === "uncommitted") throw new TypeError("connection lost");
+					await server.fetch(input, init);
+					const note = server.ciphers[0];
+					if (!note) throw new Error("missing fixture");
+					if (mode === "server error")
+						return new Response(null, { status: 503 });
+					if (mode === "truncated reply") return new Response("{");
+					if (mode === "same plaintext")
+						note.notes = encryptEncString("original", server.orgKey);
+					if (mode === "re-encrypted name")
+						note.name = encryptEncString("SETTING", server.orgKey);
+					if (mode === "re-encrypted marker" && note.fields?.[0])
+						note.fields[0].value = encryptEncString("hobo", server.orgKey);
+					if (mode === "ownership removed") note.fields = null;
+					if (mode === "duplicate")
+						server.ciphers.push({ ...note, id: OTHER_ORG_ID });
+					if (mode === "competing note")
+						server.ciphers.push({
+							...note,
+							id: OTHER_ORG_ID,
+							notes: encryptEncString("other", server.orgKey),
+						});
+					if (mode === "wrong type") note.type = 1;
+					if (mode === "wrong organization") note.organizationId = OTHER_ORG_ID;
+					if (mode === "wrong collection") note.collectionIds = [OTHER_ORG_ID];
+					if (mode === "extra collection")
+						note.collectionIds.push(OTHER_ORG_ID);
+					if (mode === "invalid revision") note.revisionDate = "not a date";
+					if (mode === "stale revision")
+						note.revisionDate = new Date(
+							Date.parse(note.creationDate) - 1,
+						).toISOString();
+					if (mode === "invalid id") note.id = "";
+					throw new TypeError("connection lost");
+				},
+			});
+			const write = port[operation];
+			if (!write) throw new Error("missing write operation");
+			const result = write("SETTING", "original");
+			if (["committed", "server error", "truncated reply"].includes(mode)) {
+				const saved = await result;
+				const versionId = server.ciphers[0]?.revisionDate;
+				expect(saved, mode).toEqual(
+					operation === "createOnly"
+						? { created: true, versionId }
+						: { versionId },
+				);
+			} else {
+				await expect(result, mode).rejects.toThrow();
+			}
+			expect(redirect, mode).toBe("error");
+			expect(calls, mode).toEqual(
+				mode === "refused"
+					? ["POST /ciphers/create"]
+					: ["POST /ciphers/create", "GET /sync"],
+			);
+		}
+	},
+);
+
 it("confirms only the exact Bitwarden update after a lost response without replaying it", async () => {
-	const server = fakeBitwarden();
 	for (const mode of [
 		"committed",
 		"uncommitted",
@@ -55,15 +183,7 @@ it("confirms only the exact Bitwarden update after a lost response without repla
 		let updates = 0;
 		let confirmations = 0;
 		const port = createBitwardenVaultSecretsPort({
-			endpoints: bitwardenEndpoints("us"),
-			apiKey: parseBitwardenApiKey(API_KEY.clientId, API_KEY.clientSecret),
-			deviceId: parseBitwardenDeviceId("8d0f3c2e-1b4a-4c5d-9e6f-7a8b9c0d1e2f"),
-			organizationId: parseBitwardenId("organization", ORG_ID),
-			collectionId: parseBitwardenId(
-				"collection",
-				"88888888-8888-4888-8888-888888888888",
-			),
-			organizationKey: server.orgKey,
+			...options,
 			fetch: async (input, init) => {
 				if (init?.method !== "PUT") {
 					if (updates) confirmations++;
