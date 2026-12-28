@@ -1,0 +1,14 @@
+{
+  "id": "workstation",
+  "version": "1.0.0",
+  "name": "HoBo build and Python tools",
+  "installsAfter": [
+    "ghcr.io/devcontainers/features/github-cli",
+    "ghcr.io/devcontainers/features/docker-in-docker"
+  ],
+  "containerEnv": {
+    "PIPX_HOME": "/usr/local/py-utils",
+    "PIPX_BIN_DIR": "/usr/local/py-utils/bin",
+    "PATH": "/usr/local/py-utils/bin:${PATH}"
+  }
+}

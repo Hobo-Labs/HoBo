@@ -141,11 +141,13 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 
 ## Devcontainer
 
-The [Dockerfile](../../.devcontainer/Dockerfile) starts with digest-pinned Python 3.12 slim and copies Node 24 and npm from a pinned Debian slim image. It installs system packages and checksum-verified mise in the same layer. This limits full filesystem copies on Docker hosts using the VFS storage driver. Python feature 1.8.2 installs pipx tools against the existing interpreter with `version` set to `none`. Keep the [feature lockfile](../../.devcontainer/devcontainer-lock.json) in sync when upgrading.
+The [Dockerfile](../../.devcontainer/Dockerfile) starts with digest-pinned Python 3.12 slim. The base includes checksum-verified mise. The [local workstation feature](../../.devcontainer/features/workstation/install.sh) installs the compiler, Actions runner libraries and isolated pipx tools with uv after GitHub CLI and Docker. This order keeps large packages out of the intermediate filesystem copies on VFS. Keep the [feature lockfile](../../.devcontainer/devcontainer-lock.json) in sync with the registry features.
+
+Node 24 and npm come from the project mise install during creation. Allow the lifecycle hooks to finish before using Node or running the smoke test. A Docker volume scoped to the devcontainer ID retains `/home/node/.local`, including mise installs, Python user packages, the uv cache and agent tools. Change the volume's platform suffix when changing the distribution or Python ABI. Delete only this container's tools volume when you want to discard these installs and any other user data stored there.
 
 The devcontainer and Cursor images accept an optional `proxy_ca` build secret for installer downloads. When the host sets `CODEX_PROXY_CERT`, the devcontainer also trusts that public certificate during feature installation and at runtime. Keep that image local and rebuild without cache when the certificate changes.
 
-- **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
+- **postCreate** runs [bootstrap](../../scripts/dev/bootstrap.sh) and a frozen, prefer-offline install alongside Headroom setup. It then builds the CI tools in parallel with agent setup and waits for both. Working SkillOpt commands are reused unless you set `SKILLOPT_SPEC`.
 - The act download honors the Node environment proxy settings. Set `NODE_USE_ENV_PROXY=0` to connect directly.
 - **postStart** runs [Git setup](#git-performance) on each restart, including existing workspaces.
 - pnpm stores packages in `.tools/pnpm-store` so the store and workspace can share files through hard links.
@@ -164,6 +166,13 @@ devcontainer exec --workspace-folder . bash .devcontainer/verify.sh
 For a cold benchmark use a clean builder, then repeat the build to measure cache reuse. Sample `df -B1` on the Docker data filesystem once a second and subtract the initial used space from the peak. The final image size alone excludes temporary layers and build cache.
 
 The privileged Docker-in-Docker feature starts its own daemon. Docker uses classic storage driver selection so it can fall back to VFS on hosts that reject nested overlay mounts. The smoke test runs as `node`, checks the toolchain, then builds and runs a child image from scratch without pulling a test image.
+
+### Reusing workstation caches
+
+- Prefer a linked Git worktree for another branch in the same trusted repository. Turbo shares the existing local cache between worktrees by default. Run `pnpm install --frozen-lockfile --prefer-offline` in the new worktree and keep the default Turbo cache directory. Verify reuse with the `Cached` count from `pnpm exec turbo run build --filter=@hobo/ci-gh-actions`.
+- pnpm needs a compatible filesystem and file permissions to hard-link packages. Check the install output for hard links versus copies, especially when seeding from a host with a different umask. Use one `du` invocation for the store and `node_modules` to avoid counting linked files twice.
+- Local commands using the pinned Node wrapper, including the pre-commit hook, reuse bytecode under `node_modules/.cache/node-compile-cache`. Existing `NODE_COMPILE_CACHE` paths take precedence. Set `NODE_DISABLE_COMPILE_CACHE=1` when profiling without bytecode reuse.
+- To benchmark a rebuild, time `devcontainer up --workspace-folder . --remove-existing-container` in a disposable checkout. This replaces the running container. Compare with starting the same stopped container and with an empty builder, empty tools volume and fresh checkout. Keep the checkout, pnpm store and Docker data on the measured filesystem.
 
 ## Cursor Cloud / Codex / Claude remote
 

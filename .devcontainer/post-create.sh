@@ -6,13 +6,28 @@ cd "$(dirname "$0")/.."
 export PATH="${HOME}/.local/bin:${PATH}"
 bash scripts/dev/bootstrap.sh
 
-eval "$(mise activate bash)" 2>/dev/null || true
+tool_paths=$(mise bin-paths | paste -sd: -)
+export PATH="$tool_paths:$PATH"
 
 mkdir -p .tools/ci
-pnpm install --frozen-lockfile --config.confirmModulesPurge=false
-pnpm exec turbo run build --filter=@hobo/ci-gh-actions --concurrency=100%
-NODE_USE_ENV_PROXY="${NODE_USE_ENV_PROXY:-1}" node packages/internal/providers/ci/gh-actions/scripts/act-install.ts --directory .tools/ci
-if ! uv --version >/dev/null 2>&1 && uv_version=$(mise latest --installed uv 2>/dev/null) && [[ -n "$uv_version" ]]; then
-  export MISE_UV_VERSION="$uv_version"
+pnpm install --prefer-offline --frozen-lockfile --config.confirmModulesPurge=false &
+install_pid=$!
+if ! command -v headroom >/dev/null; then
+  uv tool install --python /usr/local/bin/python3 'headroom-ai[mcp]' ||
+    echo "Deferring Headroom to the common agent installer" >&2
 fi
-bash scripts/agent/setup-tools.sh --common-only --no-gbrain
+wait "$install_pid"
+(
+  node_modules/.bin/turbo run build --filter=@hobo/ci-gh-actions --concurrency=100%
+  NODE_USE_ENV_PROXY="${NODE_USE_ENV_PROXY:-1}" node packages/internal/providers/ci/gh-actions/scripts/act-install.ts --directory .tools/ci
+) &
+build_pid=$!
+tools=(--common-only --no-gbrain)
+if [[ -z "${SKILLOPT_SPEC:-}" ]] && skillopt-train --help >/dev/null 2>&1 && skillopt-sleep --help >/dev/null 2>&1; then
+  tools+=(--no-skillopt)
+fi
+tools_status=0
+PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 \
+  bash scripts/agent/setup-tools.sh "${tools[@]}" || tools_status=$?
+wait "$build_pid"
+exit "$tools_status"
