@@ -23,6 +23,7 @@ import {
 	REPLAY_FLAG_KEY,
 } from "./policy.js";
 import { assertNoSensitivePlaintext, maskRrwebEvents } from "./privacy.js";
+import { newSessionId } from "./session-id.js";
 import { createMemoryDualFixtures, type DualFixtureStore } from "./storage.js";
 import {
 	defaultPrivacyPolicy,
@@ -260,7 +261,10 @@ export function wrapBindleWebHandler(
 		if (!contentType.includes("text/html")) return response;
 
 		const html = await response.text();
-		const sessionId = `sess-${options.bindleName}-${options.resourceName}-${Date.now().toString(36)}`;
+		const sessionId = newSessionId(
+			`sess-${options.bindleName}-${options.resourceName}`,
+			Date.now(),
+		);
 		const bootstrap: BrowserBootstrapConfig = {
 			sessionId,
 			stationId,

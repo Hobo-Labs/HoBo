@@ -264,7 +264,7 @@ describe("S07 error catalog: the page", () => {
 	it("--check fails on a stale page and passes after writing it", () => {
 		const root = mkdtempSync(join(tmpdir(), "error-catalog-"));
 		try {
-			const source = join(root, "apps/cli/src/ci-x.ts");
+			const source = join(root, "apps/ci/platform/src/ci-x.ts");
 			mkdirSync(dirname(source), { recursive: true });
 			writeFileSync(
 				source,

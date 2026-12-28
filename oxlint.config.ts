@@ -161,8 +161,8 @@ export default defineConfig({
 				"packages/internal/*/*/src/host/**/*.ts",
 				"packages/internal/providers/*/*/src/domain/**/*.ts",
 				"packages/internal/providers/*/*/src/host/**/*.ts",
-				"apps/*/src/domain/**/*.ts",
-				"apps/*/src/host/**/*.ts",
+				"apps/**/src/domain/**/*.ts",
+				"apps/**/src/host/**/*.ts",
 				"packages/internal/ci/core/src/cluster/**/*.ts",
 				"packages/internal/providers/iac/alchemy/src/**/*.ts",
 			],
@@ -189,7 +189,7 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**/src/**", "apps/*/src/**", "tools/*/src/**"],
+			files: ["packages/**/src/**", "apps/**/src/**", "tools/*/src/**"],
 			jsPlugins: [
 				{
 					name: "anti-slop-hobo",

@@ -9,6 +9,11 @@ import {
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import ts from "typescript";
+import {
+	expandWorkspaceGlob,
+	readWorkspaceGlobs,
+	workspaceSlotFor,
+} from "../lib/workspace-packages.mts";
 
 // public-contract: where the generated catalog page lives.
 export const CATALOG_PATH = "docs/ci/errors.md";
@@ -30,64 +35,32 @@ type Draft = { files: Set<string>; messages: string[]; remediations: string[] };
 
 type Parsed = Readonly<{ path: string; file: ts.SourceFile }>;
 
-const CATALOG_SOURCE_DEPTH: ReadonlyMap<string, number> = new Map([
-	["packages/internal", 4],
-	["apps", 2],
-	["tools", 2],
-]);
-
-const PROVIDERS_FAMILY = "providers";
-
-function catalogDepth(segments: readonly string[]): number | undefined {
-	const parent =
-		segments[0] === "packages" ? segments.slice(0, 2).join("/") : segments[0];
-	const depth = CATALOG_SOURCE_DEPTH.get(parent ?? "");
-	return depth !== undefined &&
-		segments[0] === "packages" &&
-		segments[2] === PROVIDERS_FAMILY
-		? depth + 1
-		: depth;
-}
+const catalogGlobs = readWorkspaceGlobs().filter((glob) =>
+	/^(?:packages\/internal|apps|tools)\//u.test(glob),
+);
 
 export function isCatalogSource(path: string): boolean {
-	const segments = path.split("/");
-	const name = segments.at(-1) ?? "";
-	const depth = catalogDepth(segments);
+	if (!path.endsWith(".ts") || path.endsWith(".d.ts")) return false;
+	const owner = workspaceSlotFor(path, catalogGlobs);
 	return (
-		depth !== undefined &&
-		segments.length > depth + 1 &&
-		segments[depth] === "src" &&
-		segments.every(
-			(segment) =>
-				segment !== "node_modules" && !segment.startsWith("_generated"),
-		) &&
-		name.endsWith(".ts") &&
-		!name.endsWith(".d.ts")
+		owner !== undefined &&
+		path.startsWith(`${owner}/src/`) &&
+		path
+			.split("/")
+			.every(
+				(segment) =>
+					segment !== "node_modules" && !segment.startsWith("_generated"),
+			)
 	);
 }
 
 function packageSourceRoots(root: string): string[] {
-	const childDirectories = (directory: string): string[] =>
-		existsSync(directory)
-			? readdirSync(directory, { withFileTypes: true })
-					.filter((entry) => entry.isDirectory())
-					.map((entry) => join(directory, entry.name))
-					.sort()
-			: [];
-	return [...CATALOG_SOURCE_DEPTH].flatMap(([parent, depth]) => {
-		let directories = [join(root, parent)];
-		for (let level = parent.split("/").length; level < depth; level++)
-			directories = directories.flatMap((directory) =>
-				parent === "packages/internal" &&
-				level === 3 &&
-				directory === join(root, parent, PROVIDERS_FAMILY)
-					? childDirectories(directory).flatMap(childDirectories)
-					: childDirectories(directory),
-			);
-		return directories
-			.map((directory) => join(directory, "src"))
-			.filter((src) => existsSync(src));
-	});
+	const directories = new Set(
+		catalogGlobs.flatMap((glob) => expandWorkspaceGlob(glob, root)),
+	);
+	return [...directories]
+		.map((dir) => join(root, dir, "src"))
+		.filter((src) => existsSync(src));
 }
 
 export function readSources(root: string): ReadonlyMap<string, string> {
