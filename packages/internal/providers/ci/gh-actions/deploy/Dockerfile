@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.19
 # The release build records the resolved digest; operators should publish and deploy by digest.
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ARG PNPM_VERSION=12.30.1
 ARG TURBO_VERSION=2.11.16
 ENV CI=1 TURBO_TELEMETRY_DISABLED=1
@@ -123,7 +123,7 @@ for (const injected of readdirSync(store)) {
 publish(workspaceDirs.get("@hobo/ci-gh-actions"), "/out");
 EOF
 
-FROM node:26-bookworm-slim@sha256:5df79989ed685e09f0a98019db4cebfb22fb9df1a53c0161664a011f7ff6b0f1 AS runtime
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS runtime
 ENV NODE_ENV=production
 RUN command -v flock \
     && mkdir -p /var/lib/hobo-ci/git \
