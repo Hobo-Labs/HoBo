@@ -25,6 +25,10 @@
 			"types": "./cli/dist/config/relay.d.ts",
 			"default": "./cli/dist/config/relay.js"
 		},
+		"./hand-off-audit": {
+			"types": "./cli/dist/hand-off-audit.d.ts",
+			"default": "./cli/dist/hand-off-audit.js"
+		},
 		"./owner-store-errors": {
 			"types": "./cli/dist/owner-store-errors.d.ts",
 			"default": "./cli/dist/owner-store-errors.js"

@@ -148,7 +148,7 @@ describe("the root package's #hobo imports", () => {
 		for (const [specifier, target] of imports) {
 			const { dir } = owner(specifier);
 			const subpath = specifier.split("/").slice(2).join("/");
-			if (target.startsWith(`${dir}/dist/`)) {
+			if (target.startsWith(`${dir}/`) && target.includes("/dist/")) {
 				assert.equal(target, builtEntry(dir, subpath), specifier);
 				continue;
 			}
