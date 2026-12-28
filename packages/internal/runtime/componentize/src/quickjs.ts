@@ -6,15 +6,15 @@ import { pinSnapshotInputs, type SnapshotInputs } from "./snapshot-inputs.js";
 const QUICKJS_SPECIFIER = "componentize-qjs";
 const WASM_HEADER = Buffer.from("0061736d01000000", "hex");
 
-export const QUICKJS_ENGINE = "componentize-qjs@0.6.2";
+export const QUICKJS_ENGINE = "componentize-qjs@0.7.0";
 
 const LINUX_RUNTIME = {
-	byteLength: 947_227,
-	sha256: "89d21588d64a3aac92456e10e9e877a89545a20046d3f337d2cc9a99cefd79c9",
+	byteLength: 971_096,
+	sha256: "ca5dc6bb93563ab64d88f387fe9b6301a5d827ceff2e3015461afde64b7629f2",
 };
 const WINDOWS_RUNTIME = {
-	byteLength: 947_431,
-	sha256: "6a188bb2962dad40aade06dfc6797f81363185e7252f13dea5714be9d55c81c8",
+	byteLength: 971_315,
+	sha256: "f576b09fc2a0637d2c722bef2fe3da75a4ec621345cb078ace490c8c77923572",
 };
 const EMBEDDED_SYNC_SIZE_RUNTIMES = new Map([
 	["linux-x64", LINUX_RUNTIME],
@@ -24,17 +24,17 @@ const EMBEDDED_SYNC_SIZE_RUNTIMES = new Map([
 	[
 		"darwin-arm64",
 		{
-			byteLength: 947_160,
+			byteLength: 971_125,
 			sha256:
-				"b96a6b4b11c32cbe858c7f792ce74355b467f9b5fc344b3e70b17f11d0b71e39",
+				"6a6e86838dcadf9d51581ea32b6f89f8dbe6e6cc3a3986634187717806b8d4d6",
 		},
 	],
 	[
 		"darwin-x64",
 		{
-			byteLength: 947_160,
+			byteLength: 971_131,
 			sha256:
-				"9a1c0e116289f11d8864368ba4e02a49ae69e6a6819330149b7ed3b5256adb02",
+				"1f362ad726a120984f6e630f5eee8171ab859d3f8404e48ff65c96bd1fdd05fa",
 		},
 	],
 ]);

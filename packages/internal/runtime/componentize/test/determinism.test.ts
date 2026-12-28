@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -12,6 +13,12 @@ import {
 } from "../src/index.js";
 
 const HELLO_BINDLE_ROOT = new URL("./fixtures/hello-bindle", import.meta.url);
+const GOLDEN = JSON.parse(
+	readFileSync(
+		new URL("./fixtures/hello-bindle.digest.json", import.meta.url),
+		"utf8",
+	),
+) as { readonly digest: string; readonly sourceDateEpoch: string };
 
 describe("@hobo/runtime-componentize hello-bindle", () => {
 	it("builds a wasm component artifact and OCI descriptor", async () => {
@@ -49,7 +56,16 @@ describe("@hobo/runtime-componentize hello-bindle", () => {
 		expect(second.component.digest).toBe(first.component.digest);
 		expect(second.component.bytes).toEqual(first.component.bytes);
 		expect(first.ciMatrix).toEqual(DEFAULT_CI_MATRIX);
-		expect(first.ciMatrix.toolchain.componentizeJs).toBe("0.25.0");
+		expect(first.ciMatrix.toolchain).toEqual(PINNED_TOOLCHAIN);
+	});
+
+	it("matches the recorded digest for the pinned toolchain", async () => {
+		const result = await componentizeHelloBindle({
+			sourceRoot: HELLO_BINDLE_ROOT,
+			sourceDateEpoch: GOLDEN.sourceDateEpoch,
+		});
+
+		expect(result.component.digest).toBe(GOLDEN.digest);
 	});
 
 	it("runs wasmtime-shaped smoke for health export", async () => {
@@ -76,7 +92,7 @@ describe("@hobo/runtime-componentize hello-bindle", () => {
 				toolchain: { ...PINNED_TOOLCHAIN, jco: "1.42.1" },
 			}),
 		).rejects.toThrow(
-			/componentize\.toolchain_skew: jco expected 1\.43\.0 got 1\.42\.1/,
+			`componentize.toolchain_skew: jco expected ${PINNED_TOOLCHAIN.jco} got 1.42.1`,
 		);
 	});
 });

@@ -51,8 +51,8 @@ retains capacity for dispatched work until it actually settles, including after 
 timeout. A `delivery-exhausted` rejection means at least one message reached its delivery-attempt limit and requires reconciliation; it must not be reported as an empty queue. Queue limits can report unavailable without inventing a capability profile. This interface
 does not itself implement a queue or provision a provider resource.
 
-Native async components can be built with `componentize-qjs@0.6.2` and
-transpiled with `@bytecodealliance/jco-transpile@0.25.0`. JSPI supplies the
+Native async components can be built with `componentize-qjs@0.7.0` and
+transpiled with `@bytecodealliance/jco-transpile@0.26.0`. JSPI supplies the
 suspension mechanism for the JavaScript host; the component ABI remains native
 async. A host must independently authorize its component and messaging binding.
 The test components stub WASI imports; applications needing WASI must provide
@@ -105,7 +105,7 @@ TypeScript loader, which it finds with `repoPath` from `@hobo/repo-root`.
 1. Vendored WIT lives under `wit/deps/` and the aggregate under `wit/hobo-sdk.wit`.
 2. `wit-lock.json` records each pin as `namespace:package/interface@semver@stability` plus `sha256:` digest.
 3. `verifyVendoredWit` fails closed on digest mismatch before any pin can be used.
-4. jco `@bytecodealliance/jco@1.43.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
+4. jco `@bytecodealliance/jco@1.44.0` is the canonical TS binding generator; `wit-bindgen-cli@0.58.0` is compatibility-smoke only.
 5. `wit:gen` loads jco once for all worlds and normalizes declarations in memory before replacing the output tree. A relative `outDir` resolves against the caller's working directory. The drift check compares the full file list and contents without writing a second tree.
 6. The component round trip uses the pinned jco-transpile Wasm tools to embed the SDK world, create a component and extract its WIT in memory. Both paths pass file names directly to library APIs so a leading dash cannot become a CLI flag.
 
