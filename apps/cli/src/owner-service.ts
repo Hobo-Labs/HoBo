@@ -126,7 +126,7 @@ export async function startOwnerService(
 				}
 			},
 		});
-		const pair = async (options: HostedPairing) => {
+		const startPairing = async (options: HostedPairing, connect: boolean) => {
 			if (connection || pairing || lifetime.signal.aborted)
 				throw new OwnerDeviceFailure("HOBO_OWNER_HOST_UNAVAILABLE");
 			if (!productionOrigin)
@@ -147,10 +147,15 @@ export async function startOwnerService(
 								"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
 							);
 						});
-					return runHostedOwnerDevice(owner, projectDir, {
-						...options,
-						signal,
-					});
+					return runHostedOwnerDevice(
+						owner,
+						projectDir,
+						{
+							...options,
+							signal,
+						},
+						connect,
+					);
 				},
 			);
 			pairing = task;
@@ -169,7 +174,10 @@ export async function startOwnerService(
 			await owner.close();
 			output.end();
 		};
-		return Object.assign(shutdown, { pair });
+		return Object.assign(shutdown, {
+			pair: (options: HostedPairing) => startPairing(options, false),
+			connectAndPair: (options: HostedPairing) => startPairing(options, true),
+		});
 	} catch (error) {
 		await owner.close();
 		throw error;

@@ -97,6 +97,17 @@ Only the service's canonical checkout, verified revision and existing
 Bitwarden connection are eligible. The host can recover a newly saved
 connection without restarting. Pairing still requires explicit approval.
 
+For first use on an empty, trusted owner host, the launcher can explicitly
+call `service.connectAndPair(options)` instead. Use the same private HTTPS
+transport and pinned release. This operation refuses a configured locator,
+saved selection or active reader. It will not replace or repair one.
+The browser first asks permission to remember Bitwarden. The private
+store chooser offers Bitwarden alone. HoBo seals the selection on this host
+and closes the temporary setup session. Only the bound reader can reopen
+the selection and proceed to a separate release review. If deployment is
+declined, the approved store connection remains available for `service.pair`.
+A restart still needs a valid session and a matching deployment grant.
+
 Close the local MCP control client before pairing. Pairing and MCP control
 are exclusive while the workload reader remains available. Cancelling the
 request releases the control channel and retains the owner session. Call
