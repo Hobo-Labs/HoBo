@@ -253,10 +253,19 @@ stable version.
 The rollout waits during a trial. If the split is still not restored one
 progress deadline after the trial's own deadline, the rollout rolls back.
 
-**To stop a trial early**, run `hobo cd abort <promotion-id>`. The rollout
-rolls back and the trial ends as `superseded`. If the return to 5% was already
-requested, the rollback first waits up to a minute for it to land, then removes
-the candidate again. Until then the candidate has 0%.
+**To stop a trial early**, use the same journal and Yard module as the CD
+host. Run `hobo cd status --yard ./hobo.yards.ts` and find the active
+promotion ID beside the staging Camp under **Environments**. Replace the
+example ID and give a reason for the stop.
+
+```sh
+hobo cd abort promo_0123456789abcdef01234567 --reason "Stop canary drill" --yard ./hobo.yards.ts
+```
+
+Keep the CD host running if the command reports `HOBO_CD_PROMOTION_ABORTING`.
+If the return to 5% was already requested, rollback waits up to a minute for
+it to land, then removes the candidate again. Check that the trial ends as
+`superseded` and that the Station routes all requests to the previous build.
 
 **When `canary-trial:<camp>` is unhealthy**, read its detail. `escalated` and
 `halted` need a person to compare the Station's active plan with the rollout
