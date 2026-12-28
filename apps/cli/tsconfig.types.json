@@ -42,6 +42,7 @@
 		"test/live-cloudflare-steering.test.ts",
 		"test/resolver-iac-provider.test.ts",
 		"test/credentials-opensesame.test.ts",
-		"test/opensesame-aws-sts.test.ts"
+		"test/opensesame-aws-sts.test.ts",
+		"test/typescript-module-import.test.ts"
 	]
 }
