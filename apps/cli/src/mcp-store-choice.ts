@@ -7,10 +7,10 @@ import {
 	parseHttpsOrigin,
 	parseOnePasswordVaultId,
 	SettingParseError,
+	StoreOperationUncertainError,
 } from "@hobo/ci";
 import { appOnlyTool, FormGrant, type McpToolDefinition } from "@hobo/mcp";
 import { z } from "zod";
-
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 import {
 	STORE_OWNER_ENTRIES_DESCRIPTION,
@@ -24,6 +24,7 @@ import {
 	RELAY_LOGIN_TOOL,
 	type RelayLoginTool,
 } from "./mcp-relay-login.js";
+import { missingReceiptMessage } from "./owner-device-failure.js";
 import type {
 	OwnerSessionState,
 	OwnerStoreSessions,
@@ -498,7 +499,8 @@ export function createStoreChoiceApp(
 				return undefined;
 			locator.assertCurrent();
 			return locator;
-		} catch {
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
 			return undefined;
 		}
 	};
@@ -569,6 +571,7 @@ export function createStoreChoiceApp(
 			options.sessions?.invalidate?.(ticket.cwd, ticket.family);
 			revisions.set(ticket.key, ticket.revision + 1);
 		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
 			if (error instanceof OwnerWriteGuardUnavailableError)
 				return result(
 					"Store changes are unavailable on this HoBo host. Existing connections can still be used read-only. Check the host's storage and permissions, or use a supported host.",
@@ -593,7 +596,8 @@ export function createStoreChoiceApp(
 				),
 				...settings,
 			});
-		} catch {
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) throw error;
 			return NOT_SAVED;
 		}
 		return establish(ticket.cwd, ticket.family, true);
@@ -698,7 +702,7 @@ export function createStoreChoiceApp(
 		return [choose, submitChoice.definition];
 	};
 
-	return {
+	const app: StoreChoiceApp = {
 		handles: (tool) => STORE_CHOICE_TOOL_NAMES.includes(tool),
 		tools(support) {
 			const owned = locatorFor !== undefined;
@@ -774,7 +778,8 @@ export function createStoreChoiceApp(
 				try {
 					const reused = await options.reuse(cwd, family);
 					if (reused) return sessionResult(reused, family);
-				} catch {
+				} catch (error) {
+					if (error instanceof StoreOperationUncertainError) throw error;
 					return stale();
 				}
 			}
@@ -795,7 +800,8 @@ export function createStoreChoiceApp(
 				let saved: StoreChoice["store"] | undefined;
 				try {
 					saved = await savedChoice(locator);
-				} catch {
+				} catch (error) {
+					if (error instanceof StoreOperationUncertainError) throw error;
 					return NOT_SAVED;
 				}
 				if (saved !== undefined) {
@@ -836,6 +842,29 @@ export function createStoreChoiceApp(
 				};
 			}
 			return UNAVAILABLE;
+		},
+	};
+
+	return {
+		...app,
+		async callTool(tool, args, support, request) {
+			try {
+				return await app.callTool(tool, args, support, request);
+			} catch (error) {
+				if (!(error instanceof StoreOperationUncertainError)) throw error;
+				return result(
+					missingReceiptMessage,
+					{
+						status: "receipt-missing",
+						code:
+							familyOf(args) === "ci"
+								? "HOBO_CI_STORE_OPERATION_UNCERTAIN"
+								: "HOBO_CD_STORE_OPERATION_UNCERTAIN",
+						action: "reconcile-store-operation",
+					},
+					true,
+				);
+			}
 		},
 	};
 }

@@ -17,14 +17,16 @@ Use only a trusted checkout. The runner executes generated page code, TypeScript
 
 | Model | Property | Bound |
 | --- | --- | --- |
-| VercelSave | A replacement needs store ownership and project approval. A refusal before dispatch leaves no pending write. A missing or conflicting receipt keeps the write on hold. | One device grant, one entry and one dispatch |
+| VercelSave | A replacement needs store ownership and project approval. A refusal before dispatch leaves no pending write. A missing or conflicting provider receipt keeps the write on hold. After a completed write loses its outer reply, only matching readback and verified project access can finish the operation. Rechecks cannot restart device approval. | One device grant, one entry and one dispatch |
 | RelayAccess | An owner-directed retry checks the saved relay token and policy. Changed scope or removed entries prevent writes. Pending values require approval after successful verification. A corrected account with no pending values requires no write. | One connected store, one installation and a Boolean for missing settings |
-| OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. | Two hosts, three attempts per read, 144 states |
+| OwnerRecovery | Reuse-only cannot request credentials. Each host requires fresh approval. A missing, invalid, deleted, expired or revoked selection stops recovery. Only transient reads repeat. | Two hosts, three attempts per read, 230 states |
 | OwnerExchange | Each sequence-zero exchange makes at most three HTTP attempts. A second submission of the same ciphertext requires an initial transport failure followed by a refused lookup. Two refusals end that exchange. Later actions are sent once. | One packet, 24 states |
-| OwnerRecovery with write verification | After one approved write, a transient readback can retry without returning to the write step. | 68 additional states, 212 total including the 144 above |
+| OwnerRecovery with write verification | After one approved write, a transient readback can retry without returning to the write step. | Included in the 230 states above |
 | OwnerHandoff | A reply can be recovered only by its current peer with the same body before expiry or a later packet. Resume rotates the ticket. One pending answer can be accepted once across resumes. | Three key epochs, one prompt, 27 states |
 | OwnerAppAccess | Discovery and identity errors support rechecking. Disabled device flow offers signed recovery immediately at issue or poll. Other configuration refusals allow identity rediscovery or signed recovery. A new request after the first requires an owner action. A device grant alone cannot authorize a write. Both signed identity and repository verification, an active session and explicit consent are required. | One approved project, five installation checks per grant, 1,322 distinct states |
 | PairedDelivery | A session check precedes dispatch. Uncertain dispatch ends the run. Production requires a qualified preview and successful completion requires matching build. A confirmed pre-dispatch refusal permits an explicit owner correction. | Two targets, 26 states including correction loops |
+
+The recovery model treats an outstanding store receipt as a bounded read-only check, including after restart. A held guard never proves a saved sign-in is absent. The Vercel model separates an unresolved provider operation from a lost reply after guard completion. Only the latter permits owner-directed readback. Neither time nor a new sign-in releases the guard.
 
 The recovery and exchange models require eventual decisions under weak fairness. Each read, transport attempt and owner review must resolve. A user can leave review pending indefinitely. No progress guarantee applies during a permanent outage or an indefinitely paused delivery.
 

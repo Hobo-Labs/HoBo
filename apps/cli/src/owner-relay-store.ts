@@ -6,7 +6,11 @@ import {
 	withPreparedStoreWriteLock,
 } from "@hobo/ci";
 import { isJsonString } from "./json.js";
-import { readOwnerSession } from "./owner-device-failure.js";
+import {
+	OwnerDeviceFailure,
+	preserveStoreReceiptFailure,
+	readOwnerSession,
+} from "./owner-device-failure.js";
 
 export interface RelaySetupStore {
 	checkWritable?(name: string, signal: AbortSignal): Promise<void>;
@@ -51,7 +55,8 @@ async function checkReplacements(
 	}
 }
 
-function unavailable(): never {
+function unavailable(error?: Error): never {
+	preserveStoreReceiptFailure(error);
 	throw Error("The relay store could not be verified.");
 }
 
@@ -230,7 +235,13 @@ function createSetupStore(
 							check();
 							return true;
 						} catch (error) {
-							if (dispatched) throw error;
+							if (dispatched)
+								throw new OwnerDeviceFailure(
+									"HOBO_OWNER_STORE_RECEIPT_MISSING",
+								);
+							preserveStoreReceiptFailure(
+								error instanceof Error ? error : undefined,
+							);
 							return false;
 						}
 					},
@@ -243,7 +254,7 @@ function createSetupStore(
 					storeOwnershipRefusal(error) !== undefined
 				)
 					throw error;
-				unavailable();
+				unavailable(error instanceof Error ? error : undefined);
 			}
 		},
 	};

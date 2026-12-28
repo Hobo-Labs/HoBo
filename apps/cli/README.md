@@ -1918,6 +1918,20 @@ no store coordinates or credentials. Current owner-store adapters cannot prove
 that an interrupted request has reached a terminal state, so HoBo cannot yet
 clear such a marker automatically. A verified provider operation receipt tied
 to the original request is required for safe recovery.
+
+A pending store change returns `receipt-missing` from the MCP store picker
+with action `reconcile-store-operation`. The owner flow reports
+`HOBO_OWNER_STORE_RECEIPT_MISSING`. A read of the saved sign-in can check
+the guard up to three times while the original writer finishes. HoBo keeps
+the saved selection, withholds access and skips device approval while the
+outcome remains uncertain. Never delete the marker or use another sign-in
+to clear it. Older markers alone cannot establish what the provider saved.
+
+If the writer completed and only the reply to the Vercel setup flow was
+lost, **Recheck saved access** compares the approved value with the entry
+in the same store and verifies access to the target project. This step can
+repeat without another device grant or store write. Cancel leaves setup
+without deploying.
 Changing the owner selection rotates an opaque local scope generation. Another
 server using the same scope discards its cached selection and credentials when
 it detects the change, and a stale write is refused before dispatch. A new
@@ -3366,7 +3380,8 @@ at the repository root.
 pnpm -C apps/cli run relay:desktop
 ```
 
-HoBo opens the invitation in the local browser without a hosted preview or
+HoBo reserves an available port on `127.0.0.1` and uses that listener for the
+invitation and pairing. It opens the local browser without a hosted preview or
 ChatGPT sign-in. Keep the terminal open. If the invitation page doesn't load
 within one minute, HoBo closes the invitation. Check your default browser
 before retrying. Once the page loads, select **Start pairing**, then

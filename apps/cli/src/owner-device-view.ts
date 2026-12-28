@@ -1,4 +1,7 @@
-import { OWNER_READ_ATTEMPTS } from "./owner-device-failure.js";
+import {
+	missingReceiptMessage,
+	OWNER_READ_ATTEMPTS,
+} from "./owner-device-failure.js";
 import { deviceFrame, OWNER_RECOVERY_VIEW } from "./owner-device-frame.js";
 export function ownerDeviceView(
 	nonce: string,
@@ -56,6 +59,7 @@ function refusal(code){
  HOBO_OWNER_STORAGE_BUSY:'The private profile is still busy. HoBo kept the existing connection.',
  HOBO_OWNER_SESSION_EXPIRED:'The provider session has expired. HoBo did not request another login.',
  HOBO_OWNER_SESSION_CHANGED:'The store changed during this operation. HoBo stopped before using it.',
+ HOBO_OWNER_STORE_RECEIPT_MISSING:${JSON.stringify(missingReceiptMessage)},
  HOBO_OWNER_PERSISTENCE_FAILED:'HoBo could not verify the saved sign-in. No changes were sent to the relay.',
  HOBO_OWNER_REUSE_UNAVAILABLE:'The saved owner sign-in is unavailable. HoBo stopped without requesting another login.',
  HOBO_OWNER_PERSISTENCE_UNAVAILABLE:'HoBo could not verify the saved owner sign-in on this host.',
@@ -63,7 +67,7 @@ function refusal(code){
  HOBO_STORE_GUARD:'HoBo could not safely update the store settings on this host.'
  }[code]||'HoBo could not establish a session with your store.';
  end(reason+' No deployment started. You can close this tab. HoBo has the result code.');
- $('heading').textContent=code==='HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN'?'Bitwarden ownership check':'Store sign-in incomplete';
+ $('heading').textContent=code==='HOBO_OWNER_STORE_RECEIPT_MISSING'?'Store change unconfirmed':code==='HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN'?'Bitwarden ownership check':'Store sign-in incomplete';
  note.hidden=false;note.textContent=code;
 }
 ${OWNER_RECOVERY_VIEW}

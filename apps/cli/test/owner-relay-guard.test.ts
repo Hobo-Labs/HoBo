@@ -5,6 +5,8 @@ import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, onTestFinished, vi } from "vitest";
+import { readOwnerSession } from "../src/owner-device-failure.js";
+import { runOwnerDevice } from "../src/owner-device-operations.js";
 import { createVercelSetupStore } from "../src/owner-relay-store.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
@@ -88,8 +90,32 @@ it
 			new Map([[key, stale]]),
 		);
 		if (mode === "unchanged") await outcome;
+		else if (mode === "dispatched" || mode === "readback")
+			await expect(outcome).rejects.toMatchObject({
+				code: "HOBO_OWNER_STORE_RECEIPT_MISSING",
+			});
 		else await expect(outcome).rejects.toThrow();
 		if (mode === "dispatched" || mode === "readback") {
+			expect(put).toHaveBeenCalledOnce();
+			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
+			const announce = vi.fn(),
+				report = vi.fn();
+			await expect(
+				runOwnerDevice({
+					cwd,
+					origin: "https://owner.example.test",
+					revision: "a".repeat(40),
+					port: 0,
+					announce,
+					report,
+					storePolicy: "reuse-only",
+				}),
+			).rejects.toMatchObject({ code: "HOBO_OWNER_STORE_RECEIPT_MISSING" });
+			expect(report).toHaveBeenCalledWith(
+				"refused",
+				"HOBO_OWNER_STORE_RECEIPT_MISSING",
+			);
+			expect(announce).not.toHaveBeenCalled();
 			expect(put).toHaveBeenCalledOnce();
 			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
 		} else {
@@ -102,5 +128,34 @@ it
 					),
 				).toEqual(before);
 		}
+	},
+);
+
+it.runIf(supportsOwnerGuard())(
+	"resumes a read once the original writer completes without reissuing the write",
+	async () => {
+		const home = await realpath(
+			await mkdtemp(join(tmpdir(), "hobo-writer-finishes-")),
+		);
+		const cwd = join(home, "project");
+		await mkdir(cwd);
+		vi.stubEnv("XDG_STATE_HOME", join(home, "state"));
+		onTestFinished(async () => {
+			vi.unstubAllEnvs();
+			await rm(home, { recursive: true, force: true });
+		});
+		const guard = () => ownerWriteGuard(`ci\u0000${cwd}`, cwd);
+		const read = vi.fn(() => {
+			guard().assertClear();
+			return "verified";
+		});
+		let result: Promise<string> | undefined;
+		const write = vi.fn(async () => {
+			result = readOwnerSession(read, new AbortController().signal);
+		});
+		await guard().run(write, () => false);
+		expect(await result).toBe("verified");
+		expect(write).toHaveBeenCalledOnce();
+		expect(read).toHaveBeenCalledTimes(2);
 	},
 );

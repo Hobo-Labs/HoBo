@@ -1,3 +1,5 @@
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { basename } from "node:path";
 import { expect, it, vi } from "vitest";
 import { withOwnerDevice } from "../src/owner-device-host.js";
@@ -52,6 +54,33 @@ it("delivers the invitation exclusively to the local browser", async () => {
 	expect(log).toContain(revision);
 	expect(log).not.toMatch(/fixture|127\.0\.0\.1/);
 	expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("reserves a loopback listener before issuing the private invitation", async () => {
+	const { desktop, run, start } = fixture();
+	desktop.open.mockImplementation(() => {
+		throw new Error("fixture");
+	});
+	run.mockImplementation(async (options) => {
+		const busy = createServer().listen(options.port, "127.0.0.1");
+		await once(busy, "listening");
+		try {
+			return await withOwnerDevice(
+				{ ...options, scope: "test" },
+				async () => [],
+			);
+		} finally {
+			busy.close();
+		}
+	});
+	expect(await start()).toBe(1);
+	expect(desktop.open).toHaveBeenCalledOnce();
+	const invitation = new URL(desktop.open.mock.calls[0]?.[0] ?? "");
+	expect(invitation.hostname).toBe("127.0.0.1");
+	expect(Number(invitation.port)).toBeGreaterThanOrEqual(1024);
+	const output = desktop.emit.mock.calls.flat().join(" ");
+	expect(output).toContain("HOBO_OWNER_BROWSER_UNAVAILABLE");
+	expect(output).not.toContain(invitation.href);
 });
 
 it("reports a browser launch error without printing the invitation", async () => {

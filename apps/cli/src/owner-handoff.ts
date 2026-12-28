@@ -1,4 +1,3 @@
-import { randomInt } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { Writable } from "node:stream";
 import { hasSecretStoreLocator, showOwnerPage } from "@hobo/ci";
@@ -16,7 +15,7 @@ import {
 	OwnerDeviceFailure,
 	ownerFailure,
 } from "./owner-device-failure.js";
-import { withOwnerDevice } from "./owner-device-host.js";
+import { desktopListener, withOwnerDevice } from "./owner-device-host.js";
 import { recoverStore } from "./owner-device-recovery.js";
 
 type Family = "ci" | "cd";
@@ -137,13 +136,10 @@ export async function runOwnerHandoff(
 ) {
 	try {
 		const cwd = realpathSync(project);
-		const port = randomInt(49152, 65536);
 		return await withOwnerDevice(
 			{
 				scope: `hobo ${family} up --hand-off\n${cwd}`,
-				origin: `http://127.0.0.1:${port}`,
-				port,
-				localDesktop: true,
+				...desktopListener,
 				privatePreview: true,
 				announce: () => {},
 				invite: (url) =>

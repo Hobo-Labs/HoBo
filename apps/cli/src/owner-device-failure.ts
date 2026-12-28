@@ -1,9 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
+import { StoreOperationUncertainError } from "@hobo/ci";
 import { z } from "zod";
 
 export const OWNER_READ_ATTEMPTS = 3;
 
+export const missingReceiptMessage =
+	"HoBo has no confirmed receipt for a store change. Keep the saved sign-in. Let the original operation finish or reconcile its provider receipt before continuing. Signing in again cannot confirm the save.";
+
 const failureMessages = {
+	HOBO_OWNER_STORE_RECEIPT_MISSING: missingReceiptMessage,
 	HOBO_OWNER_SELECTION_INVALID:
 		"No reusable sign-in. The saved selection cannot be verified.",
 	HOBO_OWNER_REUSE_UNAVAILABLE: "No reusable sign-in.",
@@ -58,11 +63,26 @@ const transient = new Set([
 	"ETIMEDOUT",
 ]);
 const failureCode = z.object({ code: z.string() });
+export function preserveStoreReceiptFailure(
+	error: Error | undefined,
+): undefined {
+	if (error instanceof StoreOperationUncertainError)
+		throw new OwnerDeviceFailure("HOBO_OWNER_STORE_RECEIPT_MISSING");
+	if (
+		error instanceof OwnerDeviceFailure &&
+		error.code === "HOBO_OWNER_STORE_RECEIPT_MISSING"
+	)
+		throw error;
+	return undefined;
+}
+
 export function ownerFailure(
 	error: Error | undefined,
 	fallback: OwnerDeviceFailureCode,
 ) {
 	if (error instanceof OwnerDeviceFailure) return error;
+	if (error instanceof StoreOperationUncertainError)
+		return new OwnerDeviceFailure("HOBO_OWNER_STORE_RECEIPT_MISSING");
 	if (error instanceof Error && error.name === "AbortError")
 		return new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
 	if (
@@ -85,7 +105,10 @@ export async function readOwnerSession<T>(
 		} catch (error) {
 			if (signal.aborted) throw new OwnerDeviceFailure("HOBO_OWNER_CANCELLED");
 			const code = failureCode.safeParse(error).data?.code;
-			if (!code || !transient.has(code))
+			const waiting = error instanceof StoreOperationUncertainError;
+			if (waiting && attempt >= OWNER_READ_ATTEMPTS)
+				throw new OwnerDeviceFailure("HOBO_OWNER_STORE_RECEIPT_MISSING");
+			if (!waiting && (!code || !transient.has(code)))
 				throw ownerFailure(
 					error instanceof Error ? error : undefined,
 					"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",

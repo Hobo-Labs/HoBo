@@ -140,6 +140,13 @@ async function choosePairedStore(
 		!server.sessions.status(scope.cwd, scope.family).established
 	) {
 		const detail = result?.structuredContent;
+		if (detail?.status === "receipt-missing") {
+			const failure = new OwnerDeviceFailure(
+				"HOBO_OWNER_STORE_RECEIPT_MISSING",
+			);
+			report("refused", failure.code);
+			throw failure;
+		}
 		const known = [
 			"HOBO_CI_BITWARDEN_NEEDS_API_KEY",
 			"HOBO_CI_BITWARDEN_API_KEY_REJECTED",
@@ -513,6 +520,14 @@ export async function runPairedOperations(
 					error.code === "HOBO_OWNER_CANCELLED"
 				)
 					throw error;
+				const failure = ownerFailure(
+					error instanceof Error ? error : undefined,
+					"HOBO_OWNER_PREFLIGHT_FAILED",
+				);
+				if (failure.code === "HOBO_OWNER_STORE_RECEIPT_MISSING") {
+					report("refused", failure.code);
+					throw failure;
+				}
 				report("paused", "HOBO_OWNER_PREFLIGHT_FAILED");
 				const retry = await request("elicitation/create", {
 					mode: "form",

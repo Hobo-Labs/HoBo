@@ -19,6 +19,7 @@ import { ownerAppForm } from "./owner-app-steps.js";
 import {
 	checkOwnerSignal,
 	OwnerDeviceFailure,
+	preserveStoreReceiptFailure,
 } from "./owner-device-failure.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
 
@@ -67,7 +68,10 @@ export async function recoverOwnerVercel(
 	let reason = "Vercel access is missing or was refused.";
 	for (;;) {
 		checkOwnerSignal(signal);
-		const previous = await store.read(key, signal);
+		const previous = await store.read(key, signal).catch((error) => {
+			preserveStoreReceiptFailure(error);
+			throw error;
+		});
 		if (previous && (await api.projectAccess(previous, binding))) {
 			checkOwnerSignal(signal);
 			return;
@@ -76,6 +80,7 @@ export async function recoverOwnerVercel(
 			await store.checkWritable?.(key, signal);
 		} catch (error) {
 			checkOwnerSignal(signal);
+			preserveStoreReceiptFailure(error instanceof Error ? error : undefined);
 			const unowned =
 				error instanceof Error && storeOwnershipRefusal(error) !== undefined;
 			await form(
@@ -166,30 +171,38 @@ export async function recoverOwnerVercel(
 				signal,
 				previous === undefined ? undefined : new Map([[key, previous]]),
 			);
-		} catch {
+		} catch (error) {
 			checkOwnerSignal(signal);
-			await check();
-			const observed = await store.read(key, signal).catch(() => undefined);
-			checkOwnerSignal(signal);
-			if (
-				observed !== undefined &&
-				constantTimeEqual(observed, token) &&
-				(await api.projectAccess(observed, binding))
-			) {
+			preserveStoreReceiptFailure(error instanceof Error ? error : undefined);
+			for (;;) {
 				await check();
 				checkOwnerSignal(signal);
-				return;
+				const observed = await store
+					.read(key, signal)
+					.catch(preserveStoreReceiptFailure);
+				checkOwnerSignal(signal);
+				if (
+					observed !== undefined &&
+					constantTimeEqual(observed, token) &&
+					(await api
+						.projectAccess(observed, binding)
+						.catch(preserveStoreReceiptFailure))
+				) {
+					await check();
+					checkOwnerSignal(signal);
+					return;
+				}
+				checkOwnerSignal(signal);
+				await form(
+					"Vercel approved access. HoBo could not confirm the save in Bitwarden. Recheck reads the original entry without another approval or write. Cancel to leave setup.",
+					{},
+					{
+						heading: "Verify the Bitwarden save",
+						submit: "Recheck saved access",
+						links: [],
+					},
+				);
 			}
-			await form(
-				"Vercel approved access. HoBo could not confirm the save in Bitwarden. Recheck the connected store before starting a new approval. HoBo will not repeat the write.",
-				{},
-				{
-					heading: "Review Bitwarden access",
-					submit: "Recheck saved access",
-					links: [],
-				},
-			);
-			continue;
 		}
 		await form(
 			"Vercel access for " +

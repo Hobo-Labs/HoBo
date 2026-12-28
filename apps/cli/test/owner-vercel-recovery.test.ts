@@ -1,5 +1,9 @@
 import { VercelDeviceError } from "@hobo/cd";
-import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import {
+	type OpenedSecretStore,
+	OwnerStoreOperationUncertainError,
+	VERCEL_DEPLOY_ENTRIES,
+} from "@hobo/ci";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";
@@ -197,3 +201,62 @@ it("keeps an unreadable result unverified after approval", async () => {
 	expect(prompts).toContain("could not confirm the save");
 	expect(prompts).not.toMatch(/private-store|fixture-current|Vercel connected/);
 });
+
+it.each(["missing", "unreadable", "different", "project"] as const)(
+	"stays in read-only verification after a lost reply with %s evidence",
+	async (mode) => {
+		const { api, request, store, run } = fixture();
+		const write = vi
+			.spyOn(store, "deposit")
+			.mockImplementationOnce(async () => {
+				const read = vi
+					.spyOn(store, "read")
+					.mockResolvedValue("fixture-current");
+				if (mode === "missing") read.mockResolvedValueOnce(undefined);
+				if (mode === "unreadable")
+					read.mockRejectedValueOnce(Error("private-detail"));
+				if (mode === "different") read.mockResolvedValueOnce("fixture-other");
+				if (mode === "project")
+					api.projectAccess.mockRejectedValueOnce(Error("private-detail"));
+				throw Error("lost reply");
+			});
+		await run();
+		expect(api.start).toHaveBeenCalledOnce();
+		expect(api.poll).toHaveBeenCalledOnce();
+		expect(write).toHaveBeenCalledOnce();
+		expect(request).toHaveBeenCalledTimes(3);
+		expect(JSON.stringify(request.mock.calls[2])).toContain(
+			"Recheck saved access",
+		);
+		expect(JSON.stringify(request.mock.calls)).not.toMatch(
+			/private-detail|fixture-other|fixture-current/,
+		);
+	},
+);
+it.each(["resume", "writable", "deposit", "verify"] as const)(
+	"holds a missing provider receipt during %s without an approval loop",
+	async (phase) => {
+		const { api, request, store, run } = fixture();
+		const pending = new OwnerStoreOperationUncertainError();
+		if (phase === "resume")
+			vi.spyOn(store, "read").mockRejectedValueOnce(pending);
+		if (phase === "writable" && store.checkWritable)
+			vi.spyOn(store, "checkWritable").mockRejectedValueOnce(pending);
+		const write = vi
+			.spyOn(store, "deposit")
+			.mockImplementationOnce(async () => {
+				if (phase === "verify") {
+					vi.spyOn(store, "read").mockRejectedValueOnce(pending);
+					throw Error("lost reply");
+				}
+				throw pending;
+			});
+		await expect(run()).rejects.toMatchObject({
+			code: "HOBO_OWNER_STORE_RECEIPT_MISSING",
+		});
+		const started = phase === "deposit" || phase === "verify";
+		expect(api.start).toHaveBeenCalledTimes(started ? 1 : 0);
+		expect(write).toHaveBeenCalledTimes(started ? 1 : 0);
+		expect(request).toHaveBeenCalledTimes(started ? 2 : 0);
+	},
+);

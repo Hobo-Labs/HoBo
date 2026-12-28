@@ -17,6 +17,7 @@ import {
 	type OwnerSignInOutcome,
 	type OwnerStoreDeps,
 	ownerStore,
+	StoreOperationUncertainError,
 	signInOwnerStore,
 	storeLabel,
 	VERCEL_DEPLOY_ENTRIES,
@@ -454,12 +455,16 @@ export function createOwnerStoreSessions(options: {
 		closing.add(ending);
 		void ending.finally(() => closing.delete(ending));
 	};
-	const currentFor = (project: string, family: "ci" | "cd") => {
+	const currentFor = (project: string, family: "ci" | "cd", setup = false) => {
 		const key = keyOf(project, family);
 		if (!held.has(key)) return undefined;
 		try {
 			options.assertCurrent?.(project, family);
-		} catch {
+		} catch (error) {
+			if (error instanceof StoreOperationUncertainError) {
+				if (setup) throw error;
+				return undefined;
+			}
 			revisions.set(key, (revisions.get(key) ?? 0) + 1);
 			drop(key);
 			return undefined;
@@ -611,7 +616,7 @@ export function createOwnerStoreSessions(options: {
 				!options.pinBitwardenDeployment
 			)
 				return;
-			const current = currentFor(project, "ci");
+			const current = currentFor(project, "ci", true);
 			if (!current)
 				throw new OwnerCredentialUnavailable(
 					`owner://${VERCEL_DEPLOY_ENTRIES.token}`,
@@ -620,7 +625,7 @@ export function createOwnerStoreSessions(options: {
 			return {
 				binding: options.bitwardenBinding.binding,
 				store: createVercelSetupStore(current.store, () => {
-					if (currentFor(project, "ci") !== current)
+					if (currentFor(project, "ci", true) !== current)
 						throw new OwnerCredentialUnavailable(
 							`owner://${VERCEL_DEPLOY_ENTRIES.token}`,
 							"no-session",
@@ -630,14 +635,14 @@ export function createOwnerStoreSessions(options: {
 		},
 		relaySetup(cwd) {
 			const project = projectOf(cwd);
-			const current = currentFor(project, "ci");
+			const current = currentFor(project, "ci", true);
 			if (!current)
 				throw new OwnerCredentialUnavailable(
 					"owner://HOBO_CI_GITHUB_APP_ID",
 					"no-session",
 				);
 			return createRelaySetupStore(current.store, () => {
-				if (currentFor(project, "ci") !== current)
+				if (currentFor(project, "ci", true) !== current)
 					throw new OwnerCredentialUnavailable(
 						"owner://HOBO_CI_GITHUB_APP_ID",
 						"no-session",
