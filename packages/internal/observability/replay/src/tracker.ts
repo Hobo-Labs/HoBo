@@ -18,6 +18,7 @@ import {
 	type RecordingPolicyInput,
 } from "./policy.js";
 import { assertNoSensitivePlaintext, maskRrwebEvents } from "./privacy.js";
+import { newSessionId } from "./session-id.js";
 import type { SessionBlobStore, SessionIndex } from "./storage.js";
 import {
 	defaultPrivacyPolicy,
@@ -117,7 +118,10 @@ export function createTracker(options: TrackerOptions): TrackerHandle {
 	const startedAt = now();
 	const sessionId =
 		options.sessionId ??
-		`sess-${options.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.parse(startedAt).toString(36)}`;
+		newSessionId(
+			`sess-${options.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}`,
+			Date.parse(startedAt),
+		);
 
 	let seq = 0;
 	let eventSeq = 0;
