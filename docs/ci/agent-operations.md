@@ -34,6 +34,7 @@ the test grants, revoke access, swap scripted providers and verify zero
 publication. Stop here for an offline walkthrough. The remaining steps
 require a separately provisioned test tenant.
 
+Run the [agent access and retention checks](agent-retention.md) before retiring tenant evidence.
 Run the [worker recovery drill](agent-recovery.md) before replacing an enrolled worker.
 Use the [capacity guide](agent-capacity.md) to size a host and plan load shedding.
 
