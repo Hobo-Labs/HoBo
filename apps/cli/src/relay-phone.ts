@@ -137,7 +137,7 @@ export function phoneServer({
 					)
 						return end(
 							200,
-							ownerDeviceView(nonce, device.expires, true),
+							ownerDeviceView(nonce, device.expires, "approved-phone"),
 							"text/html",
 						);
 					if (

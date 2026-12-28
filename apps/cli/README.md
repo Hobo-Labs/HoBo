@@ -3345,7 +3345,8 @@ on their phone and taps **Connect this phone**.
    `node apps/cli/dist/bin/relay-phone.js approve <device-name>` through that
    same sandbox control. Never approve based on a request appearing alone.
    Requests expire after ten minutes. One approval closes enrollment.
-3. The owner returns to that browser and taps **Open HoBo**, then **Pair browser**.
+3. The owner returns to the same tab. The confirmed phone opens the private
+   review automatically. No pairing code or additional tap is needed.
    Review the pinned release and targets there. Only HoBo collects the store
    selection and handles provider sign-in. Never put credentials in chat.
 
@@ -3529,6 +3530,9 @@ After matching one phone, call
 `preparePhoneOwner(relayDirectory, revision, handle, report)` and await the
 returned function to open the encrypted device session. Keep pairing material
 inside the approved browser channel. Report only stages and refusal codes.
+If a previous store operation is unconfirmed, HoBo stops before asking for
+access. Preserve the original journal until the provider receipt can be
+verified. A supplied key is single-use. HoBo never retries it.
 When you return from Bitwarden after switching apps, the page checks for the
 next prompt without submitting your previous answer again.
 
