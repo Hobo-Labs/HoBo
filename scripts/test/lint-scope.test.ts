@@ -81,7 +81,7 @@ describe("lint scope", () => {
 			"tools/oxlint/anti-slop/index.ts",
 			"scripts/test/fixtures/fleet-vocabulary/rule-1/docs/example.ts",
 			"examples/try-site/.hobo/state.ts",
-			"apps/ci/src/eff-long-wordlist.ts",
+			"apps/ci/cli/src/eff-long-wordlist.ts",
 			"package.json",
 		])
 			assert.equal(isLinted(file), false, file);

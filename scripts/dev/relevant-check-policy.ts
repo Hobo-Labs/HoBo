@@ -652,6 +652,9 @@ export function selectRelevantChecks(
 			/^apps\/agent-plugin\/(bin|fixtures|src)\//u.test(file) ||
 			file.startsWith("apps/cli/src/") ||
 			file.startsWith("apps/ci/src/") ||
+			file.startsWith("apps/ci/core/") ||
+			file.startsWith("apps/ci/config/") ||
+			file.startsWith("apps/ci/cli/src/") ||
 			file === "scripts/agent/build-plugin.mts",
 	);
 	if (agentPluginBundleInputs && !options.pluginBuildCompleted) {

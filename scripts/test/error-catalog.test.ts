@@ -44,6 +44,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		])
 			assert.ok(isCatalogSource(`apps/cd/${role}/service.ts`));
 		assert.equal(isCatalogSource("apps/ci/platform/test/check.ts"), false);
+		assert.equal(isCatalogSource("apps/ci/cli/test/check.ts"), false);
 		assert.equal(isCatalogSource("apps/ci/platform/src/check.ts"), true);
 	});
 	it("reads a code property with its message and remediation", () => {

@@ -45,7 +45,7 @@
 			"!**/_generated",
 			"!**/generated",
 			"!**/*.snap",
-			"!**/apps/ci/src/eff-long-wordlist.ts",
+			"!**/apps/ci/cli/src/eff-long-wordlist.ts",
 			"!**/*.json"
 		]
 	},
