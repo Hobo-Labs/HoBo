@@ -129,6 +129,7 @@ updates:
       - /apps/site/deploy
       - /packages/sdk/deploy
       - /tools/schema-tools/deploy
+      - /packages/internal/runtime/wasm/deploy
       - /deploy/release/images/*
       - /packages/internal/providers/ci/gh-actions/deploy
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner
