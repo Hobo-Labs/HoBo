@@ -16,6 +16,7 @@
     "packages/internal/core/**",
     "packages/**/package.json",
     "apps/*/package.json",
+    "apps/ci/platform/package.json",
     "tools/*/package.json",
     "examples/*/package.json",
     "external/ts-autocode",

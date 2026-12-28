@@ -172,6 +172,7 @@ it("isolates both source launchers in CLI shard one without losing readers", () 
 			],
 			{ encoding: "utf8", timeout: 30000 },
 		);
+		assert.ifError(result.error);
 		assert.equal(result.status, 0, result.stderr);
 		return files.filter((file) => result.stdout.includes(file));
 	});

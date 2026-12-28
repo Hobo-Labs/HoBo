@@ -8,7 +8,7 @@ to print the default order and integration declarations and test the app.
 
 ```sh
 pnpm exec turbo run build --filter=@hobo/ci-platform
-node apps/ci-platform/dist/cli.js
+node apps/ci/platform/dist/cli.js
 pnpm --filter @hobo/ci-platform test
 ```
 
@@ -129,7 +129,7 @@ to view and additionally `policy:write` to edit. Clients read
 on PUT. The revision belongs to the relay origin and account that issued it.
 Reload after switching accounts or receiving a conflict.
 
-The [formal verification report](../../.agents/skills/verify-ci-provider-routing/VERIFY.md)
+The [formal verification report](../../../.agents/skills/verify-ci-provider-routing/VERIFY.md)
 gives the routing and session invariants, reproducible checks, counterexamples
 and limits of the local proof.
 
@@ -140,7 +140,7 @@ a separate record. Missing storage prevents saving. The hosted relay uses direct
 
 ## Optional bridge for trusted self-hosted relays
 
-Use the [trusted private repository relay](../../packages/internal/providers/ci/gh-actions/README.md).
+Use the [trusted private repository relay](../../../packages/internal/providers/ci/gh-actions/README.md).
 Each adapter validates its provider's label and uses GitHub Actions to start
 the host. The relay reserves budget, verifies the host identity, registers a
 single-use runner and reconciles usage when the job finishes.
@@ -150,14 +150,14 @@ single-use runner and reconciles usage when the job finishes.
    chosen Linux label is available on the connected account.
 2. Configure the relay's `HOBO_CI_CONFIG` with the provider account IDs,
    labels, concurrency, budgets and dated usage and price evidence. The
-   [example](../../packages/internal/providers/ci/gh-actions/examples/config.json)
+   [example](../../../packages/internal/providers/ci/gh-actions/examples/config.json)
    starts disabled. Enable and acknowledge only provisioned bridge offers.
    Use separate accounts for FlameWill (arm64) and the x64 providers.
 3. Generate the project policy from that same configuration. Replace the
    example path, account ID and relay URL with the operator's values.
 
 ```sh
-node apps/ci-platform/dist/cli.js --relay-config /path/to/relay.json \
+node apps/ci/platform/dist/cli.js --relay-config /path/to/relay.json \
   --account team --relay-origin https://ci.example.org > ci.project.json
 ```
 

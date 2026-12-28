@@ -48,7 +48,7 @@ and once without, so "GitHub while under 80% of the included minutes, then
 machines, then GitHub regardless" is one order.
 
 Without a committed order, the default is `fleet`, `machine`, `github`.
-[HoBo’s CI Station](../../../../apps/ci-platform/README.md) appends all 24 hosted providers to those three steps. An order can contain up to 32 steps.
+[HoBo’s CI Station](../../../../apps/ci/platform/README.md) appends all 24 hosted providers to those three steps. An order can contain up to 32 steps.
 
 ```json
 {

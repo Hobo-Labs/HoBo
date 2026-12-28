@@ -5,6 +5,10 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import {
+	readWorkspaceGlobs,
+	workspaceSlotFor,
+} from "../lib/workspace-packages.mts";
 
 const IMPLEMENTATION_EXTENSIONS = new Set([
 	".cjs",
@@ -205,9 +209,10 @@ export async function checkArchitectureGuardrails({
 	cacheDir,
 } = {}) {
 	const normalizedFiles = unique((files ?? []).map(normalizePath));
-	const candidateRoots = implementationPackageRoots(normalizedFiles).filter(
-		(packageRoot) => isWorkspacePackageRoot(root, packageRoot),
-	);
+	const candidateRoots = implementationPackageRoots(
+		normalizedFiles,
+		readWorkspaceGlobs(root),
+	).filter((packageRoot) => isWorkspacePackageRoot(root, packageRoot));
 	const packageRoots = [];
 	const problems = foreignLockfileProblems(normalizedFiles);
 	const { baseline, problems: baselineProblems } = guardrailBaseline(root);
@@ -338,13 +343,16 @@ function guardrailBaseline(root) {
 	return { baseline, problems: [] };
 }
 
-export function implementationPackageRoots(files) {
+export function implementationPackageRoots(
+	files,
+	globs = readWorkspaceGlobs(),
+) {
 	const roots = [];
 
 	for (const file of files) {
 		const normalized = normalizePath(file);
 		if (!isImplementationFile(normalized)) continue;
-		const root = implementationPackageRoot(normalized);
+		const root = implementationPackageRoot(normalized, globs);
 		if (!root) continue;
 		roots.push(root);
 	}
@@ -407,9 +415,17 @@ async function packageCache(directory, baseline) {
 
 function packageFiles(root, packageRoot) {
 	const absolutePackageRoot = path.join(root, ...packageRoot.split("/"));
-	return existsSync(absolutePackageRoot)
-		? listFiles(absolutePackageRoot, absolutePackageRoot)
-		: [];
+	if (!existsSync(absolutePackageRoot)) return [];
+	const files = listFiles(absolutePackageRoot, absolutePackageRoot);
+	if (!packageRoot.startsWith("apps/")) return files;
+	const globs = readWorkspaceGlobs(root);
+	return files.filter(
+		(file) =>
+			implementationPackageRoot(
+				normalizePath(path.join(packageRoot, file)),
+				globs,
+			) === packageRoot,
+	);
 }
 
 async function collectEvidence(root, packageRoot, inventory, sources) {
@@ -939,7 +955,11 @@ function git(args) {
 	}).trim();
 }
 
-function implementationPackageRoot(file) {
+function implementationPackageRoot(file, globs) {
+	if (file.startsWith("apps/")) {
+		const owner = workspaceSlotFor(file, globs);
+		if (owner) return owner;
+	}
 	const parts = normalizePath(file).split("/");
 	let depth = PRODUCTION_PACKAGE_DEPTH.get(parts[0]);
 	if (parts[0] === "packages") {

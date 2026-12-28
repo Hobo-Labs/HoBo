@@ -8,8 +8,8 @@ import {
 } from "@hobo/ci-runner-catalog/runner-order";
 import { testRelayJobMessage } from "@hobo/ci-runner-catalog/runner-order-testing";
 import { expect, it } from "vitest";
-import base from "../../../.hobo/ci.json" with { type: "json" };
-import hobo from "../../../.hobo/hobo.json" with { type: "json" };
+import base from "../../../../.hobo/ci.json" with { type: "json" };
+import hobo from "../../../../.hobo/hobo.json" with { type: "json" };
 import { integrations } from "../src/configure.js";
 import { runnerOrder } from "../src/index.js";
 

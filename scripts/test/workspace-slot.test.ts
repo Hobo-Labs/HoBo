@@ -30,3 +30,9 @@ it("normalizes path separators and matches only complete segments", () => {
 	assert.equal(workspaceSlotFor("apps/cli", globs), "apps/cli");
 	assert.equal(workspaceSlotFor("apps", globs), undefined);
 });
+
+it("resolves both the CI app and its nested platform project", () => {
+	for (const dir of ["apps/ci", "apps/ci/platform"]) {
+		assert.equal(packageDirFor(`${dir}/src/index.ts`), dir);
+	}
+});

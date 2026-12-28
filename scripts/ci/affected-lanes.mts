@@ -4,6 +4,7 @@ import { posix } from "node:path";
 import process from "node:process";
 import {
 	isWorkspaceContainer,
+	isWorkspaceSlot,
 	matchesWorkspaceGlob,
 	packageDirsByName,
 	readWorkspaceGlobs,
@@ -430,11 +431,11 @@ function packageLaneOf(
 	let crossedContainer = false;
 	for (let length = segments.length; length > 0; length--) {
 		const dir = segments.slice(0, length).join("/");
-		if (isWorkspaceContainer(dir, globs)) {
+		if (!isWorkspaceSlot(dir, globs)) {
+			if (!isWorkspaceContainer(dir, globs)) continue;
 			crossedContainer ||= length > 1 || matchesWorkspaceGlob(dir, globs);
 			continue;
 		}
-		if (!matchesWorkspaceGlob(dir, globs)) continue;
 		if (exists(`${dir}/package.json`)) return { kind: "package", dir };
 		if (NON_PACKAGE_DIRS.has(dir) || NON_PACKAGE_DOCS.has(path))
 			return { kind: "outside" };

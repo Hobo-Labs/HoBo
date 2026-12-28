@@ -1,6 +1,6 @@
 [
 	"apps/cd",
-	"apps/ci-platform",
+	"apps/ci/platform",
 	"apps/claude-app",
 	"apps/mcp",
 	"apps/relay",
