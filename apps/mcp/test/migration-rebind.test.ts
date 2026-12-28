@@ -4,7 +4,7 @@ import {
 	type IdentityMigrationEvent,
 } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
-import { rebindAgentsOnMigrationEvents } from "../src/auth.js";
+import { rebindAgentsOnMigrationEvents } from "../core/auth.js";
 
 describe("MCP zero-config agent rebind on identity.Migrated", () => {
 	it("rebinds agents from migration events without agent configuration", () => {

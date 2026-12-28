@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	SOURCE_WORKSPACE_INSTALL_ARGS,
 	workspaceStoreDir,
-} from "../src/source-workspace.js";
+} from "../cli/source-workspace.js";
 
 let workspace: string;
 let hostEnv: NodeJS.ProcessEnv;

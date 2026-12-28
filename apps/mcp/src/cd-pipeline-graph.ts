@@ -1,10 +1,11 @@
+import { type AuthContext, scopeAuthorizesCapability } from "../core/auth.js";
+import { type CapabilityScope, MCP_TOOL_PORT } from "../core/tool-surface.js";
 import {
 	checkPipelineGraph,
 	checkPipelineName,
 	type ParsedPipelineName,
 } from "./_generated/cue/mcp_cd/parse.js";
 import type { PipelineGraph } from "./_generated/cue/mcp_cd/types.js";
-import { type AuthContext, scopeAuthorizesCapability } from "./auth.js";
 import {
 	type CdAgentContext,
 	cdCaller,
@@ -12,7 +13,6 @@ import {
 	refusal,
 } from "./cd-capabilities.js";
 import type { ToolCallInput, ToolCallResult } from "./server.js";
-import { type CapabilityScope, MCP_TOOL_PORT } from "./tool-surface.js";
 
 const MAX_GRAPH_BYTES = 1048576;
 

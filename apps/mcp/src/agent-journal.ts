@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import type { EventEnvelope } from "@hobo/core";
 import { isJsonNumber } from "@hobo-labs/core/json-value";
+import type { AuthContext } from "../core/auth.js";
 import { parseObservationRow } from "./_generated/cue/mcp_observations/parse.js";
 import type { ObservationRow } from "./_generated/cue/mcp_observations/types.js";
-import type { AuthContext } from "./auth.js";
 import type { ObservationProjections } from "./observations.js";
 
 type Task = {
