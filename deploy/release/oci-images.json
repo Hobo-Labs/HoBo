@@ -69,7 +69,7 @@
 			"name": "hobo-ci-serve",
 			"title": "HoBo CI relay",
 			"description": "GitHub App relay partition (hobo ci serve)",
-			"dockerfile": "deploy/release/images/hobo-ci-serve/Dockerfile",
+			"dockerfile": "apps/ci/deploy/Dockerfile",
 			"workdir": "/srv/hobo-ci",
 			"user": "1000:1000",
 			"entrypoint": ["hobo", "ci", "serve"],
