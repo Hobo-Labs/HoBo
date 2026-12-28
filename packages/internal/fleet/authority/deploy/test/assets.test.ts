@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import * as yaml from "yaml";
 import { parseNatsConf } from "./nats-conf.js";
 import {
 	at,
@@ -9,23 +9,14 @@ import {
 	fromPlain,
 	isMap,
 	items,
-	type Plain,
 	type Tree,
 	text,
 	texts,
 } from "./tree.js";
 
 const root = join(import.meta.dirname, "..");
-const repo = join(root, "..", "..");
+const repo = join(root, "../../../../..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
-
-const yamlPath = createRequire(import.meta.url).resolve("yaml", {
-	paths: [join(repo, "packages/internal/providers/ci/gh-actions")],
-});
-const yaml: {
-	parse(source: string, options: { merge: boolean }): Plain;
-	parseAllDocuments(source: string): { toJS(): Plain }[];
-} = await import(yamlPath);
 
 const parseYaml = (source: string): Tree =>
 	fromPlain(yaml.parse(source, { merge: true }));
@@ -403,10 +394,7 @@ describe("Kubernetes manifests", () => {
 
 function jsonFieldNames(message: string): Set<string> {
 	const proto = readFileSync(
-		join(
-			repo,
-			"packages/internal/fleet/authority/data-models/fleet_authority.proto",
-		),
+		join(root, "../data-models/fleet_authority.proto"),
 		"utf8",
 	);
 	const body =
@@ -534,10 +522,7 @@ describe("service definitions", () => {
 });
 
 const dockerfile = (image: string) =>
-	readFileSync(
-		join(repo, "deploy/release/images", image, "Dockerfile"),
-		"utf8",
-	);
+	readFileSync(join(root, "images", image, "Dockerfile"), "utf8");
 
 describe("release images", () => {
 	for (const image of [
@@ -559,12 +544,7 @@ describe("release images", () => {
 
 	it("the authority and witness images run a binary @hobo/fleet-authority ships", () => {
 		const manifest = fromPlain(
-			JSON.parse(
-				readFileSync(
-					join(repo, "packages/internal/fleet/authority/package.json"),
-					"utf8",
-				),
-			),
+			JSON.parse(readFileSync(join(root, "../package.json"), "utf8")),
 		);
 		const bins = entries(manifest, "bin").map(([name]) => name);
 		for (const image of ["hobo-fleet-authority", "hobo-fleet-witness"]) {

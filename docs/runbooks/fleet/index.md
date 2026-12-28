@@ -2,7 +2,7 @@
 
 > Operator procedures for HoBo Fleet
 >. The deployment assets they
-> use are in [`deploy/fleet/`](../../../deploy/fleet/README.md). Every
+> use are in [`packages/internal/fleet/authority/deploy/`](../../../packages/internal/fleet/authority/deploy/README.md). Every
 > command is `hobo fleet …`; operator tasks are `hobo fleet ops … --config
 > <path>` with the authority's own configuration file.
 

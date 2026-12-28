@@ -171,17 +171,22 @@ const TURBO = {
 	},
 };
 
-const image = (id: string) => ({
-	id,
-	name: id,
-	title: id,
-	description: id,
-	dockerfile: `deploy/release/images/${id}/Dockerfile`,
-	workdir: "/",
-	user: "1000:1000",
-	entrypoint: [id],
-	cmd: [],
-});
+const releaseImages = loadReleaseOciManifest(root).images;
+const image = (id: string) => {
+	const source = releaseImages.find((entry) => entry.id === id);
+	if (!source) throw new Error(`Missing release image ${id}`);
+	return {
+		id,
+		name: id,
+		title: id,
+		description: id,
+		dockerfile: source.dockerfile,
+		workdir: "/",
+		user: "1000:1000",
+		entrypoint: [id],
+		cmd: [],
+	};
+};
 
 const MANIFEST = {
 	owner: "hobo-labs",
@@ -235,10 +240,10 @@ const BASE = {
 	"apps/site/package.json": pkg("@hobo/site"),
 	"apps/site/src/index.astro": "<p/>\n",
 	"examples/try-site/yards.json": "{}\n",
-	"deploy/release/images/hobo-cli/Dockerfile": "FROM toolchain\n",
-	"deploy/release/images/hobo-codegen/Dockerfile": "FROM toolchain\n",
-	"deploy/release/images/hobo-mcp/Dockerfile": "FROM hobo-cli\n",
-	"deploy/release/images/hobo-site/Dockerfile": "FROM toolchain\n",
+	[image("hobo-cli").dockerfile]: "FROM toolchain\n",
+	[image("hobo-codegen").dockerfile]: "FROM toolchain\n",
+	[image("hobo-mcp").dockerfile]: "FROM hobo-cli\n",
+	[image("hobo-site").dockerfile]: "FROM toolchain\n",
 	"docs/release/pipelines.md": "# pipelines\n",
 } satisfies Files;
 
@@ -550,12 +555,13 @@ describe("affected release OCI images", () => {
 	});
 
 	it("builds an image for its own Dockerfile and manifest entry, and its FROM dependents", () => {
-		expect(
-			affected({ "deploy/release/images/hobo-cli/Dockerfile": "FROM x\n" }),
-		).toEqual(["hobo-cli", "hobo-mcp"]);
-		expect(
-			affected({ "deploy/release/images/hobo-mcp/Dockerfile": "FROM x\n" }),
-		).toEqual(["hobo-mcp"]);
+		expect(affected({ [image("hobo-cli").dockerfile]: "FROM x\n" })).toEqual([
+			"hobo-cli",
+			"hobo-mcp",
+		]);
+		expect(affected({ [image("hobo-mcp").dockerfile]: "FROM x\n" })).toEqual([
+			"hobo-mcp",
+		]);
 		const manifest = {
 			...MANIFEST,
 			images: MANIFEST.images.map((entry) =>
@@ -580,7 +586,7 @@ describe("affected release OCI images", () => {
 		const base = {
 			...BASE,
 			"deploy/release/oci-images.json": json(sdkManifest),
-			"deploy/release/images/hobo-sdk/Dockerfile": "FROM toolchain\n",
+			[image("hobo-sdk").dockerfile]: "FROM toolchain\n",
 		};
 		const sdkPackages = (id: string) =>
 			id === "hobo-sdk" ? ["@hobo/core"] : packagesOf(id);

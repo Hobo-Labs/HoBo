@@ -501,9 +501,9 @@ export const OUTCOMES: readonly OutcomeSpec[] = [
 		id: "O33",
 		outcome: "Deployment assets are safe as written",
 		checks: [
-			vitest("deploy/fleet/test/assets.test.ts"),
-			"docker compose -f deploy/fleet/compose.standalone.yml config -q",
-			"docker compose -f deploy/fleet/compose.ha.yml config -q",
+			vitest("packages/internal/fleet/authority/deploy/test/assets.test.ts"),
+			"docker compose -f packages/internal/fleet/authority/deploy/compose.standalone.yml config -q",
+			"docker compose -f packages/internal/fleet/authority/deploy/compose.ha.yml config -q",
 		],
 		threshold:
 			"Every NATS listener requires TLS; every Kubernetes workload is non-root, read-only and capability-free; the service definitions run `hobo fleet run`",

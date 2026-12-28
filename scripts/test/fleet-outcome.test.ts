@@ -279,8 +279,10 @@ describe("fleet:outcome", () => {
 			"packages/internal/fleet/authority/features/enroll-and-run.feature",
 		]);
 		expect(
-			namedFiles("docker compose -f deploy/fleet/compose.ha.yml config -q"),
-		).toEqual(["deploy/fleet/compose.ha.yml"]);
+			namedFiles(
+				"docker compose -f packages/internal/fleet/authority/deploy/compose.ha.yml config -q",
+			),
+		).toEqual(["packages/internal/fleet/authority/deploy/compose.ha.yml"]);
 		expect(
 			namedFiles(
 				"test ! -d packages/internal/ci/core/src/mesh && test ! -d packages/internal/ci/core/src/fleet",

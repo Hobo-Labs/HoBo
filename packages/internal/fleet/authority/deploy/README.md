@@ -14,7 +14,7 @@ holds every file here to the properties below.
 | `config/*.json` | `FleetAuthorityConfig` (protobuf JSON) for the authority, the witness and the provisioner, per profile. Each names its own OpenBao role; the binaries support only OpenBao |
 | `compose.standalone.yml` | One NATS server, one authority (SQLite journal), the witness under another user, one relay, the provisioning job |
 | `compose.ha.yml` | Three NATS servers, two authority replicas (`FLEET_JOURNAL`), the witness, two relays, the provisioning job |
-| `kubernetes/` | The high-availability profile on Kubernetes (`kubectl kustomize --load-restrictor LoadRestrictionsNone deploy/fleet/kubernetes`) |
+| `kubernetes/` | The high-availability profile on Kubernetes (`kubectl kustomize --load-restrictor LoadRestrictionsNone packages/internal/fleet/authority/deploy/kubernetes`) |
 | `service/` | `hobo fleet run` as a systemd user unit, a launchd agent and a Windows task (the same shape `hobo fleet service install` writes) |
 | `scripts/dev-tls.sh` | Throwaway CA and certificates for trying the Compose files on one host |
 
@@ -23,13 +23,13 @@ The witness connects with its own NATS user and writes each co-signature to
 record it signed. No service needs a container or sandbox runtime on the host:
 fleet agents provision their own.
 
-The release images are defined beside the others:
-`deploy/release/images/hobo-fleet-authority`, `hobo-fleet-witness` and
+The fleet release images live under `images/`:
+`hobo-fleet-authority`, `hobo-fleet-witness` and
 `hobo-fleet-relay`.
 
-Operating a deployment: [the fleet runbooks](../../docs/runbooks/fleet/index.md),
-in particular [install and upgrade](../../docs/runbooks/fleet/install-and-upgrade.md)
-and [release the service images](../../docs/runbooks/fleet/release-service-images.md).
+Operating a deployment: [the fleet runbooks](../../../../../docs/runbooks/fleet/index.md),
+in particular [install and upgrade](../../../../../docs/runbooks/fleet/install-and-upgrade.md)
+and [release the service images](../../../../../docs/runbooks/fleet/release-service-images.md).
 
 ## Hardening every file keeps
 
@@ -60,7 +60,7 @@ and [release the service images](../../docs/runbooks/fleet/release-service-image
 1. Run the key ceremony (`hobo fleet ops ceremony`) against your OpenBao. It
    stores the operator JWT at `<secretPrefix>/operator-jwt`. Write
    `operator.conf` from it in the shape of `nats/operator.conf.example`.
-2. Place, under `deploy/fleet/secrets/` (git-ignored) for Compose, or as the
+2. Place, under `packages/internal/fleet/authority/deploy/secrets/` (git-ignored) for Compose, or as the
    named Kubernetes secrets:
 
    | Compose path | Kubernetes secret | Holds |
@@ -77,7 +77,7 @@ and [release the service images](../../docs/runbooks/fleet/release-service-image
    publishes in discovery, so the Compose files give each NATS server a
    network alias equal to its public name.
 4. Start NATS, then provision once:
-   `docker compose -f deploy/fleet/compose.ha.yml run --rm provision`
+   `docker compose -f packages/internal/fleet/authority/deploy/compose.ha.yml run --rm provision`
    (Kubernetes: apply the kustomization; the `hobo-fleet-provision` job runs
    once). Provisioning is an operator task; no service holds the
    provisioner's credentials.

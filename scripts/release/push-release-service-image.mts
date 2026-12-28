@@ -27,6 +27,8 @@ import {
 	type ReleaseServiceImageId,
 	releaseImageBase,
 	releaseOciStagingLocation,
+	SERVICE_IMAGE_IDS,
+	serviceImageDockerfile,
 } from "./stage-release-oci-app.mts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -58,12 +60,6 @@ export const SERVICE_IMAGES = {
 
 export type ServiceImageId = ReleaseServiceImageId;
 
-export const SERVICE_IMAGE_IDS: readonly ServiceImageId[] = [
-	"hobo-fleet-authority",
-	"hobo-fleet-witness",
-	"hobo-fleet-relay",
-];
-
 export function parseServiceImageId(value: string): ServiceImageId {
 	const id = SERVICE_IMAGE_IDS.find((candidate) => candidate === value);
 	if (id === undefined)
@@ -73,9 +69,7 @@ export function parseServiceImageId(value: string): ServiceImageId {
 	return id;
 }
 
-export function serviceImageDockerfile(id: ServiceImageId): string {
-	return `deploy/release/images/${id}/Dockerfile`;
-}
+export { SERVICE_IMAGE_IDS, serviceImageDockerfile };
 
 export function serviceImageCandidateTag(id: ServiceImageId): string {
 	return `${id}:candidate`;

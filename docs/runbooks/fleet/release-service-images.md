@@ -9,7 +9,7 @@ tags: [hobo, fleet, runbook, maintenance, release, supply-chain]
 
 Three images run the server side of a fleet: `hobo-fleet-authority`,
 `hobo-fleet-witness` and `hobo-fleet-relay`. Their Dockerfiles are under
-[`deploy/release/images/`](../../../deploy/release/images/); the publishing
+[`packages/internal/fleet/authority/deploy/images/`](../../../packages/internal/fleet/authority/deploy/images/); the publishing
 script is `scripts/release/push-release-service-image.mts`
 ([`scripts/ci/README.md`](../../../scripts/ci/README.md), "Fleet service
 release images"). `scripts/test/fleet-release-workflow.test.ts` holds the
@@ -49,7 +49,7 @@ workflow to this description.
    `gh attestation verify oci://ghcr.io/<owner>/<image>@sha256:<digest>
    --repo <owner>/<repo>`.
 3. Set `HOBO_FLEET_VERSION` (and `HOBO_FLEET_IMAGE_PREFIX`) for the Compose
-   files, or the image references in `deploy/fleet/kubernetes/`, to the
+   files, or the image references in `packages/internal/fleet/authority/deploy/kubernetes/`, to the
    verified digests, and upgrade as [install and
    upgrade](./install-and-upgrade.md) describes.
 

@@ -69,7 +69,7 @@ Each part has its own README next to its code.
   devices by token and browser approval against `nats-server` and runs an
   `oci-command` job to `SUCCEEDED` in the real `S1` sandbox; it fails rather
   than skips when either is missing. `pnpm run fleet:soak` brings up the
-  high-availability profile of `deploy/fleet` and writes `fleet-soak.json`.
+  high-availability profile of `packages/internal/fleet/authority/deploy` and writes `fleet-soak.json`.
 The shipped authority binary imports sign-in factories from `@hobo/fleet-signin` and overlay credential minters from `@hobo/fleet-connectivity`. When embedding the authority, supply your own factories through `ProfileAdapters.signInFactories` and `overlayFactories`. Each configured provider ID must match an imported factory.
 
 ## Gates

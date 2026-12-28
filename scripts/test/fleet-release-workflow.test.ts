@@ -77,11 +77,14 @@ describe("the release workflow's fleet service images", () => {
 			assert.equal(args[0], "build");
 			assert.equal(
 				args[args.indexOf("-f") + 1],
-				join(REPO_ROOT, `deploy/release/images/${id}/Dockerfile`),
+				join(
+					REPO_ROOT,
+					`packages/internal/fleet/authority/deploy/images/${id}/Dockerfile`,
+				),
 			);
 			assert.equal(
 				serviceImageDockerfile(id),
-				`deploy/release/images/${id}/Dockerfile`,
+				`packages/internal/fleet/authority/deploy/images/${id}/Dockerfile`,
 			);
 			for (const arg of [
 				"HOBO_TOOLCHAIN_IMAGE=hobo-ci-worker:local",

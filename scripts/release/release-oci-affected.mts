@@ -13,14 +13,16 @@ import { OCI_IMAGES_MANIFEST } from "../lib/release-oci-contract.mts";
 import {
 	RELEASE_OCI_STAGE_SPECS,
 	RELEASE_SERVICE_STAGE_SPECS,
+	SERVICE_IMAGE_IDS,
+	serviceImageDockerfile,
 } from "./stage-release-oci-app.mts";
 
 type ReleaseImageSource = Readonly<{ id: string; dockerfile: string }>;
 
 export const RELEASE_SERVICE_IMAGES: readonly ReleaseImageSource[] =
-	Object.keys(RELEASE_SERVICE_STAGE_SPECS).map((id) => ({
+	SERVICE_IMAGE_IDS.map((id) => ({
 		id,
-		dockerfile: `deploy/release/images/${id}/Dockerfile`,
+		dockerfile: serviceImageDockerfile(id),
 	}));
 
 const SERVICE_IMAGE_INPUTS = [

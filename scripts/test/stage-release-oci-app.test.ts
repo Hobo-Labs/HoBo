@@ -24,6 +24,7 @@ import {
 } from "../lib/workspace-packages.mts";
 import { makePluginReadable } from "../release/bundle-workspace-app.mts";
 import { distributions } from "../release/distributions.mts";
+import { RELEASE_SERVICE_IMAGES } from "../release/release-oci-affected.mts";
 import {
 	COMPILE_CACHE_DIR,
 	compileCacheEnv,
@@ -47,8 +48,16 @@ import {
 import { SDK_PACKAGES } from "../release/stage-sdk-artifacts.mts";
 
 readsLiveTree("**/package.json");
-
 const root = join(import.meta.dirname, "..", "..");
+const images = [
+	...loadReleaseOciManifest(root).images,
+	...RELEASE_SERVICE_IMAGES,
+];
+function dockerfilePath(id: string): string {
+	const image = images.find((entry) => entry.id === id);
+	if (!image) throw new Error(`Missing release image ${id}`);
+	return join(root, image.dockerfile);
+}
 
 const NAMED_DOCUMENTS = new Set([
 	"README.md",
@@ -535,10 +544,7 @@ stageReleaseOciApp("hobo-sdk", process.argv[1], { root: process.argv[2], skipBui
 	it("leaves every path a release Dockerfile copies in its context", () => {
 		for (const [id, spec] of Object.entries(RELEASE_OCI_STAGE_SPECS)) {
 			const rules = releaseOciDockerignore(spec);
-			const dockerfile = readFileSync(
-				join(root, "deploy/release/images", id, "Dockerfile"),
-				"utf8",
-			);
+			const dockerfile = readFileSync(dockerfilePath(id), "utf8");
 			const sources = dockerfile
 				.split("\n")
 				.filter((line) => /^COPY\s/u.test(line) && !/--from=/u.test(line))
@@ -764,12 +770,9 @@ describe("bundled app compile cache", () => {
 	});
 
 	it("is enabled in every image that ships a bundled app", () => {
-		expect(
-			readFileSync(
-				join(root, "deploy", "release", "images", "hobo-mcp", "Dockerfile"),
-				"utf8",
-			),
-		).toMatch(/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m);
+		expect(readFileSync(dockerfilePath("hobo-mcp"), "utf8")).toMatch(
+			/^FROM \$\{HOBO_CLI_CANDIDATE\}$/m,
+		);
 		for (const image of [
 			"hobo-cli",
 			"hobo-codegen",
@@ -777,12 +780,7 @@ describe("bundled app compile cache", () => {
 			"hobo-fleet-authority",
 			"hobo-fleet-witness",
 		])
-			expect(
-				readFileSync(
-					join(root, "deploy", "release", "images", image, "Dockerfile"),
-					"utf8",
-				),
-			).toMatch(
+			expect(readFileSync(dockerfilePath(image), "utf8")).toMatch(
 				new RegExp(
 					`^ENV NODE_COMPILE_CACHE=\\S+/${COMPILE_CACHE_DIR.replace(".", "\\.")} NODE_COMPILE_CACHE_PORTABLE=1$`,
 					"m",

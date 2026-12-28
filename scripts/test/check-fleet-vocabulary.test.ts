@@ -97,10 +97,10 @@ describe("fleet:vocabulary rules", () => {
 		expect(found("rule-6")).toEqual([
 			{ rule: 6, path: ".devcontainer/devcontainer.json" },
 			{ rule: 6, path: ".github/workflows/ci.yml" },
-			{ rule: 6, path: "deploy/fleet/host.env" },
 			{ rule: 6, path: "packages/demo/app/scripts/run.sh" },
 			{ rule: 6, path: "packages/demo/app/src/env.ts" },
 			{ rule: 6, path: "packages/demo/app/src/env.ts" },
+			{ rule: 6, path: "packages/internal/fleet/authority/deploy/host.env" },
 		]);
 		const details = scanVocabulary(join(fixtures, "rule-6")).map(
 			(finding) => finding.detail,
