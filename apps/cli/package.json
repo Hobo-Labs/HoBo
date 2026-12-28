@@ -159,7 +159,7 @@
 		"effect": "4.2.1",
 		"esbuild": "0.28.2",
 		"kysely": "^0.29.4",
-		"oxc-transform": "0.162.0",
+		"oxc-transform": "0.163.0",
 		"pg": "8.23.1",
 		"tar-stream": "3.3.0",
 		"tsrs": "7.1.0",
