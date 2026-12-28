@@ -126,6 +126,7 @@ updates:
       - /packages/internal/fleet/authority/deploy/images/*
       - /apps/ci/deploy
       - /apps/mcp/deploy
+      - /apps/site/deploy
       - /deploy/release/images/*
       - /packages/internal/providers/ci/gh-actions/deploy
       - /packages/internal/providers/ci/gh-actions/deploy/ci-runner

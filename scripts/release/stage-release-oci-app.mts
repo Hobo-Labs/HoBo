@@ -739,7 +739,7 @@ function stageSite(
 		recursive: true,
 	});
 	cpSync(
-		join(root, "deploy/release/images/hobo-site/httpd.conf"),
+		join(root, "apps/site/deploy/httpd.conf"),
 		join(stagingRoot, spec.configPath),
 	);
 }
