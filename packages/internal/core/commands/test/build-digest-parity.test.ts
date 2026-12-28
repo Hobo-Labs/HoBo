@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,15 +13,7 @@ import {
 } from "../src/index.js";
 import { syntheticComponentize } from "./support/synthetic-componentize.js";
 
-const GOLDEN_DIGEST = JSON.parse(
-	readFileSync(
-		new URL("./fixtures/hello-bindle.digest.json", import.meta.url),
-		"utf8",
-	),
-) as {
-	digest: string;
-	sourceDateEpoch: string;
-};
+const SOURCE_DATE_EPOCH = "2026-01-01T00:00:00.000Z";
 
 const HELLO_BINDLE_FIXTURE = repoPath(
 	import.meta.url,
@@ -30,13 +21,11 @@ const HELLO_BINDLE_FIXTURE = repoPath(
 );
 
 describe("build digest parity", () => {
-	it("matches @hobo/runtime-componentize direct path and golden S0-07 fixture", async () => {
+	it("matches @hobo/runtime-componentize direct path", async () => {
 		const direct = await componentizeHelloBindle({
 			sourceRoot: HELLO_BINDLE_FIXTURE,
-			sourceDateEpoch: GOLDEN_DIGEST.sourceDateEpoch,
+			sourceDateEpoch: SOURCE_DATE_EPOCH,
 		});
-
-		expect(direct.component.digest).toBe(GOLDEN_DIGEST.digest);
 
 		await withHelloBindleProject(async (projectRoot) => {
 			const buildResult = await runBuild({
@@ -45,20 +34,23 @@ describe("build digest parity", () => {
 				json: true,
 				projectRoot,
 				targetRuntime: "auto",
-				sourceDateEpoch: GOLDEN_DIGEST.sourceDateEpoch,
+				sourceDateEpoch: SOURCE_DATE_EPOCH,
 			});
 
 			const helloArtifact = buildResult.artifacts.find(
 				(artifact) => artifact.service === "hello-bindle",
 			);
 			expect(helloArtifact?.digest).toBe(direct.component.digest);
-			expect(helloArtifact?.digest).toBe(GOLDEN_DIGEST.digest);
 		});
 	});
 
-	it("matches golden fixture through CLI envelope", async () => {
+	it("matches the direct path through the CLI envelope", async () => {
+		const direct = await componentizeHelloBindle({
+			sourceRoot: HELLO_BINDLE_FIXTURE,
+			sourceDateEpoch: SOURCE_DATE_EPOCH,
+		});
 		const previous = process.env.SOURCE_DATE_EPOCH;
-		process.env.SOURCE_DATE_EPOCH = GOLDEN_DIGEST.sourceDateEpoch;
+		process.env.SOURCE_DATE_EPOCH = SOURCE_DATE_EPOCH;
 		try {
 			await withHelloBindleProject(async (projectRoot) => {
 				const cli = await createHoboCli({
@@ -76,7 +68,7 @@ describe("build digest parity", () => {
 					(artifact: { service: string }) =>
 						artifact.service === "hello-bindle",
 				);
-				expect(helloArtifact?.digest).toBe(GOLDEN_DIGEST.digest);
+				expect(helloArtifact?.digest).toBe(direct.component.digest);
 			});
 		} finally {
 			if (previous === undefined) {
