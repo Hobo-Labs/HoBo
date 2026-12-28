@@ -6,7 +6,7 @@
 	"type": "module",
 	"devDependencies": {
 		"@alchemy.run/rivet": "2.0.0-beta.88",
-		"@bytecodealliance/jco-transpile": "0.25.0",
+		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@hobo/bindles": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-core": "workspace:*",
@@ -19,7 +19,7 @@
 		"@hobo/runtime-wit": "workspace:*",
 		"@types/node": "^24.13.2",
 		"alchemy": "2.0.0-beta.88",
-		"componentize-qjs": "0.6.2",
+		"componentize-qjs": "0.7.0",
 		"effect": "4.2.1",
 		"rivetkit": "3.1.4",
 		"vitest": "^5.1.2",
