@@ -122,11 +122,9 @@ describe("secret custody", () => {
 		async () => {
 			const work = mkdtempSync(path.join(tmpdir(), "hobo-browser-env-"));
 			const resultFile = path.join(work, "received");
-			// The temporary directory name is generated locally; quote it for sh.
-			const quotedFile = `'${resultFile.replaceAll("'", "'\\''")}'`;
 			writeFileSync(
 				path.join(work, "xdg-open"),
-				`#!/bin/sh\nprintf '%s\\n' "${"${INNOCENT_ENV-unset}"}" "${"${INFISICAL_TOKEN-unset}"}" "${"${NODE_OPTIONS-unset}"}" "${"${LD_PRELOAD-unset}"}" "${"${BROWSER-unset}"}" "$DISPLAY" "$HOME" > ${quotedFile}\n`,
+				'#!/bin/sh\nprintf \'%s\\n\' "${INNOCENT_ENV-unset}" "${INFISICAL_TOKEN-unset}" "${NODE_OPTIONS-unset}" "${LD_PRELOAD-unset}" "${BROWSER-unset}" "$DISPLAY" "$HOME" > "${0%/*}/received"\n',
 				{ mode: 0o755 },
 			);
 			try {
@@ -179,7 +177,7 @@ describe("secret custody", () => {
 			const received = path.join(work, "received");
 			writeFileSync(
 				path.join(work, "xdg-open"),
-				`#!/bin/sh\nprintf '%s\\0' "$@" > '${received}'\n`,
+				'#!/bin/sh\nprintf \'%s\\0\' "$@" > "${0%/*}/received"\n',
 				{ mode: 0o755 },
 			);
 			vi.stubEnv("PATH", work);
