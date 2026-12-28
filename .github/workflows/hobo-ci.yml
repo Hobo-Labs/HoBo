@@ -20,7 +20,7 @@ jobs:
   relay-validate:
     if: ${{ github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98
     with:
       os: linux
       github: ubuntu-latest
@@ -334,7 +334,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.groups != '' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98
     with:
       os: linux
       cpus: 4
@@ -370,7 +370,7 @@ jobs:
     needs: [validate]
     if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate.outputs.docker-lanes != '' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98
     with:
       github: ubuntu-latest
 
@@ -404,7 +404,7 @@ jobs:
   relay-lint-cache-seed:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98
     with:
       github: ubuntu-latest
 
