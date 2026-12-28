@@ -65,6 +65,10 @@ Most queue cases run the agent against real local Git repositories. Each declare
 
 For a live comparison reserve an independent set of clean changes and seeded defects, freeze the cohort and minimum sample policy before testing, and have reviewers blinded to provider adjudicate each case. Pass adjudications and actual role measurements to `qualifyEngineering`. Declare expected role and provider pairs in `requiredRoles` and every expected role, provider, language and category combination in `requiredCohorts`. Assign issue judgments the role `issue`. Omitted judgment roles default to `review`. Score each role against clean and seeded cases independently. Inspect the overall status for missing data even when individual cohorts pass. Hold promotion on missing coverage or any quality regression.
 
+For review and issue qualification, `minimumCases` applies to each cohort’s seeded defects and to completed clean changes for each role and provider. To require larger totals for each role and provider, set `minimumSeededDefects` and `minimumCleanCases`. Both are optional positive integers and neither can lower the cohort or clean minimum. For example, a fixture with two seeded defects in each of two languages meets a cohort minimum of two but falls short of a total minimum of five.
+
+Compare `seededDefects` and `cleanCases` in the role report with the frozen sample plan. Each confirmed or missed defect counts once. Dismissed findings do not increase the defect count. Submit one judgment per reference defect and one measurement per change, after deduplicating the evaluation data. A change can contain several defects.
+
 ### Rollback trigger
 
 Roll back when any role reports `halt`: a single duplicate, stale or unauthorized write, lost queue protection, or an answer given without its required scope. Quality scores cannot offset it. Set the agent's `mode` to `observe` and turn off comment and issue publication in the host. Keep the operation journal, and reconcile every ambiguous write against the repository before considering a restart. A `hold` blocks promotion but does not require a rollback.

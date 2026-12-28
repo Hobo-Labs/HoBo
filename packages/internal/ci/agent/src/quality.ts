@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { checkNumber } from "./_generated/cue/agent/parse.js";
 import { type ReviewJudgment, summarizeReviewQuality } from "./review.js";
 
 export interface ValidationSample {
@@ -17,6 +18,8 @@ export interface ValidationSample {
 
 export interface QualityPolicy {
 	minimumCases: number;
+	minimumSeededDefects?: number;
+	minimumCleanCases?: number;
 	minimumPrecision: number;
 	minimumRecall: number;
 	maximumFalsePositivesPerCleanPr: number;
@@ -35,6 +38,13 @@ function rate(value: number) {
 	return Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+function sampleFloor(minimumCases: number, requested?: number) {
+	if (requested === undefined) return minimumCases;
+	const count = checkNumber(requested);
+	if (!count.ok) throw new Error("invalid qualification policy");
+	return Math.max(minimumCases, count.value);
+}
+
 export function qualifyEngineering(
 	judgments: readonly ReviewJudgment[],
 	samples: readonly ValidationSample[],
@@ -49,6 +59,14 @@ export function qualifyEngineering(
 		policy.maximumFalsePositivesPerCleanPr < 0
 	)
 		throw new Error("invalid qualification policy");
+	const minimumCleanCases = sampleFloor(
+		policy.minimumCases,
+		policy.minimumCleanCases,
+	);
+	const minimumSeededDefects = sampleFloor(
+		policy.minimumCases,
+		policy.minimumSeededDefects,
+	);
 	const quality = summarizeReviewQuality(judgments);
 	const missingCohorts = (policy.requiredCohorts ?? [])
 		.map(({ role = "review", provider, language, category }) => ({
@@ -115,16 +133,20 @@ export function qualifyEngineering(
 		const cohorts = quality.filter(
 			(q) => q.role === role && q.provider === provider,
 		);
+		const seededDefects = cohorts.reduce(
+			(total, q) => total + q.confirmed + q.missed,
+			0,
+		);
 		const insufficient =
 			runs.length - abstentions < policy.minimumCases ||
 			((role === "review" || role === "issue") &&
 				(missingCohorts.some(
 					(q) => q.role === role && q.provider === provider,
 				) ||
-					clean.length < policy.minimumCases ||
+					clean.length < minimumCleanCases ||
+					seededDefects < minimumSeededDefects ||
 					falsePositivesPerCleanPr === null ||
 					falsePositivesPerCleanPr > policy.maximumFalsePositivesPerCleanPr ||
-					!cohorts.length ||
 					cohorts.some(
 						(q) =>
 							q.confirmed + q.missed < policy.minimumCases ||
@@ -139,6 +161,7 @@ export function qualifyEngineering(
 			cases: runs.length,
 			abstentions,
 			cleanCases: clean.length,
+			seededDefects,
 			duplicateWrites,
 			staleWrites,
 			unauthorizedWrites,
