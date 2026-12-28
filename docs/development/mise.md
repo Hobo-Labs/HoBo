@@ -144,6 +144,9 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 - The devcontainer builds mise independently of apt packages. Cursor shares one installation in `/usr/local/bin` between root and node. Both images accept an optional `proxy_ca` build secret for installer downloads.
 - **Image** — install mise from the versioned installer (`https://mise.jdx.dev/v<version>/install.sh`, checked with `sha256sum -c` against a pinned digest) in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
 - **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
+- The act download honors the Node environment proxy settings. Set `NODE_USE_ENV_PROXY=0` to connect directly.
+- **postStart** runs [Git setup](#git-performance) on each restart, including existing workspaces.
+- **Python** stays on 3.12. Feature 1.8.2 keeps the pipx directory owned by the installer until tool installation finishes.
 - **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles`, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.
 
 ## Cursor Cloud / Codex / Claude remote
@@ -217,3 +220,23 @@ export PATH="$(mise bin-paths | paste -sd: -):$PATH"
 
 Each command then starts directly. Run it again after switching branches or
 changing pins. No Nix installation is needed for any HoBo tool.
+
+## Git performance
+
+Devcontainer creation and cloud setup run `scripts/dev/bootstrap.sh`, including
+`--project-only`. Devcontainer restarts and the local pnpm prepare hook also run the same Git setup.
+Bootstrap applies Git defaults after any dotfiles installation so global preferences take precedence.
+For a prebuilt workspace, run `bash scripts/dev/setup-git-performance.sh` from the
+repository root. This affects subsequent Git operations, including branch
+switches. The initial clone has already happened by then.
+
+- `checkout.workers=0` lets Git choose parallelism from the available CPUs.
+- `core.untrackedCache=true` speeds up repeated status checks after Git verifies
+  directory modification times. The first probe takes about five seconds.
+- Full clones build a split commit graph with changed-path filters for history
+  queries. `fetch.writeCommitGraph=true` keeps the graph current on fetch.
+
+Setup fills in missing settings in the repository and preserves existing
+preferences. To disable parallel checkout or the cache, run
+`git config --local checkout.workers 1` or `git config --local core.untrackedCache false`.
+To stop graph updates, set `git config --local fetch.writeCommitGraph false`.

@@ -26,6 +26,8 @@ Personal skills and plugins live in [Hobo-Labs/dotfiles](https://github.com/Hobo
 
 Install the binaries once with [`scripts/agent/setup-tools.sh`](scripts/agent/setup-tools.sh). MCP servers are defined in `.mcp.json` (auto-discovered).
 
+If workspace bootstrap and pnpm prepare were skipped, run `bash scripts/dev/setup-git-performance.sh` from the repository root. Check `git config --get checkout.workers` (default `0`) and preserve existing overrides. See [Git performance](docs/development/mise.md#git-performance).
+
 **Dev environment:** provision pinned Node, pnpm, cue, and turbo with [`mise.toml`](mise.toml) (`bash scripts/dev/bootstrap.sh --project-only` or `mise install`). Cloud agents without a custom image should run `bash scripts/dev/bootstrap.sh` first so dotfiles + mise stay current; see [`docs/development/mise.md`](docs/development/mise.md).
 
 ## Working norms
