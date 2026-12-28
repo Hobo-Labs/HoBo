@@ -1,10 +1,10 @@
+import type { StoredFields } from "../core/pins.js";
 import {
 	checkCommandSettings,
 	type ParsedCommandSettings,
 	parseCommandSettings,
-} from "./_generated/cue/claude_app/parse.js";
-import type { CommandSettings } from "./_generated/cue/claude_app/types.js";
-import type { StoredFields } from "./pins.js";
+} from "../src/_generated/cue/claude_app/parse.js";
+import type { CommandSettings } from "../src/_generated/cue/claude_app/types.js";
 
 export type SettingsStore = Readonly<{
 	doc(path: string): Readonly<{

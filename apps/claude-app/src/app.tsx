@@ -7,13 +7,13 @@ import {
 	WidgetDataProvider,
 } from "@hobo/ui-widgets";
 import { useEffect, useMemo, useState } from "react";
+import { DEFAULT_DASHBOARD } from "../config/default-dashboard.js";
 import {
 	MONITOR_SERVER,
 	type ObservationWatcher,
 	type SourceUpdate,
 	watchObservation,
-} from "./connector.js";
-import { DEFAULT_DASHBOARD } from "./default-dashboard.js";
+} from "../platform/connector.js";
 import type { DesktopBridge } from "./desktop.js";
 import { DesktopAlerts } from "./desktop-alerts.js";
 import { observationView } from "./observation-view.js";

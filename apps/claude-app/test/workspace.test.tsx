@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { CommandCaller } from "../src/command-run.js";
+import type { CommandCaller } from "../core/command-run.js";
 import {
 	type DesktopBridge,
 	type ObservationWatcher,

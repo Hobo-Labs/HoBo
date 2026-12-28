@@ -2,8 +2,8 @@ import {
 	checkPinnedDashboard,
 	type ParsedPinnedDashboard,
 	parsePinnedDashboard,
-} from "./_generated/cue/claude_app/parse.js";
-import type { PinnedDashboard } from "./_generated/cue/claude_app/types.js";
+} from "../src/_generated/cue/claude_app/parse.js";
+import type { PinnedDashboard } from "../src/_generated/cue/claude_app/types.js";
 
 export type StoredFields = Readonly<
 	Record<string, string | number | boolean | null>

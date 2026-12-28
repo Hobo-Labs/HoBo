@@ -3,7 +3,7 @@ import {
 	checkCallFailure,
 	checkCommandReply,
 	type ParsedCommandReply,
-} from "./_generated/cue/claude_app/parse.js";
+} from "../src/_generated/cue/claude_app/parse.js";
 export const HOBO_SERVER = "host:hobo";
 
 export type CalledResult = Readonly<{

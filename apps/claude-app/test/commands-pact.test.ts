@@ -4,7 +4,7 @@ import {
 	type CommandCaller,
 	commandInput,
 	runCommand,
-} from "../src/command-run.js";
+} from "../core/command-run.js";
 
 type Content =
 	(typeof pact.interactions)[number]["request"]["contents"]["content"];
