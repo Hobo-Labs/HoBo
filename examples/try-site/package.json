@@ -47,7 +47,7 @@
 	"devDependencies": {
 		"@electric-sql/pglite": "0.4.3",
 		"@hobo/repo-root": "workspace:*",
-		"@supabase/supabase-js": "2.120.1",
+		"@supabase/supabase-js": "2.121.0",
 		"@types/node": "^24.13.2",
 		"@types/pg": "8.23.1",
 		"esbuild": "0.28.2",
