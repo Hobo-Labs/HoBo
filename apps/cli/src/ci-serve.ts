@@ -2,7 +2,6 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { constants } from "node:fs";
 import { access, mkdir, open, readFile, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, toJsonString } from "@bufbuild/protobuf";
@@ -51,9 +50,9 @@ import type {
 	prepareCiEngineering,
 } from "./ci-engineering.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";
+import { freePort } from "./free-port.js";
 import { loadOptionalHoboRelays } from "./hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
-import { isJsonNumber, isJsonObject } from "./json.js";
 import { OWNER_CREDENTIAL_SCHEME } from "./owner-store-session.js";
 import { untilStopped } from "./stop-signal.js";
 
@@ -343,22 +342,6 @@ function normalizeOrigin(
 	if (!Number.isInteger(port) || port < 1 || port > 65535)
 		throw new Error("invalid relay port");
 	return { origin: url.origin, port };
-}
-
-async function freePort(host: string): Promise<number> {
-	const server = createServer();
-	await new Promise<void>((resolve, reject) => {
-		server.once("error", reject);
-		server.listen(0, host, resolve);
-	});
-	const address = server.address();
-	if (!address || !isJsonObject(address) || !isJsonNumber(address.port))
-		throw new Error("failed to allocate port");
-	const port = address.port;
-	await new Promise<void>((resolve, reject) =>
-		server.close((error) => (error ? reject(error) : resolve())),
-	);
-	return port;
 }
 
 export async function boundedText(

@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
-import { randomInt } from "node:crypto";
 import { dirname } from "node:path";
 import { promisify } from "node:util";
 import { relayProjectDirFor } from "./ci-up-relay.js";
+import { freePort } from "./free-port.js";
 import { OwnerDeviceFailure, ownerFailure } from "./owner-device-failure.js";
 import { runOwnerDevice } from "./owner-device-session.js";
 
@@ -44,7 +44,7 @@ export async function runRelayDesktop(
 		if (!cwd) throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
 		const revision = await resolveRevision(cwd, signal);
 		checking = false;
-		const port = randomInt(49152, 65536);
+		const port = await freePort("127.0.0.1");
 		const options: Parameters<typeof runOwnerDevice>[0] = {
 			cwd,
 			revision,

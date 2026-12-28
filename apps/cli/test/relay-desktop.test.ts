@@ -1,3 +1,4 @@
+import { Server } from "node:net";
 import { basename } from "node:path";
 import { expect, it, vi } from "vitest";
 import { withOwnerDevice } from "../src/owner-device-host.js";
@@ -52,6 +53,23 @@ it("delivers the invitation exclusively to the local browser", async () => {
 	expect(log).toContain(revision);
 	expect(log).not.toMatch(/fixture|127\.0\.0\.1/);
 	expect(run).toHaveBeenCalledTimes(1);
+});
+
+it("hosts the form on a port the system reported free", async () => {
+	const { run, start } = fixture();
+	const listen = vi.spyOn(Server.prototype, "listen");
+	const address = vi.spyOn(Server.prototype, "address");
+	try {
+		run.mockResolvedValue([]);
+		await start();
+		expect(listen.mock.calls[0]?.slice(0, 2)).toEqual([0, "127.0.0.1"]);
+		expect(address.mock.results[0]?.value).toMatchObject({
+			port: run.mock.calls[0]?.[0].port,
+		});
+	} finally {
+		listen.mockRestore();
+		address.mockRestore();
+	}
 });
 
 it("reports a browser launch error without printing the invitation", async () => {
