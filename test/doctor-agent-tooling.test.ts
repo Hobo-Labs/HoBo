@@ -50,9 +50,12 @@ describe("doctor agent-tooling (AX)", () => {
 		}
 	});
 
-	it("allows slow local MCP servers to initialize", () => {
+	it("allows the local HoBo MCP server 30 seconds to initialize", () => {
 		const config = readFileSync(path.join(root, ".codex/config.toml"), "utf8");
-		expect(config.match(/startup_timeout_sec = 30/g)).toHaveLength(2);
+		const hobo = config
+			.split("[mcp_servers.hobo]")[1]
+			?.split("[mcp_servers.")[0];
+		expect(hobo).toMatch(/^startup_timeout_sec = 30$/mu);
 	});
 
 	it("loads the whole AGENTS.md in Codex and Gemini", () => {
