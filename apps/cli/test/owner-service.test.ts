@@ -154,6 +154,10 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 						expect(stop.pair(options)).rejects.toMatchObject(busy),
 					]);
 					await expect(stop.pair(options)).rejects.toMatchObject(missing);
+					await expect(
+						stop.connectAndPair({ ...options, revision: "invalid" }),
+					).rejects.toMatchObject({ code: "HOBO_OWNER_REVISION_INVALID" });
+					await expect(stop.pair(options)).rejects.toMatchObject(missing);
 					const restore = vi
 						.spyOn(deviceStore, "restoreDeviceStore")
 						.mockImplementation(() => {
