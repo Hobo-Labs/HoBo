@@ -241,6 +241,13 @@ grants and entries untouched. It copies no credentials. Stopping, closing
 the form or changing stores before approval prevents creation. Without a
 private choice, or with multiple matching managed names, setup stops.
 
+If Bitwarden or Vaultwarden loses the reply to a secure note creation,
+HoBo checks the vault once without repeating the write. It confirms the
+save only if the chosen organization and collection have exactly one active
+note of that name, with a valid ID and revision and the exact encrypted
+name, value and custom fields HoBo sent. If the check fails, the save
+remains uncertain and HoBo leaves the notes untouched.
+
 ## Where `hobo ci up` places the relay
 
 `hobo ci plan` and `hobo ci up --what-if` plan against the relay's own Yards
