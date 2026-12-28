@@ -19,6 +19,7 @@ import {
 	relayJobKey,
 	SANDBOX_LAUNCH_FAILED,
 } from "../src/relay-cache/index.js";
+import { observeLabelJob } from "../src/relay-cache/placement-ledger.js";
 import { decodeRecord, encodeRecord } from "../src/relay-cache/records.js";
 import { job, NOW, openRelayCache } from "./relay-cache-fixtures.js";
 
@@ -1084,3 +1085,117 @@ it("keeps distinct lease IDs for two payers that finish at the same time", async
 	const leases = await test.store.placementLeases("hobo-labs");
 	expect(new Set(leases.map(({ id }) => id)).size).toBe(2);
 });
+
+it("closes an unpriced hold without settling and retries only under its original payer", async () => {
+	const original = configured([offer("host")]);
+	const test = await relay(original);
+	const startedAt = test.at();
+	await test.label(50, "in_progress", { startedAt });
+	const key = relayCacheKeys("test").inflight("hobo-labs");
+	const index = async () => {
+		const slot = await test.state.get(key);
+		if (!slot) throw new Error("missing fixture index");
+		return { slot, record: decodeRecord(RelayCacheInflightSchema, slot.value) };
+	};
+	const { slot, record } = await index();
+	const [hold] = record.labelHolds;
+	if (!hold) throw new Error("missing fixture hold");
+	delete hold.priceMicrosPerMinute;
+	await test.state.compareAndSet(
+		key,
+		slot.version,
+		encodeRecord(RelayCacheInflightSchema, record),
+		RELAY_TTL.usage,
+	);
+	test.config.set(
+		configured([offer("host", { providerAccountId: "replacement" })]),
+	);
+	test.advance(3);
+	const done = { startedAt, completedAt: test.at() };
+	await test.label(50, "completed", done);
+	await test.label(50, "queued");
+	await test.label(50, "in_progress", { startedAt });
+	await test.label(50, "completed", done);
+	expect((await index()).record).toMatchObject({
+		closedLabelJobs: [hold.jobKey],
+		settledLabelJobs: [],
+		usage: [],
+		labelHolds: [{ jobKey: hold.jobKey, providerAccountId: "org" }],
+	});
+	await test.label(50, "completed", { completedAt: test.at() });
+	expect(await test.store.placementLeases("hobo-labs")).toMatchObject([
+		{ state: "uncertain", providerAccountId: "org", reservedPaidMicros: 35000 },
+	]);
+	test.advance(24 * 60);
+	expect(await test.store.placementLeases("hobo-labs")).toEqual([]);
+	test.config.set(original);
+	await Promise.all([
+		test.label(50, "completed", done),
+		test.label(50, "completed", done),
+	]);
+	expect((await index()).record).toMatchObject({
+		closedLabelJobs: [hold.jobKey],
+		settledLabelJobs: [hold.jobKey],
+		usage: [{ providerAccountId: "org", billedMinutes: 3, paidMicros: 3000 }],
+		labelHolds: [],
+	});
+});
+
+it.each([true, false])(
+	"checks all four-event public Jog histories with configured payer %s",
+	(priced) => {
+		const jog = offer("jog", { provider: "jog", runsOn: "jog" });
+		const [account] = configured(priced ? [jog] : []).accounts;
+		if (!account) throw new Error("missing fixture account");
+		const jobKey = relayJobKey({ repositoryId: 101, jobId: 50, runAttempt: 1 });
+		const end = new Date(Date.parse(NOW) + MINUTE).toISOString();
+		const events = ["queued", "in_progress", "cancel", "completed"] as const;
+		for (let trace = 0; trace < events.length ** 4; trace++) {
+			let record = create(RelayCacheInflightSchema, { accountId: account.id });
+			let closed = false;
+			let billed = false;
+			for (let step = 0; step < 4; step++) {
+				const event =
+					events[Math.floor(trace / events.length ** step) % events.length];
+				if (!event) throw new Error("missing fixture event");
+				const status = event === "cancel" ? "completed" : event;
+				const accepted = observeLabelJob(
+					record,
+					account,
+					{
+						accountId: account.id,
+						jobKey,
+						runId: 900,
+						labels: ["jog"],
+						status,
+						startedAt:
+							event === "in_progress" || event === "completed"
+								? NOW
+								: undefined,
+						completedAt: status === "completed" ? end : undefined,
+						publicRepository: true,
+					},
+					end,
+				);
+				if (billed || (closed && status !== "completed"))
+					expect(accepted).toBe(false);
+				closed ||= status === "completed";
+				billed ||= priced && event === "completed";
+				record = decodeRecord(
+					RelayCacheInflightSchema,
+					encodeRecord(RelayCacheInflightSchema, record),
+				);
+				expect(record.labelHolds.length).toBe(Number(!closed));
+				expect(record.closedLabelJobs).toEqual(closed ? [jobKey] : []);
+				expect(record.settledLabelJobs).toEqual(billed ? [jobKey] : []);
+				expect(record.usage.length).toBe(Number(billed));
+				if (billed)
+					expect(record.usage[0]).toMatchObject({
+						provider: "jog",
+						billedMinutes: 1,
+						paidMicros: 1000,
+					});
+			}
+		}
+	},
+);

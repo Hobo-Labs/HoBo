@@ -139,7 +139,11 @@ function unlistedOffer(labels: readonly string[]): Offer | undefined {
 	return undefined;
 }
 
-function holdLease(accountId: string, hold: RelayCacheLabelHold): Lease {
+function holdLease(
+	accountId: string,
+	hold: RelayCacheLabelHold,
+	closed: boolean,
+): Lease {
 	const job = parseRelayJobKey(hold.jobKey);
 	return create(LeaseSchema, {
 		id: `label:${hold.jobKey}`,
@@ -152,7 +156,7 @@ function holdLease(accountId: string, hold: RelayCacheLabelHold): Lease {
 		jobId: job.jobId,
 		actualJobId: job.jobId,
 		runAttempt: job.runAttempt,
-		state: "running",
+		state: closed ? "uncertain" : "running",
 		reservedMinutes: hold.reservedMinutes,
 		reservedFreeMinutes: hold.reservedFreeMinutes,
 		reservedPaidMicros: hold.reservedPaidMicros,
@@ -205,7 +209,13 @@ export function observedUse(
 					Date.parse(hold.observedAt) <= limit &&
 					!isLapsed(hold, nowMs),
 			)
-			.map((hold) => holdLease(record.accountId, hold)),
+			.map((hold) =>
+				holdLease(
+					record.accountId,
+					hold,
+					record.closedLabelJobs.includes(hold.jobKey),
+				),
+			),
 		...[...usage].flatMap(([payer, leases]) => {
 			const isUnbilled = (lease: Lease) =>
 				nowMs - Date.parse(lease.usageCompletedAt) < BILLING_LAG_MS;
@@ -567,23 +577,25 @@ function settlementQuote(
 	return { payer: offer, offerId: offer.id, free, paid };
 }
 
+function billableRun(job: LabelJobObservation) {
+	const { startedAt, completedAt } = job;
+	if (job.status !== "completed" || !startedAt || !completedAt) return;
+	const minutes = Math.ceil(
+		(Date.parse(completedAt) - Date.parse(startedAt)) / MINUTE_MS,
+	);
+	if (minutes > 0) return { ...job, startedAt, completedAt, minutes };
+}
+
 function settleLabelJob(
 	record: RelayCacheInflight,
 	account: Account,
 	offer: Offer | undefined,
 	held: RelayCacheLabelHold | undefined,
-	job: LabelJobObservation,
+	job: NonNullable<ReturnType<typeof billableRun>>,
 	at: string,
 ): void {
-	if (!job.startedAt || !job.completedAt || (offer && !hasCiPayer(offer)))
-		return;
-	const minutes = Math.ceil(
-		(Date.parse(job.completedAt) - Date.parse(job.startedAt)) / MINUTE_MS,
-	);
-	if (!(minutes > 0)) return;
-	record.settledLabelJobs = [...record.settledLabelJobs, job.jobKey].slice(
-		-MAX_SETTLED_LABEL_JOBS,
-	);
+	if (offer && !hasCiPayer(offer)) return;
+	const { minutes } = job;
 	const charge = settlementQuote(
 		record,
 		offer,
@@ -610,6 +622,9 @@ function settleLabelJob(
 		}),
 		account,
 		Date.parse(at),
+	);
+	record.settledLabelJobs = [...record.settledLabelJobs, job.jobKey].slice(
+		-MAX_SETTLED_LABEL_JOBS,
 	);
 }
 
@@ -643,6 +658,32 @@ function withdrawMiss(
 	);
 }
 
+const labelTransitions = {
+	unseen: { queue: "reserve", start: "reserve", close: "close", bill: "close" },
+	queued: { queue: "ignore", start: "start", close: "close", bill: "close" },
+	running: { queue: "ignore", start: "ignore", close: "close", bill: "close" },
+	closed: { queue: "ignore", start: "ignore", close: "ignore", bill: "close" },
+	settled: {
+		queue: "ignore",
+		start: "ignore",
+		close: "ignore",
+		bill: "ignore",
+	},
+} as const;
+
+function labelState(
+	record: RelayCacheInflight,
+	jobKey: string,
+	current: RelayCacheLabelHold | undefined,
+	archived: RelayCacheLabelHold | undefined,
+): keyof typeof labelTransitions {
+	if (record.settledLabelJobs.includes(jobKey)) return "settled";
+	if (record.closedLabelJobs.includes(jobKey) || (!current && archived))
+		return "closed";
+	if (!current) return "unseen";
+	return current.startedAt ? "running" : "queued";
+}
+
 export function observeLabelJob(
 	record: RelayCacheInflight,
 	account: Account,
@@ -651,12 +692,19 @@ export function observeLabelJob(
 	archived?: RelayCacheLabelHold,
 ): boolean {
 	const nowMs = Date.parse(at);
-	if (record.settledLabelJobs.includes(job.jobKey)) return false;
-	if (job.status !== "completed" && record.closedLabelJobs.includes(job.jobKey))
-		return false;
 	const current = record.labelHolds.find((hold) => hold.jobKey === job.jobKey);
+	const state = labelState(record, job.jobKey, current, archived);
+	const run = billableRun(job);
+	const event = run
+		? "bill"
+		: job.status === "completed"
+			? "close"
+			: job.startedAt
+				? "start"
+				: "queue";
+	const action = labelTransitions[state][event];
+	if (action === "ignore") return false;
 	const held = current ?? archived;
-	if (archived && !current && job.status !== "completed") return false;
 	const offer =
 		held && hasCiPayer(held)
 			? account.offers.find(
@@ -676,7 +724,7 @@ export function observeLabelJob(
 			started: true,
 		});
 	}
-	if (job.status === "completed") {
+	if (action === "close") {
 		if (held && !job.startedAt && !held.pickupMissed) {
 			const queuedAtMs = Date.parse(held.queuedAt);
 			const outcome = providerOutcomeOfJob(
@@ -686,22 +734,22 @@ export function observeLabelJob(
 			if (outcome) noteOutcome(record, source, queuedAtMs, outcome);
 		}
 		if (
+			run &&
 			held &&
-			held.priceMicrosPerMinute === undefined &&
-			!offer &&
 			hasCiPayer(held) &&
-			job.startedAt &&
-			job.completedAt &&
-			Date.parse(job.completedAt) > Date.parse(job.startedAt)
-		)
-			held.startedAt = job.startedAt;
-		else record.labelHolds = record.labelHolds.filter((hold) => hold !== held);
+			held.priceMicrosPerMinute === undefined &&
+			!offer
+		) {
+			held.startedAt ||= run.startedAt;
+		} else {
+			record.labelHolds = record.labelHolds.filter((hold) => hold !== held);
+		}
 		closeLabelJob(record, job.jobKey);
-		settleLabelJob(record, account, offer, held, job, at);
+		if (run) settleLabelJob(record, account, offer, held, run, at);
 		return true;
 	}
-	if (held) {
-		if (!job.startedAt || held.startedAt) return false;
+	if (action === "start") {
+		if (!held || !job.startedAt) return false;
 		held.startedAt = job.startedAt;
 		return true;
 	}

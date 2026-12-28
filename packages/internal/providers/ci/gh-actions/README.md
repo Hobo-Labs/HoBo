@@ -1958,8 +1958,11 @@ Usage follows the provider and its billing account, even when an offer is
 renamed or its ID is reused. Each new hold records the price, free minutes and
 their expiry. The relay uses that quote when the job finishes, even if the
 offer changes or disappears. An older hold without a quote uses a matching
-offer from the same payer. If none remains, the relay keeps the reservation
-until it expires. A hold stops using a slot after a day. The index keeps
+offer from the same payer. If none remains, the job closes and the reservation
+becomes uncertain. It still counts against the cap and expires after a day.
+A repeated completion can settle it once the original payer has a price.
+A settlement receipt requires a usage entry. A cancelled job can close
+without one. A late queue or start event cannot reopen a closed job. The index keeps
 up to 1,000 holds, including expired quotes. When a hold leaves before
 settlement, its quote moves to a separate cache entry for 30 days. If the
 cache loses both copies, a late completion can only use the current offer.
@@ -1970,6 +1973,16 @@ provider's own bill, which can lag that far; older usage counts only as far as
 it exceeds the bill. That can count a prompt bill twice for a day, never too
 little. A lease already placed is only weighed against work
 that was there before it.
+
+The five states in `placement-ledger.ts` distinguish unseen, queued, running,
+closed and settled jobs. To check the one-job model, run
+`node ../../../../../../tools/model-check/src/model-check.mts -workers 1 -lncheck final -config LabelSettlement.cfg LabelSettlement.tla`
+from the proofs directory.
+The model assumes atomic updates, retained receipts and a known original
+payer. Cleanup requires completion delivery and advancing time. Settlement
+of a billable run also requires a replay with a usable original price.
+The placement tests replay duplicate and reordered deliveries across cache
+serialization and race two completions after the original payer returns.
 
 **Provider health.** For every rented runner label, a launched host that never
 started and a label job nobody picked up within 10 minutes each count as a miss.
