@@ -34,7 +34,8 @@ by the caller's SVID scope (deny-by-default), with inert tool output.
 
 The `@hobo-labs/mcp` distribution runs `hobo-mcp`. [Startup](cli/launch.ts)
 uses the [CLI launcher](../cli/src/bin/hobo-mcp.ts) to load the CLI commands
-after the handshake. Started from a source checkout, it first runs the
+after the handshake. The [source entry](src/launch.ts) exposes the same launcher
+before a build. Started from a source checkout, it first runs the
 locked install when `node_modules/.pnpm/lock.yaml` differs from
 `pnpm-lock.yaml`. A host starts it without a TTY, so the install passes
 `--config.confirmModulesPurge=false` and never waits for an answer. Set

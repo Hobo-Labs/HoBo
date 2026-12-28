@@ -1,7 +1,7 @@
 import { PassThrough } from "node:stream";
 import { text } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { launchHoboMcp } from "../cli/launch.js";
+import { launchHoboMcp } from "../src/launch.js";
 import { initializeResult } from "../src/handshake.js";
 
 const BUILT_ENTRY = "file:///opt/hobo/dist/bin/hobo-mcp.js";
