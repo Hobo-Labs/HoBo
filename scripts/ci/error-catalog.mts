@@ -39,12 +39,20 @@ const catalogGlobs = readWorkspaceGlobs().filter((glob) =>
 	/^(?:packages\/internal|apps|tools)\//u.test(glob),
 );
 
+function sourceFolders(owner: string) {
+	return owner.startsWith("apps/")
+		? ["src", "config", "core", "platform", "cli", "pwa", "mcp", "acp"]
+		: ["src"];
+}
+
 export function isCatalogSource(path: string): boolean {
 	if (!path.endsWith(".ts") || path.endsWith(".d.ts")) return false;
 	const owner = workspaceSlotFor(path, catalogGlobs);
 	return (
 		owner !== undefined &&
-		path.startsWith(`${owner}/src/`) &&
+		sourceFolders(owner).some((folder) =>
+			path.startsWith(`${owner}/${folder}/`),
+		) &&
 		path
 			.split("/")
 			.every(
@@ -59,7 +67,14 @@ function packageSourceRoots(root: string): string[] {
 		catalogGlobs.flatMap((glob) => expandWorkspaceGlob(glob, root)),
 	);
 	return [...directories]
-		.map((dir) => join(root, dir, "src"))
+		.flatMap((dir) =>
+			sourceFolders(dir)
+				.filter(
+					(folder) =>
+						workspaceSlotFor(`${dir}/${folder}`, catalogGlobs) === dir,
+				)
+				.map((folder) => join(root, dir, folder)),
+		)
 		.filter((src) => existsSync(src));
 }
 

@@ -509,7 +509,12 @@ async function collectEvidence(root, packageRoot, inventory, sources) {
 					dataModelNames.push(...dataModelDeclarations(contents));
 				}
 			}
-			if (ext === ".ts" && normalized.startsWith("src/")) {
+			if (
+				ext === ".ts" &&
+				(normalized.startsWith("src/") ||
+					(packageRoot.startsWith("apps/") &&
+						/^(core|config|platform|cli|pwa|mcp|acp)\//u.test(normalized)))
+			) {
 				typeScriptSources.push({ file: normalized, contents });
 			}
 		}

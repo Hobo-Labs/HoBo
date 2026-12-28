@@ -14,6 +14,7 @@ import {
 	CATALOG_PATH,
 	type CatalogEntry,
 	collectCodes,
+	isCatalogSource,
 	main,
 	readSources,
 	renderCatalog,
@@ -31,6 +32,20 @@ function entry(entries: readonly CatalogEntry[], code: string): CatalogEntry {
 }
 
 describe("S07 error catalog: collecting codes from source", () => {
+	it("indexes app roles without treating nested workspace tests as sources", () => {
+		for (const role of [
+			"config",
+			"core",
+			"cli",
+			"mcp",
+			"acp",
+			"platform",
+			"pwa",
+		])
+			assert.ok(isCatalogSource(`apps/cd/${role}/service.ts`));
+		assert.equal(isCatalogSource("apps/ci/platform/test/check.ts"), false);
+		assert.equal(isCatalogSource("apps/ci/platform/src/check.ts"), true);
+	});
 	it("reads a code property with its message and remediation", () => {
 		const entries = collectCodes(
 			new Map([

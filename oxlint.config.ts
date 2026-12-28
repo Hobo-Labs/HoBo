@@ -177,7 +177,11 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**/src/**", "apps/**/src/**"],
+			files: [
+				"packages/**/src/**",
+				"apps/**/src/**",
+				"apps/*/{config,core,platform,cli,pwa,mcp,acp}/**/*.ts",
+			],
 			jsPlugins: [
 				{
 					name: "anti-slop-codegen",
@@ -189,7 +193,12 @@ export default defineConfig({
 			},
 		},
 		{
-			files: ["packages/**/src/**", "apps/**/src/**", "tools/*/src/**"],
+			files: [
+				"packages/**/src/**",
+				"apps/**/src/**",
+				"apps/*/{config,core,platform,cli,pwa,mcp,acp}/**/*.ts",
+				"tools/*/src/**",
+			],
 			jsPlugins: [
 				{
 					name: "anti-slop-hobo",
