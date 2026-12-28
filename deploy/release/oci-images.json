@@ -53,7 +53,7 @@
 			"name": "hobo-codegen",
 			"title": "HoBo schema-tools codegen",
 			"description": "Protobuf/CUE codegen CLI for CI and local containers",
-			"dockerfile": "deploy/release/images/hobo-codegen/Dockerfile",
+			"dockerfile": "tools/schema-tools/deploy/Dockerfile",
 			"workdir": "/work",
 			"user": "1000:1000",
 			"entrypoint": ["hobo-codegen"],
