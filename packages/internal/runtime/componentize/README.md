@@ -44,7 +44,8 @@ fixture for tests that inject it; no default build selects it. Source paths are
 normalized to `/` separators before they are sorted, so the source list and the
 contract digest are the same on Windows and POSIX hosts.
 `test/fixtures/hello-bindle.digest.json` records the fixture's digest. The digest
-covers the pinned toolchain versions, so update it when a pin moves.
+covers the pinned toolchain versions, so update it when a pin moves. The tests
+read the versions themselves from `PINNED_TOOLCHAIN`.
 
 ## Parse, don't validate
 
