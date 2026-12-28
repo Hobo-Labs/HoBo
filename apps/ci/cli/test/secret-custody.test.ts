@@ -41,9 +41,12 @@ const LIFECYCLE_SOURCES = [
 	"apps/ci/config",
 	"apps/ci/cli/src",
 	"apps/cd/src",
-	...["core", "platform", "config", "cli"]
-		.map((role) => `apps/cd/${role}`)
-		.filter((dir) => existsSync(path.join(repo, dir))),
+	...[
+		"apps/cd/core",
+		"apps/cd/platform",
+		"apps/cd/config",
+		"apps/cd/cli",
+	].filter((dir) => existsSync(path.join(repo, dir))),
 	"packages/internal/ui/connect/src",
 	"apps/cli/src/cd-store.ts",
 	"apps/cli/src/cd-runtime.ts",

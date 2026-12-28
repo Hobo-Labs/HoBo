@@ -2,6 +2,7 @@
   "$schema": "https://turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
+    "typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "build": {
       "inputs": ["$TURBO_DEFAULT$", "cli/src/**", "cli/tsconfig.json"],
       "outputs": ["dist/**", "cli/dist/**"]

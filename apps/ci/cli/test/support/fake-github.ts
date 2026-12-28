@@ -2,12 +2,6 @@ import { createVerify, generateKeyPairSync } from "node:crypto";
 import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import { githubAppManifestPact as PACT } from "../../contracts/github-app-manifest.js";
 
-/**
- * GitHub, answering from the provider side of
- * contracts/github-app-manifest.ts: the App manifest's
- * conversion, then the App and its hook as the real verifier reads them.
- * A converted code is spent, as on GitHub: redeeming it again is a 404.
- */
 export function pactGithub(RELAY: string, OWNER_ID: number) {
 	const { privateKey, publicKey } = generateKeyPairSync("rsa", {
 		modulusLength: 2048,
