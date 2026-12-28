@@ -199,6 +199,20 @@ describe("Gateway provider options", () => {
 				}),
 			);
 			expect(sent).toEqual(["api.openai.com", "openrouter.ai"]);
+			if (model === "hobo-ai") {
+				await handle(
+					request("/v1/chat/completions", {
+						model,
+						messages,
+						providerOptions: { gateway: { user: "alice", tags: ["demo"] } },
+					}),
+				);
+				expect(sent).toEqual([
+					"api.openai.com",
+					"openrouter.ai",
+					"openrouter.ai",
+				]);
+			}
 			expect(result.headers.get("x-hobo-model")).toBe(
 				"openrouter/example/model",
 			);

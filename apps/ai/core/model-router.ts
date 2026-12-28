@@ -197,7 +197,14 @@ export function modelRouter(options: {
 		const { signal } = request;
 		const call = { parsed, body: readChat(parsed), signal };
 		const work = workOf(parsed, call.body);
-		const routes = selected ?? balance.order(options.routes(), work);
+		const gateway = isJsonObject(parsed.providerOptions)
+			? parsed.providerOptions.gateway
+			: undefined;
+		const ordered = isJsonObject(gateway) && gateway.order !== undefined;
+		const routes =
+			selected && (parsed.model !== modelId || ordered)
+				? selected
+				: balance.order(selected ?? options.routes(), work);
 		const failed: InferenceTarget[] = [];
 		const report = (answered?: InferenceTarget) => {
 			if (work.kind !== "chat") return;

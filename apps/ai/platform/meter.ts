@@ -13,9 +13,19 @@ import type { Ledger } from "./ledger.js";
 export function rate(id: string) {
 	return nativeModels.find((item) => item.tag + "/" + item.id === id);
 }
-function estimate(body: JsonObject, models: string[]) {
+function micros(cents: number) {
+	const value = cents * 10000;
+	return Math.ceil(value - Number.EPSILON * value);
+}
+function estimate(path: string, body: JsonObject, models: string[]) {
 	const output =
-		body.max_completion_tokens ?? body.max_output_tokens ?? body.max_tokens;
+		path === "/v1/chat/completions"
+			? (body.max_completion_tokens ?? body.max_tokens)
+			: path === "/v1/responses"
+				? body.max_output_tokens
+				: path === "/v1/messages"
+					? body.max_tokens
+					: undefined;
 	if (
 		!isJsonNumber(output) ||
 		!Number.isSafeInteger(output) ||
@@ -74,8 +84,8 @@ export function meter(db: Ledger, account: Account) {
 			account.credits !== undefined || account.monthly !== undefined;
 		const hold =
 			path === "/run" && isJsonNumber(body.cents)
-				? Math.ceil(body.cents * 10000)
-				: estimate(body, models);
+				? Math.round(body.cents * 10000)
+				: estimate(path, body, models);
 		if (bounded && hold === undefined)
 			return chatError(
 				400,
@@ -117,8 +127,7 @@ export function meter(db: Ledger, account: Account) {
 			output =
 				count(usage.completion_tokens ?? usage.output_tokens ?? usage.output) ??
 				output;
-			if (isJsonNumber(value.costCents))
-				charge = Math.ceil(value.costCents * 10000);
+			if (isJsonNumber(value.costCents)) charge = micros(value.costCents);
 			if (isJsonString(value.tag) && isJsonString(value.model))
 				actual = value.tag + "/" + value.model;
 			const first = isJsonArray(data.choices) ? data.choices[0] : undefined;
@@ -147,7 +156,14 @@ export function meter(db: Ledger, account: Account) {
 				charge = Math.ceil(
 					input * Number(model.input) + output * Number(model.output),
 				);
-			finish(actual, reason, charge ?? null, input, output, latency);
+			finish(
+				actual,
+				reason,
+				reason === "error" ? null : (charge ?? null),
+				input,
+				output,
+				latency,
+			);
 		}
 		if (
 			response.body &&

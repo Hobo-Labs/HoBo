@@ -33,13 +33,13 @@
 		"@ai-sdk/openai-compatible": "3.0.110",
 		"@bufbuild/protobuf": "2.17.0",
 		"@hobo/bindles": "workspace:*",
+		"@hobo/cli": "workspace:*",
 		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/economics-calculator": "workspace:*",
 		"ai": "7.1.16"
 	},
 	"devDependencies": {
-		"@hobo/cli": "workspace:*",
 		"@pact-foundation/pact": "17.1.5",
 		"@types/node": "24.19.5",
 		"vitest": "^5.1.2"

@@ -1,7 +1,6 @@
 # HoBo AI Gateway
 
-The gateway serves an authenticated HTTP API on loopback. The [site examples](../site/README.md)
-and Nod also import its browser-safe routing code directly. They can still run without a local server.
+The gateway serves an authenticated HTTP API on loopback. Browser clients can import its routing code directly without a local server.
 The [Bindle](src/bindle.ts) declares an API that depends on credentials and a usage store.
 
 ## Run locally
@@ -111,7 +110,7 @@ the UTC calendar month and `rpm` limits dispatched requests over the previous
 adjusts the available balance on restart. The provider bills the owner directly.
 
 HoBo reserves the question budget or estimated maximum cost before dispatch.
-For spend-limited teams, chat needs a priced model and an explicit output limit.
+For spend-limited teams, chat needs a priced model and an explicit `max_completion_tokens` or `max_tokens` limit. Responses uses `max_output_tokens` and Messages uses `max_tokens`.
 Requests with insufficient credit return 402. Rate-limited requests return 429.
 If a request ends without confirmed usage, its outstanding reservation remains
 visible in `reserved`. Set `HOBO_AI_DATABASE` to select a SQLite file.

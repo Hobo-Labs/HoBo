@@ -189,16 +189,19 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 				},
 			};
 		else if (part.type === "finish") {
-			const { inputTokens = 0, outputTokens = 0 } = part.totalUsage;
+			const { inputTokens, outputTokens } = part.totalUsage;
 			yield {
 				finish: calls
 					? "tool_calls"
 					: (finishes.get(part.finishReason) ?? "stop"),
-				usage: {
-					prompt_tokens: inputTokens,
-					completion_tokens: outputTokens,
-					total_tokens: inputTokens + outputTokens,
-				},
+				usage:
+					inputTokens === undefined || outputTokens === undefined
+						? {}
+						: {
+								prompt_tokens: inputTokens,
+								completion_tokens: outputTokens,
+								total_tokens: inputTokens + outputTokens,
+							},
 			};
 		}
 	}

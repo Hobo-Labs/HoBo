@@ -289,6 +289,9 @@ importers:
       '@hobo/bindles':
         specifier: workspace:*
         version: link:../../packages/internal/core/bindles
+      '@hobo/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@hobo/core':
         specifier: workspace:*
         version: link:../../packages/internal/core/kernel
@@ -302,9 +305,6 @@ importers:
         specifier: 7.1.16
         version: 7.1.16(zod@4.6.7)
     devDependencies:
-      '@hobo/cli':
-        specifier: workspace:*
-        version: link:../cli
       '@pact-foundation/pact':
         specifier: 17.1.5
         version: 17.1.5(debug@4.4.3(supports-color@11.0.0))(supports-color@11.0.0)

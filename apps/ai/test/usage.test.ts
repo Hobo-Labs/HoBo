@@ -198,3 +198,86 @@ it("scopes reranking credentials and accepts the native key header", async () =>
 		handle.close();
 	}
 });
+
+it("reserves only the token limit used by the selected endpoint", async () => {
+	const send = vi.fn(async () => success());
+	const handle = gateway(await settings(env, credentials), send);
+	try {
+		const chat = {
+			model: id,
+			messages: [{ role: "user", content: "Hi" }],
+			max_output_tokens: 1,
+		};
+		expect(
+			(await handle(call("/v1/chat/completions", "red", chat))).status,
+		).toBe(400);
+		expect(
+			(
+				await handle(
+					call("/v1/chat/completions", "red", { ...chat, max_tokens: 8192 }),
+				)
+			).status,
+		).toBe(402);
+		expect(
+			(
+				await handle(
+					call("/v1/responses", "red", {
+						model: id,
+						input: "Hi",
+						max_tokens: 1,
+					}),
+				)
+			).status,
+		).toBe(400);
+		expect(send).not.toHaveBeenCalled();
+	} finally {
+		handle.close();
+	}
+});
+
+it("keeps the reservation when a stream ends with an error after preliminary usage", async () => {
+	const db = ledger(":memory:");
+	const [account] = (await settings(env, credentials)).accounts;
+	if (!account) throw Error("Missing account");
+	try {
+		const response = await meter(db, account)(
+			"/v1/messages",
+			{ max_tokens: 10 },
+			[id],
+			async () =>
+				new Response(
+					'data: {"message":{"usage":{"input_tokens":10,"output_tokens":1}}}\n\ndata: {"error":{"type":"overloaded_error"}}\n\n',
+					{ headers: { "content-type": "text/event-stream" } },
+				),
+		);
+		await response.text();
+		expect(
+			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
+		).toMatchObject({
+			total_used: "0.000000",
+			reserved: expect.not.stringMatching(/^0\.000000$/u),
+		});
+	} finally {
+		db.close();
+	}
+});
+
+it("reserves and settles exactly 51 microdollars for 0.0051 cents", async () => {
+	const db = ledger(":memory:");
+	const [account] = (await settings(env, credentials)).accounts;
+	if (!account) throw Error("Missing account");
+	try {
+		const response = await meter(db, { ...account, credits: 51 })(
+			"/run",
+			{ cents: 0.0051 },
+			[id],
+			async () => Response.json({ costCents: 0.0051 }),
+		);
+		expect(response.status).toBe(200);
+		expect(
+			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
+		).toMatchObject({ total_used: "0.000051", reserved: "0.000000" });
+	} finally {
+		db.close();
+	}
+});
