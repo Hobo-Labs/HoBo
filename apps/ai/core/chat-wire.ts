@@ -19,12 +19,13 @@ import {
 	type UserContent,
 } from "ai";
 
+type Details = { description?: string };
 export type ChatCall = {
 	model: string;
 	instructions: string;
 	messages: ModelMessage[];
 	tools: ToolSet;
-	maxTokens?: number;
+	maxTokens?: number | undefined;
 	stream: boolean;
 };
 
@@ -86,8 +87,10 @@ function toolSet(list: JsonValue | undefined): ToolSet {
 		const { name, description, parameters } = item.function;
 		if (!isJsonString(name)) continue;
 		const schema: JsonObject = isJsonObject(parameters) ? parameters : {};
+		const details: Details = {};
+		if (isJsonString(description)) details.description = description;
 		tools[name] = tool({
-			description: isJsonString(description) ? description : undefined,
+			...details,
 			inputSchema: jsonSchema({ type: "object", ...schema }),
 		});
 	}
@@ -186,16 +189,19 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 				},
 			};
 		else if (part.type === "finish") {
-			const { inputTokens = 0, outputTokens = 0 } = part.totalUsage;
+			const { inputTokens, outputTokens } = part.totalUsage;
 			yield {
 				finish: calls
 					? "tool_calls"
 					: (finishes.get(part.finishReason) ?? "stop"),
-				usage: {
-					prompt_tokens: inputTokens,
-					completion_tokens: outputTokens,
-					total_tokens: inputTokens + outputTokens,
-				},
+				usage:
+					inputTokens === undefined || outputTokens === undefined
+						? {}
+						: {
+								prompt_tokens: inputTokens,
+								completion_tokens: outputTokens,
+								total_tokens: inputTokens + outputTokens,
+							},
 			};
 		}
 	}

@@ -224,8 +224,8 @@ automatic sign-in, a chat through Nod and a reboot.
 
 Nod's map continues past the deployment targets. They join at **HoBo AI**, which
 routes chats across every inference target that is ready. Nod sees one model,
-`hobo-ai`. `model-balance.ts` decides the order for each request, and
-`model-router.ts` sends it:
+`hobo-ai`. [HoBo AI](../ai/README.md) [orders the targets](../ai/core/model-balance.ts)
+and [sends each request](../ai/core/model-router.ts).
 
 - A new chat turn goes to the ready target that has waited longest since its last
   chat, so chats rotate through every ready target. Adding a key puts that
@@ -647,7 +647,7 @@ on its card. Anthropic uses its [Messages API](https://platform.claude.com/docs/
 OpenAI uses its [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create).
 Both default to their official hosts and use standard input and output rates
 from [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)
-and [OpenAI](https://developers.openai.com/api/docs/pricing) in `gateway/catalog.ts`.
+and [OpenAI](https://developers.openai.com/api/docs/pricing) in [the AI app catalog](../ai/core/catalog.ts).
 OpenRouter and Vercel AI Gateway load searchable text models and prices
 from their public catalogs. These lookups send no key or question.
 A loaded model list is reused for less than one minute, and a list dated after

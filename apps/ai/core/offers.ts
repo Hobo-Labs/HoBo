@@ -1,10 +1,10 @@
+import type { JsonValue } from "@hobo/core/json";
 import {
 	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonValue,
-} from "../../../json-inspect.js";
+} from "@hobo/core/json-value";
 import {
 	type Endpoints,
 	freeProviders,

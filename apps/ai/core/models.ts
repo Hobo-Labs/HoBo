@@ -1,3 +1,6 @@
+import { keylessServer } from "./catalog.js";
+
+export { keylessServer };
 export const modelHost = "model.hobo.internal";
 
 export const providerNames = {
@@ -37,9 +40,6 @@ export type ModelConnection = {
 	endpoint?: string;
 	harness?: HarnessId;
 };
-export const keylessServer = (key: string | undefined, endpoint: string) =>
-	key === "local" &&
-	["127.0.0.1", "[::1]", "localhost"].includes(new URL(endpoint).hostname);
 export type InferenceTarget = "browser" | ProviderTag;
 export type InferenceRoute = { tag: "browser" } | ModelConnection;
 export type ModelReport = {
@@ -66,5 +66,5 @@ export function parseRoute(id: string): ModelRoute | undefined {
 	if (!isProviderTag(tag) || !model) return undefined;
 	const offered: readonly HarnessId[] = harnessesFor[tag];
 	if (harness && !offered.includes(harness)) return undefined;
-	return { harness, tag, model };
+	return harness ? { harness, tag, model } : { tag, model };
 }

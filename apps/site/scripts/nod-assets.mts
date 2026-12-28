@@ -13,13 +13,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { harnesses } from "@hobo/ai/models";
 import { build, type Plugin } from "esbuild";
 import { nodRevision as revision } from "../src/lib/examples/browser/nod/data-path.ts";
 import {
 	imagePartName,
 	splitImage,
 } from "../src/lib/examples/browser/nod/image.ts";
-import { harnesses } from "../src/lib/examples/browser/nod/models.ts";
 import { retryDownload } from "./retry-download.mts";
 
 const pnpm = "pnpm@10.34.5";

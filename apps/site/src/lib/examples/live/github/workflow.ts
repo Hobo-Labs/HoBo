@@ -1,5 +1,5 @@
+import { chooseOffer } from "@hobo/ai/budget";
 import { RUNNER_FINANCIAL_MODELS } from "@hobo/ci-runner-catalog";
-import { chooseOffer } from "../budget.js";
 export const filename = "hobo-example.yml";
 export const filePath = ".github/workflows/" + filename;
 const minutes = 2;

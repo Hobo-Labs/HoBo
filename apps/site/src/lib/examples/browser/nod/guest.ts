@@ -1,7 +1,7 @@
+import { modelId } from "@hobo/ai/model-route";
+import { modelHost } from "@hobo/ai/models";
 import { isJsonString, parseJsonObject } from "@hobo/core/json";
 import type { FsSource, Mount } from "unkernel/web";
-import { modelId } from "./model-route.js";
-import { modelHost } from "./models.js";
 
 export const nodRoot = "/data/hobo-nod";
 export const nodDisk = "hobo-nod";

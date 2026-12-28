@@ -1,6 +1,6 @@
+import type { Harnesses } from "@hobo/ai/model-router";
+import { type HarnessId, harnesses } from "@hobo/ai/models";
 import { type NodMachine, nodRoot, type Pinned, sh } from "../guest.js";
-import type { Harnesses } from "../model-router.js";
-import { type HarnessId, harnesses } from "../models.js";
 
 export type HarnessAssets = Record<HarnessId, Pinned>;
 

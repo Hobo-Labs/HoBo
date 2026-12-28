@@ -1,3 +1,7 @@
+import { freeModels } from "./catalog.js";
+
+export { freeModels };
+
 import {
 	type InferenceRoute,
 	type InferenceTarget,
@@ -14,10 +18,6 @@ export const inferenceTargets: readonly InferenceTarget[] = [
 	"anthropic",
 	"openai",
 ];
-export const freeModels = {
-	kilo: "kilo-auto/free",
-	openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free",
-} as const;
 export type FreeTag = keyof typeof freeModels;
 export const firstModels = {
 	...freeModels,

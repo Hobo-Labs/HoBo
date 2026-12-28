@@ -1,15 +1,14 @@
+import type { JsonObject, JsonValue } from "@hobo/core/json";
 import {
 	isJsonArray,
 	isJsonNumber,
 	isJsonObject,
 	isJsonString,
-	type JsonObject,
-	type JsonValue,
-} from "../../../json-inspect.js";
-import { keylessServer } from "../../browser/nod/models.js";
+} from "@hobo/core/json-value";
 import {
 	customEndpoint,
 	type Endpoints,
+	keylessServer,
 	type Offer,
 	outputLimit,
 	providers,

@@ -22,6 +22,7 @@ import {
 	routeId,
 } from "./models.js";
 import { providerFetch, relayToProvider } from "./provider-fetch.js";
+import { sampling } from "./sampling.js";
 
 const relayPath = "/to/";
 const deliberateLimit = 8192;
@@ -43,11 +44,14 @@ function languageModel(
 		/\/(messages|chat\/completions)$/,
 		"",
 	);
+	const provider = baseURL
+		? { apiKey, baseURL, fetch: send }
+		: { apiKey, fetch: send };
 	switch (tag) {
 		case "anthropic":
-			return createAnthropic({ apiKey, baseURL, fetch: send })(model);
+			return createAnthropic(provider)(model);
 		case "openai": {
-			const openai = createOpenAI({ apiKey, baseURL, fetch: send });
+			const openai = createOpenAI(provider);
 			return baseURL ? openai.chat(model) : openai(model);
 		}
 		case "kilo":
@@ -77,6 +81,7 @@ function modelList() {
 	});
 }
 
+type Limits = { maxOutputTokens?: number };
 export interface Harnesses {
 	start(id: HarnessId): Promise<void>;
 	ask(id: HarnessId, body: string, signal: AbortSignal): Promise<Response>;
@@ -99,26 +104,35 @@ type Call = { parsed: JsonObject; body: ChatCall; signal: AbortSignal };
 
 export function modelRouter(options: {
 	routes: () => InferenceRoute[];
-	generate: Generate;
-	harness: Harnesses["ask"];
+	generate?: Generate;
+	exposeRoute?: boolean;
+	harness?: Harnesses["ask"];
 	fetcher: typeof fetch;
-	report: (report: ModelReport) => void;
+	report?: (report: ModelReport) => void;
 }) {
 	const balance = modelBalance();
 	const answers: ModelReport["answers"] = {};
 	const connections = () =>
 		options.routes().filter((route) => route.tag !== "browser");
 
-	function direct(connection: ModelConnection, call: ChatCall, last: boolean) {
+	function direct(
+		connection: ModelConnection,
+		call: ChatCall,
+		parsed: JsonObject,
+		last: boolean,
+	) {
 		return (signal: AbortSignal, progress?: () => void) => {
 			const { maxTokens } = call;
+			const limits: Limits = {};
+			if (maxTokens && maxTokens <= deliberateLimit)
+				limits.maxOutputTokens = maxTokens;
 			const { stream } = streamText({
 				model: languageModel(connection, options.fetcher),
 				instructions: call.instructions,
 				messages: call.messages,
 				tools: call.tools,
-				maxOutputTokens:
-					maxTokens && maxTokens <= deliberateLimit ? maxTokens : undefined,
+				...limits,
+				...sampling(parsed),
 				maxRetries: last ? 2 : 0,
 				abortSignal: signal,
 				onError: () => undefined,
@@ -133,15 +147,19 @@ export function modelRouter(options: {
 		last: boolean,
 	) {
 		if (route.tag === "browser")
-			return answerModelRequest(parsed, options.generate, signal);
+			return options.generate
+				? answerModelRequest(parsed, options.generate, signal)
+				: chatError(503, "No browser model available.");
 		const { harness } = route;
 		if (harness && !route.endpoint && Object.keys(body.tools).length)
-			return options.harness(
-				harness,
-				JSON.stringify({ ...parsed, model: routeId(route) }),
-				signal,
-			);
-		const send = direct(route, body, last);
+			return options.harness
+				? options.harness(
+						harness,
+						JSON.stringify({ ...parsed, model: routeId(route) }),
+						signal,
+					)
+				: chatError(503, "No harness available.");
+		const send = direct(route, body, parsed, last);
 		if (last) return send(signal);
 		const slow = new AbortController();
 		let timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +178,10 @@ export function modelRouter(options: {
 		}
 	}
 
-	return async (request: Request): Promise<Response> => {
+	return async (
+		request: Request,
+		selected?: ModelConnection[],
+	): Promise<Response> => {
 		const path = new URL(request.url).pathname;
 		if (path.startsWith(relayPath))
 			return relayToProvider(
@@ -176,14 +197,23 @@ export function modelRouter(options: {
 		const { signal } = request;
 		const call = { parsed, body: readChat(parsed), signal };
 		const work = workOf(parsed, call.body);
-		const routes = balance.order(options.routes(), work);
+		const gateway = isJsonObject(parsed.providerOptions)
+			? parsed.providerOptions.gateway
+			: undefined;
+		const ordered = isJsonObject(gateway) && gateway.order !== undefined;
+		const routes =
+			selected && (parsed.model !== modelId || ordered)
+				? selected
+				: balance.order(selected ?? options.routes(), work);
 		const failed: InferenceTarget[] = [];
 		const report = (answered?: InferenceTarget) => {
 			if (work.kind !== "chat") return;
 			if (answered && !work.continues)
 				answers[answered] = (answers[answered] ?? 0) + 1;
 			const busy = new Set([...balance.resting(routes), ...failed]);
-			options.report({ answered, answers: { ...answers }, busy: [...busy] });
+			const status: ModelReport = { answers: { ...answers }, busy: [...busy] };
+			if (answered) status.answered = answered;
+			options.report?.(status);
 		};
 		let response = chatError(503, "Turn on a target for HoBo AI.");
 		for (const [i, route] of routes.entries()) {
@@ -199,6 +229,8 @@ export function modelRouter(options: {
 			if (response.ok) {
 				balance.answered(route, work);
 				report(route.tag);
+				if (options.exposeRoute && route.tag !== "browser")
+					response.headers.set("x-hobo-model", routeId(route));
 				return response;
 			}
 			balance.failed(route, response);

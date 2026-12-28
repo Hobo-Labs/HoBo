@@ -1,14 +1,10 @@
+import type { JsonValue } from "@hobo/core/json";
+import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
 import {
 	compareProviders,
 	parseComparisonRequest,
 } from "@hobo/economics-calculator";
-import {
-	isJsonArray,
-	isJsonObject,
-	isJsonString,
-	type JsonValue,
-} from "../../../json-inspect.js";
-import { validBudget } from "../budget.js";
+import { validBudget } from "./budget.js";
 import {
 	modelId,
 	type Offer,

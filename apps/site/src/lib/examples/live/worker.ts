@@ -1,3 +1,7 @@
+import { type FederatedModels, pickInstalled, runGateway } from "@hobo/ai";
+import { validBudget } from "@hobo/ai/budget";
+import { providers } from "@hobo/ai/catalog";
+import { parsePolicy } from "@hobo/ai/policy";
 import {
 	isJsonArray,
 	isJsonNumber,
@@ -6,15 +10,7 @@ import {
 	jsonStringField,
 	parseJsonTree,
 } from "../../json-inspect.js";
-import { validBudget } from "./budget.js";
 import { edgeFetch } from "./edge/transport.js";
-import { providers } from "./gateway/catalog.js";
-import {
-	type FederatedModels,
-	pickInstalled,
-	runGateway,
-} from "./gateway/index.js";
-import { parsePolicy } from "./gateway/policy.js";
 import { runSandbox } from "./sandbox/index.js";
 import type { Relay } from "./types.js";
 
