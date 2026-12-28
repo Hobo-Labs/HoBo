@@ -213,7 +213,7 @@ verifies the same digest at the registry.
 
 ## Repository map
 
-[Apps](apps/) · [CLI](apps/cli/) · [MCP](apps/mcp/) ·
+[Apps](apps/) · [AI Gateway](apps/ai/README.md) · [CLI](apps/cli/) · [MCP](apps/mcp/) ·
 [SDK](packages/sdk/) · [Platform SDK](packages/platform-sdk/) ·
 [Core](packages/core/) · [Engine](packages/engine/) ·
 [Internal packages](packages/internal/) ·

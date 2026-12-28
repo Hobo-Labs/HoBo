@@ -1,0 +1,6 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": { "outDir": "dist", "rootDir": ".", "types": ["node"], "lib": ["ES2024", "DOM", "DOM.Iterable"] },
+	"include": ["cli", "core", "platform", "config", "src"],
+	"exclude": ["**/*.test.ts"]
+}

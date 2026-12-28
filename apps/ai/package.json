@@ -1,0 +1,47 @@
+{
+	"name": "@hobo/ai",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"description": "HoBo AI gateway and browser-safe model routing",
+	"exports": {
+		".": "./dist/core/index.js",
+		"./catalog": "./dist/core/catalog.js",
+		"./budget": "./dist/core/budget.js",
+		"./policy": "./dist/core/policy.js",
+		"./config": "./dist/config/index.js",
+		"./server": "./dist/platform/server.js",
+		"./gateway": "./dist/platform/gateway.js",
+		"./chat-wire": "./dist/core/chat-wire.js",
+		"./model-plan": "./dist/core/model-plan.js",
+		"./model-route": "./dist/core/model-route.js",
+		"./model-router": "./dist/core/model-router.js",
+		"./models": "./dist/core/models.js"
+	},
+	"scripts": {
+		"start": "node dist/cli/start.js",
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.test.json",
+		"test": "vitest run",
+		"codegen": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --packages-root . --filter apps/ai",
+		"codegen:check": "pnpm --dir ../.. exec node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check --packages-root . --filter apps/ai"
+	},
+	"dependencies": {
+		"@ai-sdk/anthropic": "4.0.126",
+		"@ai-sdk/gateway": "4.0.177",
+		"@ai-sdk/openai": "4.0.142",
+		"@ai-sdk/openai-compatible": "3.0.110",
+		"@bufbuild/protobuf": "2.17.0",
+		"@hobo/bindles": "workspace:*",
+		"@hobo/core": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/economics-calculator": "workspace:*",
+		"ai": "7.1.16"
+	},
+	"devDependencies": {
+		"@hobo/cli": "workspace:*",
+		"@pact-foundation/pact": "17.1.5",
+		"@types/node": "24.19.5",
+		"vitest": "^5.1.2"
+	}
+}

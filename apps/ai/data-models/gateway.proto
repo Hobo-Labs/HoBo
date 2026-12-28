@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package hobo.ai.gateway;
+
+message CreditStatement {
+  optional string balance = 1;
+  string total_used = 2;
+  string reserved = 3;
+  optional string monthly_remaining = 4;
+}
+
+message GenerationUsage {
+  string id = 1;
+  string model = 2;
+  string provider_name = 3;
+  string created_at = 4;
+  double total_cost = 5;
+  bool cost_known = 6;
+  uint32 native_tokens_prompt = 7;
+  uint32 native_tokens_completion = 8;
+  string finish_reason = 9;
+  bool streamed = 10;
+  uint32 latency = 11;
+  uint32 generation_time = 12;
+}
