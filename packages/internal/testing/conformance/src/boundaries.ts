@@ -170,6 +170,7 @@ const KNOWN_PACKAGE_PATHS = new Set([
 	// the setup page they open, composed by `packages/hobo` at layer 3.
 	"packages/internal/ui/connect",
 	"apps/ci",
+	"apps/ci/platform",
 	"apps/cd",
 	"packages/internal/cd/core",
 	"packages/internal/cd/resolver-components",
