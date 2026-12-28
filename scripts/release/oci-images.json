@@ -8,7 +8,7 @@
 			"name": "hobo-cli",
 			"title": "HoBo product CLI",
 			"description": "Composition-root hobo binary (cloud verbs, doctor, codegen hooks)",
-			"dockerfile": "deploy/release/images/hobo-cli/Dockerfile",
+			"dockerfile": "apps/cli/deploy/Dockerfile",
 			"workdir": "/home/hobo",
 			"user": "1000:1000",
 			"entrypoint": ["hobo"],

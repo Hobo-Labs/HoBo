@@ -132,7 +132,7 @@ describe("scripts test selection", () => {
 			assert.ok(SCRIPTS_TEST.test(test), test);
 			assert.ok(repo.files.has(test), test);
 		}
-		for (const path of ["deploy/release/mise.toml", "version.json"]) {
+		for (const path of ["scripts/release/mise.toml", "version.json"]) {
 			const tests = affected([path]);
 			for (const test of RELEASE_CONTRACT_TESTS)
 				assert.ok(tests.includes(test), `${path} misses ${test}`);

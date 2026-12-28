@@ -21,11 +21,6 @@ import {
 	releaseBuildStructuredFromFields,
 	releaseBuildVerdictCodesForAnnounce,
 } from "#hobo/cd-release";
-import {
-	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
-	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
-} from "../../deploy/release/pages-timing.ts";
-import { camps } from "../../deploy/release/train.delivery.ts";
 import type { GithubWrite } from "../ci/ci-health.mts";
 import {
 	checkInputText,
@@ -43,6 +38,11 @@ import {
 	runReleasePass,
 	TERMINAL_PROMOTION_STATES,
 } from "../lib/release-retry.mts";
+import {
+	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
+	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
+} from "./pages-timing.ts";
+import { camps } from "./train.delivery.ts";
 
 const repoRoot = join(import.meta.dirname, "..", "..");
 const GITHUB_CREDENTIAL_DIST = join(
@@ -116,7 +116,7 @@ const BINDLES_DIST = join(
 /** The release topology (`--yard`): the hobo-release Yard and its pipelines. */
 export const RELEASE_DELIVERY_MODULE = join(
 	repoRoot,
-	"deploy",
+	"scripts",
 	"release",
 	"train.delivery.ts",
 );
@@ -785,7 +785,7 @@ export const RELEASE_DRIVE = Object.freeze({ passes: 150, intervalMs: 2_000 });
 export {
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS,
-} from "../../deploy/release/pages-timing.ts";
+} from "./pages-timing.ts";
 export const PAGES_RELEASE_PROMOTION_BUDGET_MS =
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS +
 	PAGES_RELEASE_VERIFICATION_WINDOW_MS +

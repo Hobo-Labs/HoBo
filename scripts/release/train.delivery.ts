@@ -4,7 +4,7 @@ import {
 	checkInputText,
 	inputOrDefault,
 	readEnvironment,
-} from "../../scripts/lib/input-schemas.mts";
+} from "../lib/input-schemas.mts";
 import {
 	PAGES_RELEASE_PROBE_INTERVAL_MS,
 	PAGES_RELEASE_VERIFICATION_PROGRESS_MS,
