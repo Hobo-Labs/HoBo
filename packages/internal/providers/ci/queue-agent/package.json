@@ -62,7 +62,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@hobo/ci-gh-actions": "workspace:*",
-    "ai": "7.1.7",
+    "ai": "7.1.16",
     "zod": "^4.1.13",
     "@hobo/ci-agent-core": "workspace:*",
     "@hobo/core": "workspace:*",

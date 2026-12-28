@@ -4544,8 +4544,8 @@ importers:
         specifier: workspace:*
         version: link:../../secrets/infisical
       ai:
-        specifier: 7.1.7
-        version: 7.1.7(zod@4.6.7)
+        specifier: 7.1.16
+        version: 7.1.16(zod@4.6.7)
       zod:
         specifier: ^4.1.13
         version: 4.6.7
@@ -15893,7 +15893,7 @@ packages:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
     engines: {node: '>=6.0'}
     peerDependencies:
-      supports-color: 11.0.0
+      supports-color: '*'
     peerDependenciesMeta:
       supports-color:
         optional: true
@@ -19315,7 +19315,7 @@ packages:
     resolution: {integrity: sha512-Ywn4OnzGukp7CDMrp08RQ50YKmuwG47brZgIVPTvBaaAfQlRlygrRqSrxdCiL9M+LlzLBiJ68IR1QqvzHyjC7g==}
     engines: {node: '>=20.9.0'}
     peerDependencies:
-      '@types/node': 24.19.5
+      '@types/node': '*'
     peerDependenciesMeta:
       '@types/node':
         optional: true
