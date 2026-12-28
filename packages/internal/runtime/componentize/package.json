@@ -17,12 +17,12 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@bytecodealliance/componentize-js": "0.25.0",
+		"@bytecodealliance/componentize-js": "0.25.1",
 		"@hobo/core": "workspace:*",
-		"componentize-qjs": "0.6.2"
+		"componentize-qjs": "0.7.0"
 	},
 	"devDependencies": {
-		"@bytecodealliance/jco-transpile": "0.25.0",
+		"@bytecodealliance/jco-transpile": "0.26.0",
 		"@types/node": "^22.15.0"
 	},
 	"scripts": {
