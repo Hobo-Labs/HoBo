@@ -219,16 +219,18 @@ describe("packCliBundle + restoreCliBundle", () => {
 	it("restores a nested CLI alongside its parent build", () => {
 		const root = workspace();
 		const bundle = join(root, "nested.tgz");
-		const nested = cliBundlePlan(
-			dryRun([
-				{ package: "@hobo/cli", directory: "apps/cli" },
-				{
-					package: "@hobo/ci",
-					directory: "apps/ci",
-					outputs: ["cli/dist/**", "dist/**"],
-				},
-			]),
-		);
+		const tasks = dryRun([
+			{ package: "@hobo/cli", directory: "apps/cli" },
+			{
+				package: "@hobo/ci",
+				directory: "apps/ci",
+				outputs: ["cli/dist/**", "dist/**"],
+			},
+		]);
+		expect(
+			cliBuildPlan(tasks).packages.map(({ directory }) => directory),
+		).toEqual(["apps/ci", "apps/cli"]);
+		const nested = cliBundlePlan(tasks);
 		mkdirSync(join(root, "apps/ci/dist"), { recursive: true });
 		expect(() =>
 			packCliBundle({ root, plan: nested, revision: REVISION, out: bundle }),

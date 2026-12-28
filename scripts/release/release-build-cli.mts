@@ -97,7 +97,8 @@ function closure<Entry extends CliBundleEntry>(
 }
 
 export function cliBundlePlan(dryRunJson: string): PlannedCliPackage[] {
-	return cliBuildPlan(dryRunJson).packages;
+	const { packages, nested } = cliBuildPlan(dryRunJson);
+	return closure([...packages, ...nested]);
 }
 
 export function cliBuildPlan(dryRunJson: string) {
@@ -106,24 +107,22 @@ export function cliBuildPlan(dryRunJson: string) {
 	const builds = dryRun.data.tasks.filter(
 		(task) => task.command !== NO_BUILD_SCRIPT,
 	);
+	const nested: PlannedCliPackage[] = [];
 	const packages = closure(
-		builds.flatMap((task) => {
+		builds.map((task) => {
 			const compiled = compiledSources(task);
 			const entry = entrySchema.safeParse(task);
 			if (!entry.success)
 				throw new Error(
 					`${task.package} lives at ${JSON.stringify(task.directory)}, not under packages/, apps/, tools/ or external/`,
 				);
-			const project = { ...entry.data, compiledSources: compiled };
-			if (!task.outputs.includes(CLI_OUTPUT)) return [project];
-			return [
-				project,
-				{
+			if (task.outputs.includes(CLI_OUTPUT))
+				nested.push({
 					package: task.package,
 					directory: posix.join(task.directory, "cli"),
 					compiledSources: [],
-				},
-			];
+				});
+			return { ...entry.data, compiledSources: compiled };
 		}),
 	);
 	const batch = builds.every((task) => {
@@ -135,7 +134,7 @@ export function cliBuildPlan(dryRunJson: string) {
 			!steps.some((step) => /^(?:tsc|tsgo)\s/u.test(step))
 		);
 	});
-	return { packages, batch };
+	return { packages, batch, nested };
 }
 
 function run(command: string, args: readonly string[], cwd: string): string {
