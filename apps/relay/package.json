@@ -42,7 +42,7 @@
 		"@hobo/junctions": "workspace:*",
 		"@hobo/secrets-infisical": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
-		"@vercel/oidc": "4.0.0",
+		"@vercel/oidc": "4.0.9",
 		"@vercel/queue": "0.10.0",
 		"@vercel/sandbox": "3.9.0",
 		"zod": "^4.1.13",
