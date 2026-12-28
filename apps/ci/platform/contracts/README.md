@@ -8,5 +8,5 @@ cover the separate bridge export for provisioned accounts.
 The [message test](../test/contracts/defaults.pact.test.ts) generates a Pact V4
 message from independent consumer examples. It exercises both GitHub Actions
 parsers and verifies the Station exports through Pact's message provider.
-Run `pnpm --filter @hobo/ci-platform-next test` with loopback access. Each run
+Run `pnpm --filter @hobo/ci-platform test` with loopback access. Each run
 removes its temporary contract, including on failure.
