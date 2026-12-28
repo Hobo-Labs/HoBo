@@ -692,6 +692,8 @@ test("implementationPackageRoots maps production package paths", () => {
 			"packages/internal/runtime/local/src/index.ts",
 			"packages/packs/README.md",
 			"apps/cli/src/index.ts",
+			"apps/ci/src/index.ts",
+			"apps/ci/platform/src/index.ts",
 			"tools/fuzz/src/index.ts",
 			"examples/hello-bindle/src/main.ts",
 			"docs/design/index.md",
@@ -700,6 +702,8 @@ test("implementationPackageRoots maps production package paths", () => {
 			"packages/internal/core/kernel",
 			"packages/internal/runtime/local",
 			"apps/cli",
+			"apps/ci",
+			"apps/ci/platform",
 			"tools/fuzz",
 		],
 	);

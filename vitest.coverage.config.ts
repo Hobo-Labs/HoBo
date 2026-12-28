@@ -143,9 +143,9 @@ const config = defineConfig({
 		reporters: ["dot"],
 		include: [
 			"packages/**/test/**/*.test.ts",
-			"apps/*/test/**/*.test.ts",
+			"apps/**/test/**/*.test.ts",
 			"tools/*/test/**/*.test.ts",
-			"apps/*/src/**/*.test.ts",
+			"apps/**/src/**/*.test.ts",
 			"examples/*/test/**/*.test.ts",
 			contractSuites,
 			rootSuites,
@@ -179,7 +179,7 @@ const config = defineConfig({
 				"packages/internal/*/*/src/**/*.ts",
 				"packages/{sdk,core,platform-sdk,engine}/**/index.ts",
 				"packages/internal/providers/*/*/src/**/*.ts",
-				"apps/*/src/**/*.ts",
+				"apps/**/src/**/*.ts",
 				"tools/*/src/**/*.ts",
 			],
 			exclude: [

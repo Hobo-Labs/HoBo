@@ -31,6 +31,8 @@ packages:
   - "packages/internal/providers/secrets/*"
   - "packages/internal/providers/training/*"
   - "apps/*"
+  - "apps/ci"
+  - "apps/ci/platform"
   - "tools/*"
   - "examples/*"
   - "external/ts-autocode/packages/grounding"
