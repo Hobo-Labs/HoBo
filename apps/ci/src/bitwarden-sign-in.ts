@@ -1,6 +1,7 @@
 import type { TrustedVault } from "@hobo-labs/core";
 
 import {
+	BITWARDEN_PROVISIONED_NAME,
 	type BitwardenApiKey,
 	bitwardenApiKeyPage,
 	bitwardenEndpoints,
@@ -255,6 +256,20 @@ export async function ensureBitwardenSignIn(
 				: undefined),
 			...(privateApproval && options.owner?.choose !== undefined
 				? {
+						approveSeparate: async (kind) => {
+							options.locator.assertCurrent?.();
+							const separate = `separate-${kind.replace(" ", "-")}`;
+							const answer = await options.owner?.choose?.({
+								title: `Bitwarden ${kind}`,
+								message: `Bitwarden approved your login. A ${kind} named "hobo" has no HoBo ownership mark. Leave it unchanged and create a separate ${kind} named "${BITWARDEN_PROVISIONED_NAME}"? No existing entries will be copied.${kind === "machine account" ? " This may use a machine account seat." : ""}`,
+								choices: [
+									{ value: "stop", label: "Stop without creating anything" },
+									{ value: separate, label: `Create separate ${kind}` },
+								],
+							});
+							options.locator.assertCurrent?.();
+							return answer === separate;
+						},
 						chooseOrganization: async (choices) => {
 							options.locator.assertCurrent?.();
 							const chosen = await options.owner?.choose?.({

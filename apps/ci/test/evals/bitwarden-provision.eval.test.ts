@@ -1363,3 +1363,162 @@ describe("EVAL the locator lives in the owner's HoBo settings, never the reposit
 		});
 	});
 });
+describe("private provisioning beside an owner's unmarked Bitwarden resources", () => {
+	async function enroll(
+		vaultwarden: boolean,
+		answers: readonly string[],
+		expired = false,
+		duplicate = false,
+		server = fakeBitwarden({
+			existingName: duplicate ? BITWARDEN_PROVISIONED_NAME : "hobo",
+			vaultwarden,
+		}),
+	) {
+		if (duplicate)
+			server.accounts.push({
+				id: OTHER_ORG_ID,
+				name: encryptEncString(BITWARDEN_PROVISIONED_NAME, server.orgKey),
+			});
+		const before = structuredClone({
+			accounts: server.accounts,
+			collections: server.collections,
+			projects: server.projects,
+			grants: server.grants,
+		});
+		const messages: string[] = [];
+		const approvals: { url: string; message: string }[] = [];
+		let current = true;
+		const vault = createTrustedVault();
+		const result = await ensureBitwardenSignIn({
+			family: "ci",
+			vault,
+			env: vaultwarden ? { BITWARDEN_SERVER_URL: VAULTWARDEN_ORIGIN } : {},
+			locator: {
+				read: async () => ({}),
+				write: async () => undefined,
+				assertCurrent: () => {
+					if (!current) throw Error("changed");
+				},
+			},
+			fetch: server.fetch,
+			emit: () => undefined,
+			silent: true,
+			handOff: true,
+			sleep: async () => undefined,
+			owner: {
+				...privateOwner(approvals),
+				choose: async ({ message, choices }) => {
+					messages.push(message);
+					expect(choices[0]?.value).toBe("stop");
+					current = !expired;
+					return answers[messages.length - 1];
+				},
+			},
+		});
+		expect(approvals).toHaveLength(1);
+		expect(server.requests).toHaveLength(1);
+		expect(server.accounts.slice(0, before.accounts.length)).toEqual(
+			before.accounts,
+		);
+		expect(server.collections.slice(0, before.collections.length)).toEqual(
+			before.collections,
+		);
+		expect(server.projects.slice(0, before.projects.length)).toEqual(
+			before.projects,
+		);
+		for (const [id, grants] of before.grants)
+			expect(server.grants.get(id)).toEqual(grants);
+		const writes = server.calls
+			.filter((call) => /^(POST|PUT|DELETE) /u.test(call))
+			.slice(2);
+		vault.clear();
+		return { result, messages, server, writes };
+	}
+	it.each([true, false])(
+		"creates only approved, separate managed resources (vault %s)",
+		async (vault) => {
+			const choices = vault
+				? ["separate-collection"]
+				: ["separate-machine-account", "separate-project"];
+			const { result, messages, server } = await enroll(vault, choices);
+			expect(result).toBeUndefined();
+			expect(messages).toHaveLength(choices.length);
+			for (const message of messages) {
+				expect(message).toContain(BITWARDEN_PROVISIONED_NAME);
+				expect(message).toContain("unchanged");
+			}
+			const created = vault
+				? [server.collections.at(-1)]
+				: [server.projects.at(-1), server.accounts.at(-1)];
+			for (const item of created)
+				expect(
+					decryptEncString(item?.name ?? "", server.orgKey).toString(),
+				).toBe(BITWARDEN_PROVISIONED_NAME);
+			expect(server.accounts).toHaveLength(vault ? 1 : 2);
+			expect(server.projects).toHaveLength(vault ? 2 : 3);
+			expect(server.collections).toHaveLength(vault ? 2 : 1);
+			expect(server.tokens).toHaveLength(vault ? 0 : 1);
+		},
+	);
+	it.each([
+		{ answers: [], vault: true },
+		{ answers: ["stop"], vault: false },
+		{ answers: ["separate-project"], vault: false },
+		{ answers: ["separate-machine-account", "stop"], vault: false },
+		{
+			answers: ["separate-machine-account", "separate-machine-account"],
+			vault: false,
+		},
+	])(
+		"keeps every resource unchanged without matching choices (%j)",
+		async ({ answers, vault }) => {
+			const { result, writes } = await enroll(vault, answers);
+			expect(result?.code).toBe("HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN");
+			expect(writes).toEqual([]);
+		},
+	);
+	it("refuses a stale owner channel before provisioning", async () => {
+		const server = fakeBitwarden({ vaultwarden: true, existingName: "hobo" });
+		await expect(
+			enroll(true, ["separate-collection"], true, false, server),
+		).rejects.toThrow("changed");
+		expect(server.collections).toHaveLength(1);
+		expect(
+			server.calls.filter((call) => /^(POST|PUT|DELETE) /u.test(call)),
+		).toEqual(["POST /connect/token", "POST /auth-requests/"]);
+	});
+	it("does not grant access when creation returns the existing machine id", async () => {
+		const server = fakeBitwarden({ existingName: "hobo" });
+		const previous = server.accounts[0];
+		if (!previous) throw Error("fixture machine missing");
+		const wrapped = {
+			...server,
+			fetch: async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+				if (
+					String(input).endsWith("/service-accounts") &&
+					init?.method === "POST"
+				)
+					return Response.json({ id: previous.id });
+				return server.fetch(input, init);
+			},
+		};
+		const { result } = await enroll(
+			false,
+			["separate-machine-account", "separate-project"],
+			false,
+			false,
+			wrapped,
+		);
+		expect(result?.code).toBe("HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN");
+		expect(server.tokens).toHaveLength(0);
+		expect(server.calls.some((call) => call.includes("granted-policies"))).toBe(
+			false,
+		);
+	});
+	it("refuses ambiguous managed identities before provisioning", async () => {
+		const { result, writes, messages } = await enroll(false, [], false, true);
+		expect(result?.code).toBe("HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN");
+		expect(writes).toEqual([]);
+		expect(messages).toEqual([]);
+	});
+});

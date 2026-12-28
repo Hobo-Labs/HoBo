@@ -233,6 +233,14 @@ An unproven Infisical identity or project refuses with
 `HOBO_<FAMILY>_INFISICAL_OWNERSHIP_UNPROVEN`, a Bitwarden one with
 `HOBO_<FAMILY>_BITWARDEN_OWNERSHIP_UNPROVEN`.
 
+If an existing Bitwarden collection, project or machine account is named
+`hobo` without the ownership mark, private setup offers to create a separate
+`hobo (managed-by=hobo)` resource. Choose separately for each conflict. A
+new machine account may use a seat. HoBo leaves the original resources,
+grants and entries untouched. It copies no credentials. Stopping, closing
+the form or changing stores before approval prevents creation. Without a
+private choice, or with multiple matching managed names, setup stops.
+
 ## Where `hobo ci up` places the relay
 
 `hobo ci plan` and `hobo ci up --what-if` plan against the relay's own Yards
