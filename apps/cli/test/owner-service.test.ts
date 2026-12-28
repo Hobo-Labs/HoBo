@@ -168,6 +168,17 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 					});
 					expect(restore).toHaveBeenCalledTimes(1);
 					expect(await read()).toBe(401);
+					const pending = expect(
+						stop.connectAndPair(options),
+					).rejects.toBeInstanceOf(OwnerDeviceFailure);
+					const closing = stop();
+					expect(stop()).toBe(closing);
+					await expect(stop.pair(options)).rejects.toMatchObject(busy);
+					await expect(stop.connectAndPair(options)).rejects.toMatchObject(
+						busy,
+					);
+					await closing;
+					await pending;
 				} finally {
 					await stop();
 				}

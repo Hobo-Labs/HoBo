@@ -218,7 +218,8 @@
 		"@hobo/policy": "workspace:*",
 		"@hobo/stations": "workspace:*",
 		"@hobo/yard-vercel": "workspace:*",
-		"@hobo/yards": "workspace:*"
+		"@hobo/yards": "workspace:*",
+		"xstate": "5.33.5"
 	},
 	"scripts": {
 		"build": "tsrs -p tsconfig.json",
