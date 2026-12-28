@@ -674,6 +674,8 @@ after a release, and pnpm applies the same wait to the other packages it resolve
   [one package per PR](../../CONTRIBUTING.md#one-package-per-pr).
 - **Exact pins shared by several packages** are collected in the `shared-pins` group. That pull request
   fails `lint:pr-scope` by design: use it as the list of what is due, and make the change as a stack.
+  When `pnpm-workspace.yaml` also overrides the package, as it does `ws`, change the override and the root
+  manifest first. That one pull request moves every package, so a security fix does not wait for the stack.
 - **Majors** are not proposed. Take one deliberately, after reading its changelog.
 - **Patched or overridden packages** (`patchedDependencies` and version `overrides` in `pnpm-workspace.yaml`)
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
@@ -698,7 +700,6 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@opencode/util>cross-spawn` | `@ai-sdk/harness-opencode` 2.0.11 or later is installed |
 | `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
 | `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
-| `firecrawl>axios` | `firecrawl` 4.61.0 or later is installed |
 | `jsdom>parse5` | `jsdom` 31 or later is installed |
 | `supports-color@10` | `@poppinss/dumper` depends on `supports-color` 11; until then a second version splits Vitest into two instances and `rejects.toThrow` fails |
 | `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
