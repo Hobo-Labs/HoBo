@@ -1,9 +1,12 @@
-import { createGovernanceProjections, type GovernanceHost } from "./catalog.js";
-import { scheduleGovernanceObserver } from "./governance.js";
+import {
+	createGovernanceProjections,
+	type GovernanceHost,
+} from "../src/catalog.js";
+import { scheduleGovernanceObserver } from "../src/governance.js";
 import {
 	type CreateHoboMcpServerOptions,
 	createHoboMcpServer,
-} from "./server.js";
+} from "../src/server.js";
 
 type ObserverOptions = Omit<
 	Parameters<typeof scheduleGovernanceObserver>[0],

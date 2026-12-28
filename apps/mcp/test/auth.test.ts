@@ -4,10 +4,10 @@ import {
 	type LaunchMeasurement,
 } from "@hobo/identity-core";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveAuthContext } from "../src/auth.js";
+import { resolveAuthContext } from "../core/auth.js";
+import { capabilityForTool, MCP_TOOL_SURFACE } from "../core/tool-surface.js";
 import { createMonitoringVerifier } from "../src/monitoring-gateway.js";
 import { createHoboMcpServer } from "../src/server.js";
-import { capabilityForTool, MCP_TOOL_SURFACE } from "../src/tool-surface.js";
 import {
 	authGranting,
 	closeStores,

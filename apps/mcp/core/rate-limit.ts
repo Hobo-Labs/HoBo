@@ -8,19 +8,9 @@ export const MCP_RATE_LIMITED_CODE = "MCP_RATE_LIMITED";
 
 export type RateLimitReason = "ok" | "rate" | "quota";
 
-// domain-view:
-export interface Quota {
-	readonly limit: number;
-	readonly windowMs: number;
-}
+import type { RateLimitPolicy } from "../config/rate-limit.js";
 
-// domain-view:
-export interface RateLimitPolicy {
-	readonly capacity: number;
-	readonly refillTokens: number;
-	readonly refillIntervalMs: number;
-	readonly quota?: Quota;
-}
+export type { Quota, RateLimitPolicy } from "../config/rate-limit.js";
 
 // domain-view:
 export interface RateLimitDecision {

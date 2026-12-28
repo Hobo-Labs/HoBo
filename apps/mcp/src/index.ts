@@ -1,16 +1,3 @@
-export { checkPipelineGraph } from "./_generated/cue/mcp_cd/parse.js";
-export type { PipelineGraph } from "./_generated/cue/mcp_cd/types.js";
-export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
-export {
-	type AgentJournalHost,
-	createAgentProjections,
-} from "./agent-journal.js";
-export {
-	type AppOnlyTool,
-	type AppOnlyToolSpec,
-	appOnlyTool,
-	type McpToolDefinition,
-} from "./app-only-tool.js";
 export {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -27,7 +14,48 @@ export {
 	scopeAuthorizesCapability,
 	type ToolDecision,
 	type ToolDecisionEffect,
-} from "./auth.js";
+} from "../core/auth.js";
+export {
+	createRateLimiter,
+	createThrottleEvent,
+	MCP_RATE_LIMIT_EVENTS_SCHEMA_VERSION,
+	MCP_RATE_LIMITED_CODE,
+	MCP_TOOL_CALL_THROTTLED,
+	type Quota,
+	type RateLimitDecision,
+	type RateLimitEvent,
+	type RateLimiter,
+	type RateLimitPolicy,
+	type RateLimitReason,
+	rateLimitKey,
+} from "../core/rate-limit.js";
+export {
+	assertToolSurfaceParity,
+	type CapabilityScope,
+	capabilityForTool,
+	deriveToolSurface,
+	findTool,
+	MCP_TOOL_CALL_VERB,
+	MCP_TOOL_PORT,
+	MCP_TOOL_SURFACE,
+	type ParityReport,
+	TOOL_INPUT_SCHEMA,
+	type ToolDescriptor,
+} from "../core/tool-surface.js";
+export { startGovernanceObserver } from "../platform/governance-host.js";
+export { checkPipelineGraph } from "./_generated/cue/mcp_cd/parse.js";
+export type { PipelineGraph } from "./_generated/cue/mcp_cd/types.js";
+export type { AgentControlHost, AgentControlLease } from "./agent-control.js";
+export {
+	type AgentJournalHost,
+	createAgentProjections,
+} from "./agent-journal.js";
+export {
+	type AppOnlyTool,
+	type AppOnlyToolSpec,
+	appOnlyTool,
+	type McpToolDefinition,
+} from "./app-only-tool.js";
 export { createGovernanceProjections, type GovernanceHost } from "./catalog.js";
 export {
 	type CdAgentContext,
@@ -52,7 +80,6 @@ export {
 	cdPipelineGraphCapability,
 } from "./cd-pipeline-graph.js";
 export { scheduleGovernanceObserver } from "./governance.js";
-export { startGovernanceObserver } from "./governance-host.js";
 export {
 	INJECTION_CORPUS,
 	INJECTION_TARGET_TOOLS,
@@ -71,20 +98,6 @@ export {
 	MCP_CONTROL_SURFACE_INTERFACE,
 	MCP_CONTROL_SURFACE_PORT,
 } from "./port.js";
-export {
-	createRateLimiter,
-	createThrottleEvent,
-	MCP_RATE_LIMIT_EVENTS_SCHEMA_VERSION,
-	MCP_RATE_LIMITED_CODE,
-	MCP_TOOL_CALL_THROTTLED,
-	type Quota,
-	type RateLimitDecision,
-	type RateLimitEvent,
-	type RateLimiter,
-	type RateLimitPolicy,
-	type RateLimitReason,
-	rateLimitKey,
-} from "./rate-limit.js";
 export { FormGrant } from "./secret-capture/form-token.js";
 export * from "./secret-capture/index.js";
 export {
@@ -100,19 +113,6 @@ export {
 	type SignalReader,
 	type SignalSearch,
 } from "./signals.js";
-export {
-	assertToolSurfaceParity,
-	type CapabilityScope,
-	capabilityForTool,
-	deriveToolSurface,
-	findTool,
-	MCP_TOOL_CALL_VERB,
-	MCP_TOOL_PORT,
-	MCP_TOOL_SURFACE,
-	type ParityReport,
-	TOOL_INPUT_SCHEMA,
-	type ToolDescriptor,
-} from "./tool-surface.js";
 
 export const HOBO_MCP_PACKAGE = "@hobo/mcp";
 export { createMonitoringVerifier } from "./monitoring-gateway.js";

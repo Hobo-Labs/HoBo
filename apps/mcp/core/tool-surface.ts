@@ -3,7 +3,7 @@ import { CANONICAL_VERBS } from "@hobo/commands";
 import {
 	checkMcpToolDeclaration,
 	type ParsedMcpToolDeclaration,
-} from "./_generated/cue/hobo/parse.js";
+} from "../src/_generated/cue/hobo/parse.js";
 
 type CanonicalVerb = (typeof CANONICAL_VERBS)[number];
 

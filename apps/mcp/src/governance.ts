@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
+import type { AuthContext } from "../core/auth.js";
 import { checkObservationPage } from "./_generated/cue/mcp_observations/parse.js";
 import type {
 	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
-import type { AuthContext } from "./auth.js";
 import type { HoboMcpServer } from "./server.js";
 
 function finding(source: ObservationSource, row: ObservationRow, now: number) {

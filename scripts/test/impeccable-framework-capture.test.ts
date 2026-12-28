@@ -11,7 +11,7 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { startLiveServer } from "./support/live-server.mts";
@@ -19,6 +19,8 @@ import {
 	browserAvailable,
 	headlessChromiumOptions,
 } from "./support/playwright-browser.mts";
+
+before(browserAvailable);
 
 interface CaptureCall {
 	method: string;

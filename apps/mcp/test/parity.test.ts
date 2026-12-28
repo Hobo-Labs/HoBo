@@ -7,7 +7,7 @@ import {
 	deriveToolSurface,
 	MCP_TOOL_SURFACE,
 	type ToolDescriptor,
-} from "../src/tool-surface.js";
+} from "../core/tool-surface.js";
 
 describe("MCP tool surface parity with CANONICAL_VERBS", () => {
 	it("derives exactly one tool per canonical verb, in order", () => {

@@ -1,9 +1,9 @@
 import type { PrincipalRef } from "@hobo/core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
-import { type AuthContext, scopeAuthorizesCapability } from "./auth.js";
+import { type AuthContext, scopeAuthorizesCapability } from "../core/auth.js";
+import { type CapabilityScope, MCP_TOOL_PORT } from "../core/tool-surface.js";
 import type { ToolCallInput, ToolCallResult } from "./server.js";
-import { type CapabilityScope, MCP_TOOL_PORT } from "./tool-surface.js";
 
 type Action = "inspect-source" | "propose";
 type AgentCommand =

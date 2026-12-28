@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { ObservationRow } from "./_generated/cue/mcp_observations/types.js";
+import type { ObservationRow } from "../src/_generated/cue/mcp_observations/types.js";
 import type { AuthDecisionEvent } from "./auth.js";
 
 export function auditWindow(clock: () => number) {
