@@ -199,46 +199,49 @@ Yard is the binding authority). It is the one place the provider is named.
 - **Yard `hobo-ci-relay`**: provider `vercel`, region `iad1`, properties
   `project: hobo-ci`, `repository: Hobo-Labs/HoBo`,
   `rootDirectory: apps/relay`.
-- **Camps**: `production` (what a merge to `main` deploys) and `preview` (the
-  default of a deploy run by hand). Each lists the capability profiles its
-  environment requires; for each, the first row in canonical order is chosen
-  (ADR-0151: hard gates, then lexicographic order).
+- **Camps**. HoBo qualifies a pinned build in `preview` before promoting it
+  to `production`. Merging to `main` does not deploy the relay. Git
+  auto-deployment is disabled in [vercel.json](vercel.json).
 
 | Profile | Offering | Attached by | In Camp |
 |---|---|---|---|
 | `web.project/v1` | `vercel.project/v1` (`rootDirectory`) | the deploy | both |
-| `api.http/v1` | `vercel.function/v1` (`api/relay.ts`, 300 s) | the git deployment | both |
-| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`, 300 s) | the git deployment | both |
+| `api.http/v1` | `vercel.function/v1` (`api/relay.ts`, 300 s) | the prebuilt deployment | both |
+| `service.queue-consumer/v1` | `vercel.function/v1` (`api/queue.ts`, topic `hobo-ci`, 300 s) | the prebuilt deployment | both |
 | `queue.at-least-once/v1`, `queue.delay/v1` | `vercel.queues/v1` (topic `hobo-ci`) | `vercel.json` | both |
 | `service.scheduled/v1` | `vercel.schedules/v1` (`hobo-ci-repair`, `*/15 * * * *`) | `vercel.json` | both |
 | `kv.redis-compatible/v1` | `upstash.redis/v1` via `vercel.marketplace/v1` (`upstash/upstash-kv`, resource `hobo-ci-cache`) | `hobo ci deploy --provision` | both |
 | `data.sqlite/v1` | `turso.database/v1` via `vercel.marketplace/v1` (`tursocloud`) | not chosen | catalog |
 | `bucket.object/v1` | `vercel.blob/v1` via `vercel.oidc/v1` (store `hobo-ci-cache`, private) | not chosen | catalog |
 | `kv.valkey/v1` | `aiven.valkey/v1`, `valkey.self-hosted/v1` via `config-service.url/v1` (`VALKEY_URL` in the config service) | not chosen | catalog |
-| `secret-ref.runtime-projection/v1` | `infisical.secrets/v1` via `infisical.oidc-auth/v1` | the deploy's settings | production |
+| `secret-ref.runtime-projection/v1` | `bitwarden.secrets-manager/v1` via `vercel.oidc-projection/v1` | owner-operated HTTPS reader | production with a Bitwarden binding |
+| `secret-ref.runtime-projection/v1` | `infisical.secrets/v1` via `infisical.oidc-auth/v1` | direct OIDC connection | production with a direct binding |
 
-A row's `properties.settings` are the non-secret settings it projects onto the
-deployment, and `properties.inputs` the names the deploy must be given. The
-config-service row projects no setting and asks for no input: the store's
-coordinates live only in the owner's secret store, and `hobo ci deploy`
-bundles them into the production build as
-`deploy/secret-store.binding.json` from the owner's store session. No
-coordinate is ever a Vercel variable. `hobo ci deploy` stages with the
-production Camp's bindings, because preview qualifies the build production
-serves. The `preview` Camp itself does not choose the config service: the
-relay's Infisical identity trusts production tokens only.
+HoBo selects one config service from the owner store binding. For
+`bitwarden-oidc`, the CLI uses `bitwardenRelayJunction`. The relay presents
+a Vercel workload token to the
+[Bitwarden reader](CONFIG-SERVICE.md#bitwarden-through-an-owner-operated-reader).
+The reader must have its own active store session and a grant for the
+verified deployment. A successful browser sign-in alone cannot provide
+that grant. Keep the owner session while correcting a missing binding.
+
+The config service declares no credential input or environment setting.
+HoBo bundles `deploy/secret-store.binding.json` from the owner session when
+staging the production build. Keep it out of Git and Vercel variables.
+The preview Camp has no production read grant.
+
 The catalog also lists rows the Camps do not use. To switch the cache to
 Valkey, a Camp requires `kv.valkey/v1` and the config service can supply
 `VALKEY_URL`. No row holds a credential. The Marketplace integrations write
 their own connection variables, and the config service holds the relay's
 secrets.
 
-A Yard holds only what its own provider runs, including the caches Vercel
-provisions through its Marketplace. The Infisical config service, Aiven Valkey
-and a self-hosted Valkey are in Yards of their own in the same file, and
-`relayJunction` joins them to the relay's Yard. `hobo ci deploy` puts the rows of
-all these Yards in one order (profile, product ID, connectivity ID) and takes the
-first row for each required profile. The relay's own Yard has no priority.
+The relay Yard declares the Vercel services and Marketplace integrations.
+Each config service has its own Yard in [deploy/yard.ts](deploy/yard.ts).
+Both `bitwardenRelayJunction` and `relayJunction` include the relay Yard
+and the two Valkey alternatives. Only `relayJunction` includes the direct OIDC
+store. HoBo orders the selected Junction’s rows by profile, product ID and
+connectivity ID, then takes the first eligible row per required profile.
 
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
@@ -401,8 +404,8 @@ value, masks it, and runs `hobo ci app deposit` to convert it and write the App'
 credentials into the store as `hobo-ci-writer`
 ([secretless first](CONFIG-SERVICE.md#the-relays-store-today-secretless-first)).
 
-In production the relay reads its store's coordinates from the committed
-binding (bundled through `vercel.json` `includeFiles`), and derives its
+In production the relay reads the binding bundled by the prebuilt deployment
+through `vercel.json` `includeFiles` and derives its
 session key, Sandbox proxy key and `CRON_SECRET` from the App private key
 (`src/relay-derived-keys.ts`).
 
@@ -503,17 +506,16 @@ own durability protects it ([Account plans](#account-plans)).
 
 ## Config service
 
-ADR-0179 (phase 3) moves the relay's configuration and secrets to a config
-service: Infisical Cloud, read with the relay's Vercel OIDC token, no secret in
-its environment. `src/relay-runtime-config.ts` loads the whole configuration
-(the config document and every secret, App credentials included) in one call,
-parses it into `RelayRuntimeConfig` with its schema
-(`src/relay-runtime-config-schema.ts`), and caches it in memory for a minute;
-`envRelayConfigSource` gives the same type from the environment for local runs
-and tests. `entry.ts` loads it (phase 4b, [below](#the-stateless-relay)). Owner
-setup, the variables the deployment declares and the folder's entries are in
-[Config service](CONFIG-SERVICE.md); the client is
-[`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
+The relay uses its Vercel OIDC token with the Bitwarden reader or a direct
+OIDC store. `src/relay-runtime-config.ts` loads the config document and
+secrets, including GitHub App credentials. It validates them against
+`src/relay-runtime-config-schema.ts`. The loader keeps no cached copy for
+Bitwarden. If the reader refuses a subsequent load, check its owner session
+and deployment grant. The direct OIDC store uses a one-minute cache by
+default. Local runs and tests can use `envRelayConfigSource`.
+
+See [Config service](CONFIG-SERVICE.md) for setup, workload identity,
+binding recovery and the required entries.
 
 ## The stateless relay
 
