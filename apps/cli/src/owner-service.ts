@@ -12,6 +12,7 @@ import {
 	localOperatorAuth,
 	serveMcpStdio,
 } from "./mcp-stdio.js";
+import { ownerAdmission } from "./owner-admission.js";
 import {
 	OwnerDeviceFailure,
 	ownerFailure,
@@ -86,6 +87,7 @@ export async function startOwnerService(
 	try {
 		await recover().catch(() => undefined);
 		const { session } = owner;
+		const admit = ownerAdmission();
 		const reset = () => {
 			delete session.providerHost;
 			delete session.notify;
@@ -105,11 +107,11 @@ export async function startOwnerService(
 			origin: binding.endpoint,
 			read: projection.handle,
 			control: async (input, target) => {
-				if (pairing || lifetime.signal.aborted) return;
-				connection = target;
-				reset();
-				if (providerHost) session.providerHost = providerHost;
+				if (!admit("control")) return;
 				try {
+					connection = target;
+					reset();
+					if (providerHost) session.providerHost = providerHost;
 					if (!owner.sessions.status(projectDir, "ci").established)
 						await recover().catch(() => undefined);
 					await serveMcpStdio({
@@ -122,61 +124,75 @@ export async function startOwnerService(
 					});
 				} finally {
 					connection = undefined;
+					admit("settle");
 					reset();
 				}
 			},
 		});
-		const startPairing = async (options: HostedPairing, connect: boolean) => {
-			if (connection || pairing || lifetime.signal.aborted)
+		const startPairing = async (
+			options: HostedPairing,
+			mode: "reuse" | "enroll",
+		) => {
+			if (!admit(mode))
 				throw new OwnerDeviceFailure("HOBO_OWNER_HOST_UNAVAILABLE");
-			if (!productionOrigin)
-				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
-			const signal = options.signal
-				? AbortSignal.any([lifetime.signal, options.signal])
-				: lifetime.signal;
-			reset();
-			const task = import("./owner-device-operations.js").then(
-				async ({ runHostedOwnerDevice }) => {
-					if (
-						!signal.aborted &&
-						!owner.sessions.status(projectDir, "ci").established
-					)
-						await recover(signal).catch((error) => {
-							throw ownerFailure(
-								error instanceof Error ? error : undefined,
-								"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
-							);
-						});
-					return runHostedOwnerDevice(
-						owner,
-						projectDir,
-						{
-							...options,
-							signal,
-						},
-						connect,
-					);
-				},
-			);
-			pairing = task;
 			try {
+				if (!productionOrigin)
+					throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+				const signal = options.signal
+					? AbortSignal.any([lifetime.signal, options.signal])
+					: lifetime.signal;
+				reset();
+				const task = import("./owner-device-operations.js").then(
+					async ({ runHostedOwnerDevice }) => {
+						if (
+							!signal.aborted &&
+							!owner.sessions.status(projectDir, "ci").established
+						)
+							await recover(signal).catch((error) => {
+								throw ownerFailure(
+									error instanceof Error ? error : undefined,
+									"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
+								);
+							});
+						return runHostedOwnerDevice(
+							owner,
+							projectDir,
+							{
+								...options,
+								signal,
+							},
+							mode === "enroll",
+						);
+					},
+				);
+				pairing = task;
 				return await task;
 			} finally {
-				reset();
 				pairing = undefined;
+				admit("settle");
+				reset();
 			}
 		};
-		const shutdown = async () => {
-			lifetime.abort();
+		const close = async () => {
 			await pairing?.catch(() => undefined);
 			projection.close();
 			await stop();
 			await owner.close();
 			output.end();
 		};
+		let closing: Promise<void> | undefined;
+		const shutdown = () => {
+			if (!closing) {
+				admit("shutdown");
+				closing = Promise.resolve().then(close);
+				lifetime.abort();
+			}
+			return closing;
+		};
 		return Object.assign(shutdown, {
-			pair: (options: HostedPairing) => startPairing(options, false),
-			connectAndPair: (options: HostedPairing) => startPairing(options, true),
+			pair: (options: HostedPairing) => startPairing(options, "reuse"),
+			connectAndPair: (options: HostedPairing) =>
+				startPairing(options, "enroll"),
 		});
 	} catch (error) {
 		await owner.close();
@@ -190,10 +206,7 @@ async function main() {
 	if (!project || !file || process.argv.length !== 4)
 		throw Error("Invalid service arguments");
 	const stop = await startOwnerService(project, file);
-	let stopping = false;
 	const shutdown = () => {
-		if (stopping) return;
-		stopping = true;
 		void stop().catch(() => {
 			process.exitCode = 1;
 		});
