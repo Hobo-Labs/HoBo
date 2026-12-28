@@ -5,6 +5,7 @@ import {
 } from "./events.js";
 import type { JsonObject } from "./json.js";
 import { redactDebugPayload } from "./privacy.js";
+import { newSessionId } from "./session-id.js";
 import type { SessionBlobStore, SessionIndex } from "./storage.js";
 import {
 	defaultPrivacyPolicy,
@@ -157,7 +158,10 @@ export function createDebugReplayRecorder(input: {
 	const startedAt = now();
 	const sessionId =
 		input.sessionId ??
-		`debug-${input.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}-${Date.parse(startedAt).toString(36)}`;
+		newSessionId(
+			`debug-${input.correlation.stationId.replace(/[^a-z0-9]+/gi, "-")}`,
+			Date.parse(startedAt),
+		);
 	const batchSize = Math.max(1, Math.floor(input.batchSize ?? 50));
 	const privacy = defaultPrivacyPolicy();
 
