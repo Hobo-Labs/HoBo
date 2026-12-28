@@ -701,7 +701,6 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
 | `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
-| `@bytecodealliance/jco-std>minimatch` | `jco-std` 0.12.3 or later is installed |
 | `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
 | `@opencode/util>cross-spawn` | `@ai-sdk/harness-opencode` 2.0.11 or later is installed |
 | `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
@@ -915,9 +914,8 @@ When adding an override re-resolves unrelated peer contexts (for example,
 Alchemy's better-auth instances trading `jose` or `drizzle-kit` versions), edit
 only the overridden edges in `pnpm-lock.yaml` and confirm with
 `pnpm install --frozen-lockfile`, so the change carries no incidental upgrades.
-`@bytecodealliance/jco>componentize-qjs` moves jco's QuickJS backend onto the
-componentize-qjs 0.6.2 that `@hobo/runtime-wit` uses, so one QuickJS binding
-is installed; jco's `componentize` options are unchanged between 0.5 and 0.6.
+jco brings its own componentize-qjs, because 0.7 changed the default runtime to
+WASI 0.3 and jco accepts only 0.6.
 
 Agents should prefer the narrowest command that covers the changed files, and should avoid running `pnpm test` or `pnpm run test:all` after edits that touch only one isolated package unless a shared script, root dependency, or contract generator changed. Search first (`pnpm run search <text>`, then ast-grep for code shape), run single-file Bun/Vitest feedback during implementation, and reserve the turbo-backed `pnpm run validate:final` for final validation.
 

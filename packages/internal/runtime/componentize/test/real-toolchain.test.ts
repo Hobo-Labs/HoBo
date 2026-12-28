@@ -75,7 +75,7 @@ describe.skipIf(!real.available)(
 					sourceDateEpoch: SOURCE_DATE_EPOCH,
 				});
 				const bytes = result.component.bytes;
-				expect(result.component.metadata).toContain("componentize-qjs@0.6.2");
+				expect(result.component.metadata).toContain("componentize-qjs@0.7.0");
 				expect(await callHealth(bytes, sourceRoot)).toBe("hello-bindle:ok");
 
 				expect(Array.from(bytes.subarray(0, 4))).toEqual([
