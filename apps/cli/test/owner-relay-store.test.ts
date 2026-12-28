@@ -261,3 +261,64 @@ it("fences transient reads on cancellation and selection changes", async () => {
 		expect(reads).toHaveBeenCalledTimes(mode === "exhaust" ? 3 : 1);
 	}
 });
+
+it("bounds the combined number of missing and transient reads after create", async () => {
+	const { port, session, abort } = fixture();
+	const load = port.access.bind(port);
+	const reads = vi
+		.spyOn(port, "access")
+		.mockImplementationOnce(load)
+		.mockImplementationOnce(() => load("not-visible"))
+		.mockRejectedValueOnce(
+			Object.assign(Error("private"), { code: "ETIMEDOUT" }),
+		)
+		.mockImplementationOnce(() => load("not-visible"));
+	const create = vi.spyOn(port, "createOnly");
+	await expect(
+		session.deposit(new Map([[key, "123"]]), abort.signal),
+	).rejects.toMatchObject({ code: "HOBO_OWNER_STORE_RECEIPT_MISSING" });
+	expect(create).toHaveBeenCalledOnce();
+	expect(reads).toHaveBeenCalledTimes(4);
+});
+
+it("refuses a changed revision at the final batch check without losing confirmed receipts", async () => {
+	const { port, session, abort } = fixture();
+	const read = port.access.bind(port);
+	vi.spyOn(port, "access")
+		.mockImplementationOnce(read)
+		.mockImplementationOnce(read)
+		.mockImplementationOnce(async (name) => {
+			await port.put(name, "123");
+			return read(name);
+		});
+	const create = vi.spyOn(port, "createOnly");
+	const batch = new Map([[key, "123"]]);
+	await expect(session.deposit(batch, abort.signal)).rejects.toThrow(
+		"The relay store could not be verified.",
+	);
+	await session.deposit(batch, abort.signal);
+	expect(create).toHaveBeenCalledOnce();
+});
+
+it("keeps confirmed batch entries when a later create loses a race", async () => {
+	const { port, session, abort } = fixture();
+	const create = port.createOnly?.bind(port);
+	if (!create) throw Error();
+	const writes = vi
+		.spyOn(port, "createOnly")
+		.mockImplementationOnce(create)
+		.mockImplementationOnce(async (name) => {
+			await port.put(name, "other-client");
+			return { created: false };
+		});
+	const batch = new Map([
+		[key, "123"],
+		[other, "client"],
+	]);
+	await expect(session.deposit(batch, abort.signal)).rejects.toThrow(
+		"The relay store could not be verified.",
+	);
+	expect(await session.read(key)).toBe("123");
+	expect(await session.read(other)).toBe("other-client");
+	expect(writes).toHaveBeenCalledTimes(2);
+});

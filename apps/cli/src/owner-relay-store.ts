@@ -65,23 +65,32 @@ export async function readBitwardenEntry(
 	name: string,
 	assertCurrent: () => void,
 	signal: AbortSignal = new AbortController().signal,
+	verifyWrite = false,
 ) {
-	const result = await readOwnerSession(async () => {
-		assertCurrent();
-		try {
-			return await port.access(name);
-		} catch (error) {
-			if (
-				error instanceof TypeError &&
-				!("code" in error) &&
-				error.cause instanceof Error &&
-				"code" in error.cause &&
-				(error.cause.code === "ECONNRESET" || error.cause.code === "ETIMEDOUT")
-			)
-				throw error.cause;
-			throw error;
-		}
-	}, signal);
+	const result = await readOwnerSession(
+		async () => {
+			assertCurrent();
+			try {
+				return await port.access(name);
+			} catch (error) {
+				if (
+					error instanceof TypeError &&
+					!("code" in error) &&
+					error.cause instanceof Error &&
+					"code" in error.cause &&
+					(error.cause.code === "ECONNRESET" ||
+						error.cause.code === "ETIMEDOUT")
+				)
+					throw error.cause;
+				throw error;
+			}
+		},
+		signal,
+		(entry) =>
+			verifyWrite &&
+			entry.status === "denied" &&
+			entry.code === "secret-not-found",
+	);
 	assertCurrent();
 	return result;
 }
@@ -122,13 +131,14 @@ function createSetupStore(
 	validate: typeof checkReplacements,
 ): RelaySetupStore {
 	if (store.id !== "bitwarden") unavailable();
-	async function read(name: string, signal?: AbortSignal) {
+	async function read(name: string, signal?: AbortSignal, verifyWrite = false) {
 		if (!allowed.has(name)) unavailable();
 		const result = await readBitwardenEntry(
 			store.port,
 			name,
 			assertCurrent,
 			signal,
+			verifyWrite,
 		);
 		if (result.status === "denied" && result.code === "secret-not-found")
 			return;
@@ -158,7 +168,8 @@ function createSetupStore(
 		async deposit(entries, signal, expected) {
 			const proposed = new Map(entries);
 			const replacements = new Map(expected);
-			if (!store.withWriteLock || !store.port.createOnly) unavailable();
+			const create = store.port.createOnly?.bind(store.port);
+			if (!store.withWriteLock || !create) unavailable();
 			const check = () => {
 				signal.throwIfAborted();
 				assertCurrent();
@@ -198,13 +209,38 @@ function createSetupStore(
 						return { kind: "write", value: { missing, rotations } };
 					},
 					async ({ missing, rotations }) => {
-						let dispatched = false;
+						let awaitingReceipt = false;
+						const receipts = new Map<string, string>();
+						const verify = async (
+							name: string,
+							value: string,
+							version: string,
+						) => {
+							check();
+							const after = await read(name, signal, true);
+							if (
+								!version ||
+								after?.value !== value ||
+								after.version !== version
+							)
+								unavailable();
+							receipts.set(name, version);
+							awaitingReceipt = false;
+						};
 						try {
 							for (const [name, value] of missing) {
 								check();
-								dispatched = true;
-								await store.port.createOnly?.(name, value);
-								if ((await read(name, signal))?.value !== value) unavailable();
+								awaitingReceipt = true;
+								const result = await create(name, value);
+								if (result.created === false) {
+									awaitingReceipt = false;
+									check();
+									if ((await read(name, signal))?.value !== value)
+										unavailable();
+								} else {
+									if (result.created !== true) unavailable();
+									await verify(name, value, result.versionId);
+								}
 							}
 							for (const [name, version] of rotations) {
 								check();
@@ -217,25 +253,23 @@ function createSetupStore(
 								)
 									unavailable();
 								check();
-								dispatched = true;
+								awaitingReceipt = true;
 								const written = await store.port.put(name, value);
-								check();
-								const after = await read(name, signal);
-								if (
-									!written.versionId ||
-									after?.value !== value ||
-									after.version !== written.versionId
-								)
-									unavailable();
+								await verify(name, value, written.versionId);
 							}
 							for (const [name, value] of proposed) {
 								check();
-								if ((await read(name, signal))?.value !== value) unavailable();
+								const final = await read(name, signal);
+								if (
+									final?.value !== value ||
+									(receipts.has(name) && final.version !== receipts.get(name))
+								)
+									unavailable();
 							}
 							check();
 							return true;
 						} catch (error) {
-							if (dispatched)
+							if (awaitingReceipt)
 								throw new OwnerDeviceFailure(
 									"HOBO_OWNER_STORE_RECEIPT_MISSING",
 								);

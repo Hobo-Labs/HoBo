@@ -184,6 +184,29 @@ it("checks the persisted credential after a lost reply without a second grant or
 	);
 });
 
+it("reuses one approval after a verified create and a failed final check", async () => {
+	const { api, port, request, run, store } = fixture();
+	const create = port.createOnly?.bind(port);
+	if (!create) throw Error();
+	const write = vi
+		.spyOn(port, "createOnly")
+		.mockImplementationOnce(async (name, value) => {
+			const saved = await create(name, value);
+			const read = port.access.bind(port);
+			vi.spyOn(port, "access")
+				.mockImplementationOnce(read)
+				.mockRejectedValueOnce(Error("private"));
+			return saved;
+		});
+	await run();
+	expect(await store.read(key)).toBe("fixture-current");
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(api.poll).toHaveBeenCalledOnce();
+	expect(write).toHaveBeenCalledOnce();
+	expect(api.projectAccess).toHaveBeenCalledTimes(2);
+	expect(request).toHaveBeenCalledTimes(2);
+});
+
 it("keeps an unreadable result unverified after approval", async () => {
 	const { api, request, store, run } = fixture();
 	const write = vi.spyOn(store, "deposit").mockImplementationOnce(async () => {
