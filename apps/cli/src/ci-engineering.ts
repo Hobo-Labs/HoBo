@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
 	createEvidenceScheduler,
 	type EvidenceScheduler,
+	type GeneratedPaths,
 	githubEvidenceRead,
 	type RelayConnection,
 } from "@hobo/ci-agent/relay";
@@ -26,6 +27,7 @@ export interface CiEngineeringSchedules {
 		connection: RelayConnection,
 	) => boolean;
 	readonly schedules: Schedules;
+	readonly generated?: GeneratedPaths;
 	readonly pilot?: CiEngineeringPilot;
 	readonly events?: {
 		readonly ownActorId: number;
@@ -53,7 +55,7 @@ export async function prepareCiEngineering(input: {
 	)
 		throw new Error("CI engineering requires --installation-id.");
 	const target = Object.freeze({ repository, installationId });
-	const { events, mode = "dry-run" } = host;
+	const { events, generated, mode = "dry-run" } = host;
 	const pilot =
 		host.pilot === undefined
 			? undefined
@@ -127,6 +129,10 @@ export async function prepareCiEngineering(input: {
 		};
 	}
 	const read = githubEvidenceRead(input.github);
+	const requireEvidenceAccess = (connection: RelayConnection) => {
+		if (!roles.some((role) => allowed(role, connection)))
+			throw new Error("CI evidence read denied");
+	};
 	let readFailed = false;
 	let passing = false;
 	const delivery = z.object({
@@ -146,10 +152,19 @@ export async function prepareCiEngineering(input: {
 		),
 		schedules,
 		queueEnabled: (connection) => allowed("queue", connection),
+		...(generated && {
+			generated: (
+				connection: RelayConnection,
+				baseSha: string,
+				signal: AbortSignal,
+			) => {
+				requireEvidenceAccess(connection);
+				return generated(target, baseSha, signal);
+			},
+		}),
 		read: async (connection, path, signal) => {
 			readFailed = false;
-			if (!roles.some((role) => allowed(role, connection)))
-				throw new Error("CI evidence read denied");
+			requireEvidenceAccess(connection);
 			readFailed = true;
 			const response = await read(target, path, signal);
 			readFailed = false;

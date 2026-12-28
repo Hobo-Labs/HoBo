@@ -33,7 +33,7 @@ const change = {
 };
 const role = { intervalMs: 10000, enabled: () => true };
 const policy = { authorize: () => true, queueEnabled: () => true };
-const fixture = async () => {
+const fixture = async (changes = [change]) => {
 	const directory = await mkdtemp(join(tmpdir(), "hobo-evidence-"));
 	const report = vi.fn();
 	const request = vi.fn(
@@ -46,10 +46,10 @@ const fixture = async () => {
 				throw new Error("unapproved route");
 			return Response.json(
 				path.includes("/files?")
-					? [change]
+					? changes
 					: path.includes("pulls?")
 						? [{ number: 3 }]
-						: pull,
+						: { ...pull, changed_files: changes.length },
 			);
 		},
 	);
@@ -105,6 +105,80 @@ it("previews without running the queue or a role, and does not suppress a later 
 		expect.objectContaining({ installationId: 7 }),
 		expect.any(AbortSignal),
 	);
+});
+
+it("resolves generated paths at the approved base and keeps source lines for review", async ({
+	onTestFinished,
+}) => {
+	const filename = "src/client.ts";
+	const f = await fixture([change, { ...change, filename, patch: "" }]);
+	onTestFinished(f.close);
+	const generated = vi.fn(async () => new Set([filename]));
+	const run = vi.fn<ReviewRun>(async () => {});
+	const scheduler = await f.open({
+		...policy,
+		mode: "execute",
+		generated,
+		schedules: { review: { ...role, run } },
+	});
+	await scheduler.pass({ ...target, installationId: 8 });
+	expect(generated).not.toHaveBeenCalled();
+	await scheduler.pass(target);
+	expect(generated).toHaveBeenCalledExactlyOnceWith(
+		target,
+		pull.base.sha,
+		expect.any(AbortSignal),
+	);
+	expect(run.mock.calls[0]?.[0]).toMatchObject({
+		generated: [filename],
+		review: {
+			files: [
+				{ path: change.filename, lines: [{ line: 1, text: "private-source" }] },
+				{ path: filename, lines: [] },
+			],
+		},
+	});
+});
+
+it("withholds review when the configured generated paths are unavailable", async ({
+	onTestFinished,
+}) => {
+	const f = await fixture();
+	onTestFinished(f.close);
+	const run = vi.fn(async () => {});
+	const scheduler = await f.open({
+		...policy,
+		mode: "execute",
+		generated: async () => undefined,
+		schedules: { review: { ...role, run } },
+	});
+	await scheduler.pass(target);
+	expect(run).not.toHaveBeenCalled();
+	expect(f.request).toHaveBeenCalledTimes(2);
+});
+
+it("rechecks permission before looking up generated paths", async ({
+	onTestFinished,
+}) => {
+	const f = await fixture();
+	onTestFinished(f.close);
+	let allowed = true;
+	f.request
+		.mockResolvedValueOnce(Response.json([pull]))
+		.mockImplementationOnce(async () => {
+			allowed = false;
+			return Response.json(pull);
+		});
+	const generated = vi.fn(async () => new Set<string>());
+	const scheduler = await f.open({
+		...policy,
+		authorize: () => allowed,
+		generated,
+		schedules: { review: { ...role, run: async () => {} } },
+	});
+	await scheduler.pass(target);
+	expect(allowed).toBe(false);
+	expect(generated).not.toHaveBeenCalled();
 });
 
 it("binds signed event hints and reads to one installation, filters loops and isolates failing roles", async ({
