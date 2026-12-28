@@ -265,3 +265,36 @@ Setup fills in missing settings in the repository and preserves existing
 preferences. To disable parallel checkout or the cache, run
 `git config --local checkout.workers 1` or `git config --local core.untrackedCache false`.
 To stop graph updates, set `git config --local fetch.writeCommitGraph false`.
+
+### Sparse review worktrees
+
+Use `git sparse-review <new-path> <ref> <directory>...` for a focused review
+without switching your current branch or populating the whole repository.
+Setup registers the alias locally unless Git already has a definition.
+For an existing checkout, run `bash scripts/dev/setup-git-performance.sh`
+from the root. Check the installed definition with
+`git config --show-origin --get alias.sparse-review`.
+
+Fetch the revision first if necessary. Pick a new, writable path next to your
+checkout. In a container you can use a directory under `/tmp` for a short
+review and remove it before rebuilding the container.
+
+```bash
+git sparse-review ../hobo-review origin/main docs/development .devcontainer
+git -C ../hobo-review sparse-checkout list
+git -C ../hobo-review sparse-checkout add scripts/dev
+git -C ../hobo-review status --short
+git worktree remove ../hobo-review
+```
+
+The destination is relative to your current directory. The selected directories
+are relative to the repository root at the requested commit. Quote directory
+names with shell metacharacters, such as `'lib[dev]'`, to select them literally.
+Git creates a
+detached worktree with a sparse index and includes `.githooks`, root files and
+files in ancestor directories. It shares Git objects with the original checkout.
+
+Missing files can make searches and checks incomplete. Use a full worktree for
+workspace installation, builds, tests and commits. To keep edits, create a branch
+in the review tree and run `git sparse-checkout disable` there before normal
+workspace setup. Check for changes before removal and keep any uncommitted work.

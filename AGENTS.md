@@ -34,6 +34,13 @@ application directly proves only that the application runs.
   task directly or record genuinely unfinished work in the HoBo Linear team,
   using an existing issue when possible, before removing its marker. Do not
   invent feature work or change behavior merely to remove a comment.
+- For a narrow read-only review of another revision, run
+  `git sparse-review ../hobo-review origin/main docs/development .devcontainer`
+  with a fresh path, the desired ref and repository-relative directories.
+  Use `git -C ../hobo-review sparse-checkout add scripts/dev` to widen the view.
+  Use a full checkout for installs, builds, tests, commits and repository-wide
+  searches. Remove a clean review tree with `git worktree remove ../hobo-review`.
+  If workspace bootstrap and pnpm prepare were skipped, run `bash scripts/dev/setup-git-performance.sh` from the repository root. Check `git config --get checkout.workers` (default `0`) and preserve existing overrides. See [Git performance](docs/development/mise.md#git-performance).
 - Keep each PR small, independently testable and scoped to at most one pnpm
   workspace package. Split unrelated work. Include shared files only when the
   change requires them. Base a PR on `main` unless it depends on work that
@@ -1182,8 +1189,6 @@ Do **not** pick `@hobo-labs/*` semver or push `v0.0.0-alpha.N` tags by hand for 
 ## Cursor Cloud specific instructions
 
 Durable, non-obvious notes for this environment. The startup update script runs `bash scripts/dev/bootstrap.sh --project-only` (mise installs pinned Node/pnpm/cue/turbo from `mise.toml`) and `pnpm install --frozen-lockfile`; do not re-add Corepack-only install steps here. **HoBo CI Fabric** on self-hosted `hobo` runners uses the hermetic **`hobo-ci-worker:local`** image (mise OCI + base Dockerfile); jobs preflight with `.github/actions/ci-runner-preflight` — no workflow `setup-node` / `setup-cue`. Rebuild on the box with `bash packages/internal/providers/ci/gh-actions/deploy/ci-runner/build.sh` (see `packages/internal/ci/core/RUNNER-QUEUE.md`). Workflow env: `NODE_OPTIONS=--max-old-space-size=3072`, `HOBO_TURBO_CONCURRENCY=1`; the Main full gate `check:all` step also sets `HOBO_RELEVANT_CHECK_CONCURRENCY=1` (one root Vitest fork) to avoid job-container OOM kills. A `test:unit` that exits 1 with no Vitest summary was killed by a signal: `scripts/dev/run-tests.ts` logs `run-tests: vitest was killed by <SIGNAL>`.
-
-If workspace bootstrap and pnpm prepare were skipped, run `bash scripts/dev/setup-git-performance.sh` from the repository root. Check `git config --get checkout.workers` (default `0`) and preserve existing overrides. See [Git performance](docs/development/mise.md#git-performance).
 
 - **Dev tools via mise.** Project pins live in [`mise.toml`](mise.toml) + [`mise.lock`](mise.lock). Personal shell/agent prefs come from [`Hobo-Labs/dotfiles`](https://github.com/Hobo-Labs/dotfiles) via `bash scripts/dev/bootstrap.sh`. See [`docs/development/mise.md`](docs/development/mise.md).
 

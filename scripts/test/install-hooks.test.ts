@@ -1,9 +1,16 @@
 import "../../test/setup/isolated-git-environment.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -74,6 +81,64 @@ describe("workspace Git setup", () => {
 		assert.equal(localConfig(repo, "--get-all", "checkout.workers"), "2");
 	});
 
+	it("creates a detached sparse review from a subdirectory without narrowing the original checkout", () => {
+		const repo = checkout();
+		const git = (cwd: string, ...args: string[]) =>
+			execFileSync("git", args, { cwd, env, encoding: "utf8" }).trim();
+		for (const dir of [".githooks", "docs", "other", "lib[dev]", "libd"]) {
+			mkdirSync(join(repo, dir), { recursive: true });
+			writeFileSync(join(repo, dir, "sample"), dir);
+		}
+		git(repo, "add", ".");
+		git(
+			repo,
+			"-c",
+			"user.name=Test",
+			"-c",
+			"user.email=test@example.org",
+			"commit",
+			"-qm",
+			"fixture",
+		);
+		install(repo, {});
+		const parent = mkdtempSync(join(tmpdir(), "hobo-review-"));
+		scratch.push(parent);
+		const dest = join(parent, "review tree");
+		const docs = join(repo, "docs");
+		const invalid = spawnSync(
+			"git",
+			["sparse-review", dest, "HEAD", "missing"],
+			{ cwd: docs, env },
+		);
+		assert.notEqual(invalid.status, 0);
+		assert.equal(existsSync(dest), false);
+		git(
+			docs,
+			"sparse-review",
+			relative(docs, dest),
+			"HEAD",
+			"docs",
+			"lib[dev]",
+		);
+		assert.equal(
+			git(dest, "rev-parse", "HEAD"),
+			git(repo, "rev-parse", "HEAD"),
+		);
+		assert.equal(git(dest, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD");
+		assert.equal(git(dest, "config", "--bool", "index.sparse"), "true");
+		assert.equal(
+			git(dest, "sparse-checkout", "list"),
+			".githooks\ndocs\nlib[dev]",
+		);
+		assert.ok(existsSync(join(dest, "docs/sample")));
+		assert.ok(existsSync(join(dest, "lib[dev]/sample")));
+		assert.equal(existsSync(join(dest, "libd/sample")), false);
+		assert.ok(existsSync(join(dest, ".githooks/sample")));
+		assert.equal(existsSync(join(dest, "other/sample")), false);
+		assert.ok(existsSync(join(repo, "other/sample")));
+		git(repo, "worktree", "remove", dest);
+	});
+
 	it("starts a devcontainer twice without changing the chosen worker count", () => {
 		const repo = checkout();
 		for (const file of [
@@ -93,8 +158,14 @@ describe("workspace Git setup", () => {
 			return localConfig(repo, "--get-all", "checkout.workers");
 		}
 		assert.equal(start(), "0");
+		assert.ok(localConfig(repo, "alias.sparse-review"));
+		localConfig(repo, "alias.sparse-review", "status");
 		localConfig(repo, "checkout.workers", "2");
 		assert.equal(start(), "2");
+		assert.equal(
+			localConfig(repo, "--get-all", "alias.sparse-review"),
+			"status",
+		);
 	});
 
 	it("skips for HOBO_SKIP_HOOKS or CI set to 1, true, yes or on", () => {
