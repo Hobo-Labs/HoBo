@@ -57,7 +57,7 @@ const RELEASE_BUILD_INPUTS = [
 	".npmrc",
 	"mise.toml",
 	"mise.lock",
-	"deploy/release/images/hobo-runtime/",
+	"scripts/release/images/hobo-runtime/",
 	"scripts/release/build-release-runtime-image.mts",
 	"scripts/release/bundle-workspace-app.mts",
 ] as const;
@@ -67,7 +67,7 @@ const EXTRA_INPUTS = new Map<string, readonly string[]>([
 	[
 		"hobo-sdk",
 		[
-			"deploy/release/npm-scope-map.json",
+			"scripts/release/npm-scope-map.json",
 			"scripts/release/npm-publish-scope.mts",
 			"scripts/release/bundle-distribution.mts",
 			"scripts/release/sdk-package-list.mts",
@@ -582,7 +582,6 @@ const RELEASE_INPUT_PATHSPECS = [
 	"tools/",
 	"examples/",
 	"external/",
-	"deploy/",
 	"scripts/",
 	"mise.toml",
 	"mise.lock",
