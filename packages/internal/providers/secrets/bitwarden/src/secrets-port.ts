@@ -9,6 +9,7 @@
  * relay's runtime reads (ADR-0179 amendment "Secretless first").
  */
 
+import { setTimeout as delay } from "node:timers/promises";
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import {
 	type ParsedBitwardenBinding,
@@ -183,7 +184,12 @@ export function createBitwardenSecretsPort(options: {
 			const key = parseBitwardenSecretName(name);
 			if ((await find(key)) !== undefined) return { created: false };
 			const created = await createSecret(key, value);
-			const winner = await find(key);
+			let winner = await find(key);
+			for (const delayMs of [50, 100]) {
+				if (winner !== undefined) break;
+				await delay(delayMs);
+				winner = await find(key);
+			}
 			if (winner === undefined)
 				throw new BitwardenError("create secret", "invalid-response");
 			if (winner.id === created.id)

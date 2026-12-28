@@ -20,6 +20,8 @@ type Project = {
 type VitestConfig = {
 	test?: {
 		exclude?: string[];
+		maxWorkers?: number;
+		maxConcurrency?: number;
 		projects?: Project[];
 		globalSetup?: unknown[];
 		setupFiles?: unknown[];
@@ -42,6 +44,13 @@ function projectsOf(config: VitestConfig, name: string) {
 }
 
 describe("the slow integration lane split", () => {
+	it("limits concurrent process rehearsals to the worker budget", async () => {
+		const lane = await loadConfig("../vitest.release-integration.config.ts");
+		expect(lane.test?.maxConcurrency).toBe(
+			Math.min(5, lane.test?.maxWorkers ?? 5),
+		);
+	});
+
 	it("names suites that exist", () => {
 		expect(RELEASE_INTEGRATION_TEST_FILES.length).toBeGreaterThan(0);
 		for (const file of RELEASE_INTEGRATION_TEST_FILES)

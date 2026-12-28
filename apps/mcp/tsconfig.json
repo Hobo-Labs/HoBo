@@ -2,12 +2,12 @@
 	"extends": "../../tsconfig.base.json",
 	"compilerOptions": {
 		"outDir": "dist",
-		"rootDir": "src",
+		"rootDir": ".",
 		"types": ["node"],
 		"strict": false,
 		"noImplicitAny": false,
 		"noUncheckedIndexedAccess": false,
 		"exactOptionalPropertyTypes": false
 	},
-	"include": ["src"]
+	"include": ["src", "core", "cli", "config", "platform"]
 }

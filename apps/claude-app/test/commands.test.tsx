@@ -9,16 +9,19 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-	CommandReply,
-	CommandSettings,
-} from "../src/_generated/cue/claude_app/types.js";
+import {
+	type SettingsStore,
+	settingsPath,
+} from "../config/command-settings.js";
 import {
 	type CommandCaller,
 	type CommandInput,
 	outcomeOf,
-} from "../src/command-run.js";
-import { type SettingsStore, settingsPath } from "../src/command-settings.js";
+} from "../core/command-run.js";
+import type {
+	CommandReply,
+	CommandSettings,
+} from "../src/_generated/cue/claude_app/types.js";
 import { Commands } from "../src/commands.js";
 import { labelOf, replyData } from "../src/reply-data.js";
 import { ReplyView } from "../src/reply-view.js";

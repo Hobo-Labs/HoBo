@@ -6,9 +6,6 @@ import {
 import { CREDENTIAL_AUDIT_RETENTION } from "@hobo/identity-core";
 import type { JsonValue } from "@hobo-labs/core/json";
 import { isJsonObject, isJsonString } from "@hobo-labs/core/json-value";
-import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
-import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
-import { type AgentControlHost, agentControls } from "./agent-control.js";
 import {
 	type AuthContext,
 	type AuthDecisionEvent,
@@ -21,7 +18,26 @@ import {
 	observeToolOutput,
 	type ToolCallInput,
 	type ToolDecision,
-} from "./auth.js";
+} from "../core/auth.js";
+import {
+	createRateLimiter,
+	createThrottleEvent,
+	MCP_RATE_LIMITED_CODE,
+	type RateLimitEvent,
+	type RateLimiter,
+	type RateLimitPolicy,
+} from "../core/rate-limit.js";
+import {
+	assertToolSurfaceParity,
+	findTool,
+	listedTools,
+	MCP_TOOL_SURFACE,
+	type ParityReport,
+	type ToolDescriptor,
+} from "../core/tool-surface.js";
+import type { ParsedMcpToolDeclaration } from "./_generated/cue/hobo/parse.js";
+import { checkObservationSource } from "./_generated/cue/mcp_observations/parse.js";
+import { type AgentControlHost, agentControls } from "./agent-control.js";
 import { type CdAgentHost, callCdTool } from "./cd-capabilities.js";
 import {
 	type CdDeliveryActor,
@@ -39,24 +55,8 @@ import {
 	type ObservationBudget,
 	type ObservationProjections,
 } from "./observations.js";
-import {
-	createRateLimiter,
-	createThrottleEvent,
-	MCP_RATE_LIMITED_CODE,
-	type RateLimitEvent,
-	type RateLimiter,
-	type RateLimitPolicy,
-} from "./rate-limit.js";
-import {
-	assertToolSurfaceParity,
-	findTool,
-	listedTools,
-	MCP_TOOL_SURFACE,
-	type ParityReport,
-	type ToolDescriptor,
-} from "./tool-surface.js";
 
-export type { ToolCallInput } from "./auth.js";
+export type { ToolCallInput } from "../core/auth.js";
 
 // domain-view:
 export interface ToolCallResult {

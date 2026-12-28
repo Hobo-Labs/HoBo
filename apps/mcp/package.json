@@ -9,24 +9,24 @@
 	],
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"default": "./dist/index.js"
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
 		},
 		"./launch": {
-			"types": "./dist/launch.d.ts",
-			"default": "./dist/launch.js"
+			"types": "./dist/cli/launch.d.ts",
+			"default": "./dist/cli/launch.js"
 		},
 		"./handshake": {
-			"types": "./dist/handshake.d.ts",
-			"default": "./dist/handshake.js"
+			"types": "./dist/src/handshake.d.ts",
+			"default": "./dist/src/handshake.js"
 		},
 		"./source-workspace": {
-			"types": "./dist/source-workspace.d.ts",
-			"default": "./dist/source-workspace.js"
+			"types": "./dist/cli/source-workspace.d.ts",
+			"default": "./dist/cli/source-workspace.js"
 		},
 		"./observations": {
-			"types": "./dist/_generated/cue/mcp_observations/parse.d.ts",
-			"default": "./dist/_generated/cue/mcp_observations/parse.js"
+			"types": "./dist/src/_generated/cue/mcp_observations/parse.d.ts",
+			"default": "./dist/src/_generated/cue/mcp_observations/parse.js"
 		}
 	},
 	"publishConfig": {

@@ -171,7 +171,8 @@ The test exercises framework-mounted previews and capture fallback in a browser.
 It and `impeccable-session-recovery.test.ts` find the browser by launching it,
 skip without one on a developer machine, and fail without one in CI
 (`CI=true` or `HOBO_REQUIRE_BROWSER=1`); the `scripts-tests` CI job installs
-the headless shell for them. Before, they checked for the full Chromium build,
+the headless shell for them. That first launch runs in a `before` hook, so a slow
+cold start does not count against a test's own time limit. Before, they checked for the full Chromium build,
 which CI never installs, and so skipped there.
 
 The Bombadil eval (`apps/cli/test/evals/browser-pages.bombadil.eval.test.ts`)

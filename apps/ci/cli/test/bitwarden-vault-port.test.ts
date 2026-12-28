@@ -53,6 +53,45 @@ it("orders notes the same whatever order the server lists them in, even with an 
 	for (const order of orders) expect(order).toEqual(["c", "a", "b"]);
 });
 
+it.each(["delayed", "absent"] as const)(
+	"checks a created note with bounded reads when visibility is %s",
+	async (visibility) => {
+		server.ciphers.length = 0;
+		const calls: string[] = [];
+		const port = createBitwardenVaultSecretsPort({
+			...options,
+			fetch: async (input, init) => {
+				const path = new URL(String(input)).pathname;
+				if (path === "/ciphers/create" || calls.length > 0)
+					calls.push(`${init?.method ?? "GET"} ${path}`);
+				if (
+					path === "/sync" &&
+					calls.length &&
+					(visibility === "absent" || calls.length < 4)
+				)
+					return Response.json({ ciphers: [] });
+				return server.fetch(input, init);
+			},
+		});
+		if (!port.createOnly) throw new Error("missing create operation");
+		const save = port.createOnly("SETTING", "original");
+		if (visibility === "absent")
+			await expect(save).rejects.toThrow("did not list the created note");
+		else
+			expect(await save).toEqual({
+				created: true,
+				versionId: server.ciphers[0]?.revisionDate,
+			});
+		expect(calls).toEqual([
+			"POST /ciphers/create",
+			"GET /sync",
+			"GET /sync",
+			"GET /sync",
+		]);
+		expect(server.ciphers).toHaveLength(1);
+	},
+);
+
 it.each(["put", "createOnly"] as const)(
 	"%s confirms a lost create response only from one exact Bitwarden note, without replay or cleanup",
 	async (operation) => {

@@ -1,11 +1,14 @@
 import { createRoot } from "react-dom/client";
+import type { SettingsStore } from "../config/command-settings.js";
+import { type CommandCaller, HOBO_SERVER } from "../core/command-run.js";
+import type { Sampler } from "../core/compose-request.js";
+import type { PinStore } from "../core/pins.js";
+import {
+	MONITOR_SERVER,
+	type ObservationWatcher,
+} from "../platform/connector.js";
 import { Setup } from "./app.js";
-import { type CommandCaller, HOBO_SERVER } from "./command-run.js";
-import type { SettingsStore } from "./command-settings.js";
-import type { Sampler } from "./compose-request.js";
-import { MONITOR_SERVER, type ObservationWatcher } from "./connector.js";
 import type { AppInstaller, DesktopBridge } from "./desktop.js";
-import type { PinStore } from "./pins.js";
 import { type PinAccess, Workspace } from "./workspace.js";
 
 type ListedServers = Readonly<{

@@ -680,6 +680,10 @@ after a release, and pnpm applies the same wait to the other packages it resolve
 - **Patched or overridden packages** (`patchedDependencies` and version `overrides` in `pnpm-workspace.yaml`)
   are not proposed, because the manifest is not what decides their version. Update the override or patch by
   hand. Add a package to `ignore` when you patch or override it, and remove it with the patch.
+- **`@distilled.cloud/cloudflare`** is not proposed. Alchemy's Cloudflare packages accept only one exact version, so
+  update it together with Alchemy.
+- **`@stryker-mutator/*`** packages are not proposed. Each release of the patched `vitest-runner` accepts only the
+  `core` of the same version, so update them together with the patch.
 - **`@typescript/typescript-*` 7.0.2** are not proposed. They are the compiler binaries for the TypeScript 7.0.2
   copy that `konsistent` loads, so they stay at its version. Remove the `ignore` entry with that copy.
 
@@ -815,7 +819,7 @@ Replacing the engines was measured too, on the same machine. With any anti-slop 
 
 ## Fast local checks with Turborepo
 
-`typecheck` depends on `^build` only. `@hobo/economics-calculator#typecheck` also depends on its own `build`, because its type tests include `model/`, whose verification models import the package's own `dist/`.
+By default, `typecheck` depends on `^build`. The `@hobo-labs/engine`, `@hobo/economics-calculator` and `@hobo/economics-routing` typechecks also depend on their own `build` because their verification models import modules from the package’s `dist/` directory.
 
 The portable MCP bundle targets Node.js. Alchemy's alternate Bun platform modules and Sigil's optional React DevTools remain runtime imports.
 
@@ -842,7 +846,7 @@ Use `pnpm run check:changed:build -- --base=<ref>` only when you intentionally n
 
 `standards:check` accepts `--base=<ref>` and falls back to `HEAD~1` when that ref is unavailable in a sandbox checkout without remotes; normal clones should still pass `origin/main` or the PR base.
 
-`standards:check` also refuses a tracked file that downloads something with `curl`, `wget` or `fetch` and then executes, extracts or installs it without a pinned digest (`scripts/checks/pinned-downloads.mts`). TypeScript downloads through `fetchPinned(url, sha256)` from `@hobo/core/fetch-pinned`; shell scripts, Dockerfiles and workflows download to a file and check it with `sha256sum -c` against the pinned digest before using it; piping a download into a shell or archive tool is refused even then. `scripts/test/pinned-downloads.test.ts` runs the rule over the refused and accepted fixtures in `scripts/test/fixtures/pinned-downloads/` and over the tracked tree.
+`standards:check` also refuses a tracked file that downloads something with `curl`, `wget` or `fetch` and then executes, extracts or installs it without a pinned digest (`scripts/checks/pinned-downloads.mts`). TypeScript downloads through `fetchPinned(url, sha256)` from `@hobo/core/fetch-pinned`; shell scripts, Dockerfiles and workflows download to a file and check it with `sha256sum -c` against the pinned digest before using it; piping a download into a shell or archive tool is refused even then. `scripts/test/pinned-downloads.test.ts` runs the rule over the refused and accepted fixtures in `scripts/test/fixtures/pinned-downloads/` and over the tracked tree. The pinned download test tracks both `.yml` and `.yaml` files, including Kubernetes manifests in workspace deployment directories.
 
 `standards:check` also refuses a CLI option that nothing reads (`scripts/checks/unread-cli-options.mts`). It collects the options declared in the CLI shell's tables and in the `parseArgs` tables under `apps/cli/src` and `packages/internal/core/commands/src`, then looks for each name as a property, a quoted name or a destructured field in those sources. A checkout without those sources has nothing to refuse. Remove a refused option with its help and docs, or make its command use it. The rule matches names, so it misses an unread option that shares its name with something else, and an option that is read but cannot change the result. `scripts/test/unread-cli-options.test.ts` plants an unread option in each kind of table.
 

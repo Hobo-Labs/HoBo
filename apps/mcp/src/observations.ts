@@ -1,4 +1,18 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { auditWindow } from "../core/audit-window.js";
+import {
+	type AuthContext,
+	type AuthDecisionEvent,
+	scopeAuthorizesCapability,
+	type ToolCallInput,
+	toolDecision,
+} from "../core/auth.js";
+import { createReadLimiter } from "../core/rate-limit.js";
+import {
+	capabilityForTool,
+	TOOL_INPUT_SCHEMA,
+	type ToolDescriptor,
+} from "../core/tool-surface.js";
 import {
 	checkObservationQuery,
 	checkObservationSource,
@@ -9,21 +23,7 @@ import type {
 	ObservationRow,
 	ObservationSource,
 } from "./_generated/cue/mcp_observations/types.js";
-import { auditWindow } from "./audit-window.js";
-import {
-	type AuthContext,
-	type AuthDecisionEvent,
-	scopeAuthorizesCapability,
-	type ToolCallInput,
-	toolDecision,
-} from "./auth.js";
-import { createReadLimiter } from "./rate-limit.js";
 import type { ToolCallResult } from "./server.js";
-import {
-	capabilityForTool,
-	TOOL_INPUT_SCHEMA,
-	type ToolDescriptor,
-} from "./tool-surface.js";
 
 export type ObservationApproval = (request: {
 	auth: AuthContext;

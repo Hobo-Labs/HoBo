@@ -73,7 +73,7 @@
 		"fast-check": "^4.3.0",
 		"jose": "6.3.1",
 		"pg": "8.23.1",
-		"ws": "8.23.3"
+		"ws": "8.23.4"
 	},
 	"scripts": {
 		"build:generate-local": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts",

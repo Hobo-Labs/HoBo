@@ -24,7 +24,7 @@ installed projection with its own grant.
 node --input-type=module <<'JS'
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
-import { createHoboMcpServer, restrictMonitoring } from "./apps/mcp/dist/index.js"
+import { createHoboMcpServer, restrictMonitoring } from "./apps/mcp/dist/src/index.js"
 
 const camp = "yard/test", cwd = process.cwd(), tenant = "pilot"
 const audit = [], calls = []

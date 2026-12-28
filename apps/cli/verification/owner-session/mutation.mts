@@ -2,6 +2,7 @@ import assert, { AssertionError } from "node:assert/strict";
 import { createCipheriv, createECDH } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { StoreOperationUncertainError } from "@hobo/ci";
 import fc from "fast-check";
 import type { createOwnerDevice } from "../../src/owner-device.js";
 import type { deliverPaired } from "../../src/owner-device-delivery.js";
@@ -71,6 +72,24 @@ async function readFaults(read: typeof readOwnerSession) {
 		});
 		assert.equal(calls, count);
 	}
+	const signal = new AbortController().signal;
+	let held = 0;
+	await assert.rejects(
+		read(() => {
+			held++;
+			throw new StoreOperationUncertainError();
+		}, signal),
+		{ code: "HOBO_OWNER_STORE_RECEIPT_MISSING" },
+	);
+	assert.equal(held, 3);
+	let attempts = 0;
+	const visible = await read(
+		() => ++attempts > 3,
+		signal,
+		(result) => !result,
+	);
+	assert.equal(visible, false);
+	assert.equal(attempts, 3);
 	const stopped = new AbortController();
 	stopped.abort();
 	let touched = false;
@@ -173,7 +192,18 @@ const cases = {
 	"owner-device-failure": [
 		["OWNER_READ_ATTEMPTS = 3", "OWNER_READ_ATTEMPTS = 4"],
 		["!transient.has(code)", "false"],
-		["attempt >= OWNER_READ_ATTEMPTS", "attempt > OWNER_READ_ATTEMPTS"],
+		[
+			"if (attempt >= OWNER_READ_ATTEMPTS)",
+			"if (attempt > OWNER_READ_ATTEMPTS)",
+		],
+		[
+			"waiting && attempt >= OWNER_READ_ATTEMPTS",
+			"waiting && attempt > OWNER_READ_ATTEMPTS",
+		],
+		[
+			"!retryResult?.(value) || attempt >= OWNER_READ_ATTEMPTS",
+			"!retryResult?.(value) || attempt > OWNER_READ_ATTEMPTS",
+		],
 	],
 	"owner-device-delivery": [
 		['pause.kind === "reconcile" ||', "false ||"],

@@ -26,7 +26,7 @@ mise replaces ad hoc **Corepack-only** Node/pnpm setup, **cue-lang/setup-cue**, 
 
 | Section | HoBo usage |
 | --- | --- |
-| `[tools]` | `node@24`, `pnpm@12.30.1` (matches `package.json#packageManager`), `cue@0.18.1` (schema lane), `go@1.26.12` (CUE validator generation), `shellcheck@0.12.0` (shell lint via `mise exec`), `turbo@2.11.16` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.57.2` (release OCI CycloneDX SBOM generation for artifact attestations), `z3@4.15.4` (state-machine proofs; the `github:Z3Prover/z3` backend unpacks the `z3_solver` wheel with `format = "zip"` because the release zip needs glibc 2.38; `mise.lock` keeps its per-platform `[[tools.z3]]` entries in the order `mise install` writes them, sorted by `asset_pattern`, so an install leaves the tree clean for `agent-plugin:build`), `nats-server@2.15.4` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in `deploy/release/mise.toml` only (not the CI runner image). Python is not pinned: no test, proof or mutation runner needs it, so the runner image skips its 34.7 MB download and 107.6 MB install. |
+| `[tools]` | `node@24`, `pnpm@12.30.1` (matches `package.json#packageManager`), `cue@0.18.1` (schema lane), `go@1.26.12` (CUE validator generation), `shellcheck@0.12.0` (shell lint via `mise exec`), `turbo@2.11.16` (matches root devDependency), `betterleaks@1.10.1` (secret scan: pre-commit staged changes and the CI history scan; the gitleaks successor, same flags and config format), `syft@1.57.2` (release OCI CycloneDX SBOM generation for artifact attestations), `z3@4.15.4` (state-machine proofs; the `github:Z3Prover/z3` backend unpacks the `z3_solver` wheel with `format = "zip"` because the release zip needs glibc 2.38; `mise.lock` keeps its per-platform `[[tools.z3]]` entries in the order `mise install` writes them, sorted by `asset_pattern`, so an install leaves the tree clean for `agent-plugin:build`), `nats-server@2.15.4` (the fleet NATS integration tests' JetStream server; the runner image probes it in both build paths). **`dotnet@10.0.100`** for Nerdbank.GitVersioning lives in `scripts/release/mise.toml` only (not the CI runner image). Python is not pinned: no test, proof or mutation runner needs it, so the runner image skips its 34.7 MB download and 107.6 MB install. |
 | `[env]` | Optional project env vars (keep secrets out; use `mise env` + `.env` locally). |
 | `[tasks]` | Thin wrappers around existing `pnpm` / Turbo scripts so `mise run build` matches `pnpm run build`. |
 | `[settings]` | `experimental = true` only when needed; prefer stable flags. |
@@ -72,7 +72,7 @@ The runner checks the first line of `mise exec -- cue version` against the CUE v
 
 The scheduled release job skips workspace setup on tag pushes, manual runs and schedules without release changes. For a scheduled release it prepares versioning by fetching the ts-autocode pin and loading the release dependency layer. The version script imports Zod and runs the root workspace’s Nerdbank.GitVersioning CLI. Both must be available in the version job itself because qualification runs on a separate runner. The OCI tag and CLI builds use GitHub-hosted Ubuntu runners with Docker. Their tools are also isolated from the version job.
 
-Nerdbank.GitVersioning's `dotnet` pin stays in [`deploy/release/mise.toml`](../../deploy/release/mise.toml). [`scripts/lib/nbgv-toolchain.mts`](../../scripts/lib/nbgv-toolchain.mts) installs that tool with `mise -C deploy/release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (including preflight's `/etc/mise/config.toml`). `mise -C deploy/release` otherwise walks up to the root config, and `mise install` then pulls `betterleaks`, `syft`, and `z3`. A stalled or failed install is retried twice: the first two attempts each get a third of the timeout (60 seconds by default), and the last gets all of it. A timeout stops mise and the installer it started, and `MISE_DOTNET_ISOLATED=true` keeps the SDK in its own directory, so a retry never finds a half-copied SDK. The versioning helper runs the installed `nerdbank-gitversioning` CLI with the parent job's Node executable by absolute path inside `mise exec`, so it continues to work when mise removes its Node directory from `PATH`.
+Nerdbank.GitVersioning's `dotnet` pin stays in [`scripts/release/mise.toml`](../../scripts/release/mise.toml). [`scripts/lib/nbgv-toolchain.mts`](../../scripts/lib/nbgv-toolchain.mts) installs that tool with `mise -C scripts/release install --locked dotnet` and sets `MISE_IGNORED_CONFIG_PATHS` to the absolute path of the repo-root `mise.toml`, appending any value already set (including preflight's `/etc/mise/config.toml`). `mise -C scripts/release` otherwise walks up to the root config, and `mise install` then pulls `betterleaks`, `syft`, and `z3`. A stalled or failed install is retried twice: the first two attempts each get a third of the timeout (60 seconds by default), and the last gets all of it. A timeout stops mise and the installer it started, and `MISE_DOTNET_ISOLATED=true` keeps the SDK in its own directory, so a retry never finds a half-copied SDK. The versioning helper runs the installed `nerdbank-gitversioning` CLI with the parent job's Node executable by absolute path inside `mise exec`, so it continues to work when mise removes its Node directory from `PATH`.
 
 ## `mise activate` vs shims
 
@@ -141,10 +141,29 @@ Then run `pnpm run install:check` and Turbo tasks. **Remove** redundant `actions
 
 ## Devcontainer
 
-- The devcontainer builds mise independently of apt packages. Cursor shares one installation in `/usr/local/bin` between root and node. Both images accept an optional `proxy_ca` build secret for installer downloads.
-- **Image** — install mise from the versioned installer (`https://mise.jdx.dev/v<version>/install.sh`, checked with `sha256sum -c` against a pinned digest) in [`.devcontainer/Dockerfile`](../../.devcontainer/Dockerfile) (or the [devcontainers-extra mise feature](https://github.com/devcontainers-extra/features/tree/main/src/mise)).
+The [Dockerfile](../../.devcontainer/Dockerfile) starts with digest-pinned Python 3.12 slim and copies Node 24 and npm from a pinned Debian slim image. It installs system packages and checksum-verified mise in the same layer. This limits full filesystem copies on Docker hosts using the VFS storage driver. Python feature 1.8.2 installs pipx tools against the existing interpreter with `version` set to `none`. Keep the [feature lockfile](../../.devcontainer/devcontainer-lock.json) in sync when upgrading.
+
+The devcontainer and Cursor images accept an optional `proxy_ca` build secret for installer downloads. When the host sets `CODEX_PROXY_CERT`, the devcontainer also trusts that public certificate during feature installation and at runtime. Keep that image local and rebuild without cache when the certificate changes.
+
 - **postCreate** — [`scripts/dev/bootstrap.sh`](../../scripts/dev/bootstrap.sh) then `pnpm install` and agent common layer.
+- The act download honors the Node environment proxy settings. Set `NODE_USE_ENV_PROXY=0` to connect directly.
+- **postStart** runs [Git setup](#git-performance) on each restart, including existing workspaces.
+- pnpm stores packages in `.tools/pnpm-store` so the store and workspace can share files through hard links.
 - **Dotfiles** — point `dotfiles.repository` at `Hobo-Labs/dotfiles`, or rely on `scripts/dev/bootstrap.sh` cloning the seed URL.
+
+### Build and verify
+
+Run from the repository root with Docker and the Dev Container CLI installed.
+
+```bash
+time devcontainer build --workspace-folder .
+devcontainer up --workspace-folder .
+devcontainer exec --workspace-folder . bash .devcontainer/verify.sh
+```
+
+For a cold benchmark use a clean builder, then repeat the build to measure cache reuse. Sample `df -B1` on the Docker data filesystem once a second and subtract the initial used space from the peak. The final image size alone excludes temporary layers and build cache.
+
+The privileged Docker-in-Docker feature starts its own daemon. Docker uses classic storage driver selection so it can fall back to VFS on hosts that reject nested overlay mounts. The smoke test runs as `node`, checks the toolchain, then builds and runs a child image from scratch without pulling a test image.
 
 ## Cursor Cloud / Codex / Claude remote
 
@@ -217,3 +236,23 @@ export PATH="$(mise bin-paths | paste -sd: -):$PATH"
 
 Each command then starts directly. Run it again after switching branches or
 changing pins. No Nix installation is needed for any HoBo tool.
+
+## Git performance
+
+Devcontainer creation and cloud setup run `scripts/dev/bootstrap.sh`, including
+`--project-only`. Devcontainer restarts and the local pnpm prepare hook also run the same Git setup.
+Bootstrap applies Git defaults after any dotfiles installation so global preferences take precedence.
+For a prebuilt workspace, run `bash scripts/dev/setup-git-performance.sh` from the
+repository root. This affects subsequent Git operations, including branch
+switches. The initial clone has already happened by then.
+
+- `checkout.workers=0` lets Git choose parallelism from the available CPUs.
+- `core.untrackedCache=true` speeds up repeated status checks after Git verifies
+  directory modification times. The first probe takes about five seconds.
+- Full clones build a split commit graph with changed-path filters for history
+  queries. `fetch.writeCommitGraph=true` keeps the graph current on fetch.
+
+Setup fills in missing settings in the repository and preserves existing
+preferences. To disable parallel checkout or the cache, run
+`git config --local checkout.workers 1` or `git config --local core.untrackedCache false`.
+To stop graph updates, set `git config --local fetch.writeCommitGraph false`.

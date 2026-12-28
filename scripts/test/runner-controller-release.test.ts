@@ -88,7 +88,7 @@ describe("the runner controller publication switch", () => {
 			["", 1, ""],
 		] as const) {
 			const cwd = temp();
-			mkdirSync(join(cwd, "deploy/release"), { recursive: true });
+			mkdirSync(join(cwd, "scripts/release"), { recursive: true });
 			writeFileSync(join(cwd, CONTROLLER_SETTING), text);
 			writeFileSync(join(cwd, "output"), "");
 			const run = spawnSync("bash", ["-e", "-c", script], {

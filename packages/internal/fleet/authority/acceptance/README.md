@@ -45,7 +45,7 @@ servers can stop in any order and the variable returns to its original value.
 
 ## O20 soak
 
-`pnpm run fleet:soak` copies `deploy/fleet` to a scratch directory, adds an
+`pnpm run fleet:soak` copies `packages/internal/fleet/authority/deploy` to a scratch directory, adds an
 override with an OpenBao dev server (JWT auth, one role per workload) and a
 route to the soak's own OpenID Connect issuer, runs the ceremony into
 OpenBao and writes `operator.conf` from it, brings up the high-availability

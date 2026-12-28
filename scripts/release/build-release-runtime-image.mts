@@ -16,7 +16,7 @@ export const RELEASE_RUNTIME_LOCAL_TAG = `${RELEASE_RUNTIME_REPOSITORY}:local`;
 export const RELEASE_CARRIER_LOCAL_TAG = `${RELEASE_RUNTIME_REPOSITORY}:carrier`;
 export type ReleaseBase = "runtime" | "carrier";
 export const RELEASE_RUNTIME_DIR = join(
-	"deploy",
+	"scripts",
 	"release",
 	"images",
 	RELEASE_RUNTIME_REPOSITORY,

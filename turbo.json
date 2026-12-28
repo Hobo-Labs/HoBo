@@ -119,6 +119,7 @@
     "@hobo/ci-platform#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.hobo/ci.json", "$TURBO_ROOT$/.hobo/hobo.json", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "@hobo/manifest-round-trip#test": { "dependsOn": ["build", "@hobo/manifest-profiles#build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{planner,gateway,placement}.test.ts", "$TURBO_ROOT$/packages/internal/manifest/plan/test/round-trip.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/manifest/profiles/test/selection.cases.jsonl", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
     "@hobo/manifest-declaration#test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/control-plane-integration/test/{placement,registry,control-plane-boundaries}.test.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/hello-bindle.manifest.json", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
+    "@hobo-labs/engine#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "@hobo/economics-calculator#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "@hobo/economics-routing#typecheck": { "dependsOn": ["^build", "build"], "outputs": [] },
     "@hobo/control-plane-integration#test": { "dependsOn": ["^build"], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/vitest.config.ts", "$TURBO_ROOT$/packages/internal/core/control-plane/contracts/**", "$TURBO_ROOT$/packages/internal/core/control-plane/test/fixtures/**", "$TURBO_ROOT$/packages/internal/core/control-plane/data-models/cloud.cue", "$TURBO_ROOT$/scripts/ci/vitest-max-workers.mts", "$TURBO_ROOT$/test/setup/**", "$TURBO_ROOT$/packages/internal/runtime/wasm/test/wasmtime-global-setup.ts"], "outputs": [] },
@@ -208,7 +209,7 @@
         "@hobo/secrets-1password#build",
         "@hobo/cd-core#build"
       ],
-      "inputs": ["tsconfig.json", "tsconfig.base.json", "tsconfig.domain-models.json", "scripts/**", "test/**", "tools/cue-ts/**", "tools/oxlint/**", "tools/*/vitest*.config.ts", ".github/**/*.mts", ".optimizexp/**/*.ts", "deploy/**/*.ts", "oxlint.config.ts", "vitest*.config.ts"],
+      "inputs": ["tsconfig.json", "tsconfig.base.json", "tsconfig.domain-models.json", "scripts/**", "test/**", "tools/cue-ts/**", "tools/oxlint/**", "tools/*/vitest*.config.ts", ".github/**/*.mts", ".optimizexp/**/*.ts", "packages/internal/fleet/authority/deploy/test/**/*.ts", "oxlint.config.ts", "vitest*.config.ts"],
       "outputs": []
     },
     "//#test:unit:root:0": {

@@ -151,13 +151,12 @@ observations: {
 			quotes:    ["$0.00003942 0.00003942 / core / sec", "$0.00000667 0.00000667 / GiB / sec"]
 			usdPerMinute: "modal-sandbox-4vcpu": (2*0.00003942 + 8*0.00000667) * 60
 		}
-		"https://www.daytona.io/pricing": {
-			checkedAt: "2026-12-26"
+		"https://www.daytona.com/pricing": {
+			checkedAt: "2026-12-27"
 			readBy:    "agent"
-			quotes:    ["vCPU $0.0504/h", "GiB $0.0162/h"]
-			usdPerMinute: {
-				for class in ["vm", "container"] {"daytona-\(class)-4vcpu": (4*0.0504 + 8*0.0162) / 60}
-			}
+			read:      "https://www.daytona.com/pricing.md"
+			quotes:    ["Apple M4 | $0.0706 | $0.101 |", "RAM | $0.0113 | $0.0162 |", "One core is equivalent to 2 vCPUs where SMT is available and enabled."]
+			usdPerMinute: "daytona-vm-4vcpu": (2*0.101 + 8*0.0162) / 60
 		}
 		"https://e2b.dev/pricing": {
 			checkedAt: "2026-12-26"

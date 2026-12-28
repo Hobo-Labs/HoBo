@@ -271,9 +271,18 @@ try {
 	save.mutate("CountRefusal", "NoPhantomWrite", "held' = held", "held' = TRUE");
 	save.mutate("DropHold", "KeepUncertain", "held' = ~matched'", "held' = FALSE");
 	save.mutate("DuplicateSave", "OneDispatch", "sends + 1", "sends + 2");
-	save.mutate("IgnoreReadback", "ReadBeforeSuccess", "IF matched' THEN", "IF TRUE THEN");
+	save.mutate("IgnoreReadback", "ConfirmedOnly", "IF matched' THEN \"final\" ELSE \"unknown\"", "IF TRUE THEN \"final\" ELSE \"unknown\"");
 	save.mutate("RepeatGrant", "ReadOnlyRecovery", '{"verify","abandon"}', '{"device","abandon"}');
 	save.mutate("AcceptMismatch", "ReadBeforeSuccess", "IF matched' /\\ ~held", "IF TRUE");
+	assert.equal(
+		Number(save.config.match(/^CONSTANT Limit = (\d+)$/mu)?.[1]),
+		OWNER_READ_ATTEMPTS,
+	);
+	save.mutate("RetryForever", "BoundedReads", "attempts' = Limit", "attempts' > Limit");
+	save.mutate("FenceExisting", "NoPhantomHold", "held' = FALSE", "held' = TRUE");
+	save.witness("NoDelayedRead");
+	save.witness("NoConcurrentCreate");
+	save.witness("NoFailedFinalCheck");
 	save.witness("NoLateReceipt");
 	save.witness("NoAbandonedSave");
 	save.witness("NoApprovedRefusal");

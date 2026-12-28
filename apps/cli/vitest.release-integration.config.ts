@@ -17,6 +17,7 @@ export default mergeConfig(
 			pool: "forks",
 			fileParallelism: true,
 			maxWorkers: capVitestWorkers(undefined),
+			maxConcurrency: capVitestWorkers(5),
 			server: {
 				deps: {
 					external: [

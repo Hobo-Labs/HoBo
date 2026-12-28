@@ -96,7 +96,7 @@ describe("scheduled and manual scripts verification", () => {
 		for (const suite of [
 			"pnpm --filter @hobo/agent-skills run test",
 			'node --test ".agents/skills/optimizexp/harness/test/*.test.mts"',
-			"pnpm exec vitest run .optimizexp/features deploy/fleet/test",
+			"pnpm exec vitest run .optimizexp/features packages/internal/fleet/authority/deploy/test",
 		])
 			assert.ok(script.indexOf(suite) > build, suite);
 		assert.ok(packagesScriptsTestsImport().includes("@hobo/core"));

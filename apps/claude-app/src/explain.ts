@@ -1,6 +1,6 @@
+import type { CommandOutcome } from "../core/command-run.js";
+import type { Sampler } from "../core/compose-request.js";
 import { checkSampleFailure } from "./_generated/cue/claude_app/parse.js";
-import type { CommandOutcome } from "./command-run.js";
-import type { Sampler } from "./compose-request.js";
 
 const MAX_RESULT_RUNES = 8000;
 

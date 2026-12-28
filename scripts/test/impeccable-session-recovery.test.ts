@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
@@ -13,6 +13,8 @@ import {
 	browserAvailable,
 	headlessChromiumOptions,
 } from "./support/playwright-browser.mts";
+
+before(browserAvailable);
 
 const harnesses = [".agents", ".claude", ".cursor", ".github"];
 

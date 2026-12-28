@@ -191,7 +191,7 @@ test("lint rules and CUE tools are type-checked without the root tests", () => {
 		"tools/fuzz/vitest.config.ts",
 		".github/actions/hobo-checkout/repo-checkout.mts",
 		".optimizexp/features/cli-product/steps/implementations.ts",
-		"deploy/fleet/test/assets.test.ts",
+		"packages/internal/fleet/authority/deploy/test/assets.test.ts",
 	]) {
 		const staged = plan([input], { staged: true }).checks;
 		assert.equal(staged.filter(named("typecheck:root")).length, 1, input);

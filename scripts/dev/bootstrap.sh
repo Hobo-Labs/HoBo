@@ -76,6 +76,8 @@ if [ "$PROJECT_ONLY" = "0" ]; then
 	install_dotfiles
 fi
 
+bash scripts/dev/setup-git-performance.sh
+
 echo "mise: installing project tools from ${ROOT}/mise.toml"
 mise_install_project_tools "$ROOT"
 

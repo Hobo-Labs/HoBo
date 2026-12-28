@@ -16,7 +16,7 @@ import {
 	withStoreDir,
 	workspaceInstalled,
 	workspaceStoreDir,
-} from "../src/source-workspace.js";
+} from "../cli/source-workspace.js";
 
 const SOURCE_ENTRY = new URL("../../cli/src/bin/hobo-mcp.ts", import.meta.url)
 	.href;

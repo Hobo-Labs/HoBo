@@ -25,8 +25,7 @@ These are **ranking inputs with dated sources**, not billing: published list pri
 | Agent37 VM instance | 4 vCPU, 8 GB | inject | 0.000521 (derived) | — | — | 4 | no: priced only, HoBo cannot start it yet |
 | Jog runner | 4 vCPU, 16 GB | label | 0.0024 (derived) | 2500 min | — | no published limit | yes, through the bridge |
 | Modal Sandbox | 4 vCPU, 8 GB | inject | 0.007932 (derived) | — | — | 250 | no: priced only, HoBo cannot start it yet |
-| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
-| Daytona sandbox (container) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 62 | no: priced only, HoBo cannot start it yet |
+| Daytona sandbox (Linux VM) | 4 vCPU, 8 GB | inject | 0.005527 (derived) | — | — | 100 | no: priced only, HoBo cannot start it yet |
 | E2B sandbox (Hobby) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | — | 10 | no: priced only, HoBo cannot start it yet |
 | E2B sandbox (Pro) | 4 vCPU, 8 GB | inject | 0.00552 (derived) | — | $150.00 | 100 | no: priced only, HoBo cannot start it yet |
 | Lizard sandbox (API) | 4 vCPU, 8 GB | inject | 0.00054 (derived) | 35185 min | $19.00 | 15 | no: priced only, HoBo cannot start it yet |
@@ -109,7 +108,6 @@ A provider that cannot run a job is never priced for it.
 | Jog runner | opt-in | yes | no | yes | no | yes |
 | Modal Sandbox | yes | yes | no | yes | yes | yes |
 | Daytona sandbox (Linux VM) | yes | yes | no | yes | yes | yes |
-| Daytona sandbox (container) | yes | yes | no | yes | yes | no |
 | E2B sandbox (Hobby) | yes | yes | no | yes | yes | yes |
 | E2B sandbox (Pro) | yes | yes | no | yes | yes | yes |
 | Lizard sandbox (API) | yes | yes | no | no | yes | yes |
@@ -138,8 +136,7 @@ A provider's limits are part of its model. A job that asks for more than the mac
 
 | Provider | Kept apart by | Longest run | Largest machine | CPU | Own image | Internet out | Egress allow list | Self-hostable |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Daytona sandbox (Linux VM)](https://www.daytona.io/docs/en/sandboxes.md) | own kernel (VM) | no published limit | 4 vCPU, 8 GB | x64 | yes | yes | yes | yes |
-| [Daytona sandbox (container)](https://www.daytona.io/docs/en/linux-sandboxes.md) | container on a shared kernel | no published limit | 4 vCPU, 8 GB | x64 | yes | yes | yes | yes |
+| [Daytona sandbox (Linux VM)](https://www.daytona.com/docs/en/sandboxes.md) | own kernel (VM) | 24 h | 128 vCPU, 128 GB | x64, arm64 | yes | yes | yes | yes |
 | [E2B sandbox (Hobby)](https://docs.e2b.dev/billing.md) | own kernel (VM) | 60 min | 8 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [E2B sandbox (Pro)](https://docs.e2b.dev/billing.md) | own kernel (VM) | 24 h | 8 vCPU, 8 GB | x64 | yes | yes | yes | yes |
 | [Lizard sandbox (API)](https://lizard.build/docs/platform/limits.md) | own kernel (VM) | no published limit | 16 vCPU, 32 GB | not published | no | yes | yes | no |
@@ -184,8 +181,7 @@ The fleet does not multiply a rate by a duration. Each model becomes a rate card
 | Agent37 VM instance | $0.01042 | — | — |
 | Jog runner | $0 | $0.048 | — |
 | Modal Sandbox | $0.15864 | — | — |
-| Daytona sandbox (Linux VM) | $0.1104 | — | — |
-| Daytona sandbox (container) | $0.1104 | — | — |
+| Daytona sandbox (Linux VM) | $0.11054 | — | — |
 | E2B sandbox (Hobby) | $0.1104 | — | — |
 | E2B sandbox (Pro) | $0.1104 | — | $150.1104 |
 | Lizard sandbox (API) | $0 | $0.0108 | $19 |
@@ -266,8 +262,7 @@ Jog, Boat and Lizard are the kinds `jog`, `boat` and `lizard`:
 - **Agent37 VM instance** — read 2026-12-26 from <https://www.agent37.com/docs/agents-api/vm-instances.md>. Printed as $22.48 a month for 4 vCPU / 8 GB, billed by the started minute; 22.48 / 43200 rounded up to the microdollar. A workspace runs 32 GB of memory at once until its first top-up, so 4 of this size. Running the Actions runner there is untested.
 - **Jog runner** — read 2026-12-26 from <https://usejog.com/docs/runners/>. $0.0024 a minute is printed. The 5,000 free minutes are counted at 2 vCPU and a 4 vCPU minute counts twice, so 2,500 here. An organization's public repositories run there once an owner allows them on the runner group; pull requests from forks are refused in one.
 - **Modal Sandbox** — read 2026-12-26 from <https://modal.com/pricing>. Printed per second: $0.00003942 a physical core (2 vCPU) and $0.00000667 a GiB. (2 x 0.00003942 + 8 x 0.00000667) x 60 = 0.007932. Starter plan runs 250 containers; Docker needs the VM runtime.
-- **Daytona sandbox (Linux VM)** — read 2026-12-26 from <https://www.daytona.io/pricing>. Printed per hour: $0.0504 a vCPU and $0.0162 a GiB, billed per second. (4 x 0.0504 + 8 x 0.0162) / 60 = 0.00552. 4 vCPU / 8 GB is the largest Linux sandbox. Modelled at Tier 3 ($500 top-up): 250 vCPU at once, and the first tier whose outbound network is open. A VM snapshot starts from an existing image reference, not a Dockerfile. No maximum runtime is published; auto-stop has to be turned off. Running the Actions runner there is untested.
-- **Daytona sandbox (container)** — read 2026-12-26 from <https://www.daytona.io/pricing>. Same rates and tier as the Linux VM class. The default class: a container that shares the host's kernel, started from an image or Dockerfile, with Docker-in-Docker documented. It is not a machine of its own, so it is never chosen for a public repository or a pull request.
+- **Daytona sandbox (Linux VM)** — read 2026-12-27 from <https://www.daytona.com/pricing>. On-demand rates printed per hour: $0.101 a core of the lowest CPU tier, which is 2 vCPU where SMT is on, and $0.0162 a GiB, billed per second. (2 x 0.101 + 8 x 0.0162) / 60 = 0.005527. The page opens on the preemptible rates, 30% lower, whose sandboxes can be reclaimed mid-job. An Arm core is 1 vCPU, so 4 Arm vCPU cost more. The Starter plan runs 100 sandboxes at once, each up to 64 cores and 128 GiB, for 24 hours. Every Linux sandbox is a microVM with its own kernel. Docker Engine runs inside when the image ships it. Running sandboxes on your own machines needs the Enterprise plan. Running the Actions runner there is untested.
 - **E2B sandbox (Hobby)** — read 2026-12-26 from <https://e2b.dev/pricing>. Printed per second: $0.000014 a vCPU and $0.0000045 a GiB. (4 x 0.000014 + 8 x 0.0000045) x 60 = 0.00552. Hobby: no fee, 10 sandboxes at once, one hour a sandbox. The $100 credit is one-time, so it is not an included allowance here. The pricing page lists 4 vCPU and 8 GiB for Hobby. Running the Actions runner there is untested.
 - **E2B sandbox (Pro)** — read 2026-12-26 from <https://e2b.dev/pricing>. Same rates as Hobby. Pro: $150 a month, 100 sandboxes at once, 24 hours a sandbox. More than 8 GiB is by request to the vendor. Running the Actions runner there is untested.
 - **Lizard sandbox (API)** — read 2026-12-26 from <https://lizard.build/docs/platform/limits.md>. Printed as $0.0324 an hour for the medium size (4 vCPU / 8 GB); 0.0324 / 60 = 0.00054. Pro ($19 a month, with $19 of usage included) runs 60 vCPU of sandboxes at once, so 15 of this size. A sandbox has no expiration unless one is set. A command run through exec stops after 600 seconds at most, so a runner has to be started detached. Its REST API takes a list of allowed hosts. Docker inside a sandbox and its CPU architecture are not published. Running the Actions runner there is untested.

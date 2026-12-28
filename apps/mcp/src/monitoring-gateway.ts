@@ -1,9 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { IdentityService } from "@hobo/identity-core";
+import { resolveAuthContext, scopeAuthorizesCapability } from "../core/auth.js";
+import { capabilityForTool } from "../core/tool-surface.js";
 import type { ObservationSource } from "./_generated/cue/mcp_observations/types.js";
-import { resolveAuthContext, scopeAuthorizesCapability } from "./auth.js";
 import { type MonitoringProfile, restrictMonitoring } from "./monitoring.js";
-import { capabilityForTool } from "./tool-surface.js";
 
 function sameSecret(left: string, right: string): boolean {
 	const digest = (value: string) => createHash("sha256").update(value).digest();

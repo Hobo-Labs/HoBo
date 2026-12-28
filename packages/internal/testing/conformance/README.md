@@ -7,6 +7,10 @@ typed, event-sourced port-suite harness under `packages/internal/testing/conform
 
 Run the package lint with `pnpm --filter @hobo/testing-conformance lint`.
 
+The boundary classifier assigns `apps/ci/cli` to application layer 3, alongside
+`apps/ci` and `apps/ci/platform`. Register nested projects before adding their
+workspace manifests so dependency checks can resolve the new edges.
+
 ## Cloud provider suites
 
 `@hobo/testing-conformance/cloud` exports the shared suites that cloud provider packages run in their own tests: `testStack`, the Yard event fold, resolver, default-Yard and cloud-declaration suites, and `describeRedaction`, which checks that a provider redactor is the shared one: it redacts long token runs and short secrets, flattens control characters and keeps the 400-character limit. A provider imports them by package name; the files under `test/` with the same names re-export them for this package's own tests.

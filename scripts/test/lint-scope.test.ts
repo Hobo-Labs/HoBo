@@ -90,7 +90,7 @@ describe("lint scope", () => {
 	it("lints every hand-written source tree, wherever it lives", () => {
 		for (const file of [
 			".github/actions/hobo-checkout/repo-checkout.mts",
-			"deploy/release/train.delivery.ts",
+			"scripts/release/train.delivery.ts",
 			"oxlint.config.ts",
 			"vitest.config.ts",
 			"scripts/test/fixtures/provider-region-scope.ts",

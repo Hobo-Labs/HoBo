@@ -25,7 +25,6 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ReleaseBuildBlockedError } from "#hobo/cd-release";
-import { camps } from "../../deploy/release/train.delivery.ts";
 import { readsLiveTree } from "../lib/live-tree.mts";
 import { RELEASE_RETRYABLE_BLOCK_PASSES } from "../lib/release-retry.mts";
 import {
@@ -52,6 +51,7 @@ import {
 	qualifySiteCandidate,
 	qualifySiteRelease,
 } from "../release/deploy-site.mts";
+import { camps } from "../release/train.delivery.ts";
 import { slow } from "./support/slow.ts";
 
 readsLiveTree(

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readsLiveTree } from "../lib/live-tree.mts";
 import {
 	evaluateImageConfig,
 	expectedConfig,
@@ -20,6 +21,12 @@ import {
 	LIVE_DOCKER_TEST_TIMEOUT_MS,
 } from "../release/verify-release-oci-image.mts";
 
+readsLiveTree(
+	"apps/{ci,cli,mcp,site}/deploy/Dockerfile",
+	"packages/{internal/runtime/wasm,sdk}/deploy/Dockerfile",
+	"tools/schema-tools/deploy/Dockerfile",
+);
+
 const root = join(import.meta.dirname, "..", "..");
 
 describe("release npm scope map", () => {
@@ -38,8 +45,8 @@ describe("release npm scope map", () => {
 		).toThrow(/invalid workspace key/);
 	});
 
-	it("lists every mapped package under deploy/release/", () => {
-		expect(existsSync(join(root, "deploy/release/npm-scope-map.json"))).toBe(
+	it("lists every mapped package under scripts/release/", () => {
+		expect(existsSync(join(root, "scripts/release/npm-scope-map.json"))).toBe(
 			true,
 		);
 	});
