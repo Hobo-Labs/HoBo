@@ -1,14 +1,14 @@
 # @hobo/runtime-componentize
 
 The default `hobo build` WebAssembly lane uses `createRealComponentize` and probes
-the pinned `componentize-js` 0.25.0 runtime dependency. It strips TypeScript syntax
+the pinned `componentize-js` 0.25.1 runtime dependency. It strips TypeScript syntax
 from the service entry, validates the component-model envelope, and returns the
 OCI descriptor and digest of the compiled bytes. The splicer needs
 `@bytecodealliance/preview2-shim` 0.17, pinned by the workspace's
 `packageExtensions`.
 
 For the built-in world, a single synchronous `health` function returning a plain
-string literal can use `componentize-qjs` 0.6.2. This path uses the compact sync
+string literal can use `componentize-qjs` 0.7.0. This path uses the compact sync
 runtime, stubs WASI, and records the engine in artifact metadata. If the native
 binding cannot load, or the service computes its result, StarlingMonkey builds
 the guest with fetch events disabled. Custom worlds and injected compilers

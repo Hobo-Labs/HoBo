@@ -6965,18 +6965,18 @@ importers:
   packages/internal/runtime/componentize:
     dependencies:
       '@bytecodealliance/componentize-js':
-        specifier: 0.25.0
-        version: 0.25.0
+        specifier: 0.25.1
+        version: 0.25.1
       '@hobo/core':
         specifier: workspace:*
         version: link:../../core/kernel
       componentize-qjs:
-        specifier: 0.6.2
-        version: 0.6.2
+        specifier: 0.7.0
+        version: 0.7.0
     devDependencies:
       '@bytecodealliance/jco-transpile':
-        specifier: 0.25.0
-        version: 0.25.0
+        specifier: 0.26.0
+        version: 0.26.0
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -8619,14 +8619,33 @@ packages:
     cpu: [arm64]
     os: [darwin]
 
+  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.7.0':
+    resolution: {integrity: sha512-sDlf+4S2WRVDlYb0/kzG8fFoiun7BSGZJUj1FsnTmY3/u5EIphZsUBfF3wTEOE30LgNQaTa1p1KiAlTkZCmJHg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [darwin]
+
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
     resolution: {integrity: sha512-sznNwpNmR8IfRmYoc1Ftm/phyx0BIIJsUtk9GKQbMENuwe49e6BtL+TFmEWQsKvQ0dOACQP2LoJ1ok/uYzC0FQ==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [darwin]
 
+  '@andreiltd/componentize-qjs-binding-darwin-x64@0.7.0':
+    resolution: {integrity: sha512-fwfl9gU+NqDijW4kZjSfVvCGi6tlkWhczuMfHJye9ZD+QG3bLXdVa+bs44aQv295Dtpyz4fYuPcIi2gV4qryPg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [darwin]
+
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
     resolution: {integrity: sha512-J3mA6K7kDpB6LYgyvuCFiPqr0BWIiwtz73z3RS5Q+VpEJVZ1PmlWSzEU6GBpfB92UFuLzYIw5mIAJmglX4vSvg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.7.0':
+    resolution: {integrity: sha512-W0r9aq/rUCZVgcClng8QbdCGh/zCKM6oxPYZwBrXzNk3wplRNIS1npWyjADnkQSInyePqXyB8cjPCv1H1vywTA==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
     os: [linux]
@@ -8639,8 +8658,22 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.7.0':
+    resolution: {integrity: sha512-wfvDXs54QovQvq3gD5LVkHPb5meAbTbDZYrMMN+G0ejxJEZFOYAi5Lh+/lwLA9ZpGMKNzpHBG75VgmCSxrXS0Q==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
     resolution: {integrity: sha512-/xHBNjHUc/ba/lWRCUxBwwBgk9Q68cpnbF2QscrWYA+dOR6dkVMwHCfVvUWBUWfThg2EprtLLCnwYrllrLi6ZQ==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.7.0':
+    resolution: {integrity: sha512-P9oSuI7OOSUytQdgSxbzd0yMFSuDUcviOZELXo8Z3cu+euB5Sj2qNM/sd/hFtHJcIeTYpRICqQnUC3X2v6yk0g==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [linux]
@@ -8653,14 +8686,33 @@ packages:
     os: [linux]
     libc: [musl]
 
+  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.7.0':
+    resolution: {integrity: sha512-lsqXH5MhtiVwbJwmq+RZvavIXvjUHtBk5ODVmshRyG7O93HVLwhFkqMnRbYXqx28k8X3O2DQGK7etT9IdAk8ng==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
     resolution: {integrity: sha512-AS82gUOMdYqgj994c4Rn0SDS2NNxfCNPpdZBH4wedX3RNUBsXxU4hsKmB4c9PvYCC6j9tqRaytwmLlfchfWz1w==}
     engines: {node: '>=18.0.0'}
     cpu: [arm64]
     os: [win32]
 
+  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.7.0':
+    resolution: {integrity: sha512-kZJmW/p3qNOUd9SCttdZD6nvt2xU3tF2RAI+OGE+hHbO+h6RjACaZ8pRJGg/RJAKhNZym9iWww2AmI6KU/2EQg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [arm64]
+    os: [win32]
+
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
     resolution: {integrity: sha512-DJGZKn7GFsYjwqObkdA62wsGWbUd/NewGRRQkourtBvqNTsZOKjaL+QPg+rhXqJlO9A+GxT0sJKFJFPRziGgYg==}
+    engines: {node: '>=18.0.0'}
+    cpu: [x64]
+    os: [win32]
+
+  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.7.0':
+    resolution: {integrity: sha512-/IUJf6KJEEbgR14C7T3DJI5QpNJ9jr7s7SItAsy9FUfM2zhkIBqYV77J2ctVCWhhoPfJBMM1PObIPF9XN3C1YA==}
     engines: {node: '>=18.0.0'}
     cpu: [x64]
     os: [win32]
@@ -9693,9 +9745,12 @@ packages:
     resolution: {integrity: sha512-Qc2+lrwJHU7lq4CBMyVVYE8ASyUFeegMYdRnMVG0wNpNiATzGDF/mWpjDNTeVZeT8L9chhK3vuLaQE9FVANvfw==}
     hasBin: true
 
-  '@bytecodealliance/componentize-js@0.25.0':
-    resolution: {integrity: sha512-/ZWU3wBOjJ/XJmA5KlBBug/YnIN/IfNCrcxnR8WiIq8C4Ec9nUf/Ti7CkXko0EXPo8pEfo455rp6lHKHKkGkPA==}
+  '@bytecodealliance/componentize-js@0.25.1':
+    resolution: {integrity: sha512-844PTjG1JK1iIanDOI5fa5MsHtmGwDTlF947Z3M0Z1Tg+VDd+BRa5vveUT6gi+oUuklCKjo3q5pSz8UrEOLE6g==}
     hasBin: true
+
+  '@bytecodealliance/jco-cm-runtime@0.0.4':
+    resolution: {integrity: sha512-u60DRXWT+piR6I1ds03Ve5VUrYOf4R/4ABvx95Y+/ABkQtfJ028tyHK0ckAVhnOSPGaDd1AckmpZd3sVrBq/Ig==}
 
   '@bytecodealliance/jco-node-fs-darwin-arm64@0.3.2':
     resolution: {integrity: sha512-WXQq1tRVUWhbK+ImH0G8Kni2AR0sdokLf/KyXRw5P6n4A9ZbgMHOuPfN/PEsYgw4eosuTAonutK0xILk/hA81A==}
@@ -9817,11 +9872,26 @@ packages:
       '@bytecodealliance/preview2-shim':
         optional: true
 
+  '@bytecodealliance/jco-std@0.12.3':
+    resolution: {integrity: sha512-0T0WxemqcQIdKxPqvjHAYFlF8a1ZWsj2NSxRr+GMESSxi8YtRsTrUyOcazUMZRnNS0IHDHXe1fj45kYWaJ32Xw==}
+    peerDependencies:
+      '@bytecodealliance/preview2-shim': ^0.31.1 || ^0.32.0
+    peerDependenciesMeta:
+      '@bytecodealliance/preview2-shim':
+        optional: true
+
   '@bytecodealliance/jco-transpile@0.25.0':
     resolution: {integrity: sha512-S+zno0qCmM/7nuMEbLmu7dMimSlv/sZLs/xrmkKgm3ZMISy4ASzoPX7vfxGUSTi3r7DnaNqo4HPhnOFySqst2A==}
 
+  '@bytecodealliance/jco-transpile@0.26.0':
+    resolution: {integrity: sha512-aU8HcKdsyBwmSwqKAgfquYz7y8zkG/1ZyoApH1IzGEoWwsFtbRM7/ybTy4E5ArAbxDNJHVb7spXFJdNPbETUKQ==}
+
   '@bytecodealliance/jco@1.43.0':
     resolution: {integrity: sha512-tx296CilxHBbdnMhfJ947FA4b28mG/G6drM6HsiAAGiI+cbmmDJ41EFV8dj0bwDZ/mLtE3vVS81pQNB21nhdVg==}
+    hasBin: true
+
+  '@bytecodealliance/jco@1.44.0':
+    resolution: {integrity: sha512-dp3q3fETI0a8+DDcMozUCRtIQHgIkSrxXgAj6X4gTAEb9+H60K+BX/oOmVtXWeLcIt6DVXrCVqT8aFePinJ7pA==}
     hasBin: true
 
   '@bytecodealliance/preview2-shim@0.17.9':
@@ -9836,8 +9906,14 @@ packages:
   '@bytecodealliance/preview2-shim@0.32.0':
     resolution: {integrity: sha512-yQJSilILbENZP0iRlqzyizzJAPRsGryyfQELNx0YD3vGaEPjJLLbFMqZyX3Vvo2XPDw4T2X6BeU4wuWyceSY9g==}
 
+  '@bytecodealliance/preview2-shim@0.32.4':
+    resolution: {integrity: sha512-fzaZC1XaZPBju7gk+0ckzKKboB7SCnWzvHUO+UuFGLCiT590eiDLFl+jcPBLq51fPIJiBSWAtZQpBUpzVFQKhg==}
+
   '@bytecodealliance/preview3-shim@0.15.0':
     resolution: {integrity: sha512-JAfjGAqX+S2bjZmup+DSx2O2VAn9XoEkLwdcF+CtNsskFEgQIJIbt0tvtQin95PHFO6FAcz5szckePM44Ev8qg==}
+
+  '@bytecodealliance/preview3-shim@0.15.1':
+    resolution: {integrity: sha512-gDVvArG+qekPCC+s99NsVeOnBim27i6jxFJrenLpvQMfMUz7RhOr0dW4pg66BYFLlyZ4OmTMDvJsbuozEULlsQ==}
 
   '@bytecodealliance/weval@0.5.2':
     resolution: {integrity: sha512-qhmgDghQci3myKrPQkuKale1HT9eQFAJieoL7riuN1yETa7Ntik4MRZk7lHMAfeEKpz5zb/SPUhf++VSxLf5Ww==}
@@ -15927,6 +16003,11 @@ packages:
     engines: {node: '>=18.0.0'}
     hasBin: true
 
+  componentize-qjs@0.7.0:
+    resolution: {integrity: sha512-Fr2wmqqJHoZiunbUuQqZ2+aahGb9M6ThGRBhI6Thep2VcyHpDpzag1/15tfpXQqPIblgzoR9QzrJ5WkHgLPRwQ==}
+    engines: {node: '>=18.0.0'}
+    hasBin: true
+
   content-disposition@1.1.0:
     resolution: {integrity: sha512-5jRCH9Z/+DRP7rkvY83B+yGIGX96OYdJmzngqnw2SBSxqCFPd0w2km3s5iawpGX8krnwSGmF0FW5Nhr0Hfai3g==}
     engines: {node: '>=18'}
@@ -21354,25 +21435,49 @@ snapshots:
   '@andreiltd/componentize-qjs-binding-darwin-arm64@0.6.2':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-darwin-arm64@0.7.0':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-darwin-x64@0.6.2':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-darwin-x64@0.7.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.6.2':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-linux-arm64-gnu@0.7.0':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.6.2':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-linux-arm64-musl@0.7.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.6.2':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-linux-x64-gnu@0.7.0':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.6.2':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-linux-x64-musl@0.7.0':
     optional: true
 
   '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.6.2':
     optional: true
 
+  '@andreiltd/componentize-qjs-binding-win32-arm64-msvc@0.7.0':
+    optional: true
+
   '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.6.2':
+    optional: true
+
+  '@andreiltd/componentize-qjs-binding-win32-x64-msvc@0.7.0':
     optional: true
 
   '@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.348':
@@ -22575,14 +22680,18 @@ snapshots:
       es-module-lexer: 1.7.0
       oxc-parser: 0.76.0
 
-  '@bytecodealliance/componentize-js@0.25.0':
+  '@bytecodealliance/componentize-js@0.25.1':
     dependencies:
-      '@bytecodealliance/jco': 1.43.0
+      '@bytecodealliance/jco': 1.44.0
+      '@bytecodealliance/jco-transpile': 0.26.0
       '@bytecodealliance/preview2-shim': 0.29.0
       '@bytecodealliance/weval': 0.5.2
       '@bytecodealliance/wizer': 10.0.0
       es-module-lexer: 1.7.0
       oxc-parser: 0.154.0
+
+  '@bytecodealliance/jco-cm-runtime@0.0.4':
+    optional: true
 
   '@bytecodealliance/jco-node-fs-darwin-arm64@0.3.2':
     optional: true
@@ -22668,12 +22777,35 @@ snapshots:
     optionalDependencies:
       '@bytecodealliance/preview2-shim': 0.32.0
 
+  '@bytecodealliance/jco-std@0.12.3(@bytecodealliance/preview2-shim@0.32.4)':
+    dependencies:
+      '@noble/hashes': 1.8.0
+      acorn: 8.17.0
+      acorn-walk: 8.3.5
+      minimatch: 11.0.13
+      punycode: 2.3.1
+      readable-stream: 4.7.0
+      urlpattern-polyfill: 10.1.0
+      web-streams-polyfill: 4.2.0
+      whatwg-url: 14.2.0
+    optionalDependencies:
+      '@bytecodealliance/preview2-shim': 0.32.4
+
   '@bytecodealliance/jco-transpile@0.25.0':
     dependencies:
       '@bytecodealliance/preview2-shim': 0.32.0
       '@bytecodealliance/preview3-shim': 0.15.0
       binaryen: 132.0.0
       oxc-minify: 0.151.0
+
+  '@bytecodealliance/jco-transpile@0.26.0':
+    dependencies:
+      '@bytecodealliance/preview2-shim': 0.32.4
+      '@bytecodealliance/preview3-shim': 0.15.1
+      binaryen: 132.0.0
+      oxc-minify: 0.151.0
+    optionalDependencies:
+      '@bytecodealliance/jco-cm-runtime': 0.0.4
 
   '@bytecodealliance/jco@1.43.0':
     dependencies:
@@ -22693,6 +22825,24 @@ snapshots:
       typescript-compiler-api: typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
       unenv: 2.0.0-rc.24
 
+  '@bytecodealliance/jco@1.44.0':
+    dependencies:
+      '@bytecodealliance/componentize-js': 0.25.1
+      '@bytecodealliance/componentize-js-0-19-3': '@bytecodealliance/componentize-js@0.19.3'
+      '@bytecodealliance/jco-std': 0.12.3(@bytecodealliance/preview2-shim@0.32.4)
+      '@bytecodealliance/jco-transpile': 0.26.0
+      '@bytecodealliance/preview2-shim': 0.32.4
+      '@bytecodealliance/preview3-shim': 0.15.1
+      binaryen: 132.0.0
+      commander: 14.0.3
+      componentize-qjs: 0.6.2
+      mkdirp: 3.0.1
+      regexpu-core: 6.4.0
+      rolldown: 1.5.1
+      typescript: 7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
+      typescript-compiler-api: typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)
+      unenv: 2.0.0-rc.24
+
   '@bytecodealliance/preview2-shim@0.17.9': {}
 
   '@bytecodealliance/preview2-shim@0.29.0':
@@ -22707,10 +22857,19 @@ snapshots:
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.3
 
+  '@bytecodealliance/preview2-shim@0.32.4':
+    dependencies:
+      '@bytecodealliance/jco-node-fs': 0.3.3
+
   '@bytecodealliance/preview3-shim@0.15.0':
     dependencies:
       '@bytecodealliance/jco-node-fs': 0.3.2
       '@bytecodealliance/preview2-shim': 0.32.0
+
+  '@bytecodealliance/preview3-shim@0.15.1':
+    dependencies:
+      '@bytecodealliance/jco-node-fs': 0.3.2
+      '@bytecodealliance/preview2-shim': 0.32.4
 
   '@bytecodealliance/weval@0.5.2':
     dependencies:
@@ -28654,6 +28813,17 @@ snapshots:
       '@andreiltd/componentize-qjs-binding-linux-x64-musl': 0.6.2
       '@andreiltd/componentize-qjs-binding-win32-arm64-msvc': 0.6.2
       '@andreiltd/componentize-qjs-binding-win32-x64-msvc': 0.6.2
+
+  componentize-qjs@0.7.0:
+    optionalDependencies:
+      '@andreiltd/componentize-qjs-binding-darwin-arm64': 0.7.0
+      '@andreiltd/componentize-qjs-binding-darwin-x64': 0.7.0
+      '@andreiltd/componentize-qjs-binding-linux-arm64-gnu': 0.7.0
+      '@andreiltd/componentize-qjs-binding-linux-arm64-musl': 0.7.0
+      '@andreiltd/componentize-qjs-binding-linux-x64-gnu': 0.7.0
+      '@andreiltd/componentize-qjs-binding-linux-x64-musl': 0.7.0
+      '@andreiltd/componentize-qjs-binding-win32-arm64-msvc': 0.7.0
+      '@andreiltd/componentize-qjs-binding-win32-x64-msvc': 0.7.0
 
   content-disposition@1.1.0: {}
 
