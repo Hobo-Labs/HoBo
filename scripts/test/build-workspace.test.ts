@@ -388,6 +388,18 @@ describe("planBuild", () => {
 				project.buildInfo,
 				join(cache, "packages/app/tsconfig.tsbuildinfo"),
 			);
+			const parent = pkg(
+				"app",
+				[],
+				parseBuildScript("tsrs -p cli/tsconfig.json"),
+			);
+			const child = pkg("cli", ["app"], undefined, "packages/app/cli");
+			const records = [parent, child].flatMap((owner) =>
+				projectsFor(REPO_ROOT, owner, () => emitting).map(
+					(entry) => entry.buildInfo,
+				),
+			);
+			assert.equal(new Set(records).size, 2);
 		} finally {
 			if (prior === undefined) delete process.env.HOBO_BUILD_CACHE_DIR;
 			else process.env.HOBO_BUILD_CACHE_DIR = prior;

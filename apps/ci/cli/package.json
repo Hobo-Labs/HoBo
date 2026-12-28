@@ -36,6 +36,7 @@
 		"./package.json": "./package.json"
 	},
 	"dependencies": {
+		"@hobo/core": "workspace:*",
 		"@hobo/ci": "workspace:*",
 		"@1password/sdk": "0.6.0",
 		"@hobo/secrets-1password": "workspace:*",
@@ -58,7 +59,6 @@
 	"devDependencies": {
 		"@hobo/bindles": "workspace:*",
 		"@hobo/commands": "workspace:*",
-		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
 		"@pact-foundation/pact": "17.1.5",

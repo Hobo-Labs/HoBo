@@ -454,6 +454,9 @@ importers:
       '@hobo/cli-shell':
         specifier: workspace:*
         version: link:../../../packages/internal/core/cli-shell
+      '@hobo/core':
+        specifier: workspace:*
+        version: link:../../../packages/internal/core/kernel
       '@hobo/identity-core':
         specifier: workspace:*
         version: link:../../../packages/internal/identity/core
@@ -485,9 +488,6 @@ importers:
       '@hobo/commands':
         specifier: workspace:*
         version: link:../../../packages/internal/core/commands
-      '@hobo/core':
-        specifier: workspace:*
-        version: link:../../../packages/internal/core/kernel
       '@hobo/data-node-sqlite':
         specifier: workspace:*
         version: link:../../../packages/internal/providers/data/node-sqlite
