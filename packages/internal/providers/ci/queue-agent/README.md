@@ -811,6 +811,13 @@ Current policy is checked again after minting the write token. GitHub does not s
 
 Use `engineeringOperationPorts(intent, { improvement })` with the same durable runtime approval and reconciliation flow. All detectors must share the installation tenant and fingerprint target. Enforce quotas in `reserveWindow` with a durable, atomic reservation keyed by installation, repository, budget window and operation digest. Keep issues disabled until the host provides this guarantee and a separate installation-scoped issues write token.
 
+If the issue publisher cannot obtain a usable token, HoBo keeps the quota
+reservation and stops before claiming a mutation. Check the publisher
+installation's Issues write permission for the repository. Leave the base
+CI App permissions unchanged. After the lease expires, use read-only lookup
+to reconcile the original reservation. If the receipt is missing, keep the
+reservation for owner review. Do not resend the create or update.
+
 For updates, supply both `priorNumber` and `priorDigest` from the same
 acknowledged issue. Omit both for a new issue. A partial pair produces no
 proposal. If a matching body appears on another issue, HoBo withholds the
