@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, rmSync } from "node:fs";
 import { join, posix } from "node:path";
 import {
 	isWorkspaceContainer,
@@ -8,7 +8,7 @@ import {
 	readWorkspaceGlobs,
 } from "../lib/workspace-packages.mts";
 
-const PACKAGE_ROOTS = ["packages", "apps", "tools"] as const;
+const PACKAGE_ROOTS = ["packages", "apps", "tools", "examples"] as const;
 
 function withoutGitEnvironment(): NodeJS.ProcessEnv {
 	return Object.fromEntries(
@@ -25,7 +25,8 @@ function trackedDirectories(root: string): ReadonlySet<string> {
 			env: withoutGitEnvironment(),
 			stdio: ["ignore", "pipe", "ignore"],
 		});
-	} catch {
+	} catch (error) {
+		if (existsSync(join(root, ".git"))) throw error;
 		return new Set();
 	}
 	const dirs = new Set<string>();
@@ -39,10 +40,26 @@ function trackedDirectories(root: string): ReadonlySet<string> {
 
 function isDirectory(path: string): boolean {
 	try {
-		return statSync(path).isDirectory();
+		return lstatSync(path).isDirectory();
 	} catch {
 		return false;
 	}
+}
+
+const GENERATED = new Set(["node_modules", "dist", ".turbo"]);
+
+function hasOnlyBuildOutputs(path: string): boolean {
+	const entries = readdirSync(path, { withFileTypes: true });
+	return (
+		entries.length > 0 &&
+		entries.every(
+			(entry) =>
+				entry.isDirectory() &&
+				(GENERATED.has(entry.name) ||
+					(!entry.name.startsWith(".") &&
+						hasOnlyBuildOutputs(join(path, entry.name)))),
+		)
+	);
 }
 
 export function pruneStrayWorkspacePackages(root = process.cwd()): string[] {
@@ -51,6 +68,7 @@ export function pruneStrayWorkspacePackages(root = process.cwd()): string[] {
 	const removed: string[] = [];
 	const visit = (container: string): void => {
 		for (const entry of readdirSync(join(root, container))) {
+			if (entry.startsWith(".") || GENERATED.has(entry)) continue;
 			const dir = posix.join(container, entry);
 			const path = join(root, dir);
 			if (!isDirectory(path)) continue;
@@ -58,9 +76,9 @@ export function pruneStrayWorkspacePackages(root = process.cwd()): string[] {
 				visit(dir);
 				continue;
 			}
-			if (!isWorkspaceSlot(dir, globs)) continue;
+			if (container !== "packages" && !isWorkspaceSlot(dir, globs)) continue;
 			if (existsSync(join(path, "package.json"))) continue;
-			if (tracked.has(dir)) continue;
+			if (tracked.has(dir) || !hasOnlyBuildOutputs(path)) continue;
 			rmSync(path, { recursive: true, force: true });
 			removed.push(path);
 		}
