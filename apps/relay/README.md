@@ -3,7 +3,7 @@
 `@hobo/relay` is the hosted HoBo CI relay, a deployable app beside the CLI, CI
 and CD apps. It ships two ways from the same pinned commit: as a HoBo app,
 through HoBo CD ([`deploy/delivery.ts`](deploy/delivery.ts) and
-[`deploy/yard.ts`](deploy/yard.ts), see
+[`platform/yard.ts`](platform/yard.ts), see
 [Deploying the relay with HoBo](#deploying-the-relay-with-hobo)), or as an
 Alchemy IaC stack ([`alchemy.run.ts`](alchemy.run.ts), see
 [Deploying the relay with Alchemy](#deploying-the-relay-with-alchemy)). Both
@@ -191,7 +191,7 @@ or `@hobo/data-postgres`.
 
 ### The relay's Yard and Camps
 
-The Bindle says what the relay is; [`deploy/yard.ts`](deploy/yard.ts) says where
+The Bindle says what the relay is; [`platform/yard.ts`](platform/yard.ts) says where
 it runs and what may be bound to it there
 (ADR-0157: the
 Yard is the binding authority). It is the one place the provider is named.
@@ -237,7 +237,7 @@ their own connection variables, and the config service holds the relay's
 secrets.
 
 The relay Yard declares the Vercel services and Marketplace integrations.
-Each config service has its own Yard in [deploy/yard.ts](deploy/yard.ts).
+Each config service has its own Yard in [platform/yard.ts](platform/yard.ts).
 Both `bitwardenRelayJunction` and `relayJunction` include the relay Yard
 and the two Valkey alternatives. Only `relayJunction` includes the direct OIDC
 store. HoBo orders the selected Junction’s rows by profile, product ID and
@@ -246,7 +246,7 @@ connectivity ID, then takes the first eligible row per required profile.
 Like the Bindle, the Yard is a declaration, not deployed code: nothing in `api/`
 or `src/` imports it, and the build leaves `deploy/` out.
 `test/relay-yard.test.ts` ties it to `vercel.json` and to the Bindle. The
-existing connections the Yard binds (`deploy/connections.ts`) are the
+existing connections the Yard binds (`platform/connections.ts`) are the
 `@hobo/relay/deploy/connections` entry, exported as source like the Yard, so a
 Yard that hosts the relay elsewhere imports them by name. Product ids
 other than `vercel.project/v1` are this Yard's; no provider package resolves
@@ -320,7 +320,7 @@ The journal is the shared CD journal: `$HOBO_HOME/cd`, or the store
 under the durable `rollout.*` family and folds the reconcile status envelope
 itself, so the relay's promotions are ordinary CD records: `hobo cd logs
 --camp hobo-ci-relay/hobo-ci-relay/production --yard
-apps/relay/deploy/yard.ts` shows them.
+apps/relay/platform/yard.ts` shows them.
 
 #### Contract changes of `hobo ci deploy`
 
@@ -407,7 +407,7 @@ credentials into the store as `hobo-ci-writer`
 In production the relay reads the binding bundled by the prebuilt deployment
 through `vercel.json` `includeFiles` and derives its
 session key, Sandbox proxy key and `CRON_SECRET` from the App private key
-(`src/relay-derived-keys.ts`).
+(`config/relay-derived-keys.ts`).
 
 #### Deploying by hand
 
@@ -507,9 +507,9 @@ own durability protects it ([Account plans](#account-plans)).
 ## Config service
 
 The relay uses its Vercel OIDC token with the Bitwarden reader or a direct
-OIDC store. `src/relay-runtime-config.ts` loads the config document and
+OIDC store. `platform/relay-runtime-config.ts` loads the config document and
 secrets, including GitHub App credentials. It validates them against
-`src/relay-runtime-config-schema.ts`. The loader keeps no cached copy for
+`config/relay-runtime-config-schema.ts`. The loader keeps no cached copy for
 Bitwarden. If the reader refuses a subsequent load, check its owner session
 and deployment grant. The direct OIDC store uses a one-minute cache by
 default. Local runs and tests can use `envRelayConfigSource`.
@@ -520,7 +520,7 @@ binding recovery and the required entries.
 ## The stateless relay
 
 ADR-0179 phase 4b. What `api/relay.ts` and the three queue entries run is
-`composeStatelessRelay` ([`src/stateless-composition.ts`](src/stateless-composition.ts)):
+`composeStatelessRelay` ([`platform/stateless-composition.ts`](platform/stateless-composition.ts)):
 no database, no Neon broker, no address of either in the source. The
 PostgreSQL composition, the relay database fleet and store selection, the
 Neon broker and the Drizzle relay schema were deleted in phase 7. Rolling back
@@ -538,7 +538,7 @@ means promoting an earlier deployment.
    `hobo_ci_config_refresh_failed`. The config document (`HOBO_CI_CONFIG_JSON`)
    and the control tokens follow each refresh; the App key, webhook secret and
    cron secret are the ones the instance started with.
-2. **The cache fleet** (`src/cache-backend.ts`, `src/cache-fleet.ts`,
+2. **The cache fleet** (`platform/cache-backend.ts`, `core/cache-fleet.ts`,
    phase 4c; [The cache fleet](#the-cache-fleet) below): every cache the
    deployment binds is a member, in a fixed configured order — an Upstash REST
    pair (`UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, then
@@ -836,7 +836,7 @@ timing or prove provider delivery guarantees.
 
 ### The cache fleet
 
-`createCacheFleet` ([`src/cache-fleet.ts`](src/cache-fleet.ts)) puts every
+`createCacheFleet` ([`core/cache-fleet.ts`](core/cache-fleet.ts)) puts every
 bound cache behind one `EphemeralStatePort`.
 
 - **A local-mode fleet.** The caches are the members of a `ONE_ACTIVE` fleet
@@ -895,7 +895,7 @@ bound cache behind one `EphemeralStatePort`.
   `hobo_fleet_assignment_tick`, and each decision is one
   `hobo_ci_cache_fleet_decision` line: action, epoch, active, target,
   reasons, eligible members and each member's projected percentage and cost.
-- **Offers.** Defaults ([`src/cache-offers.ts`](src/cache-offers.ts)) are the
+- **Offers.** Defaults ([`config/cache-offers.ts`](config/cache-offers.ts)) are the
   vendor free tiers recorded in the ADR on 2026-11-11: Upstash 500,000
   commands a month then blocked; Valkey (Aiven free or self-hosted) no
   command cap; Turso 500 million rows read and 10 million written then
@@ -1090,7 +1090,7 @@ resources work as on the Node service, and `wait_for_events` is the change
 feed. A wait holds the function for its duration, so its ceiling comes from
 the function's own limit: `vercel.json` gives `api/relay.ts` a `maxDuration`
 of 300 seconds (the limit the queue consumer's two-minute wait for a worker
-pass already assumes), `src/function-limits.ts` holds the same number, and
+pass already assumes), `config/function-limits.ts` holds the same number, and
 `mcpWaitCeilingMs` keeps 30 seconds of it back and never exceeds 50, the most
 an MCP client waits by default. `test/function-limits.test.ts` fails if the
 two numbers differ. The server reads through the store's `observer()`, and
@@ -1101,7 +1101,7 @@ two numbers differ. The server reads through the store's `observer()`, and
 `/owner-login/*` lets a restarted HoBo process reconnect to this relay with
 one GitHub confirmation instead of the owner setup form
 (`createRelayOwnerLogin` in `@hobo/ci-gh-actions`, mounted by
-`src/stateless-composition.ts`). `POST /owner-login/device` starts GitHub's
+`platform/stateless-composition.ts`). `POST /owner-login/device` starts GitHub's
 device flow with the App's client id and returns GitHub's user code with a
 device code the relay sealed (AES-256-GCM, key derived by HKDF from
 `HOBO_CI_SESSION_KEY`), so only the relay can redeem it. `POST
@@ -1153,7 +1153,7 @@ An MCP client (Claude Code, Cursor, Codex, VS Code) configured with only
 `https://<relay-origin>/mcp` signs the owner in through GitHub once and stays
 signed in: the relay is its own OAuth authorization server
 ([`createRelayMcpOauth`](../../packages/internal/providers/ci/gh-actions/README.md#oauth-sign-in), mounted by
-`src/stateless-composition.ts`). A request to `/mcp` without a credential is
+`platform/stateless-composition.ts`). A request to `/mcp` without a credential is
 answered 401 with `WWW-Authenticate: Bearer
 resource_metadata="<origin>/.well-known/oauth-protected-resource"`; the client
 reads that document and `/.well-known/oauth-authorization-server`, registers

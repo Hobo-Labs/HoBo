@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	bitwardenAudience,
 	parseBitwardenBinding,
-} from "../src/bitwarden-binding.js";
+} from "../platform/bitwarden-binding.js";
 import {
 	createRelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
-} from "../src/relay-runtime-config.js";
+} from "../platform/relay-runtime-config.js";
 import { relayEntries } from "./stateless-harness.js";
 
 const env = { VERCEL_ENV: "production", VERCEL_PROJECT_ID: "prj_123" };

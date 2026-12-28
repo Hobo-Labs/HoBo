@@ -1,6 +1,6 @@
 import { getVercelOidcToken } from "@vercel/oidc";
 import { Sandbox, type Session } from "@vercel/sandbox";
-import { validateSandboxDomains } from "./sandbox-domains.js";
+import { validateSandboxDomains } from "../config/sandbox-domains.js";
 import {
 	prepareSandboxRunner,
 	sandboxRunnerBootstrapPort,

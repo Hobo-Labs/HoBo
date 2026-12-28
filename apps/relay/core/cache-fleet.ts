@@ -44,12 +44,13 @@ import {
 	parseFleetUsageUnit,
 	routeFleetByBudget,
 } from "@hobo-labs/engine/matching/routing";
+import type { CacheBackendId } from "../config/cache.js";
+import type { CacheOffers } from "../config/cache-offers.js";
 import type {
-	CacheBackendId,
 	CacheUsage,
+	CostTables,
 	OpenedCacheBackend,
-} from "./cache-backend.js";
-import type { CacheOffers } from "./cache-offers.js";
+} from "./cache-port.js";
 
 export type CacheFleetLogLine = Readonly<
 	{ event: string } & Record<
@@ -89,21 +90,6 @@ type PortOperation =
 	| "expire";
 
 type PortTally = Record<PortOperation, number> & { getManyKeys: number };
-
-type CostTables = Readonly<{
-	libsql: Readonly<
-		Record<
-			string,
-			Readonly<{ rowsReadMax: number; rowsWrittenMax: number; perKey?: true }>
-		>
-	>;
-	blob: Readonly<
-		Record<
-			string,
-			Readonly<{ simple: number; advanced: number; perKey?: true }>
-		>
-	>;
-}>;
 
 export function tallyCost(
 	tally: PortTally,
@@ -148,17 +134,6 @@ export function tallyCost(
 	return total;
 }
 
-async function loadCostTables(): Promise<CostTables> {
-	const [turso, blob] = await Promise.all([
-		import("@hobo/data-turso"),
-		import("@hobo/data-vercel-blob"),
-	]);
-	return {
-		libsql: turso.LIBSQL_EPHEMERAL_COST,
-		blob: blob.VERCEL_BLOB_EPHEMERAL_COST,
-	};
-}
-
 export function classifyCacheFailure(error: Error | undefined): Health {
 	if (error === undefined) return Health.UNKNOWN;
 	const text = `${"code" in error ? String(error.code) : ""} ${error.message}`;
@@ -184,6 +159,7 @@ export function classifyCacheFailure(error: Error | undefined): Health {
 }
 
 export type CacheFleetOptions = Readonly<{
+	loadCostTables: () => Promise<CostTables>;
 	backends: readonly OpenedCacheBackend[];
 	environment: string;
 	offers: CacheOffers;
@@ -454,7 +430,7 @@ export function createCacheFleet(options: CacheFleetOptions): CacheFleet {
 	async function workload(
 		spends: ReadonlyMap<string, readonly FleetUsageMeasurement[]>,
 	): Promise<FleetUsageMeasurement[]> {
-		const tables = await loadCostTables();
+		const tables = await options.loadCostTables();
 		const units: FleetUsageUnit[] = [
 			"commands",
 			"rows-read",

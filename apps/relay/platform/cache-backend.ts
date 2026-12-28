@@ -19,42 +19,17 @@ const REDIS_URL_NAMES = ["VALKEY_URL", "REDIS_URL"] as const;
 const TURSO_NAMES = ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"] as const;
 const BLOB_STORE_NAME = "BLOB_STORE_ID";
 
-export const CACHE_BACKEND_KINDS = [
-	"upstash-rest",
-	"redis-protocol",
-	"libsql",
-	"vercel-blob",
-	"memory",
-] as const;
-export type CacheBackendKind = (typeof CACHE_BACKEND_KINDS)[number];
+import {
+	type CacheBackendBinding,
+	type CacheBackendKind,
+	CacheBindingError,
+	type CacheBindings,
+	DEFAULT_MONTHLY_CACHE_COMMANDS,
+} from "../config/cache.js";
+import type { CostTables, OpenedCacheBackend } from "../core/cache-port.js";
 
-export const CACHE_BACKEND_IDS = [
-	"upstash",
-	"valkey",
-	"redis",
-	"turso",
-	"blob",
-	"memory",
-] as const;
-export type CacheBackendId = (typeof CACHE_BACKEND_IDS)[number];
-
-export type CacheBackendBinding = Readonly<{
-	id: CacheBackendId;
-	kind: CacheBackendKind;
-	names: readonly string[];
-}>;
-
-export type CacheBindings = Readonly<{
-	members: readonly CacheBackendBinding[];
-	candidates: readonly string[];
-}>;
-
-export class CacheBindingError extends Error {
-	constructor(message: string) {
-		super(message);
-		this.name = "CacheBindingError";
-	}
-}
+export * from "../config/cache.js";
+export type * from "../core/cache-port.js";
 
 export function onVercel(env: Env): boolean {
 	return env.VERCEL_ENV === "production" || env.VERCEL_ENV === "preview";
@@ -127,16 +102,6 @@ export const CACHE_BILLED_UNITS: Readonly<
 	libsql: ["rows-read", "rows-written"],
 	"vercel-blob": ["simple-operations", "advanced-operations"],
 });
-
-export type CacheUsage = Readonly<Partial<Record<FleetUsageUnit, number>>>;
-
-export type OpenedCacheBackend = Readonly<{
-	binding: CacheBackendBinding;
-	state: EphemeralStatePort;
-	units: readonly FleetUsageUnit[];
-	usage(): CacheUsage;
-	close(): Promise<void>;
-}>;
 
 export type OpenCacheOptions = Readonly<{
 	fetch?: typeof fetch;
@@ -319,8 +284,6 @@ export function cacheBindingEnv(
 	return { env: merged, fromConfig };
 }
 
-export const DEFAULT_MONTHLY_CACHE_COMMANDS = 500_000;
-
 export function monthlyCommandAllowance(env: Env): number {
 	const raw = env.HOBO_CI_CACHE_MONTHLY_COMMANDS;
 	if (raw === undefined || raw === "") return DEFAULT_MONTHLY_CACHE_COMMANDS;
@@ -329,4 +292,15 @@ export function monthlyCommandAllowance(env: Env): number {
 			"HOBO_CI_CACHE_MONTHLY_COMMANDS must be a positive whole number",
 		);
 	return Number(raw);
+}
+
+export async function loadCostTables(): Promise<CostTables> {
+	const [turso, blob] = await Promise.all([
+		import("@hobo/data-turso"),
+		import("@hobo/data-vercel-blob"),
+	]);
+	return {
+		libsql: turso.LIBSQL_EPHEMERAL_COST,
+		blob: blob.VERCEL_BLOB_EPHEMERAL_COST,
+	};
 }

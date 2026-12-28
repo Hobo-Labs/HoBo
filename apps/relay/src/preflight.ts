@@ -21,11 +21,11 @@ import { z } from "zod";
 import {
 	RELAY_DERIVED_KEYS,
 	withDerivedRelayKeys,
-} from "./relay-derived-keys.js";
+} from "../config/relay-derived-keys.js";
 import {
 	RELAY_RUNTIME_CONFIG_KEYS,
 	RelayRuntimeConfigSchema,
-} from "./relay-runtime-config-schema.js";
+} from "../config/relay-runtime-config-schema.js";
 
 const ValidatedConfig = RelayRuntimeConfigSchema.brand<"RelayRuntimeConfig">();
 export type RelayRuntimeConfig = Readonly<z.infer<typeof ValidatedConfig>>;
@@ -231,9 +231,9 @@ export function relayConfigurationGaps(
 	return { missing: [], invalid };
 }
 
+export { RELAY_RUNTIME_CONFIG_KEYS } from "../config/relay-runtime-config-schema.js";
 export {
 	type BitwardenBinding,
 	bitwardenAudience,
 	parseBitwardenBinding,
-} from "./bitwarden-binding.js";
-export { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
+} from "../platform/bitwarden-binding.js";

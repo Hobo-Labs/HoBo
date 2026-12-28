@@ -263,7 +263,7 @@ describe("the declared settings and the deployed code agree", () => {
 	});
 
 	it("reaches the stateless composition and reads no database URL", () => {
-		expect(reached).toContain("src/stateless-composition.ts");
+		expect(reached).toContain("platform/stateless-composition.ts");
 		expect([...read].filter((name) => name.startsWith("DATABASE_URL"))).toEqual(
 			[],
 		);

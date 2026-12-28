@@ -9,7 +9,7 @@ import relayYard, {
 	RELAY_PLACEMENT,
 	RELAY_PLATFORM,
 	relayJunction,
-} from "../deploy/yard.js";
+} from "../platform/yard.js";
 import { RELAY_REPAIR_SCHEDULE, RELAY_RESOURCES } from "../src/bindle.js";
 
 const packageUrl = new URL("../", import.meta.url);
@@ -193,20 +193,22 @@ describe("the Yard and the platform configuration agree", () => {
 
 describe("the Yard is not deployed code", () => {
 	it("is imported by no entry file and no source, and is outside the build", () => {
-		const importsIt = /from\s+"[^"]*deploy\/yard(?:\.js)?"/u;
-		const files = [
-			...readdirSync(new URL("api/", packageUrl)).map((name) => `api/${name}`),
-			...readdirSync(new URL("src/", packageUrl), { withFileTypes: true })
-				.filter((entry) => entry.isFile())
-				.map((entry) => `src/${entry.name}`),
-		];
+		const importsIt = /from\s+"[^"]*(?:deploy|platform)\/yard(?:\.js)?"/u;
+		const files = ["api", "src", "core", "config", "cli"].flatMap((folder) =>
+			readdirSync(new URL(`${folder}/`, packageUrl), {
+				recursive: true,
+				encoding: "utf8",
+			})
+				.filter((name) => name.endsWith(".ts"))
+				.map((name) => `${folder}/${name}`),
+		);
 		for (const file of files) expect(text(file), file).not.toMatch(importsIt);
 		const build = JSON.parse(text("tsconfig.json")) as {
 			readonly include?: readonly string[];
 			readonly compilerOptions?: { readonly rootDir?: string };
 		};
-		expect(build.include).toEqual(["src"]);
-		expect(build.compilerOptions?.rootDir).toBe("src");
+		expect(build.include).toEqual(["src", "core", "config", "cli"]);
+		expect(build.compilerOptions?.rootDir).toBe(".");
 	});
 });
 

@@ -5,12 +5,12 @@ import {
 } from "@hobo/ci-core/plan-endpoint";
 import { reportRelayFailure } from "@hobo/ci-gh-actions";
 import { createBoundedFetchTransport } from "@hobo/core";
+import type { RelayRuntimeConfig } from "../platform/relay-runtime-config.js";
 import {
 	type RelayQueuedPlanUsage,
 	type RelayQueueSend,
 	sendPlanUsage,
 } from "./relay-queue.js";
-import type { RelayRuntimeConfig } from "./relay-runtime-config.js";
 import { PlanUsageUndelivered } from "./store-unavailable.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

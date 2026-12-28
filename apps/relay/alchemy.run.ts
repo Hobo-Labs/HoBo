@@ -6,8 +6,8 @@ import {
 	RELAY_STACK,
 	relayAlchemyProgram,
 	relayAlchemyProviders,
-} from "./deploy/alchemy-stack.js";
-import { ownerStoreOpener } from "./deploy/owner-credentials.js";
+} from "./platform/alchemy-stack.js";
+import { ownerStoreOpener } from "./platform/owner-credentials.js";
 
 const git = (args: readonly string[], cwd?: string) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();

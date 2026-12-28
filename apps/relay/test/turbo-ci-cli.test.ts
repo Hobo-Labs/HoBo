@@ -22,7 +22,7 @@ const TS_SOURCE_LOADER = createRequire(import.meta.url).resolve(
 
 isolateTurboEnv();
 const require = createRequire(import.meta.url);
-const cli = fileURLToPath(new URL("../src/turbo-ci-cli.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../cli/turbo-ci-cli.ts", import.meta.url));
 const roots: string[] = [];
 afterEach(async () => {
 	await Promise.all(

@@ -33,7 +33,7 @@ async function cli(...args: string[]) {
 	const turbo = await import("../src/turbo-ci.js");
 	vi.spyOn(turbo, "planTurboCi").mockImplementation(plan);
 	vi.spyOn(turbo, "runTurboCi").mockImplementation(run);
-	await import("../src/turbo-ci-cli.js");
+	await import("../cli/turbo-ci-cli.js");
 	await vi.waitFor(() => {
 		if (
 			process.exitCode === undefined &&

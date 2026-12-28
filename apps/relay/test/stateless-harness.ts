@@ -22,26 +22,26 @@ import {
 } from "@hobo/data-kv";
 import { APIError } from "@vercel/sandbox";
 import { z } from "zod";
-import type { OpenedCacheBackend } from "../src/cache-backend.js";
+import type { OpenedCacheBackend } from "../platform/cache-backend.js";
+import {
+	createRelayRuntimeConfigLoader,
+	envRelayConfigSource,
+} from "../platform/relay-runtime-config.js";
+import {
+	composeStatelessRelay,
+	type StatelessRelay,
+	type StatelessRelayLogLine,
+} from "../platform/stateless-composition.js";
 import {
 	parseRelayQueueMessage,
 	type RelayQueueSendOptions,
 	type RelayQueueTopic,
 } from "../src/relay-queue.js";
-import {
-	createRelayRuntimeConfigLoader,
-	envRelayConfigSource,
-} from "../src/relay-runtime-config.js";
 import type {
 	IsolatedSandboxDriver,
 	SandboxProxyDriver,
 	SandboxUsage,
 } from "../src/sandbox-controller.js";
-import {
-	composeStatelessRelay,
-	type StatelessRelay,
-	type StatelessRelayLogLine,
-} from "../src/stateless-composition.js";
 
 export const ORIGIN = "https://ci.example.test";
 export const REPOSITORY = "Org/Repo";

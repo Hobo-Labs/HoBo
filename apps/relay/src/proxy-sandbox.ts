@@ -1,11 +1,11 @@
 import { Sandbox, type Session } from "@vercel/sandbox";
 import { z } from "zod";
+import { validSandboxDomainPattern } from "../config/sandbox-domains.js";
 import { sandboxProxyBundle } from "./_generated-assets/sandbox-proxy-bundle.js";
 import {
 	discoverIsolatedSandbox,
 	stopIsolatedSandbox,
 } from "./isolated-sandbox.js";
-import { validSandboxDomainPattern } from "./sandbox-domains.js";
 import {
 	launchSandboxProxyVm,
 	ProxyStartupError,

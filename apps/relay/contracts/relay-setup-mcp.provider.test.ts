@@ -3,8 +3,8 @@ import { createServer } from "node:http";
 import { createRelaySetupMcp } from "@hobo/ci-gh-actions";
 import { expect, it } from "vitest";
 import { z } from "zod";
+import { RelayRuntimeConfigError } from "../platform/relay-runtime-config.js";
 import { createHttpEntry, relaySetupGaps } from "../src/entry.js";
-import { RelayRuntimeConfigError } from "../src/relay-runtime-config.js";
 import {
 	acceptRelaySetupValue,
 	RELAY_SETUP_ENTRIES,

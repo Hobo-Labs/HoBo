@@ -7,11 +7,14 @@ import {
 } from "@hobo/manifest-provider";
 import { describe, expect, it } from "vitest";
 import {
+	defaultCacheOffers,
+	parseCacheOffers,
+} from "../config/cache-offers.js";
+import {
 	RELAY_CACHE_OFFER_DEFAULTS,
 	RELAY_LIFECYCLE_OFFERS,
 	RELAY_OFFER_CATALOGS,
 } from "../src/_generated-assets/relay-offers.js";
-import { defaultCacheOffers, parseCacheOffers } from "../src/cache-offers.js";
 import {
 	chooseLifecycleDriver,
 	LIFECYCLE_LEASE_DRIVER_PROFILE,

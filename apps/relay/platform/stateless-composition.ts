@@ -53,39 +53,38 @@ import {
 	rebuildLease,
 } from "@hobo/ci-gh-actions/relay-cache";
 import type { OneActiveTick } from "@hobo/fleet-core";
-import { bootstrap, workflow } from "./_generated-assets/relay-assets.js";
 import {
-	cacheBindingEnv,
-	discoverCacheBackends,
-	monthlyCommandAllowance,
-	type OpenedCacheBackend,
-	openCacheBackends,
-} from "./cache-backend.js";
-import { type CacheFleetOptions, createCacheFleet } from "./cache-fleet.js";
-import { cacheOfferRateCards, parseCacheOffers } from "./cache-offers.js";
-import {
-	denyDirectSandboxEgress,
-	isolatedExecutionWiring,
-} from "./execution-wiring.js";
+	cacheOfferRateCards,
+	parseCacheOffers,
+} from "../config/cache-offers.js";
 import {
 	mcpWaitCeilingMs,
 	RELAY_FUNCTION_MAX_DURATION_SECONDS,
-} from "./function-limits.js";
+} from "../config/function-limits.js";
+import {
+	type CacheFleetOptions,
+	createCacheFleet,
+} from "../core/cache-fleet.js";
+import { bootstrap, workflow } from "../src/_generated-assets/relay-assets.js";
+import {
+	denyDirectSandboxEgress,
+	isolatedExecutionWiring,
+} from "../src/execution-wiring.js";
 import {
 	chooseLifecycleDriver,
 	type LeaseLifecycleDriver,
-} from "./lifecycle-driver.js";
-import { createOwnerControlDelegation } from "./owner-control.js";
-import { createRelayOwnerSignOut } from "./owner-sign-out.js";
-import { relayOwnerAccount } from "./preflight.js";
-import { providerLogin } from "./provider-login.js";
-import { providerSettingsBlob } from "./provider-settings.js";
+} from "../src/lifecycle-driver.js";
+import { createOwnerControlDelegation } from "../src/owner-control.js";
+import { createRelayOwnerSignOut } from "../src/owner-sign-out.js";
+import { relayOwnerAccount } from "../src/preflight.js";
+import { providerLogin } from "../src/provider-login.js";
+import { providerSettingsBlob } from "../src/provider-settings.js";
 import {
 	CacheProviderSpend,
 	PROVIDER_SPEND_WAIT_MS,
 	settledWithin,
-} from "./provider-spend.js";
-import { createQueueHandoffHandler } from "./queue-forwarding.js";
+} from "../src/provider-spend.js";
+import { createQueueHandoffHandler } from "../src/queue-forwarding.js";
 import {
 	createLeaseStepScheduler,
 	encodeRelayQueueMessage,
@@ -99,29 +98,37 @@ import {
 	type RelayQueueMessage,
 	type RelayQueueSend,
 	sendDelivery,
-} from "./relay-queue.js";
+} from "../src/relay-queue.js";
+import { runtimeDiagnostic } from "../src/runtime-diagnostic.js";
+import {
+	createSandboxComposition,
+	type SandboxDrivers,
+} from "../src/sandbox-composition.js";
+import { createSandboxProxyQuotaHandler } from "../src/sandbox-proxy-quota.js";
+import { createScheduledRepairHandler } from "../src/scheduled-repair.js";
+import {
+	createStrandedSweep,
+	scheduleStrandedSweeps,
+} from "../src/stranded-sweep.js";
+import { createRelayTenantPlan } from "../src/tenant-plan.js";
+import { runRepairs } from "../src/worker.js";
+import {
+	CacheWorkerHealth,
+	type RelayWorkerStatus,
+} from "../src/worker-health-cache.js";
+import {
+	cacheBindingEnv,
+	discoverCacheBackends,
+	loadCostTables,
+	monthlyCommandAllowance,
+	type OpenedCacheBackend,
+	openCacheBackends,
+} from "./cache-backend.js";
 import type {
 	RelayConfigSource,
 	RelayRuntimeConfig,
 	RelayRuntimeConfigLoader,
 } from "./relay-runtime-config.js";
-import { runtimeDiagnostic } from "./runtime-diagnostic.js";
-import {
-	createSandboxComposition,
-	type SandboxDrivers,
-} from "./sandbox-composition.js";
-import { createSandboxProxyQuotaHandler } from "./sandbox-proxy-quota.js";
-import { createScheduledRepairHandler } from "./scheduled-repair.js";
-import {
-	createStrandedSweep,
-	scheduleStrandedSweeps,
-} from "./stranded-sweep.js";
-import { createRelayTenantPlan } from "./tenant-plan.js";
-import { runRepairs } from "./worker.js";
-import {
-	CacheWorkerHealth,
-	type RelayWorkerStatus,
-} from "./worker-health-cache.js";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -306,6 +313,7 @@ export async function composeStatelessRelay(
 		now: () => Date.parse(now()),
 	});
 	const fleet = createCacheFleet({
+		loadCostTables,
 		backends,
 		environment,
 		offers: parseCacheOffers(
@@ -902,4 +910,4 @@ export async function composeStatelessRelay(
 	});
 }
 
-export { relayConfigurationGaps, relayOwnerAccount } from "./preflight.js";
+export { relayConfigurationGaps, relayOwnerAccount } from "../src/preflight.js";

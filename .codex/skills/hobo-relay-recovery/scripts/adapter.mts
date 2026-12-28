@@ -2,7 +2,7 @@ import { appKeys, accountKey, controlKey } from "./managed.mts";
 import {
 	parseBitwardenBinding,
 	parseBundledStoreCoordinates,
-} from "../../../../apps/relay/dist/preflight.js";
+} from "../../../../apps/relay/dist/src/preflight.js";
 import { createCiRelayClient } from "../../../../packages/internal/providers/ci/gh-actions/dist/client.js";
 import { production } from "./observe.mts";
 import { execFile } from "node:child_process";
@@ -60,7 +60,7 @@ import {
 	acceptRelaySetupValue,
 	relayOwnerAccount,
 	RELAY_SETUP_ENTRIES,
-} from "../../../../apps/relay/dist/preflight.js";
+} from "../../../../apps/relay/dist/src/preflight.js";
 
 export interface RelayRecovery {
 	cwd: string;

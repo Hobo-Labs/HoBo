@@ -5,7 +5,7 @@ import {
 } from "../../../../apps/cli/dist/json.js";
 import type { ClientRequest } from "../../../../apps/cli/dist/mcp-store-choice.js";
 import { createOwnerDevice } from "../../../../apps/cli/dist/owner-device.js";
-import { RELAY_SETUP_ENTRIES } from "../../../../apps/relay/dist/preflight.js";
+import { RELAY_SETUP_ENTRIES } from "../../../../apps/relay/dist/src/preflight.js";
 
 const entries = new Map(RELAY_SETUP_ENTRIES.map((item) => [item.name, item]));
 export function fields(names: readonly string[]) {
