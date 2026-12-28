@@ -9,8 +9,8 @@ import {
 	v4SynchronousBodyHandler,
 } from "@pact-foundation/pact";
 import { expect, it } from "vitest";
-import base from "../../../../.hobo/ci.json" with { type: "json" };
-import hobo from "../../../../.hobo/hobo.json" with { type: "json" };
+import base from "../../../../../.hobo/ci.json" with { type: "json" };
+import hobo from "../../../../../.hobo/hobo.json" with { type: "json" };
 import { integrations } from "../../src/configure.js";
 import { runnerOrder } from "../../src/index.js";
 

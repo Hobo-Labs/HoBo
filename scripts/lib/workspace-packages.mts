@@ -129,7 +129,10 @@ export function isWorkspaceSlot(
 	dir: string,
 	globs: readonly string[],
 ): boolean {
-	return matchesWorkspaceGlob(dir, globs) && !isWorkspaceContainer(dir, globs);
+	return (
+		globs.includes(dir) ||
+		(matchesWorkspaceGlob(dir, globs) && !isWorkspaceContainer(dir, globs))
+	);
 }
 
 export function workspaceSlotFor(
@@ -150,7 +153,7 @@ export function workspaceSlotFor(
 	}
 	if (!depth) return undefined;
 	const dir = segments.slice(0, depth).join("/");
-	return isWorkspaceContainer(dir, globs) ? undefined : dir;
+	return isWorkspaceSlot(dir, globs) ? dir : undefined;
 }
 
 export function packageDirFor(
@@ -211,7 +214,7 @@ export function listPackageDirs(
 	const dirs = new Set<string>();
 	for (const glob of globs) {
 		for (const dir of expandWorkspaceGlob(glob, root)) {
-			if (isWorkspaceContainer(dir, globs)) continue;
+			if (!isWorkspaceSlot(dir, globs)) continue;
 			if (existsSync(join(root, dir, "package.json"))) dirs.add(dir);
 		}
 	}

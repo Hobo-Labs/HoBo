@@ -122,7 +122,7 @@ it("keeps Alchemy out of the transitive production workspace dependency graph", 
 	);
 	const patterns = z.array(z.string()).safeParse(config.packages);
 	if (!patterns.success) throw new Error("invalid workspace package patterns");
-	const candidates = workspaceDirectories(patterns.data);
+	const candidates = new Set(workspaceDirectories(patterns.data));
 	const manifests = new Map<string, Manifest>();
 	for (const directory of candidates) {
 		const manifest = readManifest(directory);
