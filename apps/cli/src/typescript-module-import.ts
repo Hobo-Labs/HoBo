@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -153,7 +153,7 @@ export async function typeCheckTypeScriptModule(
 	const passed = join(cache, `${key}.pass`);
 	if (existsSync(passed)) return;
 	await mkdir(cache, { recursive: true });
-	const project = join(cache, `${key}.${process.pid}.tsconfig.json`);
+	const project = join(cache, `${key}.${randomUUID()}.tsconfig.json`);
 	const overrides = {
 		noEmit: true,
 		rootDir: "/",
