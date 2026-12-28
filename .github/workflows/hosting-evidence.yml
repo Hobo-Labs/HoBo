@@ -20,7 +20,7 @@ jobs:
   relay-observe:
     if: github.repository == 'Hobo-Labs/HoBo' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.secret_store_binding != ''
     permissions: {}
-    uses: relayrunner/actions/.github/workflows/relay.yml@e91f44aa4bb37a245f47c5b3fe93d2a429fd73b1
+    uses: relayrunner/actions/.github/workflows/relay.yml@34bab3a04d6f1c72f033d06405f2aceec5cafd98
     with:
       os: linux
 
