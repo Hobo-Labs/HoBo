@@ -42,6 +42,8 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
+bash scripts/dev/setup-git-performance.sh
+
 # shellcheck source=scripts/lib/mise-path.sh
 source "$ROOT/scripts/lib/mise-path.sh"
 

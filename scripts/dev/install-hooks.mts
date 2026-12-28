@@ -16,6 +16,9 @@ if (!existsSync(".git")) skip("not a git working tree");
 if (!existsSync(".githooks")) skip(".githooks directory is missing");
 
 try {
+	spawnSync("bash", [`${import.meta.dirname}/setup-git-performance.sh`], {
+		stdio: "inherit",
+	});
 	const result = spawnSync("git", ["config", "core.hooksPath", ".githooks"], {
 		stdio: "inherit",
 	});
