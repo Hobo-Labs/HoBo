@@ -110,7 +110,7 @@
 			"name": "hobo-sdk",
 			"title": "HoBo SDK artifact layer",
 			"description": "Pre-built allowlisted SDK tarballs consumed by CLI/PWA pipelines (by digest)",
-			"dockerfile": "deploy/release/images/hobo-sdk/Dockerfile",
+			"dockerfile": "packages/sdk/deploy/Dockerfile",
 			"workdir": "/sdk",
 			"user": "1000:1000",
 			"entrypoint": ["/bin/sh"],
