@@ -42,8 +42,6 @@ while [ "$#" -gt 0 ]; do
 	shift
 done
 
-bash scripts/dev/setup-git-performance.sh
-
 # shellcheck source=scripts/lib/mise-path.sh
 source "$ROOT/scripts/lib/mise-path.sh"
 
@@ -77,6 +75,8 @@ install_dotfiles() {
 if [ "$PROJECT_ONLY" = "0" ]; then
 	install_dotfiles
 fi
+
+bash scripts/dev/setup-git-performance.sh
 
 echo "mise: installing project tools from ${ROOT}/mise.toml"
 mise_install_project_tools "$ROOT"

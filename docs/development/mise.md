@@ -225,6 +225,7 @@ changing pins. No Nix installation is needed for any HoBo tool.
 
 Devcontainer creation and cloud setup run `scripts/dev/bootstrap.sh`, including
 `--project-only`. Devcontainer restarts and the local pnpm prepare hook also run the same Git setup.
+Bootstrap applies Git defaults after any dotfiles installation so global preferences take precedence.
 For a prebuilt workspace, run `bash scripts/dev/setup-git-performance.sh` from the
 repository root. This affects subsequent Git operations, including branch
 switches. The initial clone has already happened by then.
