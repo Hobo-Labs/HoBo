@@ -27,7 +27,7 @@
 		"@hobo/identity-better-auth-contract": "workspace:*",
 		"@alchemy.run/better-auth": "2.0.0-beta.88",
 		"alchemy": "2.0.0-beta.88",
-		"better-auth": "1.7.30",
+		"better-auth": "1.7.31",
 		"effect": "4.2.1",
 		"kysely": "0.29.9",
 		"pg": "8.23.1"
