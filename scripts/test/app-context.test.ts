@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import { appContext } from "../agent/app-context.mts";
 import { readsLiveTree } from "../lib/live-tree.mts";
@@ -14,12 +14,6 @@ const root = new URL("../../apps/", import.meta.url);
 for (const entry of readdirSync(root, { withFileTypes: true })) {
 	if (!entry.isDirectory()) continue;
 	const app = entry.name;
-	if (
-		!["mcp/description.md", "acp/instructions.md"].some((file) =>
-			existsSync(new URL(`${app}/${file}`, root)),
-		)
-	)
-		continue;
 	it(`${app} exposes the same read-only context to MCP and ACP`, () => {
 		const context = appContext(app);
 		const [resource] = context.listResources().resources;
