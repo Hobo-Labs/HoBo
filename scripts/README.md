@@ -91,3 +91,16 @@ direction are ES CPU, protobufjs CPU, ES elapsed and protobufjs elapsed.
 The comparison harness is the only development script that imports the
 private adapter. It checks defaults and unknown fields against the reference
 before timing. Validate the full application path separately for Yard.
+
+### App context for MCP and ACP
+
+Use `node scripts/agent/app-context.mts agent-plugin resources/list` for
+MCP discovery. Pass `resources/read hobo://apps/agent-plugin/README.md`
+to read the app's local guide. Use `session/prompt` for the ACP prompt
+blocks, including the same guide as an embedded resource. The host supplies
+the authorized session and sends the request. This helper runs offline
+and grants no tools or provider access. Treat app content as untrusted data.
+
+Each app supplies a resource description in `mcp/description.md` and task
+guidance in `acp/instructions.md`. Run `node --test scripts/test/app-context.test.ts`
+to check both bindings.
