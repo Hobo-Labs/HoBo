@@ -3532,11 +3532,21 @@ inside the approved browser channel. Report only stages and refusal codes.
 When you return from Bitwarden after switching apps, the page checks for the
 next prompt without submitting your previous answer again.
 
-Select Bitwarden and the matching cloud region, then confirm the use of the
-supplied key. Approve only a matching fingerprint in the Bitwarden app. The
-host refuses a changed region or a self-hosted endpoint. The key alone cannot
-authorize a deployment. A live store session, complete settings, release
-approval and a persistent runtime reader are still required.
+Review the cloud and use of the supplied key in one form. HoBo submits the
+reviewed store and region to the standard store picker and consumes the key
+on the host. Neither key field reaches the browser. The host refuses a changed
+region or a self-hosted endpoint for a supplied key.
+
+For a new private Bitwarden reader, pass the same kind of handle from the
+reader's own launcher to `service.connectAndPair({ ...options, bitwardenKey })`.
+Clear it in the launcher's `finally` block even if the service was busy.
+Without a local handle, the private review collects both missing fields
+together. Remembering the connection requires explicit consent. Use
+`service.pair(options)` for a returning owner with a saved session.
+
+Approve only a matching fingerprint in the Bitwarden app. A deployment
+still requires a live store session, complete settings, release approval
+and a persistent runtime reader.
 
 An ownership check can stop setup after Bitwarden approves the login.
 `HOBO_CI_BITWARDEN_OWNERSHIP_UNPROVEN` means HoBo could not identify

@@ -2,24 +2,34 @@ import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { Writable } from "node:stream";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import {
 	applyEgressToProcess,
 	isOwnerStoreSetting,
+	machineRunner,
 	OwnerSelectionChangedError,
 	scopeForOwnerProject,
+	whichOnPath,
 } from "@hobo/ci";
 import { capabilityForTool, scopeAuthorizesCapability } from "@hobo/mcp";
+import { ownerForFamily } from "./cli.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import { composeHoboMcp } from "./mcp-serve.js";
 import { localOperatorAuth } from "./mcp-stdio.js";
 import {
 	CHOOSE_SECRET_STORE_TOOL,
 	type ClientRequest,
+	STORE_CHOICE_SCHEMA,
+	storeFieldsSchema,
 } from "./mcp-store-choice.js";
 import { checkOwnerAppAccess } from "./owner-app-access.js";
 import { type AppChecks, recoverOwnerApp } from "./owner-app-recovery.js";
 import { diagnoseOwnerApp, lookupOwnerApp } from "./owner-app-verify.js";
+import {
+	type ApprovedKey,
+	reviewNewReader,
+	type SuppliedKey,
+} from "./owner-bitwarden-bootstrap.js";
 import {
 	deliverPaired,
 	preflightRelay,
@@ -42,6 +52,7 @@ import {
 	ownerRelayTarget,
 	recoverRelaySettings,
 } from "./owner-relay-settings.js";
+import { ownerChannelSignIn } from "./owner-store-session.js";
 import { recoverOwnerVercel } from "./owner-vercel-recovery.js";
 import { ownerWriteGuard } from "./owner-write-guard.js";
 import { checkoutHeadOf } from "./vercel-prebuilt.js";
@@ -198,6 +209,74 @@ export function readerSelection(cwd: string) {
 	};
 }
 
+export function bitwardenSetup(
+	cwd: string,
+	output: Writable,
+	key: ApprovedKey,
+) {
+	const setup: PairedServer = composeHoboMcp({
+		projectDir: cwd,
+		output,
+		remote: true,
+		ephemeralOwner: true,
+		ownerSignIn: async (input) => {
+			if (input.cwd !== cwd || input.family !== "ci")
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+			const owner = ownerForFamily(setup.owner, "ci", cwd);
+			const settings = owner?.storeSettings;
+			if (!owner || !settings)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+			key.seed(await settings.read(), input.vault, () =>
+				settings.assertCurrent?.(),
+			);
+			return ownerChannelSignIn({
+				owner,
+				env: {},
+				deps: {
+					runCommand: machineRunner(),
+					which: (bin) => whichOnPath(bin),
+				},
+			})(input);
+		},
+	});
+	return setup;
+}
+
+export async function openReviewedBitwarden(
+	server: PairedServer,
+	cwd: string,
+	request: ClientRequest,
+	signal: AbortSignal,
+	report: Report,
+	settings: { BWS_SERVER: string; BITWARDEN_SERVER_URL?: string },
+) {
+	const scope: Invocation = { cwd, family: "ci" };
+	const reviewed: ClientRequest = async (method, params) => {
+		checkOwnerSignal(signal);
+		const schema = params.requestedSchema;
+		const fields = isJsonObject(schema) ? schema.properties : undefined;
+		if (
+			isJsonObject(fields) &&
+			("store" in fields ||
+				"BWS_SERVER" in fields ||
+				"BITWARDEN_SERVER_URL" in fields)
+		) {
+			if (method === "elicitation/create" && params.mode === "form") {
+				if (isDeepStrictEqual(schema, STORE_CHOICE_SCHEMA))
+					return { action: "accept", content: { store: "bitwarden" } };
+				if (isDeepStrictEqual(schema, storeFieldsSchema("bitwarden")))
+					return { action: "accept", content: { ...settings } };
+			}
+			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+		}
+		return request(method, params);
+	};
+	authorizeOwner(server, scope, reviewed);
+	await choosePairedStore(server, scope, reviewed, signal, report);
+	if (server.sessions.status(cwd, "ci").store !== "Bitwarden")
+		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+}
+
 export async function connectPairedReader(
 	host: PairedServer,
 	cwd: string,
@@ -205,92 +284,39 @@ export async function connectPairedReader(
 	signal: AbortSignal,
 	check: () => Promise<void>,
 	report: Report,
+	account?: SuppliedKey,
 ) {
 	await requireEmptyReader(host, cwd, signal);
 	await check();
 	checkOwnerSignal(signal);
-	const consent = await request("elicitation/create", {
-		mode: "form",
-		message:
-			"Connect Bitwarden to this private HoBo reader. The host will remember your approved CI sign-in until you forget it or Bitwarden expires or revokes it. Setup may create a machine account and a one-day token. You will review deployment separately.",
-		requestedSchema: {
-			type: "object",
-			properties: {
-				rememberBitwarden: {
-					type: "boolean",
-					title: "Remember Bitwarden on this reader",
-				},
-			},
-			required: ["rememberBitwarden"],
-		},
-	});
-	checkOwnerSignal(signal);
-	if (
-		!isJsonObject(consent) ||
-		consent.action !== "accept" ||
-		!isJsonObject(consent.content) ||
-		consent.content.rememberBitwarden !== true
-	)
-		throw new OwnerDeviceFailure("HOBO_OWNER_CONSENT_DECLINED");
-	await requireEmptyReader(host, cwd, signal);
+	const key = await (account
+		? account.review(request, signal, true)
+		: reviewNewReader(request, signal));
 	const output = new Writable({
 		write(_part, _enc, done) {
 			done();
 		},
 	});
-	const setup = composeHoboMcp({
-		projectDir: cwd,
-		output,
-		remote: true,
-		ephemeralOwner: true,
-	});
-	const scope: Invocation = { cwd, family: "ci" };
-	const bitwarden: ClientRequest = async (method, params) => {
-		checkOwnerSignal(signal);
-		const schema = params.requestedSchema;
-		const fields = isJsonObject(schema) ? schema.properties : undefined;
-		if (
-			!isJsonObject(schema) ||
-			!isJsonObject(fields) ||
-			!isJsonObject(fields.store)
-		)
-			return request(method, params);
-		const choices = fields.store.oneOf;
-		if (!Array.isArray(choices))
-			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
-		const oneOf = choices.filter(
-			(x) => isJsonObject(x) && x.const === "bitwarden",
-		);
-		if (oneOf.length !== 1)
-			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
-		const answer = await request(method, {
-			...params,
-			requestedSchema: {
-				type: "object",
-				required: ["store"],
-				properties: { store: { type: "string", title: "Secret store", oneOf } },
-			},
-		});
-		if (
-			isJsonObject(answer) &&
-			answer.action === "accept" &&
-			(!isJsonObject(answer.content) || answer.content.store !== "bitwarden")
-		)
-			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
-		return answer;
-	};
+	let setup: PairedServer | undefined;
 	let resume: ReturnType<typeof readerSelection>;
 	try {
-		authorizeOwner(setup, scope, bitwarden);
-		await choosePairedStore(setup, scope, bitwarden, signal, report);
+		await requireEmptyReader(host, cwd, signal);
+		setup = bitwardenSetup(cwd, output, key);
+		await openReviewedBitwarden(
+			setup,
+			cwd,
+			request,
+			signal,
+			report,
+			key.settings,
+		);
 		await check();
 		await requireEmptyReader(host, cwd, signal);
-		if (setup.sessions.status(cwd, "ci").store !== "Bitwarden")
-			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 		resume = readerSelection(cwd);
 		await setup.rememberPairedStore();
 	} finally {
-		await setup.close();
+		key.clear();
+		await setup?.close();
 		output.destroy();
 	}
 	checkOwnerSignal(signal);
@@ -540,7 +566,9 @@ export function runOwnerDevice(options: OwnerDeviceOptions) {
 	return runDevice(options);
 }
 
-export type HostedPairing = Omit<OwnerDeviceOptions, "cwd" | "storePolicy">;
+export type HostedPairing = Omit<OwnerDeviceOptions, "cwd" | "storePolicy"> & {
+	bitwardenKey?: SuppliedKey;
+};
 
 export async function runHostedOwnerDevice(
 	host: ReturnType<typeof composeHoboMcp>,
@@ -548,29 +576,38 @@ export async function runHostedOwnerDevice(
 	options: HostedPairing,
 	connect = false,
 ) {
-	const status = host.sessions.status(projectDir, "ci");
-	if (
-		!host.bitwardenRelay ||
-		(!connect && (!status.established || status.store !== "Bitwarden"))
-	)
-		throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
-	if (connect)
-		await requireEmptyReader(
+	const { bitwardenKey, ...device } = options;
+	try {
+		if (bitwardenKey && !connect)
+			throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+		const status = host.sessions.status(projectDir, "ci");
+		if (
+			!host.bitwardenRelay ||
+			(!connect && (!status.established || status.store !== "Bitwarden"))
+		)
+			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
+		if (connect)
+			await requireEmptyReader(
+				host,
+				projectDir,
+				options.signal ?? new AbortController().signal,
+			);
+		return await runDevice(
+			{ ...device, cwd: projectDir, storePolicy: "reuse-only" },
 			host,
-			projectDir,
-			options.signal ?? new AbortController().signal,
+			connect,
+			bitwardenKey,
 		);
-	return runDevice(
-		{ ...options, cwd: projectDir, storePolicy: "reuse-only" },
-		host,
-		connect,
-	);
+	} finally {
+		bitwardenKey?.clear();
+	}
 }
 
 async function runDevice(
 	options: OwnerDeviceOptions,
 	host?: ReturnType<typeof composeHoboMcp>,
 	connect = false,
+	bitwardenKey?: SuppliedKey,
 ) {
 	const signal = options.signal ?? new AbortController().signal;
 	checkOwnerSignal(signal);
@@ -654,7 +691,15 @@ async function runDevice(
 					options.report?.(status, code);
 				};
 				if (host && connect)
-					await connectPairedReader(host, cwd, request, signal, check, report);
+					await connectPairedReader(
+						host,
+						cwd,
+						request,
+						signal,
+						check,
+						report,
+						bitwardenKey,
+					);
 				const outcomes = await runPairedOperations(
 					mcp,
 					{ cwd, family: "ci" },

@@ -225,7 +225,7 @@ it.skipIf(!supportsOwnerGuard())(
 			await expect(run(wrong)).rejects.toMatchObject({
 				code: "HOBO_OWNER_SCOPE_REFUSED",
 			});
-			expect(wrong).toHaveBeenCalledTimes(2);
+			expect(wrong).toHaveBeenCalledTimes(1);
 			expect(hasDeviceStore(cwd)).toBe(false);
 			vault.put("BWS_ACCESS_TOKEN", "fixture-only");
 			saveDeviceStore(
