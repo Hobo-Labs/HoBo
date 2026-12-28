@@ -25,7 +25,7 @@
 			"name": "hobo-mcp",
 			"title": "HoBo MCP server",
 			"description": "stdio MCP entrypoint backed by @hobo/mcp",
-			"dockerfile": "deploy/release/images/hobo-mcp/Dockerfile",
+			"dockerfile": "apps/mcp/deploy/Dockerfile",
 			"workdir": "/home/hobo",
 			"user": "1000:1000",
 			"entrypoint": ["hobo-mcp"],
