@@ -294,7 +294,7 @@
 		"konsistent": "1.0.0-beta.15",
 		"nerdbank-gitversioning": "3.10.94",
 		"oxlint": "1.98.0",
-		"oxc-transform": "0.162.0",
+		"oxc-transform": "0.163.0",
 		"playwright": "1.62.1",
 		"tla": "0.0.12",
 		"tla-next": "0.5.0",
