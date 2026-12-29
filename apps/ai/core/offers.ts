@@ -71,6 +71,12 @@ function model(source: Provider, item: JsonValue): Offer[] {
 		!(Number(rate(price.input_cache_read)) <= Number(input))
 	)
 		return [];
+	const cacheRead = rate(price.input_cache_read);
+	if (
+		price.input_cache_write !== undefined &&
+		!(Number(rate(price.input_cache_write)) <= Number(input))
+	)
+		return [];
 	if (item.id.endsWith(":free") && (input !== "0" || output !== "0")) return [];
 	const name = isJsonString(item.name)
 		? item.name.replace(/^.{1,28}: /u, "")
@@ -83,6 +89,7 @@ function model(source: Provider, item: JsonValue): Offer[] {
 			name: name.slice(0, 90),
 			input,
 			output,
+			cacheRead: cacheRead ?? input,
 			canonical: isJsonString(item.canonical_slug)
 				? item.canonical_slug
 				: item.id,

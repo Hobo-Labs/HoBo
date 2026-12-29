@@ -65,21 +65,41 @@ export type Provider =
 export const outputTokens = 128;
 export const answerAfterThinkingTokens = 1024;
 export type Selection = { tag: string; id: string };
-export type Offer = Selection & {
-	name: string;
-	provider: string;
+export type TokenRates = {
 	input: string;
 	output: string;
-	canonical?: string;
-	withoutTools?: boolean;
-	messagesFields?: JsonObject;
-	outputTokens?: number;
+	cacheRead?: string;
+	write5m?: string;
+	write1h?: string;
 };
+export type Offer = Selection &
+	TokenRates & {
+		name: string;
+		provider: string;
+		longContext?: TokenRates & { above: number };
+		canonical?: string;
+		withoutTools?: boolean;
+		messagesFields?: JsonObject;
+		outputTokens?: number;
+	};
 export const outputLimit = (offer: Offer) => offer.outputTokens ?? outputTokens;
 export type Policy = { routes: Selection[] };
 export type Question = { prompt: string; preference: "economy" | "quality" };
 export type RequestPolicy = Question & { cents: number; policy?: Policy };
 export type Endpoints = Record<string, { url: string; model: Offer }>;
+export const COST_SOURCE = {
+	anthropic: {
+		sourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
+		transcribedOn: "2026-12-29",
+		readBy: "agent",
+	},
+	openai: {
+		sourceUrl: "https://developers.openai.com/api/docs/pricing",
+		transcribedOn: "2026-12-29",
+		readBy: "agent",
+	},
+} as const;
+
 export const nativeModels: Offer[] = [
 	{
 		tag: "anthropic",
@@ -88,6 +108,17 @@ export const nativeModels: Offer[] = [
 		name: "Claude Haiku 5.5",
 		input: "0.1",
 		output: "0.5",
+		cacheRead: "0.01",
+		write5m: "0.125",
+		write1h: "0.20",
+		longContext: {
+			above: 100000,
+			input: "0.50",
+			output: "2.50",
+			cacheRead: "0.05",
+			write5m: "0.625",
+			write1h: "1",
+		},
 		messagesFields: {
 			thinking: { type: "disabled" },
 			output_config: { effort: "low" },
@@ -100,6 +131,9 @@ export const nativeModels: Offer[] = [
 		name: "Claude Sonnet 5.5",
 		input: "2",
 		output: "10",
+		cacheRead: "0.10",
+		write5m: "2.50",
+		write1h: "4",
 		messagesFields: {
 			thinking: { type: "between_tools" },
 			output_config: { effort: "low" },
@@ -112,6 +146,9 @@ export const nativeModels: Offer[] = [
 		name: "Claude Opus 5.5",
 		input: "4",
 		output: "20",
+		cacheRead: "0.20",
+		write5m: "5",
+		write1h: "8",
 		messagesFields: { output_config: { effort: "low" } },
 		outputTokens: answerAfterThinkingTokens,
 	},
@@ -122,6 +159,7 @@ export const nativeModels: Offer[] = [
 		name: "GPT-4.1 mini",
 		input: "0.4",
 		output: "1.6",
+		cacheRead: "0.10",
 	},
 	{
 		tag: "openai",
@@ -130,6 +168,7 @@ export const nativeModels: Offer[] = [
 		name: "GPT-4.1 nano",
 		input: "0.1",
 		output: "0.4",
+		cacheRead: "0.025",
 	},
 	{
 		tag: "openai",
@@ -138,6 +177,7 @@ export const nativeModels: Offer[] = [
 		name: "GPT-4.1",
 		input: "2",
 		output: "8",
+		cacheRead: "0.50",
 	},
 	{
 		tag: "openai",
@@ -146,6 +186,7 @@ export const nativeModels: Offer[] = [
 		name: "GPT-4o mini",
 		input: "0.15",
 		output: "0.6",
+		cacheRead: "0.075",
 	},
 ];
 export const offerLifetime = 60_000;

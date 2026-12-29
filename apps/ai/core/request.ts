@@ -13,39 +13,26 @@ import {
 	outputLimit,
 	providers,
 } from "./catalog.js";
+import { tokenPrice, tokenUsage } from "./pricing.js";
 
 type Route = Offer & { maxCents: number };
 const uncertain =
 	"The provider didn’t confirm the answer. Check usage before trying again.";
 function usageCost(usage: JsonObject, route: Route) {
-	const raw = usage.input_tokens ?? usage.prompt_tokens;
-	const cached = usage.cache_read_input_tokens;
-	const input =
-		route.tag === "anthropic" && isJsonNumber(raw) && isJsonNumber(cached)
-			? raw + cached
-			: raw;
-	const output = usage.output_tokens ?? usage.completion_tokens;
+	const measured = tokenUsage(usage);
 	const reported =
 		route.tag === "openrouter" || route.tag === "vercel"
 			? usage.cost
 			: undefined;
 	const estimated = reported === undefined || reported === null;
-	const tokens =
-		isJsonNumber(input) &&
-		isJsonNumber(output) &&
-		Number.isSafeInteger(input) &&
-		Number.isSafeInteger(output) &&
-		input >= 0 &&
-		output >= 0
-			? { input, output }
-			: null;
+	const tokens = measured
+		? { input: measured.input, output: measured.output }
+		: null;
 	let costCents: number;
 	if (estimated) {
-		if (!tokens) throw new Error(uncertain);
-		costCents =
-			(tokens.input * Number(route.input) +
-				tokens.output * Number(route.output)) /
-			10000;
+		const price = measured && tokenPrice(route, measured);
+		if (!price) throw new Error(uncertain);
+		costCents = price.cents;
 	} else {
 		const dollars =
 			isJsonString(reported) && /^\d+(?:\.\d+)?$/u.test(reported)
@@ -58,7 +45,15 @@ function usageCost(usage: JsonObject, route: Route) {
 		throw new Error(
 			"Usage exceeded the estimate. Check your provider’s billing.",
 		);
-	return { costCents, estimated, tokens };
+	return {
+		costCents,
+		estimated,
+		tokens,
+		cacheReadTokens: measured?.cacheRead,
+		cacheWriteTokens: measured
+			? (measured.write5m ?? 0) + (measured.write1h ?? 0)
+			: undefined,
+	};
 }
 function receipt(data: JsonObject, route: Route) {
 	const { model, choices, usage, content, stop_reason } = data;

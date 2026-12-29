@@ -75,6 +75,8 @@ it("reserves spend across connections, persists usage and isolates teams", async
 			expect(generation.data).toMatchObject({
 				model: id,
 				total_cost: 0.000012,
+				cost_basis: "estimated",
+				upstream_inference_cost: null,
 				native_tokens_prompt: 10,
 				native_tokens_completion: 5,
 			});
@@ -91,6 +93,8 @@ it("reserves spend across connections, persists usage and isolates teams", async
 				results: [
 					{
 						tag: "support",
+						estimated_cost: 0.000012,
+						reported_cost: 0,
 						request_count: 1,
 						input_tokens: 10,
 						output_tokens: 5,
@@ -271,9 +275,17 @@ it("reserves and settles exactly 51 microdollars for 0.0051 cents", async () => 
 			"/run",
 			{ cents: 0.0051 },
 			[id],
-			async () => Response.json({ costCents: 0.0051 }),
+			async () => Response.json({ costCents: 0.0051, estimated: false }),
 		);
 		expect(response.status).toBe(200);
+		const key = response.headers.get("x-generation-id");
+		expect(
+			await db
+				.read(account, new URL("http://localhost/v1/generation?id=" + key))
+				?.json(),
+		).toMatchObject({
+			data: { cost_basis: "reported", upstream_inference_cost: 0.000051 },
+		});
 		expect(
 			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
 		).toMatchObject({ total_used: "0.000051", reserved: "0.000000" });
@@ -281,3 +293,120 @@ it("reserves and settles exactly 51 microdollars for 0.0051 cents", async () => 
 		db.close();
 	}
 });
+
+it("settles streamed Claude cache usage with the final output count", async () => {
+	const db = ledger(":memory:");
+	const [account] = (await settings(env, credentials)).accounts;
+	if (!account) throw Error("Missing account");
+	try {
+		const response = await meter(db, account)(
+			"/v1/messages",
+			{ max_tokens: 32, stream: true },
+			["anthropic/claude-sonnet-5-5"],
+			async () =>
+				new Response(
+					'data: {"message":{"usage":{"input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":1}}}\n\ndata: {"usage":{"output_tokens":20}}\n\n',
+					{ headers: { "content-type": "text/event-stream" } },
+				),
+		);
+		await response.text();
+		const key = response.headers.get("x-generation-id");
+		expect(
+			await db
+				.read(account, new URL("http://localhost/v1/generation?id=" + key))
+				?.json(),
+		).toMatchObject({
+			data: {
+				cost_basis: "estimated",
+				native_tokens_cached: 1000,
+				native_tokens_prompt: 1100,
+			},
+		});
+		expect(
+			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
+		).toMatchObject({ total_used: "0.000500", reserved: "0.000000" });
+	} finally {
+		db.close();
+	}
+});
+
+it("refuses unpriced hosted tools on a funded account and reports unknown cost otherwise", async () => {
+	const db = ledger(":memory:");
+	const [account, unlimited] = (await settings(env, credentials)).accounts;
+	if (!account || !unlimited) throw Error("Missing team");
+	const send = vi.fn(async () => success());
+	const body = { max_output_tokens: 128, tools: [{ type: "web_search" }] };
+	try {
+		expect(
+			(await meter(db, account)("/v1/responses", body, [id], send)).status,
+		).toBe(400);
+		expect(send).not.toHaveBeenCalled();
+		const reply = await meter(db, unlimited)("/v1/responses", body, [id], send);
+		const key = reply.headers.get("x-generation-id");
+		expect(
+			await db
+				.read(unlimited, new URL("http://localhost/v1/generation?id=" + key))
+				?.json(),
+		).toMatchObject({ data: { cost_known: false } });
+	} finally {
+		db.close();
+	}
+});
+
+it.each(["truncated stream", "unknown write duration"])(
+	"retains observed Claude usage and the reservation for %s",
+	async (scenario) => {
+		const db = ledger(":memory:");
+		const [account] = (await settings(env, credentials)).accounts;
+		if (!account) throw Error("Missing account");
+		const stream = scenario === "truncated stream";
+		const usage = {
+			input_tokens: 100,
+			output_tokens: 1,
+			cache_read_input_tokens: 50,
+			cache_creation_input_tokens: stream ? 0 : 20,
+		};
+		try {
+			const response = await meter(db, account)(
+				"/v1/messages",
+				{ max_tokens: 32, stream },
+				["anthropic/claude-sonnet-5-5"],
+				async () =>
+					stream
+						? new Response(
+								"data: " +
+									JSON.stringify({
+										type: "message_start",
+										message: { usage },
+									}) +
+									"\n\n",
+								{ headers: { "content-type": "text/event-stream" } },
+							)
+						: Response.json({ usage }),
+			);
+			await response.text();
+			const key = response.headers.get("x-generation-id");
+			expect(
+				await db
+					.read(account, new URL("http://localhost/v1/generation?id=" + key))
+					?.json(),
+			).toMatchObject({
+				data: {
+					cost_basis: "unknown",
+					native_tokens_prompt: stream ? 150 : 170,
+					native_tokens_completion: 1,
+					native_tokens_cached: 50,
+					native_tokens_cache_creation: stream ? 0 : 20,
+				},
+			});
+			expect(
+				await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
+			).toMatchObject({
+				total_used: "0.000000",
+				reserved: expect.not.stringMatching(/^0\.000000$/u),
+			});
+		} finally {
+			db.close();
+		}
+	},
+);
