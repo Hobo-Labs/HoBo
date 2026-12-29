@@ -9,8 +9,7 @@ export function taskSummary(box: HTMLElement, plan?: Plan, receipt?: Receipt) {
 	box.hidden = !task;
 	if (!task) return;
 	const title = document.createElement("strong");
-	title.textContent =
-		task.tier + " · " + task.category + " · Estimated cost per success";
+	title.textContent = "Estimated cost per success";
 	box.append(title);
 	const chosen = receipt ? receipt.estimate : plan?.chosen?.estimate;
 	if (chosen) {

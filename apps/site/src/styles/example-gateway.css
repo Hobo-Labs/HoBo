@@ -645,14 +645,22 @@
 }
 
 .guide [data-task-examples]:not([hidden]) {
-	display: flex;
-	flex-wrap: wrap;
+	display: grid;
+	width: 100%;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
 	align-items: center;
 	gap: 0.25rem;
 	font-size: 0.84rem;
 }
+.guide .gateway-compare [data-task-examples] strong {
+	grid-column: 1 / -1;
+}
 .guide .gateway-compare [data-task-examples] button {
-	padding: 0.4rem;
+	padding: 0.2rem;
+	border-radius: 0.6rem;
+	border: 1px solid var(--border);
+	background: var(--bg-raised);
+	font-weight: 650;
 	min-height: 44px;
 	color: var(--spark);
 	text-decoration: underline;
@@ -663,7 +671,17 @@
 	font-variant-numeric: tabular-nums;
 	overflow-wrap: anywhere;
 }
+[data-story="gateway"] .model-decision [data-task-summary] strong {
+	min-height: 0;
+	white-space: normal;
+}
+.guide
+	.guide-fields[data-model]:has([data-gateway-rule="auto"][aria-pressed="true"])
+	textarea {
+	min-height: 4.5rem;
+}
 .model-decision [data-task-summary] p {
+	min-height: 0;
 	font-size: 0.85rem;
 }
 [data-task-summary] a {
