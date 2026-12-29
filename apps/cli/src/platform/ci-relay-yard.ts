@@ -112,10 +112,12 @@ async function importYardModule(absolute: string): Promise<object> {
 	const url = pathToFileURL(absolute).href;
 	if (!/\.m?ts$/u.test(absolute)) return import(url);
 	const directory = new URL(".", url).href;
+	const platform = new URL("../platform/", url).href;
 	const hooks = registerHooks({
 		resolve(specifier, context, next) {
 			if (
-				!context.parentURL?.startsWith(directory) ||
+				(!context.parentURL?.startsWith(directory) &&
+					!context.parentURL?.startsWith(platform)) ||
 				!specifier.startsWith(".") ||
 				!/\.m?js$/u.test(specifier)
 			)

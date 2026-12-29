@@ -26,7 +26,7 @@ import {
 	loadRelayJoinedYards,
 	loadRelayYard,
 	resolveRelayPlacement,
-} from "../../../../apps/cli/dist/ci-relay-yard.js";
+} from "../../../../apps/cli/dist/platform/ci-relay-yard.js";
 import {
 	type OwnerInfisicalSession,
 	ownerSecretStoreBindingStore,
