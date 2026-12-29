@@ -867,6 +867,14 @@ specified, the service defaults to dry-run. It reads pull evidence and emits
 No queue pass or role callback runs. The preview uses a separate journal
 so an observed revision remains eligible after promotion.
 
+To exclude generated files from review, supply
+`generated(connection, baseSha, signal)` on the trusted host's
+`CiEngineeringSchedules`. Return a promise for a set of repository-relative
+paths from the approved base revision. Use an empty set when no files are
+generated. Return `undefined` if the list is unavailable so the scheduler
+retries the pull request later. Without this callback, review considers
+every changed file.
+
 For live operation, set `mode: "execute"` and enable only approved roles.
 Use `queueEnabled: () => flags.queue` with an independent queue grant.
 The relay's existing tick sets the polling resolution. Each role's interval
