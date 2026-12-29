@@ -64,7 +64,21 @@ const createdCipher = z.object({
 });
 const signedIn = z.object({ access_token: z.string().min(1) });
 
-class WriteRefused extends Error {}
+class WriteRefused extends Error {
+	constructor(
+		operation: "update" | "create",
+		readonly status: number,
+	) {
+		super(`Bitwarden refused the ${operation} (HTTP ${status}).`);
+	}
+}
+
+export function vaultWriteRefused(error: Error): boolean {
+	return (
+		error instanceof WriteRefused &&
+		[400, 401, 403, 404, 405, 409, 412, 422].includes(error.status)
+	);
+}
 
 type SyncPurpose = "read" | "confirm";
 
@@ -153,7 +167,8 @@ export function createBitwardenVaultSecretsPort(
 			}
 			if (write && response.status >= 400 && response.status < 500)
 				throw new WriteRefused(
-					`Bitwarden refused the ${init.method === "PUT" ? "update" : "create"} (HTTP ${response.status}).`,
+					init.method === "PUT" ? "update" : "create",
+					response.status,
 				);
 			if (!response.ok)
 				throw new Error(

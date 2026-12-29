@@ -2,6 +2,7 @@ import { OnePasswordError } from "@hobo/secrets-1password";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { InfisicalError } from "@hobo/secrets-infisical";
 
+import { vaultWriteRefused } from "./platform/bitwarden-vault-port.js";
 import { InfisicalReadOnlyError } from "./platform/infisical-oauth.js";
 
 /**
@@ -44,10 +45,19 @@ export function uncertainStoreOperationRefusal(
 	};
 }
 
+export function bitwardenWriteRefused(error: Error): boolean {
+	return (
+		vaultWriteRefused(error) ||
+		(error instanceof BitwardenError &&
+			(error.code === "invalid-input" || error.code === "ownership-unproven"))
+	);
+}
+
 export function storeWriteUncertain(error: Error): boolean {
+	if (bitwardenWriteRefused(error)) return false;
 	if (error instanceof InfisicalReadOnlyError) return false;
 	if (error instanceof InfisicalError) return error.code === "write-uncertain";
-	if (error instanceof BitwardenError || error instanceof OnePasswordError)
+	if (error instanceof OnePasswordError)
 		return (
 			error.code !== "invalid-input" && error.code !== "ownership-unproven"
 		);

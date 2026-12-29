@@ -14,3 +14,13 @@ Run `pnpm --filter @hobo/ci-cli test` from the repository root.
 When the parent and CLI builds both list the executable output, the release archive uses the CLI workspace entry once. Each workspace keeps its own TypeScript build record even when both compile the same project.
 
 Use `pnpm --filter @hobo/ci-cli typecheck` to verify the CLI project and provider contract tests. The project test resolves the parent manifest through its package export. The dependency checker assigns output under a nested workspace to that workspace.
+
+## Recovering a Bitwarden write
+
+For Bitwarden, an invalid name, an ownership refusal or an explicit Vault
+create or update rejection (HTTP 400, 401, 403, 404, 405, 409, 412 or 422)
+returns the refusal after the write guard finishes. HoBo keeps the sign-in
+available for correction without repeating the request. An ambiguous response,
+an unverified write, or a failed cleanup after a create can still leave an
+operation pending. A previously pending operation needs its original
+provider receipt before the session can resume.

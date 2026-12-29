@@ -40,7 +40,7 @@ import {
 	type SecretStoreOpening,
 } from "./secret-stores.js";
 import type { RunCommand } from "./store-cli.js";
-import { storeWriteUncertain } from "./store-failure.js";
+import { bitwardenWriteRefused, storeWriteUncertain } from "./store-failure.js";
 import { terminalOwnerWriteProtocol } from "./terminal-owner-guard.js";
 
 // The owner's secret store, as the first stage of every lifecycle ceremony.
@@ -435,8 +435,8 @@ export async function ownerStore(
 					: operation(prepared.value);
 			});
 		};
-		const mutate = <T>(operation: () => Promise<T>): Promise<T> =>
-			write(async () => {
+		const mutate = async <T>(operation: () => Promise<T>): Promise<T> => {
+			const outcome = await write(async () => {
 				check();
 				protocol.recordStoreChange?.();
 				let written = false;
@@ -444,8 +444,17 @@ export async function ownerStore(
 					const result = await operation();
 					written = true;
 					check();
-					return result;
+					return { ok: true as const, result };
 				} catch (error) {
+					if (
+						!written &&
+						store.id === "bitwarden" &&
+						error instanceof Error &&
+						bitwardenWriteRefused(error)
+					) {
+						check();
+						return { ok: false as const, error };
+					}
 					if (
 						written ||
 						!(error instanceof Error) ||
@@ -455,6 +464,9 @@ export async function ownerStore(
 					throw error;
 				}
 			});
+			if (!outcome.ok) throw outcome.error;
+			return outcome.result;
+		};
 		const readFolder = store.readInfisicalFolder;
 		return {
 			...store,
