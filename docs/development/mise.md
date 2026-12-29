@@ -170,6 +170,7 @@ The privileged Docker-in-Docker feature starts its own daemon. Docker uses class
 ### Reusing workstation caches
 
 - Prefer a linked Git worktree for another branch in the same trusted repository. Turbo shares the existing local cache between worktrees by default. Run `pnpm install --frozen-lockfile --prefer-offline` in the new worktree and keep the default Turbo cache directory. Verify reuse with the `Cached` count from `pnpm exec turbo run build --filter=@hobo/ci-gh-actions`.
+- After switching to a revision with changed workspace dependencies, run `pnpm install --frozen-lockfile --prefer-offline` at the root without a filter. This refreshes links for consumers too and lets pnpm skip work when the install is current.
 - pnpm needs a compatible filesystem and file permissions to hard-link packages. Check the install output for hard links versus copies, especially when seeding from a host with a different umask. Use one `du` invocation for the store and `node_modules` to avoid counting linked files twice.
 - Local commands using the pinned Node wrapper, including the pre-commit hook, reuse bytecode under `node_modules/.cache/node-compile-cache`. Existing `NODE_COMPILE_CACHE` paths take precedence. Set `NODE_DISABLE_COMPILE_CACHE=1` when profiling without bytecode reuse.
 - To benchmark a rebuild, time `devcontainer up --workspace-folder . --remove-existing-container` in a disposable checkout. This replaces the running container. Compare with starting the same stopped container and with an empty builder, empty tools volume and fresh checkout. Keep the checkout, pnpm store and Docker data on the measured filesystem.
@@ -266,6 +267,21 @@ preferences. To disable parallel checkout or the cache, run
 `git config --local checkout.workers 1` or `git config --local core.untrackedCache false`.
 To stop graph updates, set `git config --local fetch.writeCommitGraph false`.
 
+### Quick reviews
+
+Fetch the revision first if necessary. Read a tracked file or search the commit
+directly without creating a worktree. Run these examples from the repository root.
+
+```bash
+git show origin/main:docs/development/mise.md
+git show origin/main:scripts/dev/setup-git-performance.sh origin/main:.devcontainer/post-start.sh
+git grep -nF sparse-review origin/main -- scripts/dev docs/development
+```
+
+For several files, one `git show` concatenates their contents in argument order
+without file headers. Use `-F` with `git grep` for literal strings. Omit the path
+list for a repository-wide search of that commit. An explicit revision excludes local edits.
+
 ### Sparse review worktrees
 
 Use `git sparse-review <new-path> <ref> <directory>...` for a focused review
@@ -275,14 +291,17 @@ For an existing checkout, run `bash scripts/dev/setup-git-performance.sh`
 from the root. Check the installed definition with
 `git config --show-origin --get alias.sparse-review`.
 
-Fetch the revision first if necessary. Pick a new, writable path next to your
-checkout. In a container you can use a directory under `/tmp` for a short
-review and remove it before rebuilding the container.
+Pass all known directories at creation time. If the scope expands, add the new
+directories in one call to avoid repeated worktree updates.
+
+Pick a new, writable path next to your checkout. In a container you can use a
+directory under `/tmp` for a short review and remove it before rebuilding the
+container.
 
 ```bash
 git sparse-review ../hobo-review origin/main docs/development .devcontainer
 git -C ../hobo-review sparse-checkout list
-git -C ../hobo-review sparse-checkout add scripts/dev
+git -C ../hobo-review sparse-checkout add scripts/dev scripts/test
 git -C ../hobo-review status --short
 git worktree remove ../hobo-review
 ```
