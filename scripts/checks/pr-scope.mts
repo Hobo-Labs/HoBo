@@ -273,7 +273,12 @@ export function checkPrScope(
 			for (const path of paths) own.paths.add(path);
 			for (const other of others) {
 				const counted = isAncestor(other, [...floor, first]);
-				if (!counted && isAncestor(first, [other])) {
+				if (
+					!counted &&
+					(isAncestor(first, [other]) ||
+						(floor.length === 1 &&
+							!isAncestor(git("merge-base", first, other).trim(), floor)))
+				) {
 					folded = true;
 					const below = isAncestor(first, floor) ? floor : [...floor, first];
 					layers.push(...foldedLayers(other, below));

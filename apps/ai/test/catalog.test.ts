@@ -60,6 +60,7 @@ it("publishes live prices and settles the same tariff with cached tokens", async
 		expect(await list.json()).toMatchObject({
 			data: [
 				{ id: "hobo-ai" },
+				{ id: "hobo/auto", owned_by: "hobo" },
 				{
 					id,
 					pricing: {

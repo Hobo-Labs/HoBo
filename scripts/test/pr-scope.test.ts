@@ -251,6 +251,26 @@ describe("lint:pr-scope", () => {
 		});
 	}
 
+	for (const mixed of ["neither", "parent", "child"]) {
+		it(`checks both sides when a parent advances before folding and ${mixed} layer is mixed`, () => {
+			const { cwd, git, write } = fixture();
+			write("packages/core/src/file.ts");
+			git("commit", "-qam", "contract");
+			git("switch", "-qc", "child");
+			write("apps/site/src/file.ts");
+			if (mixed === "child") write("apps/cli/src/file.ts");
+			git("commit", "-qam", "consumer");
+			git("switch", "-q", "layer");
+			write("packages/core/src/file.ts", "updated");
+			if (mixed === "parent") write("apps/cli/src/file.ts");
+			git("commit", "-qam", "contract fix");
+			git("merge", "-q", "--no-ff", "--no-edit", "child");
+			const result = checkPrScope(false, "main", cwd);
+			if (mixed === "neither") assert.equal(result, undefined);
+			else assert.match(result ?? "", /span 2 workspace packages/u);
+		});
+	}
+
 	it("accepts a stack folded top-down when each layer changes one package", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

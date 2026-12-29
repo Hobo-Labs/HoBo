@@ -111,13 +111,15 @@ export function meter(
 		body: JsonObject,
 		models: string[],
 		send: () => Promise<Response>,
+		pinned?: Map<string, Offer>,
 	) => {
 		const bounded =
 			account.credits !== undefined || account.monthly !== undefined;
 		const supported = standardText(path, body);
 		if (bounded && !supported)
 			return chatError(400, "No standard text price for this request.");
-		const rates = await modelRates(fetcher, path === "/run" ? [] : models);
+		const rates =
+			pinned ?? (await modelRates(fetcher, path === "/run" ? [] : models));
 		const hold = !supported
 			? undefined
 			: path === "/run" && isJsonNumber(body.cents)

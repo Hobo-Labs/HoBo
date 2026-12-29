@@ -9,6 +9,7 @@ import {
 } from "@hobo/core/json";
 
 export const modelId = "hobo-ai";
+export const automatic = "hobo/auto";
 export const contextLength = 131072;
 
 export type Turn = { role: "system" | "user" | "assistant"; content: string };
