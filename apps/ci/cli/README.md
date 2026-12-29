@@ -24,3 +24,16 @@ available for correction without repeating the request. An ambiguous response,
 an unverified write, or a failed cleanup after a create can still leave an
 operation pending. A previously pending operation needs its original
 provider receipt before the session can resume.
+
+When a create or update loses its response, HoBo checks the original
+encrypted request against the vault. It retries only the confirmation
+read on HTTP 502, 503 or 504, up to three reads total. The check uses
+the existing session and never resends the write.
+
+After a prepared operation reaches a verified outcome, HoBo records
+completion before releasing the local write guard. If the process stops
+between these steps, reopening the same owner store finishes cleanup.
+The record binds the guard path, request nonce, session selection and
+both revision counters. It contains no vault values and grants no new
+approval. A conflicting marker, a mismatch or an older interrupted write
+without this evidence still requires the original provider receipt.

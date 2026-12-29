@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
+import { openSqlite, type SqliteConnection } from "@hobo-labs/core/sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	loadOwnerSignInCache,
@@ -103,6 +104,198 @@ async function openTerminalStore(cwd: string, port: SecretsPort) {
 }
 
 describe.runIf(supportsOwnerGuard())("terminal owner store guard", () => {
+	it("keeps a committed completion recoverable across a busy cleanup lock", async () => {
+		const scope = scopeForOwnerProject("ci", project);
+		const file = join(
+			state,
+			"hobo",
+			"owner-write-guards",
+			`${createHash("sha256").update(scope).digest("hex")}.sqlite`,
+		);
+		let lock: SqliteConnection | undefined;
+		const writer = ownerWriteGuard(scope, project, {
+			noFollow: constants.O_NOFOLLOW,
+			sync: fsyncSync,
+			commitCompletion(database) {
+				database.exec("COMMIT");
+				lock = openSqlite(file);
+				lock.exec("BEGIN IMMEDIATE");
+			},
+		});
+		const { generation } = writer.currentSelection();
+		const prepared = writer.currentPreparationSnapshot(generation);
+		const write = vi.fn(async () => true);
+		try {
+			await expect(
+				writer.run(
+					write,
+					() => false,
+					generation,
+					() => true,
+					() => false,
+					prepared,
+				),
+			).rejects.toThrow(/uncertain outcome/);
+			expect(lock).toBeDefined();
+			expect(() => ownerWriteGuard(scope, project).assertClear()).toThrow(
+				/uncertain outcome/,
+			);
+		} finally {
+			lock?.close();
+		}
+		ownerWriteGuard(scope, project).assertClear();
+		expect(write).toHaveBeenCalledTimes(1);
+	});
+
+	it("lets another reader finish the same settlement before the writer returns", async () => {
+		const scope = scopeForOwnerProject("ci", project);
+		const reader = ownerWriteGuard(scope, project);
+		const writer = ownerWriteGuard(scope, project, {
+			noFollow: constants.O_NOFOLLOW,
+			sync: fsyncSync,
+			commitCompletion(database) {
+				database.exec("COMMIT");
+				reader.assertClear();
+			},
+		});
+		const { generation } = writer.currentSelection();
+		const prepared = writer.currentPreparationSnapshot(generation);
+		const write = vi.fn(async () => true);
+		await expect(
+			writer.run(
+				write,
+				() => false,
+				generation,
+				() => true,
+				() => false,
+				prepared,
+			),
+		).resolves.toBe(true);
+		expect(write).toHaveBeenCalledTimes(1);
+		reader.assertClear();
+	});
+
+	it.each(["snapshot", "store"] as const)(
+		"finishes a settled prepared write through a fresh %s without replay",
+		async (route) => {
+			const scope = scopeForOwnerProject("ci", project);
+			const interrupted = ownerWriteGuard(scope, project, {
+				noFollow: constants.O_NOFOLLOW,
+				sync: fsyncSync,
+				commitCompletion(database) {
+					database.exec("COMMIT");
+					throw new Error("lost acknowledgement");
+				},
+			});
+			const { generation } = interrupted.currentSelection();
+			const prepared = interrupted.currentPreparationSnapshot(generation);
+			const write = vi.fn(async (nonce: string) => {
+				interrupted.advanceSettingsRevision(generation, nonce);
+				return true;
+			});
+			await expect(
+				interrupted.run(
+					write,
+					() => false,
+					generation,
+					() => true,
+					() => false,
+					prepared,
+				),
+			).rejects.toThrow();
+			expect(write).toHaveBeenCalledTimes(1);
+			const reopened = ownerWriteGuard(scope, project);
+			if (route === "store") reopened.assertClear();
+			expect(reopened.currentPreparationSnapshot(generation)).toEqual({
+				settingsRevision: prepared.settingsRevision + 1,
+				operationRevision: prepared.operationRevision + 1,
+			});
+			await expect(
+				reopened.run(
+					write,
+					() => false,
+					generation,
+					() => true,
+					() => false,
+					prepared,
+				),
+			).rejects.toThrow(/changed/);
+			expect(write).toHaveBeenCalledTimes(1);
+			reopened.assertClear();
+		},
+	);
+
+	it.each([
+		"uncommitted",
+		"mismatched",
+		"unreadable",
+		"old schema",
+		"revision",
+		"uncertain",
+		"cleanup",
+		"legacy",
+	] as const)("keeps the historical write on hold (%s)", async (mode) => {
+		const scope = scopeForOwnerProject("ci", project);
+		const interrupted = ownerWriteGuard(scope, project, {
+			noFollow: constants.O_NOFOLLOW,
+			sync: fsyncSync,
+			commitCompletion(database) {
+				if (mode !== "uncommitted") database.exec("COMMIT");
+				if (mode === "old schema")
+					database.exec("DROP TABLE owner_write_completion");
+				if (mode === "unreadable")
+					database.exec(
+						"ALTER TABLE owner_write_completion RENAME COLUMN binding TO other",
+					);
+				if (mode === "mismatched")
+					database.exec(
+						"UPDATE owner_write_completion SET binding = lower(hex(zeroblob(32)))",
+					);
+				if (mode === "revision")
+					database.exec(
+						"UPDATE owner_settings_revision SET revision = revision + 1",
+					);
+				throw new Error("lost acknowledgement");
+			},
+		});
+		const { generation } = interrupted.currentSelection();
+		const prepared = interrupted.currentPreparationSnapshot(generation);
+		await expect(
+			interrupted.run(
+				async () => {
+					if (mode === "legacy") throw new Error("no provider reply");
+					return true;
+				},
+				() => false,
+				generation,
+				() => true,
+				() => false,
+				prepared,
+			),
+		).rejects.toThrow();
+		if (mode === "uncertain") interrupted.markUncertain();
+		if (mode === "cleanup")
+			writeFileSync(
+				join(
+					state,
+					"hobo",
+					"owner-write-guards",
+					`${createHash("sha256").update(scope).digest("hex")}.sqlite.cleanup`,
+				),
+				"",
+				{ mode: 0o600, flag: "wx" },
+			);
+		const reopened = ownerWriteGuard(scope, project);
+		expect(() => reopened.assertClear()).toThrow(/uncertain outcome/);
+		expect(() => reopened.currentPreparationSnapshot(generation)).toThrow(
+			/uncertain outcome/,
+		);
+		const another = vi.fn(async () => true);
+		await expect(
+			reopened.run(another, () => false, generation),
+		).rejects.toThrow(/uncertain outcome/);
+		expect(another).not.toHaveBeenCalled();
+	});
 	it.each(["ci", "cd"] as const)(
 		"keeps a %s sign-in through first guard creation and retires its machine key",
 		(family) => {

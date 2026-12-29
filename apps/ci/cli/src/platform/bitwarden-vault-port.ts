@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
+import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { SecretsAccessResult, SecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { z } from "zod";
@@ -150,7 +151,12 @@ export function createBitwardenVaultSecretsPort(
 		purpose: SyncPurpose = "read",
 	): Promise<T> => {
 		const write = init.method === "PUT" || init.method === "POST";
-		for (let attempt = 0; attempt < 2; attempt++) {
+		const confirming =
+			purpose === "confirm" &&
+			(init.method ?? "GET") === "GET" &&
+			path === "/sync?excludeDomains=true";
+		const attempts = confirming ? 3 : 2;
+		for (let attempt = 0; attempt < attempts; attempt++) {
 			const token = bearer ?? (await signIn());
 			const headers = new Headers(init.headers);
 			headers.set("Accept", "application/json");
@@ -161,9 +167,18 @@ export function createBitwardenVaultSecretsPort(
 				...init,
 				headers,
 			});
-			if (response.status === 401 && attempt === 0) {
-				bearer = undefined;
-				if (!write && purpose !== "confirm") continue;
+			if (
+				confirming &&
+				[502, 503, 504].includes(response.status) &&
+				attempt + 1 < attempts
+			) {
+				await response.body?.cancel().catch(() => undefined);
+				await delay(50 * (attempt + 1));
+				continue;
+			}
+			if (response.status === 401) {
+				if (bearer && constantTimeEqual(bearer, token)) bearer = undefined;
+				if (!write && purpose !== "confirm" && attempt === 0) continue;
 			}
 			if (write && response.status >= 400 && response.status < 500)
 				throw new WriteRefused(
