@@ -1,6 +1,10 @@
 import { toJsonString } from "@bufbuild/protobuf";
-import { TurboCiPlanSchema } from "./_generated/turbo_ci_pb.js";
-import { planTurboCi, runTurboCi, type TurboCiOptions } from "./turbo-ci.js";
+import { TurboCiPlanSchema } from "../src/_generated/turbo_ci_pb.js";
+import {
+	planTurboCi,
+	runTurboCi,
+	type TurboCiOptions,
+} from "../src/turbo-ci.js";
 
 const help = `Run Vercel CI-tagged Turbo tasks on this machine.
 Usage: pnpm ci:local [--cwd DIR] [--dry-run] [--affected --base REF [--head REF]] [--remote-cache]

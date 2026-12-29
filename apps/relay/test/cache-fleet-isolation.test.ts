@@ -16,16 +16,17 @@ import {
 	MemberState,
 } from "@hobo/fleet-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type {
-	CacheBackendId,
-	OpenedCacheBackend,
-} from "../src/cache-backend.js";
+import { parseCacheOffers } from "../config/cache-offers.js";
 import {
 	type CacheFleetLogLine,
 	classifyCacheFailure,
 	createCacheFleet,
-} from "../src/cache-fleet.js";
-import { parseCacheOffers } from "../src/cache-offers.js";
+} from "../core/cache-fleet.js";
+import type {
+	CacheBackendId,
+	OpenedCacheBackend,
+} from "../platform/cache-backend.js";
+import { loadCostTables } from "../platform/cache-backend.js";
 
 const TTL = 60_000;
 const SEAL = 150_000;
@@ -107,6 +108,7 @@ function world(
 	});
 	const lines: CacheFleetLogLine[] = [];
 	const fleet = createCacheFleet({
+		loadCostTables,
 		backends: members,
 		environment: "test",
 		offers: parseCacheOffers(offersJson),

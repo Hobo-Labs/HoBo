@@ -5,7 +5,7 @@ while waiting for an owner. [Prepared store writes](../core/secret-stores.ts)
 distinguish an already completed operation from one that needs a write lock.
 Both are in-process contracts.
 
-The [CLI models](hobo_ci.proto) describe provider connection records.
+The [CLI models](../cli/data-models/) describe provider connection records.
 The [Station models](../platform/data-models/) describe runner configuration.
 
 [RelayConfigService](config_service.proto) describes the config service

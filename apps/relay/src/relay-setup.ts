@@ -18,8 +18,8 @@ import {
 	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import type { z } from "zod";
-import { RELAY_DERIVED_KEYS } from "./relay-derived-keys.js";
-import { RELAY_RUNTIME_CONFIG_SETTINGS } from "./relay-runtime-config-schema.js";
+import { RELAY_DERIVED_KEYS } from "../config/relay-derived-keys.js";
+import { RELAY_RUNTIME_CONFIG_SETTINGS } from "../config/relay-runtime-config-schema.js";
 
 const CURATED: readonly RelaySetupEntry[] = [
 	{

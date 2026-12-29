@@ -10,26 +10,26 @@
 	},
 	"exports": {
 		".": {
-			"types": "./dist/index.d.ts",
-			"default": "./dist/index.js"
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
 		},
 		"./preflight": {
-			"types": "./dist/preflight.d.ts",
-			"default": "./dist/preflight.js"
+			"types": "./dist/src/preflight.d.ts",
+			"default": "./dist/src/preflight.js"
 		},
 		"./turbo-ci": {
-			"types": "./dist/turbo-ci.d.ts",
-			"default": "./dist/turbo-ci.js"
+			"types": "./dist/src/turbo-ci.d.ts",
+			"default": "./dist/src/turbo-ci.js"
 		},
 		"./ship": {
-			"types": "./dist/ship/index.d.ts",
-			"default": "./dist/ship/index.js"
+			"types": "./dist/src/ship/index.d.ts",
+			"default": "./dist/src/ship/index.js"
 		},
-		"./deploy/connections": "./deploy/connections.ts"
+		"./deploy/connections": "./platform/connections.ts"
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.17.0",
-		"@hobo/ci": "workspace:*",
+		"@hobo/ci-cli": "workspace:*",
 		"@hobo/ci-core": "workspace:*",
 		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/core": "workspace:*",
@@ -79,7 +79,7 @@
 		"build:generate-local": "node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts",
 		"build": "pnpm run build:generate-local && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts && tsrs -p tsconfig.json",
 		"build:verify-generated": "pnpm run build:generate-local && node --import ../../scripts/lib/ts-loader.mts scripts/generate-assets.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-proxy-bundle.mts --check && node --import ../../scripts/lib/ts-loader.mts scripts/generate-offers.mts --check",
-		"ci:local": "node dist/turbo-ci-cli.js",
+		"ci:local": "node dist/cli/turbo-ci-cli.js",
 		"typecheck": "pnpm run build:generate-local && tsrs --noEmit -p tsconfig.check.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"test": "pnpm run build:verify-generated && vitest run",

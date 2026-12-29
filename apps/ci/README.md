@@ -1,9 +1,9 @@
 # `@hobo/ci`
 
-The CI app owns the relay and preparation lifecycle. The [CLI project](cli/README.md) supplies provider bindings.
-The typecheck builds both projects before checking the lifecycle and contract tests. The release bundle carries both `dist` and `cli/dist`. Recovery tools import the compiled CLI from `cli/dist`. The source Bindle reads its configuration from [config/relay.ts](config/relay.ts).
+The CI app owns the relay and preparation lifecycle. The [CLI workspace](cli/README.md) supplies provider bindings.
+Recovery tools import the compiled CLI from `cli/dist`. The source Bindle reads its configuration from [config/relay.ts](config/relay.ts).
 
-- **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/project`): what CI
+- **A Bindle** (`src/bindle.ts`, exported as `@hobo/ci/bindle`): what CI
   deploys, the hosted CI relay (an HTTP entry, four private queues, a repair
   schedule, a cache it may lose, a read-only config service). It names no
   provider.
@@ -28,7 +28,7 @@ credentials live in the secret store the config service reads.
 | `RELAY_REPAIR_SCHEDULE` | Puts a repair tick on the repair queue every 15 minutes. |
 | `relayCache` | What the cache needs: Redis command semantics with per-key expiry, atomic increments and create-if-absent. A store reached over TCP serves the same port as a REST one. |
 | `relayConfigService` | One revisioned config document and a set of secrets, read with the workload identity, never written by the relay, cached for at most a minute. |
-| `relayConfig` | The base settings. `@hobo/ci/bindle` adds the GitHub fields used by the hosted relay. `env` fields may be set with `hobo ci deploy --set`; `secret` fields are held by the config service. |
+| `relayConfig` | The base settings. `@hobo/ci-cli/bindle` adds the GitHub fields used by the hosted relay. `env` fields may be set with `hobo ci deploy --set`; `secret` fields are held by the config service. |
 | `RELAY_CONTINUITY` | Every stateful resource is `rebuildable`: GitHub is the source of truth, so nothing is copied. A lost cache is rebuilt by name, the schedule refills the repair queue, webhook and queued-job repair recover lost deliveries and steps from GitHub, and `hobo ci up` rebuilds what the config service holds. Usage queued for the plan host is the exception: only the queue holds it, so a lost `hobo-ci-plan-usage` message is not billed. |
 
 ## `hobo ci up` connects GitHub first
@@ -322,7 +322,7 @@ match the active TLS configuration.
 
 ## Test fixtures
 
-`@hobo/ci/testing/onepassword-service-account` exports `ONE_PASSWORD_TEST_TOKEN`, a synthetic 1Password service-account token whose fields are fixture values on `example.invalid`; it authenticates nothing. `cli/test/support/onepassword-service-account.ts` re-exports it for the CLI and CD tests that still import it by relative path.
+`@hobo/ci-cli/testing/onepassword-service-account` exports `ONE_PASSWORD_TEST_TOKEN`, a synthetic 1Password service-account token whose fields are fixture values on `example.invalid`; it authenticates nothing. `cli/test/support/onepassword-service-account.ts` re-exports it for the CLI and CD tests that still import it by relative path.
 
 ## Architecture rules (AGENTS.md)
 

@@ -4,12 +4,13 @@ import {
 	createRedisEphemeralState,
 } from "@hobo/data-kv";
 import { describe, expect, it, vi } from "vitest";
+import { parseCacheOffers } from "../config/cache-offers.js";
+import { createCacheFleet } from "../core/cache-fleet.js";
 import type {
 	CacheBackendId,
 	OpenedCacheBackend,
-} from "../src/cache-backend.js";
-import { createCacheFleet } from "../src/cache-fleet.js";
-import { parseCacheOffers } from "../src/cache-offers.js";
+} from "../platform/cache-backend.js";
+import { loadCostTables } from "../platform/cache-backend.js";
 
 function member(id: CacheBackendId, close: () => Promise<void>) {
 	return {
@@ -29,6 +30,7 @@ describe("the cache fleet's port", () => {
 		});
 		let now = 1_700_000_000_000;
 		const fleet = createCacheFleet({
+			loadCostTables,
 			backends: [valkey, redis],
 			environment: "test",
 			offers: parseCacheOffers(undefined),

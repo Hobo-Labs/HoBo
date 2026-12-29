@@ -1,12 +1,12 @@
 import { type JsonWebKeySet, verifyJwt } from "@hobo/fleet-core/keys";
 import { z } from "zod";
+import { RELAY_RUNTIME_CONFIG_KEYS } from "../config/relay-runtime-config-schema.js";
+import { parseRelayRuntimeConfig } from "../src/preflight.js";
 import {
 	type BitwardenBinding,
 	bitwardenAudience,
 	parseBitwardenBinding,
 } from "./bitwarden-binding.js";
-import { parseRelayRuntimeConfig } from "./preflight.js";
-import { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
 
 const headers = { "Cache-Control": "private, no-store", Vary: "Authorization" };
 const refuse = (status: number) => new Response(null, { status, headers });

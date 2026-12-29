@@ -1,19 +1,19 @@
-export { createBitwardenProjection } from "./bitwarden-projection.js";
+export { createBitwardenProjection } from "../platform/bitwarden-projection.js";
 export {
 	infisicalRelayConfigSource,
 	parseBundledStoreCoordinates,
 	type RelayConfigGaps,
-} from "./relay-runtime-config.js";
-export {
-	acceptRelaySetupValue,
-	createInfisicalRelaySetupWriter,
-	RELAY_SETUP_ENTRIES,
-	restorePem,
-} from "./relay-setup.js";
+} from "../platform/relay-runtime-config.js";
 export {
 	composeStatelessRelay,
 	relayConfigurationGaps,
 	type StatelessRelay,
 	type StatelessRelayOptions,
 	type StatelessRelayReadiness,
-} from "./stateless-composition.js";
+} from "../platform/stateless-composition.js";
+export {
+	acceptRelaySetupValue,
+	createInfisicalRelaySetupWriter,
+	RELAY_SETUP_ENTRIES,
+	restorePem,
+} from "./relay-setup.js";

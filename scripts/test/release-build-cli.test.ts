@@ -167,6 +167,22 @@ describe("cliBundlePlan", () => {
 		).toEqual([["dist/_generated-assets/assets.js"]]);
 	});
 
+	it("preserves the src directory for Relay's project-root build", () => {
+		const plan = cliBundlePlan(
+			dryRun([
+				{ package: "@hobo/cli", directory: "apps/cli" },
+				{
+					package: "@hobo/relay",
+					directory: "apps/relay",
+					outputs: ["dist/**", "src/_generated-assets/relay-assets.ts"],
+				},
+			]),
+		);
+		expect(
+			plan.find((entry) => entry.package === "@hobo/relay")?.compiledSources,
+		).toEqual(["dist/src/_generated-assets/relay-assets.js"]);
+	});
+
 	it("refuses an output that dist/ cannot carry", () => {
 		for (const outputs of [
 			["src/generated.ts"],

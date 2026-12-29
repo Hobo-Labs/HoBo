@@ -11,12 +11,12 @@ import {
 	vi,
 } from "vitest";
 import { z } from "zod";
+import * as runtimeConfig from "../platform/relay-runtime-config.js";
+import * as composition from "../platform/stateless-composition.js";
 import { http, registerQueueConsumer, retryQueueWakeup } from "../src/entry.js";
 import * as forwarding from "../src/queue-forwarding.js";
 import { QueueHandoffError } from "../src/queue-forwarding.js";
 import type { RelayQueueSend } from "../src/relay-queue.js";
-import * as runtimeConfig from "../src/relay-runtime-config.js";
-import * as composition from "../src/stateless-composition.js";
 import { createRelayTenantPlan } from "../src/tenant-plan.js";
 
 let refreshFailed: ((error: Error) => void) | undefined;

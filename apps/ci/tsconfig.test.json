@@ -1,5 +1,5 @@
 {
 	"extends": "./tsconfig.json",
 	"compilerOptions": { "noEmit": true },
-	"include": ["test", "cli/test/contracts"]
+	"include": ["src", "core", "config", "test"]
 }

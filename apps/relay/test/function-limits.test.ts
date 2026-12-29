@@ -5,7 +5,7 @@ import {
 	mcpWaitCeilingMs,
 	RELAY_FUNCTION_MAX_DURATION_SECONDS,
 	STRANDED_SWEEP_HANDOFF_TIMEOUT_MS,
-} from "../src/function-limits.js";
+} from "../config/function-limits.js";
 
 const deployment = z
 	.object({

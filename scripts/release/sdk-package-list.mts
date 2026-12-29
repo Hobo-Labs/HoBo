@@ -50,7 +50,7 @@ export const SDK_PACKAGES = [
 	"@hobo/data-node-sqlite",
 	"@hobo/cli",
 	"@hobo/commands",
-	"@hobo/ci",
+	"@hobo/ci-cli",
 	"@hobo/cd",
 	"@hobo/cd-core",
 	"@hobo/cd-source-adapters",

@@ -5,17 +5,17 @@ import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import { createSecretlessStackSecrets } from "@hobo/iac-alchemy/environments";
 import { createAlchemyTestHarness } from "@hobo/iac-alchemy/test-harness";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { createRelayVercelClient } from "../deploy/alchemy-client.js";
+import { createRelayVercelClient } from "../platform/alchemy-client.js";
 import {
 	RELAY_STACK,
 	relayAlchemyProgram,
 	relayAlchemyProviders,
 	relayTargetForStage,
-} from "../deploy/alchemy-stack.js";
+} from "../platform/alchemy-stack.js";
 import {
 	loadRelayOwnerCredentials,
 	type RelayOwnerStoreOpener,
-} from "../deploy/owner-credentials.js";
+} from "../platform/owner-credentials.js";
 import type { PinnedGitSource } from "../src/ship/index.js";
 
 const COMMIT = "a".repeat(40);

@@ -20,8 +20,21 @@ import {
 	QueueClient,
 	type RetryHandler,
 } from "@vercel/queue";
-import { ProjectionError } from "./bitwarden-runtime.js";
-import { STRANDED_SWEEP_HANDOFF_TIMEOUT_MS } from "./function-limits.js";
+import { STRANDED_SWEEP_HANDOFF_TIMEOUT_MS } from "../config/function-limits.js";
+import { ProjectionError } from "../platform/bitwarden-runtime.js";
+import {
+	createRelayRuntimeConfigLoader,
+	type RelayConfigGaps,
+	type RelayConfigSource,
+	type RelayRuntimeConfig,
+	RelayRuntimeConfigError,
+	type RelayRuntimeConfigLoader,
+	relayConfigSourceFromEnv,
+} from "../platform/relay-runtime-config.js";
+import {
+	composeStatelessRelay,
+	type StatelessRelay,
+} from "../platform/stateless-composition.js";
 import {
 	forwardQueueHandoff,
 	QueueHandoffError,
@@ -34,21 +47,8 @@ import {
 	type RelayQueueMessage,
 	type RelayQueueSend,
 } from "./relay-queue.js";
-import {
-	createRelayRuntimeConfigLoader,
-	type RelayConfigGaps,
-	type RelayConfigSource,
-	type RelayRuntimeConfig,
-	RelayRuntimeConfigError,
-	type RelayRuntimeConfigLoader,
-	relayConfigSourceFromEnv,
-} from "./relay-runtime-config.js";
 import { createInfisicalRelaySetupWriter } from "./relay-setup.js";
 import { streamsBody } from "./relay-streams.js";
-import {
-	composeStatelessRelay,
-	type StatelessRelay,
-} from "./stateless-composition.js";
 import { keepPlanUsage } from "./tenant-plan.js";
 
 const queue = new QueueClient();

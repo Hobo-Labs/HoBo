@@ -7,11 +7,7 @@ import {
 	type ParsedInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { getVercelOidcToken } from "@vercel/oidc";
-import {
-	type BitwardenBinding,
-	parseBitwardenBinding,
-} from "./bitwarden-binding.js";
-import { bitwardenSource, type WorkloadJwt } from "./bitwarden-runtime.js";
+import { RELAY_RUNTIME_CONFIG_KEYS } from "../config/relay-runtime-config-schema.js";
 import {
 	BUNDLED_STORE_BINDING_FILE,
 	type BundledStoreCoordinates,
@@ -19,8 +15,12 @@ import {
 	parseRelayRuntimeConfig,
 	type RelayRuntimeConfig,
 	RelayRuntimeConfigError,
-} from "./preflight.js";
-import { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
+} from "../src/preflight.js";
+import {
+	type BitwardenBinding,
+	parseBitwardenBinding,
+} from "./bitwarden-binding.js";
+import { bitwardenSource, type WorkloadJwt } from "./bitwarden-runtime.js";
 
 export {
 	type BundledStoreCoordinates,
@@ -29,7 +29,7 @@ export {
 	type RelayConfigGaps,
 	type RelayRuntimeConfig,
 	RelayRuntimeConfigError,
-} from "./preflight.js";
+} from "../src/preflight.js";
 export type RelayConfigSource = Readonly<{
 	kind: "infisical" | "env" | "bitwarden-oidc";
 	read(): Promise<Readonly<Record<string, string>>>;
@@ -70,7 +70,9 @@ export function infisicalRelayConfigSource(
 export const vercelOidcJwtSource: JwtSource = () => getVercelOidcToken();
 
 export const BUNDLED_STORE_BINDING_URL = new URL(
-	`../${BUNDLED_STORE_BINDING_FILE}`,
+	import.meta.url.endsWith(".ts")
+		? `../${BUNDLED_STORE_BINDING_FILE}`
+		: `../../${BUNDLED_STORE_BINDING_FILE}`,
 	import.meta.url,
 );
 
