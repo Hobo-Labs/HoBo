@@ -321,6 +321,8 @@ Repo-local skills keep Codex-valid `SKILL.md` frontmatter and store Open Knowled
 ## Repo-local optimizexp skill
 
 The repo-local **optimizexp** skill reviews real UX, DX, and AX behavior, implements improvements, and verifies them with relevant evidence. It follows the external storage rule for planning and design documents.
+`pnpm run optimizexp:check` looks for feature folders only in project directories,
+so a file beside them, such as `packages/AGENTS.md`, is ignored.
 
 ## Parallel work rule
 
