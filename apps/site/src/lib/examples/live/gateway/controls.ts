@@ -1,4 +1,5 @@
 import {
+	COST_SOURCE,
 	modelId,
 	nativeModels,
 	type Offer,
@@ -111,16 +112,30 @@ export function gatewayControls(
 			policy = rule.dataset.gatewayRule ?? "quality";
 			change();
 		};
+	const sonnet = "anthropic/claude-sonnet-5.5";
+	const mini = "openai/gpt-4.1-mini";
+	const livePair = () =>
+		offers.some((m) => m.tag === "vercel" && m.id === sonnet) &&
+		offers.some((m) => m.tag === "openrouter" && m.id === mini);
+	const selectedPair = () =>
+		primary === "vercel" &&
+		selected.vercel === sonnet &&
+		selected.openrouter === mini;
 	const comparingSonnet = () =>
-		primary === "anthropic" &&
-		selected.anthropic === "claude-sonnet-5-5" &&
-		selected.openai === "gpt-4.1-mini" &&
+		(selectedPair() ||
+			(primary === "anthropic" &&
+				selected.anthropic === "claude-sonnet-5-5" &&
+				selected.openai === "gpt-4.1-mini")) &&
 		policy === "quality" &&
 		limit.valueAsNumber === 0.05;
 	demo.onclick = () => {
-		if (connected() || Object.keys(endpoints).length) return;
+		if (pending || connected() || Object.keys(endpoints).length) return;
 		const raise = comparingSonnet();
-		primary = "anthropic";
+		primary = livePair() ? "vercel" : "anthropic";
+		if (primary === "vercel") {
+			selected.vercel = sonnet;
+			selected.openrouter = mini;
+		}
 		selected.anthropic = "claude-sonnet-5-5";
 		selected.openai = "gpt-4.1-mini";
 		policy = "quality";
@@ -156,7 +171,13 @@ export function gatewayControls(
 	): RequestPolicy {
 		const routes = [
 			preferred(primary),
-			...providers.filter((p) => p.tag !== primary),
+			...providers
+				.filter((p) => p.tag !== primary)
+				.sort((a, b) =>
+					selectedPair()
+						? Number(b.tag === "openrouter") - Number(a.tag === "openrouter")
+						: 0,
+				),
 		]
 			.filter((p) => rule !== "only" || p.tag === primary)
 			.filter((p) => !connected() || hasKey(p.tag))
@@ -248,9 +269,12 @@ export function gatewayControls(
 	function render(plan?: Plan, error?: string) {
 		const winner = result?.tag ?? plan?.chosen?.tag;
 		const catalog = available();
+		demo.disabled = !!pending;
 		demo.textContent = comparingSonnet()
 			? "Compare with a 0.2¢ limit"
-			: "Try a 0.05¢ limit with Sonnet first";
+			: livePair()
+				? "Try live prices at 0.05¢"
+				: "Try published rates at 0.05¢";
 		demo.hidden = connected() || !!Object.keys(endpoints).length || !!result;
 		for (const rule of rules) press(rule, rule.dataset.gatewayRule === policy);
 		for (const [i, provider] of providers.entries()) {
@@ -305,6 +329,32 @@ export function gatewayControls(
 										: "Ready";
 		}
 		const chosen = plan?.chosen;
+		const source = guideElement<HTMLAnchorElement>(story, "[data-rate-source]");
+		const rates = get("[data-token-rates]");
+		const offer =
+			!result && (chosen ?? plan?.prices.find((p) => p.tag === primary));
+		source.textContent = "";
+		source.removeAttribute("href");
+		rates.textContent = "";
+		if (offer) {
+			const { tag, input, output } = offer;
+			const provider = preferred(tag);
+			if (endpoints[tag]) source.textContent = "Custom rates";
+			else if (tag === "openai" || tag === "anthropic") {
+				const published = COST_SOURCE[tag];
+				source.href = published.sourceUrl;
+				source.textContent =
+					provider.name + " rates · " + published.transcribedOn;
+			} else {
+				source.href = provider.endpoint.replace("/chat/completions", "/models");
+				source.textContent =
+					provider.name +
+					" catalog · " +
+					new Date(fetched).toLocaleTimeString();
+			}
+			rates.textContent =
+				" · $" + input + " input / $" + output + " output per 1M tokens";
+		}
 		const impact = get("[data-model-impact]");
 		const cap = dailyLimit(limit.valueAsNumber);
 		const first = plan?.prices.find((route) => route.tag === primary);
