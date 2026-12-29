@@ -52,7 +52,11 @@ export function report(
 	const join = key === "tag" ? ",json_each(tags) item" : "";
 	const rows = db
 		.prepare(`SELECT ${expression} bucket,count(*) request_count,sum(prompt) input_tokens,sum(completion) output_tokens,
-		coalesce(sum(cost),0)/1000000.0 total_cost,sum(cost IS NULL) unpriced_count,sum(finish='error') error_count,
+		coalesce(sum(cost),0)/1000000.0 total_cost,
+		sum(CASE WHEN cost_basis='estimated' THEN cost ELSE 0 END)/1000000.0 estimated_cost,
+		sum(CASE WHEN cost_basis='reported' THEN cost ELSE 0 END)/1000000.0 reported_cost,
+		sum(CASE WHEN cost_basis IS NULL THEN coalesce(cost,0) ELSE 0 END)/1000000.0 unclassified_cost,
+		sum(cost IS NULL) unpriced_count,sum(finish='error') error_count,
 		avg(latency) avg_latency_ms FROM generations ${join} WHERE ${clauses.join(" AND ")} GROUP BY bucket ORDER BY bucket`)
 		.all(...args);
 	return Response.json({

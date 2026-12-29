@@ -135,6 +135,9 @@ export function meter(db: Ledger, account: Account) {
 		let actual = requested;
 		const totals: JsonObject = Object.create(null);
 		let charge: number | undefined;
+		let reported = false;
+		let cached = 0;
+		let written = 0;
 		let reason = "stop";
 		const chat = path === "/v1/chat/completions";
 		function observe(data: JsonObject) {
@@ -150,8 +153,13 @@ export function meter(db: Ledger, account: Account) {
 					? value.tokens
 					: {};
 			Object.assign(totals, usage);
-			if (path === "/run" && isJsonNumber(value.costCents))
+			if (path === "/run" && isJsonNumber(value.costCents)) {
 				charge = micros(value.costCents);
+				reported = value.estimated === false;
+				if (isJsonNumber(value.cacheReadTokens)) cached = value.cacheReadTokens;
+				if (isJsonNumber(value.cacheWriteTokens))
+					written = value.cacheWriteTokens;
+			}
 			if (isJsonString(value.tag) && isJsonString(value.model))
 				actual = value.tag + "/" + value.model;
 			const first = isJsonArray(data.choices) ? data.choices[0] : undefined;
@@ -180,6 +188,14 @@ export function meter(db: Ledger, account: Account) {
 				tokens?.input,
 				tokens?.output,
 				latency,
+				{
+					basis: reported ? "reported" : "estimated",
+					cached: path === "/run" ? cached : (tokens?.cacheRead ?? 0),
+					written:
+						path === "/run"
+							? written
+							: (tokens?.write5m ?? 0) + (tokens?.write1h ?? 0),
+				},
 			);
 		}
 		if (

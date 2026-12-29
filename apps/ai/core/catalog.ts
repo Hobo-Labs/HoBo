@@ -87,6 +87,19 @@ export type Policy = { routes: Selection[] };
 export type Question = { prompt: string; preference: "economy" | "quality" };
 export type RequestPolicy = Question & { cents: number; policy?: Policy };
 export type Endpoints = Record<string, { url: string; model: Offer }>;
+export const COST_SOURCE = {
+	anthropic: {
+		sourceUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
+		transcribedOn: "2026-12-29",
+		readBy: "agent",
+	},
+	openai: {
+		sourceUrl: "https://developers.openai.com/api/docs/pricing",
+		transcribedOn: "2026-12-29",
+		readBy: "agent",
+	},
+} as const;
+
 export const nativeModels: Offer[] = [
 	{
 		tag: "anthropic",

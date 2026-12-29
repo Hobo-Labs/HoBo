@@ -142,7 +142,7 @@ out of these fields. Prompts, completions and credentials are excluded.
 The [catalog](core/catalog.ts) uses standard USD text rates per million tokens
 from [OpenAI](https://developers.openai.com/api/docs/pricing) and
 [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing),
-checked December 28, 2026. Check those sources before changing the rates.
+checked December 29, 2026. Check those sources before changing the rates.
 The models API converts them to dollars per token. OpenRouter and Vercel
 supply live catalog rates for budgeted questions. A reported cost on their
 receipt takes precedence over a token estimate.
@@ -164,3 +164,7 @@ These estimates cover standard text generation. Provider-hosted tools,
 nonstandard service tiers, multimodal charges, taxes, negotiated discounts
 and account credits can change the invoice. Use the provider's statement
 for reconciliation. The ledger reports unpriced generations separately.
+The generation API identifies the cost basis. Only a provider-reported
+receipt populates `upstream_inference_cost`. Reports split `total_cost` into
+`estimated_cost`, `reported_cost` and `unclassified_cost` for older records.
+Team spending limits use these estimates for routing. They never bill a card.

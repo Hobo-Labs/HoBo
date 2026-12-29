@@ -75,6 +75,8 @@ it("reserves spend across connections, persists usage and isolates teams", async
 			expect(generation.data).toMatchObject({
 				model: id,
 				total_cost: 0.000012,
+				cost_basis: "estimated",
+				upstream_inference_cost: null,
 				native_tokens_prompt: 10,
 				native_tokens_completion: 5,
 			});
@@ -91,6 +93,8 @@ it("reserves spend across connections, persists usage and isolates teams", async
 				results: [
 					{
 						tag: "support",
+						estimated_cost: 0.000012,
+						reported_cost: 0,
 						request_count: 1,
 						input_tokens: 10,
 						output_tokens: 5,
@@ -271,9 +275,17 @@ it("reserves and settles exactly 51 microdollars for 0.0051 cents", async () => 
 			"/run",
 			{ cents: 0.0051 },
 			[id],
-			async () => Response.json({ costCents: 0.0051 }),
+			async () => Response.json({ costCents: 0.0051, estimated: false }),
 		);
 		expect(response.status).toBe(200);
+		const key = response.headers.get("x-generation-id");
+		expect(
+			await db
+				.read(account, new URL("http://localhost/v1/generation?id=" + key))
+				?.json(),
+		).toMatchObject({
+			data: { cost_basis: "reported", upstream_inference_cost: 0.000051 },
+		});
 		expect(
 			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
 		).toMatchObject({ total_used: "0.000051", reserved: "0.000000" });
@@ -298,6 +310,18 @@ it("settles streamed Claude cache usage with the final output count", async () =
 				),
 		);
 		await response.text();
+		const key = response.headers.get("x-generation-id");
+		expect(
+			await db
+				.read(account, new URL("http://localhost/v1/generation?id=" + key))
+				?.json(),
+		).toMatchObject({
+			data: {
+				cost_basis: "estimated",
+				native_tokens_cached: 1000,
+				native_tokens_prompt: 1100,
+			},
+		});
 		expect(
 			await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
 		).toMatchObject({ total_used: "0.000500", reserved: "0.000000" });

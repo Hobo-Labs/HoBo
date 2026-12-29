@@ -3,7 +3,7 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { parseJsonObject } from "@hobo/core/json";
 import { isJsonArray, isJsonNumber, isJsonString } from "@hobo/core/json-value";
 import type { Settings } from "../config/index.js";
-import type { TokenRates } from "../core/catalog.js";
+import { COST_SOURCE, type TokenRates } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
 import { priceQuestion, runGateway } from "../core/index.js";
 import { modelId } from "../core/model-route.js";
@@ -111,6 +111,10 @@ function teamGateway(
 				const pricing = offer
 					? {
 							...perToken(offer),
+							source:
+								offer.tag === "openai" || offer.tag === "anthropic"
+									? COST_SOURCE[offer.tag]
+									: undefined,
 							long_context: offer.longContext
 								? {
 										above_input_tokens: offer.longContext.above,

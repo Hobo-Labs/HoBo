@@ -9,6 +9,12 @@ import type { Account } from "../config/accounts.js";
 import { chatError } from "../core/chat-wire.js";
 import { report } from "./report.js";
 
+type CostDetail = {
+	basis: "estimated" | "reported";
+	cached: number;
+	written: number;
+};
+
 const dollars = (value: number) => (value / 1e6).toFixed(6);
 export function ledger(path: string) {
 	const db = openSqlite(path, { timeout: 5000 });
@@ -19,6 +25,19 @@ export function ledger(path: string) {
 		latency INTEGER DEFAULT 0,duration INTEGER DEFAULT 0,finish TEXT DEFAULT 'pending'
 	);
 	CREATE INDEX IF NOT EXISTS generations_by_team ON generations(team,started);`);
+	db.exec("BEGIN IMMEDIATE");
+	try {
+		const columns = db.prepare("PRAGMA table_info(generations)").all();
+		if (!columns.some((column) => column.name === "cost_basis"))
+			db.exec(
+				"ALTER TABLE generations ADD COLUMN cost_basis TEXT; ALTER TABLE generations ADD COLUMN cached INTEGER; ALTER TABLE generations ADD COLUMN written INTEGER;",
+			);
+		db.exec("COMMIT");
+	} catch (error) {
+		db.exec("ROLLBACK");
+		db.close();
+		throw error;
+	}
 	function totals(account: Account, now: number) {
 		const date = new Date(now);
 		const row = db
@@ -81,9 +100,10 @@ export function ledger(path: string) {
 			input = 0,
 			output = 0,
 			latency = Date.now() - started,
+			detail?: CostDetail,
 		) => {
 			db.prepare(`UPDATE generations SET model=?,provider=?,finish=?,cost=?,reserved=CASE WHEN ? IS NULL THEN reserved ELSE 0 END,
-				prompt=?,completion=?,duration=?,latency=? WHERE id=? AND finish='pending'`).run(
+				prompt=?,completion=?,duration=?,latency=?,cost_basis=?,cached=?,written=? WHERE id=? AND finish='pending'`).run(
 				actual,
 				actual.split("/")[0] ?? "",
 				reason,
@@ -93,6 +113,9 @@ export function ledger(path: string) {
 				output,
 				Date.now() - started,
 				latency,
+				cost === null ? null : (detail?.basis ?? null),
+				detail?.cached ?? null,
+				detail?.written ?? null,
 				id,
 			);
 		};
@@ -144,12 +167,14 @@ export function ledger(path: string) {
 		});
 		return Response.json({
 			data: Object.assign(Object.create(null), data, {
-				upstream_inference_cost: cost,
+				cost_basis:
+					row.cost_basis ?? (row.cost === null ? "unknown" : "unclassified"),
+				upstream_inference_cost: row.cost_basis === "reported" ? cost : null,
 				usage: cost,
 				is_byok: true,
 				native_tokens_reasoning: 0,
-				native_tokens_cached: 0,
-				native_tokens_cache_creation: 0,
+				native_tokens_cached: row.cached ?? null,
+				native_tokens_cache_creation: row.written ?? null,
 				billable_web_search_calls: 0,
 			}),
 		});

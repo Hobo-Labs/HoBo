@@ -45,7 +45,15 @@ function usageCost(usage: JsonObject, route: Route) {
 		throw new Error(
 			"Usage exceeded the estimate. Check your provider’s billing.",
 		);
-	return { costCents, estimated, tokens };
+	return {
+		costCents,
+		estimated,
+		tokens,
+		cacheReadTokens: measured?.cacheRead,
+		cacheWriteTokens: measured
+			? (measured.write5m ?? 0) + (measured.write1h ?? 0)
+			: undefined,
+	};
 }
 function receipt(data: JsonObject, route: Route) {
 	const { model, choices, usage, content, stop_reason } = data;
