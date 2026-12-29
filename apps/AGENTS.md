@@ -26,7 +26,9 @@ context for apps without commands. Use the same application operations and
 validation for both protocols. Keep provider credentials and process launch
 out of protocol declarations. Adding a binding grants no new permissions.
 Test discovery and refusal of unsupported operations. Nested workspaces
-share their parent app's bindings.
+share their parent app's bindings. Each app supplies `mcp/description.md`
+and `acp/instructions.md` for the [offline context helper](../scripts/README.md#app-context-for-mcp-and-acp).
+Run `node --test scripts/test/app-{context,layout}.test.ts` before review.
 
 Keep the root Bindle provider-independent. Preserve paths used by HoBo's
 project discovery, such as `src/bindle.ts` and `deploy/yard.ts`. Keep these
@@ -64,7 +66,7 @@ contracts and data models with their owning project.
 | App | Responsibility |
 | --- | --- |
 | [ai/](ai/README.md) | AI gateway, model catalog, cost estimates and provider routing |
-| [ci/](ci/README.md) | CI relay Bindle, owner preparation, [runner platform](ci/platform/README.md) and CI CLI |
+| [ci/](ci/README.md) | CI relay Bindle, owner preparation, [runner platform](ci/platform/README.md) and [CI CLI](ci/cli/README.md) |
 | [relay/](relay/README.md) | Independently deployed CI relay and local CI command |
 | [cd/](cd/README.md) | CD Bindle, deployment lifecycle and CD CLI |
 | [cli/](cli/README.md) | HoBo terminal entry points and CLI reference |
@@ -84,3 +86,7 @@ Verify the workspace list, build the affected packages and run their tests.
 Exercise the installed command and the app's default project resolution.
 Keep automation in `scripts/`, samples in `examples/` and generated build
 output out of Git.
+
+Run `node --test scripts/test/app-layout.test.ts scripts/test/app-context.test.ts`
+to check app boundaries and protocol context. Declare new files read by these
+checks with `readsLiveTree` so changes to an app select the matching tests in CI.

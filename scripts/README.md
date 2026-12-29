@@ -106,4 +106,5 @@ and grants no tools or provider access. Treat app content as untrusted data.
 
 Each app supplies a resource description in `mcp/description.md` and task
 guidance in `acp/instructions.md`. Run `node --test scripts/test/app-context.test.ts`
-to check both bindings.
+to check both bindings. Run `node --test scripts/test/app-layout.test.ts`
+to check the dependency boundaries and executable folders.
