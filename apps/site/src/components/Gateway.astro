@@ -35,9 +35,16 @@ import "../styles/example-gateway.css";
 	<div data-paid class="gateway-compare">
 		<fieldset class="gateway-rules" aria-label="Routing rule">
 			<button type="button" data-gateway-rule="quality" aria-pressed="true">Prefer my pick</button>
+			<button type="button" data-gateway-rule="auto" aria-pressed="false">Auto by task</button>
 			<button type="button" data-gateway-rule="economy" aria-pressed="false">Lowest price</button>
 			<button type="button" data-gateway-rule="only" aria-pressed="false">No fallback</button>
 		</fieldset>
+		<div data-task-examples hidden>
+			<strong>Try a task</strong>
+			<button type="button" data-task-sample="fact">Fact · 0.2¢</button>
+			<button type="button" data-task-sample="code">Code · 0.2¢</button>
+			<button type="button" data-task-sample="proof">Proof · 3¢</button>
+		</div>
 		<button type="button" data-budget-demo>Try a 0.05¢ limit with Sonnet first</button>
 	</div>
 </div>
@@ -79,6 +86,7 @@ import "../styles/example-gateway.css";
 	<strong data-model-winner>Checking prices…</strong>
 	<p data-model-why>Click a provider to choose a model and add a key.</p>
 	<p data-model-impact></p>
+	<div data-task-summary hidden></div>
 	<p data-rate-note><a data-rate-source href={COST_SOURCE.anthropic.sourceUrl} target="_blank" rel="noreferrer">Anthropic rates</a><span data-token-rates></span></p>
 </div>
 <Setting>

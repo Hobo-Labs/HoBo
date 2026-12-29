@@ -95,3 +95,39 @@ it("routes the same question by budget before contacting either provider", async
 		openai.endpoint,
 	]);
 });
+
+it("auto compares task cost across models on one connected provider", async () => {
+	const requests: Request[] = [];
+	const send: typeof fetch = async (url, init) => {
+		requests.push(new Request(url, init));
+		return Response.json({
+			model: "gpt-4.1-mini",
+			choices: [{ message: { content: "done" } }],
+			usage: { prompt_tokens: 20, completion_tokens: 12 },
+		});
+	};
+	const input = {
+		prompt: "Implement a TypeScript function that sorts dates.",
+		preference: "auto",
+		keys: { openai: "example" },
+		cents: 0.2,
+		policy: {
+			routes: ["gpt-4.1-nano", "gpt-4.1-mini"].map((id) => ({
+				tag: "openai",
+				id,
+			})),
+		},
+	};
+	await expect(runWorkload("gateway", input, send)).resolves.toMatchObject({
+		model: "gpt-4.1-mini",
+		task: { tier: "standard", category: "code" },
+	});
+	await expect(
+		runWorkload(
+			"gateway",
+			{ ...input, prompt: "Prove linearizability of this consensus protocol." },
+			send,
+		),
+	).rejects.toThrow("No model meets");
+	expect(requests).toHaveLength(1);
+});
