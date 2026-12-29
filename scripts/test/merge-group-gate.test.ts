@@ -1646,7 +1646,7 @@ describe("merge-group S0 gate set scope", () => {
 		assert.ok(
 			calls.some((call) =>
 				call.includes(
-					"build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated",
+					"build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --filter @hobo/ci-cli --verify-generated",
 				),
 			),
 		);
@@ -1661,7 +1661,7 @@ describe("merge-group S0 gate set scope", () => {
 	});
 
 	const turboPluginBuild =
-		"pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills";
+		"pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills --filter=@hobo/ci-cli...";
 
 	function assertPluginSequence(calls: readonly string[]): void {
 		const build = calls.indexOf(turboPluginBuild);
