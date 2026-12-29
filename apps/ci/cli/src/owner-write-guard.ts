@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import {
 	closeSync,
 	constants,
@@ -38,6 +38,7 @@ export interface OwnerWriteGuardPlatform {
 	readonly sync: (fd: number) => void;
 	readonly commitCleanup?: (database: SqliteConnection) => void;
 	readonly commitStart?: (database: SqliteConnection) => void;
+	readonly commitCompletion?: (database: SqliteConnection) => void;
 }
 
 interface OwnerPreparationSnapshot {
@@ -332,6 +333,9 @@ async function beginCleanup(database: SqliteConnection): Promise<void> {
 
 function initialize(database: SqliteConnection): void {
 	database.exec(
+		"CREATE TABLE IF NOT EXISTS owner_write_completion (id INTEGER PRIMARY KEY CHECK (id = 1), binding TEXT NOT NULL)",
+	);
+	database.exec(
 		"CREATE TABLE IF NOT EXISTS owner_write_guard (id INTEGER PRIMARY KEY CHECK (id = 1), nonce TEXT NOT NULL)",
 	);
 	database.exec(
@@ -509,22 +513,79 @@ function persistUncertainMarker(
 	}
 }
 
-async function clearOwnNonce(
+function completionBinding(
+	database: SqliteConnection,
+	file: string,
+	own: string,
+): string {
+	const current = selection(database);
+	const settings = settingsRevision(database);
+	if (!current || settings === undefined)
+		throw new OwnerWriteGuardUnavailableError();
+	return createHmac("sha256", current.generation)
+		.update(
+			JSON.stringify([
+				"hobo-owner-completion-v1",
+				file,
+				own,
+				current.requiresChoice,
+				settings,
+				operationRevision(database),
+			]),
+		)
+		.digest("hex");
+}
+
+async function recordCompletion(
+	database: SqliteConnection,
+	file: string,
+	own: string,
+	generation: string,
+	uncertain: () => boolean,
+	platform: OwnerWriteGuardPlatform,
+): Promise<string> {
+	await beginCleanup(database);
+	if (
+		uncertain() ||
+		hasUncertainMarker(file) ||
+		selection(database)?.generation !== generation ||
+		nonce(database) !== own
+	)
+		throw new OwnerStoreOperationUncertainError();
+	const binding = completionBinding(database, file, own);
+	database
+		.prepare("INSERT INTO owner_write_completion (id, binding) VALUES (1, ?)")
+		.run(binding);
+	if (platform.commitCompletion) platform.commitCompletion(database);
+	else database.exec("COMMIT");
+	return binding;
+}
+
+function retainUncertainty(
+	file: string,
+	platform: OwnerWriteGuardPlatform,
+): never {
+	try {
+		persistUncertainMarker(file, platform);
+	} catch {}
+	throw new OwnerStoreOperationUncertainError();
+}
+
+function finishCleanup(
 	database: SqliteConnection,
 	file: string,
 	own: string,
 	uncertain: () => boolean,
 	platform: OwnerWriteGuardPlatform,
-): Promise<boolean> {
+): boolean {
 	try {
-		if (uncertain() || hasUncertainMarker(file)) return false;
-		await beginCleanup(database);
 		if (uncertain() || hasUncertainMarker(file)) {
 			rollback(database);
 			return false;
 		}
 		if (nonce(database) !== own) throw new OwnerStoreOperationUncertainError();
 		persistCleanupMarker(file, platform);
+		database.exec("DELETE FROM owner_write_completion WHERE id = 1");
 		database
 			.prepare("DELETE FROM owner_write_guard WHERE id = 1 AND nonce = ?")
 			.run(own);
@@ -536,11 +597,104 @@ async function clearOwnNonce(
 		return !uncertain() && !hasMarker(file, ".uncertain");
 	} catch {
 		rollback(database);
-		try {
-			persistUncertainMarker(file, platform);
-		} catch {}
+		retainUncertainty(file, platform);
+	}
+}
+
+const completionRow = z.object({
+	binding: z.string().regex(/^[a-f0-9]{64}$/u),
+});
+
+function reconcileCompletion(
+	database: SqliteConnection,
+	file: string,
+	platform: OwnerWriteGuardPlatform,
+) {
+	if (hasUncertainMarker(file)) throw new OwnerStoreOperationUncertainError();
+	if (nonce(database) === undefined) {
+		if (hasUncertainMarker(file)) throw new OwnerStoreOperationUncertainError();
+		return;
+	}
+	try {
+		begin(database);
+	} catch {
 		throw new OwnerStoreOperationUncertainError();
 	}
+	try {
+		const active = nonce(database);
+		if (active === undefined) {
+			rollback(database);
+			if (hasUncertainMarker(file))
+				throw new OwnerStoreOperationUncertainError();
+			return;
+		}
+		const exists = database
+			.prepare(
+				"SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'owner_write_completion'",
+			)
+			.get();
+		if (!exists) throw new OwnerStoreOperationUncertainError();
+		const row = completionRow.safeParse(
+			database
+				.prepare("SELECT binding FROM owner_write_completion WHERE id = 1")
+				.get(),
+		);
+		if (
+			!row.success ||
+			!constantTimeEqual(
+				row.data.binding,
+				completionBinding(database, file, active),
+			)
+		)
+			throw new OwnerStoreOperationUncertainError();
+		if (!finishCleanup(database, file, active, () => false, platform))
+			throw new OwnerStoreOperationUncertainError();
+	} catch {
+		rollback(database);
+		throw new OwnerStoreOperationUncertainError();
+	}
+}
+
+async function clearOwnNonce(
+	database: SqliteConnection,
+	file: string,
+	own: string,
+	uncertain: () => boolean,
+	platform: OwnerWriteGuardPlatform,
+	completion?: string,
+): Promise<boolean> {
+	try {
+		await beginCleanup(database);
+	} catch (error) {
+		if (
+			completion &&
+			error instanceof Error &&
+			error.message === BUSY &&
+			!uncertain()
+		)
+			throw new OwnerStoreOperationUncertainError();
+		retainUncertainty(file, platform);
+	}
+	const active = nonce(database);
+	if (active !== undefined && active !== own) {
+		rollback(database);
+		throw new OwnerStoreOperationUncertainError();
+	}
+	if (uncertain()) {
+		rollback(database);
+		retainUncertainty(file, platform);
+	}
+	if (active === undefined) {
+		const settled =
+			completion !== undefined &&
+			constantTimeEqual(completion, completionBinding(database, file, own)) &&
+			!database
+				.prepare("SELECT binding FROM owner_write_completion WHERE id = 1")
+				.get();
+		rollback(database);
+		return settled && !hasUncertainMarker(file);
+	}
+	return finishCleanup(database, file, own, uncertain, platform);
 }
 
 export function ownerWriteGuard(
@@ -627,6 +781,8 @@ export function ownerWriteGuard(
 			const selected = file();
 			const database = openGuard(scope, selected, platform);
 			try {
+				if (selection(database)?.generation === expected)
+					reconcileCompletion(database, selected, platform);
 				begin(database);
 				initialize(database);
 				if (hasUncertainMarker(selected) || nonce(database) !== undefined)
@@ -688,8 +844,7 @@ export function ownerWriteGuard(
 			if (!existsSync(selected)) return;
 			const database = openGuard(scope, selected, platform);
 			try {
-				if (nonce(database) !== undefined)
-					throw new OwnerStoreOperationUncertainError();
+				reconcileCompletion(database, selected, platform);
 			} catch (error) {
 				if (error instanceof OwnerStoreOperationUncertainError) throw error;
 				throw new OwnerWriteGuardUnavailableError();
@@ -764,8 +919,30 @@ export function ownerWriteGuard(
 					writeFailed = true;
 					throw error;
 				}
+				let completion: string | undefined;
+				if (expectedSnapshot && expectedGeneration) {
+					try {
+						completion = await recordCompletion(
+							database,
+							selected,
+							own,
+							expectedGeneration,
+							uncertain,
+							platform,
+						);
+					} catch {
+						throw new OwnerStoreOperationUncertainError();
+					}
+				}
 				if (
-					!(await clearOwnNonce(database, selected, own, uncertain, platform))
+					!(await clearOwnNonce(
+						database,
+						selected,
+						own,
+						uncertain,
+						platform,
+						completion,
+					))
 				)
 					throw new OwnerStoreOperationUncertainError();
 				return outcome;

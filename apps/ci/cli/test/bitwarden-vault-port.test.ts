@@ -203,6 +203,56 @@ it.each(["put", "createOnly"] as const)(
 	},
 );
 
+it.each(["create", "update"] as const)(
+	"retries only the confirmation read after a lost %s and a transient gateway failure",
+	async (operation) => {
+		for (const mode of ["restored", "unavailable", "changed", "refused"]) {
+			server.ciphers.length = 0;
+			const calls: string[] = [];
+			const port = createBitwardenVaultSecretsPort({
+				...options,
+				fetch: async (input, init) => {
+					const path = new URL(String(input)).pathname;
+					if (
+						operation === "create"
+							? path === "/ciphers/create"
+							: init?.method === "PUT"
+					) {
+						calls.push("write");
+						await server.fetch(input, init);
+						throw new TypeError("connection lost");
+					}
+					if (calls.length > 0) {
+						calls.push(`${init?.method ?? "GET"} ${path}`);
+						if (calls.length === 2) return new Response(null, { status: 502 });
+						if (mode === "refused") return new Response(null, { status: 401 });
+						if (calls.length === 3) return new Response(null, { status: 503 });
+						if (mode === "unavailable")
+							return new Response(null, { status: 504 });
+						if (mode === "changed" && server.ciphers[0])
+							server.ciphers[0].notes = encryptEncString(
+								"replacement",
+								server.orgKey,
+							);
+					}
+					return server.fetch(input, init);
+				},
+			});
+			if (operation === "update") await port.put("SETTING", "original");
+			const save = port.put("SETTING", "replacement");
+			if (mode === "restored")
+				expect(await save).toEqual({
+					versionId: server.ciphers[0]?.revisionDate,
+				});
+			else await expect(save, mode).rejects.toThrow();
+			expect(calls, mode).toEqual([
+				"write",
+				...Array(mode === "refused" ? 2 : 3).fill("GET /sync"),
+			]);
+		}
+	},
+);
+
 it("confirms only the exact Bitwarden update after a lost response without replaying it", async () => {
 	for (const mode of [
 		"committed",
