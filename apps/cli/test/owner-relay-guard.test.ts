@@ -4,10 +4,14 @@ import { join } from "node:path";
 import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
+import { InfisicalError } from "@hobo/secrets-infisical";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { readOwnerSession } from "../src/owner-device-failure.js";
 import { runOwnerDevice } from "../src/owner-device-operations.js";
-import { createVercelSetupStore } from "../src/owner-relay-store.js";
+import {
+	createVercelSetupStore,
+	RelayWriteRefused,
+} from "../src/owner-relay-store.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
@@ -22,6 +26,16 @@ it
 		"conflict",
 		"read",
 		"cancel",
+		"refuse-create",
+		"refuse-update",
+		"refuse-readback",
+		"cancel-dispatch",
+		"unknown-refusal",
+		"other-provider",
+		"stale-then-current",
+		"stale-unconfirmed",
+		"different-value",
+		"different-revision",
 		"dispatched",
 		"readback",
 		"unchanged",
@@ -44,7 +58,10 @@ it
 		});
 		const guard = () => ownerWriteGuard(`ci\u0000${cwd}`, cwd);
 		const port = createMemorySecretsPort();
-		const creating = mode === "lost-race" || mode === "create-version";
+		const creating =
+			mode === "lost-race" ||
+			mode === "create-version" ||
+			mode === "refuse-create";
 		if (!creating) await port.put(key, mode === "unchanged" ? current : stale);
 		const load = port.access.bind(port);
 		const save = port.put.bind(port);
@@ -83,6 +100,58 @@ it
 					return load(name);
 				});
 		if (mode === "dispatched") put.mockRejectedValueOnce(Error("unconfirmed"));
+		const refusal = new BitwardenError(
+			"update",
+			"ownership-unproven",
+			"private",
+		);
+		const invalid = new BitwardenError("create", "invalid-input", "private");
+		if (mode === "refuse-create")
+			vi.spyOn(port, "createOnly").mockRejectedValueOnce(invalid);
+		if (mode === "refuse-update") put.mockRejectedValueOnce(refusal);
+		if (mode === "refuse-readback")
+			vi.spyOn(port, "access")
+				.mockImplementationOnce(load)
+				.mockImplementationOnce(load)
+				.mockRejectedValueOnce(refusal);
+		if (mode === "cancel-dispatch")
+			put.mockImplementationOnce(async () => {
+				controller.abort();
+				throw refusal;
+			});
+		if (mode === "unknown-refusal")
+			put.mockRejectedValueOnce(
+				Object.assign(Error("private"), { code: refusal.code }),
+			);
+		if (mode === "other-provider")
+			put.mockRejectedValueOnce(
+				new InfisicalError("update", "ownership-unproven", {
+					detail: "private",
+				}),
+			);
+		if (
+			mode === "stale-then-current" ||
+			mode === "stale-unconfirmed" ||
+			mode === "different-value" ||
+			mode === "different-revision"
+		) {
+			const prior = await load(key);
+			if (prior.status !== "ok") throw Error("Missing prior revision");
+			const reads = vi
+				.spyOn(port, "access")
+				.mockImplementationOnce(load)
+				.mockImplementationOnce(load);
+			if (mode === "different-value")
+				reads.mockResolvedValueOnce({ ...prior, material: "changed" });
+			else if (mode === "different-revision")
+				reads.mockResolvedValueOnce({ ...prior, versionId: "changed" });
+			else {
+				reads
+					.mockImplementationOnce(() => load("not-visible-yet"))
+					.mockResolvedValueOnce(prior);
+				if (mode === "stale-unconfirmed") reads.mockResolvedValueOnce(prior);
+			}
+		}
 		if (mode === "readback")
 			put.mockImplementationOnce(async (name, value) => {
 				const saved = await save(name, value);
@@ -116,13 +185,36 @@ it
 			controller.signal,
 			creating ? undefined : new Map([[key, stale]]),
 		);
-		if (mode === "post-verify" || mode === "delayed" || mode === "lost-race") {
-			if (mode === "delayed") await outcome;
+		if (mode === "refuse-create" || mode === "refuse-update") {
+			if (creating) {
+				await expect(outcome).rejects.toBeInstanceOf(RelayWriteRefused);
+				await expect(outcome).rejects.toThrow(
+					/^The relay store could not be verified\.$/,
+				);
+				expect(port.createOnly).toHaveBeenCalledOnce();
+				expect(put).not.toHaveBeenCalled();
+			} else {
+				await expect(outcome).rejects.toBe(refusal);
+				expect(put).toHaveBeenCalledOnce();
+			}
+			guard().assertClear();
+			expect(await store.read(key)).toBe(creating ? undefined : stale);
+			return;
+		}
+		if (
+			mode === "post-verify" ||
+			mode === "delayed" ||
+			mode === "lost-race" ||
+			mode === "stale-then-current"
+		) {
+			if (mode === "delayed" || mode === "stale-then-current") await outcome;
 			else
 				await expect(outcome).rejects.toThrow(
 					"The relay store could not be verified.",
 				);
 			guard().assertClear();
+			if (mode === "stale-then-current")
+				expect(port.access).toHaveBeenCalledTimes(6);
 			expect(await store.read(key)).toBe(
 				mode === "lost-race" ? "other" : current,
 			);
@@ -135,12 +227,18 @@ it
 			}
 			return;
 		}
-		if (mode === "unchanged") await outcome;
-		else if (
+		const unconfirmed =
 			mode === "dispatched" ||
 			mode === "readback" ||
-			mode === "create-version"
-		)
+			mode === "refuse-readback" ||
+			mode === "cancel-dispatch" ||
+			mode === "other-provider" ||
+			mode === "stale-unconfirmed" ||
+			mode === "different-value" ||
+			mode === "different-revision" ||
+			mode === "unknown-refusal";
+		if (mode === "unchanged") await outcome;
+		else if (unconfirmed || mode === "create-version")
 			await expect(outcome).rejects.toMatchObject({
 				code: "HOBO_OWNER_STORE_RECEIPT_MISSING",
 			});
@@ -148,8 +246,12 @@ it
 		if (mode === "create-version") {
 			expect(port.createOnly).toHaveBeenCalledOnce();
 			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
-		} else if (mode === "dispatched" || mode === "readback") {
+		} else if (unconfirmed) {
 			expect(put).toHaveBeenCalledOnce();
+			if (mode === "stale-unconfirmed")
+				expect(port.access).toHaveBeenCalledTimes(5);
+			if (mode === "different-value" || mode === "different-revision")
+				expect(port.access).toHaveBeenCalledTimes(3);
 			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);
 			const announce = vi.fn(),
 				report = vi.fn();
