@@ -154,12 +154,12 @@ export const RELEASE_OCI_STAGE_SPECS = {
 			},
 			{
 				name: "secret-store-1password",
-				packageName: "@hobo/ci",
+				packageName: "@hobo/ci-cli",
 				roots: ["@1password/sdk"],
 			},
 			{
 				name: "secret-store-bitwarden",
-				packageName: "@hobo/ci",
+				packageName: "@hobo/ci-cli",
 				roots: ["@bitwarden/sdk-napi"],
 			},
 		],

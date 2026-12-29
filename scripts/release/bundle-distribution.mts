@@ -283,7 +283,7 @@ export function bundleDistributions(
 			if (!exports.has(sub))
 				throw new Error("Missing public entry point " + name + sub.slice(1));
 		}
-		const { dir, pkg } = workspace(workspaceName);
+		const { dir } = workspace(workspaceName);
 		for (const [command, file] of Object.entries(
 			workspace("@hobo/cli").pkg.bin ?? {},
 		)) {
@@ -296,8 +296,10 @@ export function bundleDistributions(
 		const hoboBin = bin.get("hobo");
 		if (distribution.name === "cli" && hoboBin) exports.set("./bin", hoboBin);
 		if (distribution.name === "ci" || distribution.name === "cd") {
-			for (const [command, file] of Object.entries(pkg.bin ?? {}))
-				bin.set(command, "./" + visit(workspaceName, join(dir, file)));
+			const executable = distribution.entries["."];
+			const app = workspace(executable);
+			for (const [command, file] of Object.entries(app.pkg.bin ?? {}))
+				bin.set(command, "./" + visit(executable, join(app.dir, file)));
 			dependencies["@hobo-labs/cli"] = version;
 			visit(workspaceName, join(dir, "src/bindle.ts"));
 		}

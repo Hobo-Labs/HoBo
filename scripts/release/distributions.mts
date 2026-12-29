@@ -167,7 +167,7 @@ export const distributions = [
 			"./commands/argv": "@hobo/commands/argv",
 		},
 	},
-	{ workspace: "@hobo/ci", name: "ci", entries: { ".": "@hobo/ci" } },
+	{ workspace: "@hobo/ci", name: "ci", entries: { ".": "@hobo/ci-cli" } },
 	{
 		workspace: "@hobo/cd",
 		name: "cd",

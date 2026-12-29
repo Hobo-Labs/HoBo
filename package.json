@@ -11,7 +11,7 @@
 		"#hobo/cd-core/testing/sigstore": "./packages/internal/cd/core/dist/testing/sigstore.js",
 		"#hobo/cd-npm-signer": "./packages/internal/providers/cd/npm-signer/dist/index.js",
 		"#hobo/cd-release": "./packages/internal/providers/cd/release/dist/index.js",
-		"#hobo/ci": "./apps/ci/cli/dist/index.js",
+		"#hobo/ci-cli": "./apps/ci/cli/dist/index.js",
 		"#hobo/ci-core": "./packages/internal/ci/core/dist/index.js",
 		"#hobo/ci-core/pool-authorization": "./packages/internal/ci/core/src/pool-authorization.ts",
 		"#hobo/ci-core/runner-routing/tiers": "./packages/internal/ci/core/src/runner-routing/tiers.ts",
