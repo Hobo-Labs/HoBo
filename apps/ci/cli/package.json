@@ -1,0 +1,77 @@
+{
+	"name": "@hobo/ci-cli",
+	"version": "0.0.1",
+	"license": "MIT",
+	"private": true,
+	"description": "Executable and provider bindings for HoBo CI.",
+	"type": "module",
+	"bin": {
+		"hobo-ci": "./dist/cli.js"
+	},
+	"files": [
+		"LICENSE",
+		"dist"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./bindle": {
+			"types": "./dist/config/relay.d.ts",
+			"default": "./dist/config/relay.js"
+		},
+		"./owner-store-errors": {
+			"types": "./dist/owner-store-errors.d.ts",
+			"default": "./dist/owner-store-errors.js"
+		},
+		"./owner-write-guard": {
+			"types": "./dist/owner-write-guard.d.ts",
+			"default": "./dist/owner-write-guard.js"
+		},
+		"./testing/onepassword-service-account": {
+			"types": "./dist/testing/onepassword-service-account.d.ts",
+			"default": "./dist/testing/onepassword-service-account.js"
+		},
+		"./package.json": "./package.json"
+	},
+	"dependencies": {
+		"@hobo/core": "workspace:*",
+		"@hobo/ci": "workspace:*",
+		"@1password/sdk": "0.6.0",
+		"@hobo/secrets-1password": "workspace:*",
+		"@hobo/secrets-bitwarden": "workspace:*",
+		"@hobo/secrets-infisical": "workspace:*",
+		"@hobo/ci-gh-actions": "workspace:*",
+		"@hobo/ui-connect": "workspace:*",
+		"@hobo/identity-core": "workspace:*",
+		"undici": "7.30.5",
+		"zod": "4.6.7",
+		"@hobo/secrets-claim-adapters": "workspace:*",
+		"@hobo/cli-shell": "workspace:*",
+		"@hobo-labs/core": "workspace:*",
+		"@hobo-labs/sdk": "workspace:*",
+		"@hobo-labs/platform-sdk": "workspace:*"
+	},
+	"optionalDependencies": {
+		"@bitwarden/sdk-napi": "1.0.0"
+	},
+	"devDependencies": {
+		"@hobo/bindles": "workspace:*",
+		"@hobo/commands": "workspace:*",
+		"@hobo/data-node-sqlite": "workspace:*",
+		"@hobo/repo-root": "workspace:*",
+		"@pact-foundation/pact": "17.1.5",
+		"@types/node": "^22.15.29",
+		"fast-check": "^4.3.0",
+		"selfsigned": "^5.5.0",
+		"vitest": "^5.1.2"
+	},
+	"scripts": {
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs -p tsconfig.verification.json",
+		"lint": "node --experimental-strip-types --no-warnings ../../../scripts/checks/lint.mts --engine=biome --here",
+		"pretest": "node --experimental-strip-types ../../../scripts/dev/ensure-built.mts",
+		"test": "vitest run test/"
+	}
+}

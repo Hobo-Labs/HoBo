@@ -1181,9 +1181,11 @@ export function createWalker(
 	function sourceCandidates(path: string): readonly string[] {
 		const owner = ownerOf(path);
 		const bases = [path];
-		if (owner && path.startsWith(`${owner.dir}/dist/`)) {
-			const rest = path.slice(`${owner.dir}/dist/`.length);
-			bases.push(`${owner.dir}/src/${rest}`, `${owner.dir}/${rest}`);
+		const dist = path.lastIndexOf("/dist/");
+		if (owner && dist >= owner.dir.length) {
+			const root = path.slice(0, dist);
+			const rest = path.slice(dist + "/dist/".length);
+			bases.push(`${root}/src/${rest}`, `${root}/${rest}`);
 		}
 		return bases.flatMap((base) => {
 			const stem = base.replace(/\.(?:[cm]?js|jsx)$/, "");

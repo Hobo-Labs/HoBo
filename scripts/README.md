@@ -4,6 +4,9 @@ Repository-level automation that does not belong to one workspace package.
 A script that serves a single package lives in that package; a standalone tool
 with its own modules lives under `tools/`.
 
+App source checks include core, config, platform, CLI, PWA, MCP and ACP
+folders. The CI error catalog resolves nested workspace ownership first.
+
 | Folder | Holds |
 | --- | --- |
 | `agent/` | Agent session hooks and policies, MCP launchers, agent tool setup and the agent plugin build. |

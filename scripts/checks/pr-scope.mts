@@ -79,18 +79,25 @@ export function checkPrScope(
 	}
 	if (diffs.every(({ paths }) => paths.length < 2)) return;
 
-	const tracked = new Set(
-		(staged
-			? git("ls-files", "--cached", "-z", "--", config, "*/package.json")
-			: git("ls-tree", "-r", "--name-only", "-z", "HEAD")
-		).split("\0"),
-	);
-	const globs = tracked.has(config)
-		? parseWorkspaceGlobs(git("show", `${staged ? "" : "HEAD"}:${config}`))
-		: [];
-	if (tracked.has(config) && !globs.length)
-		throw new Error(`Cannot read packages from ${config}`);
-	function packagesOf(from: string, paths: readonly string[]) {
+	function workspaceAt(ref: string) {
+		const tracked = new Set(
+			(ref
+				? git("ls-tree", "-r", "--name-only", "-z", ref)
+				: git("ls-files", "--cached", "-z", "--", config, "*/package.json")
+			)
+				.split("\0")
+				.filter((file) => file === config || file.endsWith("/package.json")),
+		);
+		const globs = tracked.has(config)
+			? parseWorkspaceGlobs(git("show", `${ref}:${config}`))
+			: [];
+		if (tracked.has(config) && !globs.length)
+			throw new Error(`Cannot read packages from ${config}`);
+		return { tracked, globs };
+	}
+	const current = workspaceAt(staged ? "" : "HEAD");
+	function packagesOf(from: string, paths: readonly string[], tip = "HEAD") {
+		const { tracked, globs } = tip === "HEAD" ? current : workspaceAt(tip);
 		const previous =
 			paths.includes(config) && git("ls-tree", from, "--", config)
 				? parseWorkspaceGlobs(git("show", `${from}:${config}`))
@@ -319,6 +326,7 @@ export function checkPrScope(
 					packages: packagesOf(
 						from,
 						[...layer.paths].filter((path) => changedByPr.has(path)),
+						layer.tip,
 					),
 				}))
 				.find((layer) => layer.packages.size > 1);

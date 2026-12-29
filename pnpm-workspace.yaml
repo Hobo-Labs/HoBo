@@ -32,6 +32,7 @@ packages:
   - "packages/internal/providers/training/*"
   - "apps/*"
   - "apps/ci"
+  - "apps/ci/cli"
   - "apps/ci/platform"
   - "tools/*"
   - "examples/*"

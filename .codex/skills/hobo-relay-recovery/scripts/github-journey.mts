@@ -15,7 +15,7 @@ import {
 	createGithubConnectFlow,
 	lookupGithubOwner,
 	type GithubAppOwner,
-} from "../../../../apps/ci/dist/index.js";
+} from "../../../../apps/ci/cli/dist/index.js";
 import { verifyStoredGithubApp } from "../../../../packages/internal/providers/ci/gh-actions/dist/github-app-manifest-validation.js";
 import { githubOwner, type GithubOwnerAccess } from "./adapter.mts";
 import { registrationSchema } from "./github-registration.mts";

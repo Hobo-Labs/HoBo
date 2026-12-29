@@ -5,8 +5,8 @@ import {
 	type OwnerSettingsStore,
 	type OwnerStoreDeps,
 	openSecretStore,
-} from "@hobo/ci";
-import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci/testing/onepassword-service-account";
+} from "@hobo/ci-cli";
+import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci-cli/testing/onepassword-service-account";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";

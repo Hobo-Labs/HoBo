@@ -1,4 +1,4 @@
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
@@ -19,7 +19,7 @@ import {
 	ensureCdWorkloadIdentity,
 	VercelProjectOwnershipError,
 	vercelTeamSlug,
-} from "../src/workload-identity.js";
+} from "../platform/workload-identity.js";
 import { withForeignEntries } from "./support/foreign-entries.js";
 
 function fakeAdmin(

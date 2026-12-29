@@ -226,8 +226,8 @@ export function bundleDistributions(
 					target = local(out, "dist/compiler.cjs");
 				} else if (spec.startsWith(".")) {
 					const ref = join(dirname(path), spec).replace(
-						/^apps\/cd\/src\/(continuity|resources)\.js$/u,
-						"apps/cd/dist/$1.js",
+						/^apps\/(cd\/core\/(?:continuity|resources)|ci\/config\/relay)\.js$/u,
+						(path) => path.replace(/^(apps\/[^/]+)\//u, "$1/dist/"),
 					);
 					target = local(
 						out,

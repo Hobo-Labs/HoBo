@@ -1,9 +1,9 @@
-export { CD_CONTINUITY, cdJournalContinuity } from "./continuity.js";
 export {
 	CD_JOURNAL_MEMBER_PLANS,
 	journalMemberModels,
 	UnknownMemberPlanError,
-} from "./fleet-plans.js";
+} from "../config/fleet-plans.js";
+export { CD_CONTINUITY, cdJournalContinuity } from "../core/continuity.js";
 export {
 	type CdIssuerBootstrapInput,
 	type CdIssuerKms,
@@ -21,7 +21,8 @@ export {
 	type PrivateIssuerJournal,
 	prepareCdIssuer,
 	type RandomIssuerSecretStore,
-} from "./issuer-bootstrap.js";
+} from "../core/issuer-bootstrap.js";
+export { CD_RESOURCES, CD_TICK_SCHEDULE } from "../core/resources.js";
 export {
 	JOURNAL_FLEET_SETTING,
 	JOURNAL_WITNESS_SETTING,
@@ -37,14 +38,14 @@ export {
 	journalMemberUrlEntry,
 	prepareJournalClaim,
 	prepareJournalFleet,
-} from "./journal-fleet.js";
+} from "../platform/journal-fleet.js";
 export {
 	cdYard,
 	type JunctionCredentials,
 	resolveVercelJunction,
 	vercelJunction,
 	vercelYard,
-} from "./junction.js";
+} from "../platform/junction.js";
 export {
 	CD_CONFIG_PRODUCT,
 	CD_JOURNAL_PRODUCT,
@@ -52,23 +53,21 @@ export {
 	CdPlacementConnections,
 	cdConfigYard,
 	cdJournalYard,
-} from "./placement.js";
+} from "../platform/placement.js";
 export {
 	CD_SETTINGS,
 	CD_VERCEL_PROJECT,
 	DEFAULT_VERCEL_REDIRECT_URI,
 	type PrepareVercelDeps,
 	prepareVercelConnection,
-} from "./prepare.js";
-export { cdProjectDir } from "./project.js";
-export { CD_RESOURCES, CD_TICK_SCHEDULE } from "./resources.js";
+} from "../platform/prepare.js";
 export {
 	createVercelConnectFlow,
 	VERCEL_CLIENT_SECRET_KEY,
 	VERCEL_CONNECTION_KEYS,
 	type VercelConnectOptions,
 	vercelConnected,
-} from "./vercel.js";
+} from "../platform/vercel.js";
 export {
 	awaitVercelDeviceToken,
 	type DeviceClock,
@@ -83,7 +82,7 @@ export {
 	type VercelDeviceGrant,
 	vercelDeviceTeam,
 	vercelDeviceToken,
-} from "./vercel-device.js";
+} from "../platform/vercel-device.js";
 export {
 	CD_DEPLOY_ENVIRONMENT,
 	CD_STORE_COORDINATES_HANDOFF,
@@ -94,4 +93,5 @@ export {
 	ensureCdWorkloadIdentity,
 	VercelSignInRejectedError,
 	vercelProjectTrust,
-} from "./workload-identity.js";
+} from "../platform/workload-identity.js";
+export { cdProjectDir } from "./project.js";

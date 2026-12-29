@@ -1,0 +1,16 @@
+# HoBo CI CLI
+
+`@hobo/ci-cli` owns the `hobo-ci` executable. It forwards lifecycle commands
+to `hobo ci` and defaults to the [parent CI project](../README.md). An explicit
+`--project` takes precedence. Set `HOBO_BIN` to select a particular HoBo binary.
+
+The adapters in `src/platform/` bind GitHub connection setup, owner sign-in,
+the session cache and secret stores to `prepareCi` from `@hobo/ci/core`.
+Use `@hobo/ci-cli/bindle` for the relay configuration with GitHub fields.
+The underlying `@hobo/ci/project` declaration stays provider-independent.
+
+Run `pnpm --filter @hobo/ci-cli test` from the repository root.
+
+When the parent and CLI builds both list the executable output, the release archive uses the CLI workspace entry once. Each workspace keeps its own TypeScript build record even when both compile the same project.
+
+Use `pnpm --filter @hobo/ci-cli typecheck` to verify the CLI project and provider contract tests. The project test resolves the parent manifest through its package export. The dependency checker assigns output under a nested workspace to that workspace.

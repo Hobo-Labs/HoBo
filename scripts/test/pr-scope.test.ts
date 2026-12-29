@@ -218,6 +218,39 @@ describe("lint:pr-scope", () => {
 		);
 	});
 
+	for (const registered of [false, true]) {
+		it(`checks a folded layer with a nested package registered ${registered ? "before" : "after"} it`, () => {
+			const { cwd, git, write, sha } = fixture();
+			const manifest = "apps/ci/cli/package.json";
+			write("apps/ci/package.json", "{}");
+			if (registered) write(manifest, "{}");
+			git("add", ".");
+			git("commit", "-qm", "initial layout");
+			git("branch", "-f", "main");
+			write("docs/guide.md");
+			git("add", ".");
+			git("commit", "-qm", "guide");
+			git("switch", "-qc", "layout");
+			write("apps/ci/src/app.ts");
+			write("apps/ci/cli/src/bin.ts");
+			git("add", ".");
+			git("commit", "-qm", "move files");
+			const tip = sha("HEAD");
+			git("switch", "-q", "layer");
+			git("merge", "-q", "--no-ff", "--no-edit", "layout");
+			git("switch", "-qc", "child");
+			if (registered) git("rm", "-q", manifest);
+			else write(manifest, "{}");
+			git("add", ".");
+			git("commit", "-qm", "change nested package registration");
+			git("switch", "-q", "layer");
+			git("merge", "-q", "--no-ff", "--no-edit", "child");
+			const result = checkPrScope(false, "main", cwd);
+			if (registered) assert.ok(result?.includes(tip.slice(0, 12)));
+			else assert.equal(result, undefined);
+		});
+	}
+
 	it("accepts a stack folded top-down when each layer changes one package", () => {
 		const { cwd, git, write } = fixture();
 		write("packages/core/src/file.ts");

@@ -53,9 +53,9 @@ run_plugin_validation() (
 		node --no-warnings scripts/release/ensure-nbgv-toolchain.mts &
 		toolchain=$!
 		trap 'kill "$toolchain" 2>/dev/null || true' EXIT
-		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --verify-generated
+		node --no-warnings scripts/dev/build-workspace.mts --filter @hobo/cli --filter @hobo/agent-skills --filter @hobo/ci-cli --verify-generated
 	else
-		pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills
+		pnpm exec turbo run build --filter=@hobo/cli... --filter=@hobo/agent-skills --filter=@hobo/ci-cli...
 	fi
 	node --no-warnings scripts/release/release-build-cli.mts pack "$LANE_TMP/hobo-release-cli.tgz"
 	HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts

@@ -37,12 +37,12 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_APP_CONVERSION_UNCERTAIN`](#hobo_ci_app_conversion_uncertain) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_DEPOSIT_FAILED`](#hobo_ci_app_deposit_failed) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_EXISTS`](#hobo_ci_app_exists) | `apps/cli/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_FAILED`](#hobo_ci_app_failed) | `apps/ci/src/remote-app.ts` |
+| [`HOBO_CI_APP_FAILED`](#hobo_ci_app_failed) | `apps/ci/cli/src/remote-app.ts` |
 | [`HOBO_CI_APP_HANDOFF_FAILED`](#hobo_ci_app_handoff_failed) | `apps/cli/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_HOST_UNSUPPORTED_OWNER`](#hobo_ci_app_host_unsupported_owner) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_APP_HOST_UNSUPPORTED_OWNER`](#hobo_ci_app_host_unsupported_owner) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_APP_INCOMPLETE`](#hobo_ci_app_incomplete) | `apps/cli/src/ci-app-create.ts` |
-| [`HOBO_CI_APP_NEEDS_OWNER`](#hobo_ci_app_needs_owner) | `apps/ci/src/prepare.ts`, `apps/ci/src/remote-app.ts` |
-| [`HOBO_CI_APP_NOT_CREATED`](#hobo_ci_app_not_created) | `apps/ci/src/remote-app.ts` |
+| [`HOBO_CI_APP_NEEDS_OWNER`](#hobo_ci_app_needs_owner) | `apps/ci/cli/src/platform/prepare.ts`, `apps/ci/cli/src/remote-app.ts` |
+| [`HOBO_CI_APP_NOT_CREATED`](#hobo_ci_app_not_created) | `apps/ci/cli/src/remote-app.ts` |
 | [`HOBO_CI_APP_TIMEOUT`](#hobo_ci_app_timeout) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_APP_UNVERIFIED`](#hobo_ci_app_unverified) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_AUTH_REQUIRED`](#hobo_ci_auth_required) | `apps/cli/src/ci-activity.ts`, `apps/cli/src/ci-runners.ts` |
@@ -51,7 +51,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_CONFIG_SERVICE_ERROR`](#hobo_ci_config_service_error) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_CONFIG_SERVICE_UNCONFIGURED`](#hobo_ci_config_service_unconfigured) | `apps/cli/src/ci-app-create.ts` |
 | [`HOBO_CI_CONNECTION_MODE`](#hobo_ci_connection_mode) | `apps/cli/src/ci-command.ts` |
-| [`HOBO_CI_CONNECTION_NEEDS_OWNER`](#hobo_ci_connection_needs_owner) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_CONNECTION_NEEDS_OWNER`](#hobo_ci_connection_needs_owner) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_CONNECTION_UNCONFIRMED`](#hobo_ci_connection_unconfirmed) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_CONNECT_CEREMONY`](#hobo_ci_connect_ceremony) | `apps/cli/src/ci-connect.ts` |
 | [`HOBO_CI_DEPLOYED`](#hobo_ci_deployed) | `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/owner-device-delivery.ts` |
@@ -105,12 +105,12 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_GITHUB_AUTH`](#hobo_ci_github_auth) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_DEVICE`](#hobo_ci_github_device) | `apps/cli/src/ci-github-connect.ts` |
 | [`HOBO_CI_GITHUB_FAILED`](#hobo_ci_github_failed) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
-| [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_GITHUB_NOT_CONNECTED`](#hobo_ci_github_not_connected) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_GITHUB_NOT_READY`](#hobo_ci_github_not_ready) | `apps/cli/src/ci-github-connect.ts` |
-| [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `apps/ci/src/prepare.ts` |
-| [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_GITHUB_OWNER_INVALID`](#hobo_ci_github_owner_invalid) | `apps/ci/cli/src/platform/prepare.ts` |
+| [`HOBO_CI_GITHUB_OWNER_UNKNOWN`](#hobo_ci_github_owner_unknown) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_GITHUB_SETUP`](#hobo_ci_github_setup) | `apps/cli/src/ci-github-connect.ts` |
-| [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_HANDOFF_SILENT`](#hobo_ci_handoff_silent) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_INFISICAL_SIGN_IN`](#hobo_ci_infisical_sign_in) | `apps/cli/src/cli.ts` |
 | [`HOBO_CI_INIT_NOTHING_APPLIED`](#hobo_ci_init_nothing_applied) | `apps/cli/src/ci-init.ts` |
 | [`HOBO_CI_INIT_PARTIAL`](#hobo_ci_init_partial) | `apps/cli/src/ci-init.ts` |
@@ -136,7 +136,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_NO_RUNNER`](#hobo_ci_no_runner) | `apps/cli/src/ci-command.ts`, `apps/cli/src/ci-route.ts` |
 | [`HOBO_CI_NO_WORKFLOWS`](#hobo_ci_no_workflows) | `apps/cli/src/ci-init.ts` |
 | [`HOBO_CI_OPERATION_TIMEOUT`](#hobo_ci_operation_timeout) | `apps/cli/src/ci-insights.ts`, `apps/cli/src/ci-runs.ts`, `apps/cli/src/ci-usage.ts` |
-| [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_OWNER_CHOICE_CHANGED`](#hobo_ci_owner_choice_changed) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_PROVIDER_SAVE`](#hobo_ci_provider_save) | `apps/cli/src/ci-connect.ts` |
 | [`HOBO_CI_PROVIDER_SESSION`](#hobo_ci_provider_session) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_RELAY_CONFIG_INCOMPLETE`](#hobo_ci_relay_config_incomplete) | `apps/cli/src/ci-relay-preflight.ts` |
@@ -158,7 +158,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SECRET_STORE_CLAIM_EXISTS`](#hobo_ci_secret_store_claim_exists) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECTED`](#hobo_ci_secret_store_connected) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_CONNECT_IN_DASHBOARD`](#hobo_ci_secret_store_connect_in_dashboard) | `apps/cli/src/ci-secret-store.ts` |
-| [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_INVALID`](#hobo_ci_secret_store_invalid) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_SECRET_STORE_LAYOUT_MISSING`](#hobo_ci_secret_store_layout_missing) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_NOT_CONNECTED`](#hobo_ci_secret_store_not_connected) | `apps/cli/src/ci-app-create.ts`, `apps/cli/src/ci-relay-deploy.ts`, `apps/cli/src/ci-relay-preflight.ts`, `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_OIDC_SUBJECT_UNRESOLVED`](#hobo_ci_secret_store_oidc_subject_unresolved) | `apps/cli/src/ci-secret-store-connect.ts` |
@@ -168,17 +168,17 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SECRET_STORE_RUNTIME_UNBUILT`](#hobo_ci_secret_store_runtime_unbuilt) | `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_SESSION_REQUIRED`](#hobo_ci_secret_store_session_required) | `apps/cli/src/ci-relay-deploy-credential.ts` |
 | [`HOBO_CI_SECRET_STORE_SIGN_IN`](#hobo_ci_secret_store_sign_in) | `apps/cli/src/ci-secret-store-resolve.ts` |
-| [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SECRET_STORE_UNAVAILABLE`](#hobo_ci_secret_store_unavailable) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_SECRET_STORE_UNREACHABLE`](#hobo_ci_secret_store_unreachable) | `apps/cli/src/ci-secret-store-resolve.ts` |
 | [`HOBO_CI_SECRET_STORE_USAGE`](#hobo_ci_secret_store_usage) | `apps/cli/src/ci-secret-store-connect.ts`, `apps/cli/src/ci-secret-store.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFIED`](#hobo_ci_secret_store_verified) | `apps/cli/src/ci-secret-store-connect.ts` |
 | [`HOBO_CI_SECRET_STORE_VERIFY_FAILED`](#hobo_ci_secret_store_verify_failed) | `apps/cli/src/ci-secret-store-connect.ts` |
-| [`HOBO_CI_SETTINGS_NEEDED`](#hobo_ci_settings_needed) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_SETTINGS_NEEDED`](#hobo_ci_settings_needed) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_SETUP_ERROR`](#hobo_ci_setup_error) | `apps/cli/src/ci-command.ts` |
-| [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `apps/ci/src/prepare.ts` |
-| [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `apps/ci/cli/src/platform/prepare.ts` |
+| [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_STORE_OPERATION_UNCERTAIN`](#hobo_ci_store_operation_uncertain) | `apps/cli/src/mcp-store-choice.ts` |
-| [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `apps/ci/src/prepare.ts` |
+| [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_TOOL_REQUIRED`](#hobo_ci_tool_required) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_UP_NO_BRANCH`](#hobo_ci_up_no_branch) | `apps/cli/src/ci-up-relay.ts` |
 | [`HOBO_CI_UP_PLATFORM_DRIFT`](#hobo_ci_up_platform_drift) | `apps/cli/src/ci-up-relay.ts` |
@@ -319,7 +319,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_FAILED
 
-Returned from `apps/ci/src/remote-app.ts`.
+Returned from `apps/ci/cli/src/remote-app.ts`.
 
 Message: composed when the command runs.
 
@@ -341,7 +341,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_HOST_UNSUPPORTED_OWNER
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -367,7 +367,7 @@ What to do: follow the message.
 
 ### HOBO_CI_APP_NEEDS_OWNER
 
-Returned from `apps/ci/src/prepare.ts`, `apps/ci/src/remote-app.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`, `apps/ci/cli/src/remote-app.ts`.
 
 Message:
 
@@ -385,7 +385,7 @@ What to do:
 
 ### HOBO_CI_APP_NOT_CREATED
 
-Returned from `apps/ci/src/remote-app.ts`.
+Returned from `apps/ci/cli/src/remote-app.ts`.
 
 Message: composed when the command runs.
 
@@ -522,7 +522,7 @@ What to do: follow the message.
 
 ### HOBO_CI_CONNECTION_NEEDS_OWNER
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -1417,7 +1417,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_NOT_CONNECTED
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message: composed when the command runs.
 
@@ -1441,7 +1441,7 @@ What to do: follow the message.
 
 ### HOBO_CI_GITHUB_OWNER_INVALID
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -1455,7 +1455,7 @@ What to do:
 
 ### HOBO_CI_GITHUB_OWNER_UNKNOWN
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -1481,7 +1481,7 @@ What to do: follow the message.
 
 ### HOBO_CI_HANDOFF_SILENT
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -1822,7 +1822,7 @@ What to do: follow the message.
 
 ### HOBO_CI_OWNER_CHOICE_CHANGED
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -2166,7 +2166,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_INVALID
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message: composed when the command runs.
 
@@ -2295,7 +2295,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SECRET_STORE_UNAVAILABLE
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -2357,7 +2357,7 @@ What to do: follow the message.
 
 ### HOBO_CI_SETTINGS_NEEDED
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Messages:
 
@@ -2388,7 +2388,7 @@ What to do: follow the message.
 
 ### HOBO_CI_STORE_CHOICE
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -2400,7 +2400,7 @@ What to do: follow the message.
 
 ### HOBO_CI_STORE_NEEDS_SIGN_IN
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message:
 
@@ -2422,7 +2422,7 @@ What to do: follow the message.
 
 ### HOBO_CI_STORE_UNAVAILABLE
 
-Returned from `apps/ci/src/prepare.ts`.
+Returned from `apps/ci/cli/src/platform/prepare.ts`.
 
 Message: composed when the command runs.
 
