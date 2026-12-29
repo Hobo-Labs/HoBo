@@ -14,6 +14,7 @@
  */
 
 import { verifyJwtWithJwks } from "@hobo/identity-core";
+import type { PrincipalRef } from "@hobo-labs/core";
 import type { HoboProfileSession } from "./hobo-profile.js";
 import {
 	cloneAsJson,
@@ -97,6 +98,34 @@ export function resolveOidcIssuerConfig(
 	return { issuer, clientId, audience };
 }
 
+function httpsUrl(value: string) {
+	const url = URL.parse(value);
+	return (
+		/^https:\/\/[^/]/i.test(value) &&
+		!/[\s\\\p{Cc}]/u.test(value) &&
+		url?.protocol === "https:" &&
+		!url.username &&
+		!url.password
+	);
+}
+
+function validEndpoint(value: string) {
+	return httpsUrl(value) && !value.includes("#");
+}
+
+export function validOidcIssuer(value: string) {
+	return validEndpoint(value) && !value.includes("?");
+}
+
+function oidcFetch(fetchImpl: typeof fetch): typeof fetch {
+	return (url, init) =>
+		fetchImpl(url, {
+			...init,
+			redirect: "error",
+			signal: AbortSignal.timeout(10000),
+		});
+}
+
 export interface DeviceGrantResult {
 	/** The verified JWT minted by the issuer. */
 	readonly token: string;
@@ -133,7 +162,8 @@ interface DiscoveryMetadata {
 export async function runDeviceCodeGrant(
 	options: DeviceGrantOptions,
 ): Promise<DeviceGrantResult> {
-	const { config, fetchImpl, sleep, now } = options;
+	const { config, sleep, now } = options;
+	const fetchImpl = oidcFetch(options.fetchImpl);
 	const metadata = await discover(config, fetchImpl);
 
 	const authorization = await requestDeviceAuthorization(
@@ -167,6 +197,10 @@ async function discover(
 	config: OidcIssuerConfig,
 	fetchImpl: typeof fetch,
 ): Promise<DiscoveryMetadata> {
+	if (!validOidcIssuer(config.issuer))
+		throw metadataInvalid(
+			"use an HTTPS issuer without credentials, query or fragment",
+		);
 	const url = `${config.issuer}/.well-known/openid-configuration`;
 	let body: JsonValue;
 	try {
@@ -197,29 +231,25 @@ async function discover(
 	// SAFETY: assertion required at this I/O or test boundary.
 	const doc = body as JsonObject;
 	if (doc.issuer !== config.issuer) {
-		throw metadataInvalid(
-			`discovery issuer ${JSON.stringify(doc.issuer)} does not match configured issuer ${config.issuer}`,
-		);
+		throw metadataInvalid("discovery issuer does not match configured issuer");
 	}
-	const deviceAuthorizationEndpoint = doc.device_authorization_endpoint;
-	const tokenEndpoint = doc.token_endpoint;
-	const jwksUri = doc.jwks_uri;
-	if (!isJsonString(deviceAuthorizationEndpoint)) {
-		throw metadataInvalid(
-			"discovery document has no device_authorization_endpoint (issuer does not support RFC 8628)",
-		);
-	}
-	if (!isJsonString(tokenEndpoint)) {
-		throw metadataInvalid("discovery document has no token_endpoint");
-	}
-	if (!isJsonString(jwksUri)) {
-		throw metadataInvalid("discovery document has no jwks_uri");
+	function endpoint(field: string) {
+		const value = Object.hasOwn(doc, field) ? doc[field] : undefined;
+		if (field === "device_authorization_endpoint" && !isJsonString(value))
+			throw metadataInvalid(
+				"discovery document has no device_authorization_endpoint for RFC 8628",
+			);
+		if (!isJsonString(value) || !validEndpoint(value))
+			throw metadataInvalid(
+				`${field} must be an HTTPS URL without credentials or fragment`,
+			);
+		return value;
 	}
 	return {
 		issuer: config.issuer,
-		deviceAuthorizationEndpoint,
-		tokenEndpoint,
-		jwksUri,
+		deviceAuthorizationEndpoint: endpoint("device_authorization_endpoint"),
+		tokenEndpoint: endpoint("token_endpoint"),
+		jwksUri: endpoint("jwks_uri"),
 	};
 }
 
@@ -280,17 +310,28 @@ async function requestDeviceAuthorization(
 	const verificationUri = doc.verification_uri;
 	if (
 		!isJsonString(deviceCode) ||
+		!deviceCode.trim() ||
 		!isJsonString(userCode) ||
+		!userCode.trim() ||
+		/\p{Cc}/u.test(userCode) ||
 		!isJsonString(verificationUri)
 	) {
 		throw new DeviceGrantError(
 			"HOBO_OIDC_DEVICE_AUTH_FAILED",
-			"Device authorization response is missing device_code/user_code/verification_uri.",
+			"Device authorization response is missing device_code/user_code/verification_uri or one of the codes is invalid.",
 			[
 				"The issuer's device_authorization_endpoint must implement RFC 8628 §3.2.",
 			],
 		);
 	}
+	if (!httpsUrl(verificationUri))
+		throw new DeviceGrantError(
+			"HOBO_OIDC_DEVICE_AUTH_FAILED",
+			"The issuer returned an invalid verification_uri.",
+			[
+				"Configure the issuer to return an HTTPS verification URL without embedded credentials.",
+			],
+		);
 	const expiresIn = doc.expires_in;
 	const interval = doc.interval;
 	return {
@@ -467,39 +508,65 @@ async function postForm(
 	});
 }
 
+function isPrincipalKind(
+	value: string | JsonValue | undefined,
+): value is PrincipalRef["kind"] {
+	switch (value) {
+		case "user":
+		case "agent":
+		case "service":
+		case "system":
+			return true;
+		default:
+			return false;
+	}
+}
+
+export function oidcIdentity(
+	claims: JsonObject,
+): Pick<HoboProfileSession, "principal" | "tenant"> | undefined {
+	const { sub, parentPrincipal: parent } = claims;
+	const tenant = claims.tenant ?? "hobo-dev";
+	if (
+		!isJsonString(sub) ||
+		!sub.trim() ||
+		sub === "unknown" ||
+		!isJsonString(tenant) ||
+		!tenant.trim()
+	)
+		return;
+	if (parent === undefined)
+		return {
+			tenant,
+			principal: { kind: "user", id: sub.includes(":") ? sub : `user:${sub}` },
+		};
+	if (
+		!isJsonObject(parent) ||
+		!isPrincipalKind(parent.kind) ||
+		!isJsonString(parent.id) ||
+		!parent.id.trim()
+	)
+		return;
+	return { tenant, principal: { kind: parent.kind, id: parent.id } };
+}
+
 export async function verifyProfileToken(
 	config: OidcIssuerConfig,
 	session: HoboProfileSession,
 	fetchImpl: typeof fetch,
 ) {
 	const { token } = session;
-	if (
-		URL.parse(config.issuer)?.protocol !== "https:" ||
-		token.split(".").length !== 3
-	)
+	if (!validOidcIssuer(config.issuer) || token.split(".").length !== 3)
 		return false;
-	const bounded: typeof fetch = (url, init) =>
-		fetchImpl(url, {
-			...init,
-			redirect: "error",
-			signal: AbortSignal.timeout(10000),
-		});
+	const bounded = oidcFetch(fetchImpl);
 	const metadata = await discover(config, bounded);
-	if (URL.parse(metadata.jwksUri)?.protocol !== "https:") return false;
 	const claims = await verifyToken(config, metadata, token, bounded, Date.now);
-	if (!isJsonString(claims.sub) || !claims.sub || claims.sub === "unknown")
-		return false;
-	const parent = claims.parentPrincipal;
-	const principal = isJsonObject(parent)
-		? parent
-		: {
-				kind: "user",
-				id: claims.sub.includes(":") ? claims.sub : `user:${claims.sub}`,
-			};
+	const identity = oidcIdentity(claims);
 	return (
-		principal.id === session.principal.id &&
-		principal.kind === session.principal.kind &&
-		session.tenant === (claims.tenant ?? "hobo-dev") &&
+		identity !== undefined &&
+		identity.principal.id === session.principal.id &&
+		identity.principal.kind === session.principal.kind &&
+		identity.tenant === session.tenant &&
 		isJsonNumber(claims.exp) &&
 		claims.exp > Date.now() / 1000
 	);

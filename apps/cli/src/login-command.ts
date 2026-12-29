@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { SettingParseError } from "@hobo/ci-cli";
 import {
 	type CommandModule,
 	type CommandResult,
@@ -13,27 +14,6 @@ import {
 	isMachineAccount,
 	samePrincipal,
 } from "@hobo/control-plane";
-import type { PrincipalRef } from "@hobo-labs/core";
-import { defaultHoboHome } from "./bare-metal-yard.js";
-import { resolveBrokerUriFromFlags } from "./broker-target.js";
-import { isJsonObject, isJsonString, type JsonValue } from "./json.js";
-import { selectLoginProvider } from "./login-provider.js";
-
-function isPrincipalKind(
-	value: string | JsonValue | undefined,
-): value is PrincipalRef["kind"] {
-	switch (value) {
-		case "user":
-		case "agent":
-		case "service":
-		case "system":
-			return true;
-		default:
-			return false;
-	}
-}
-
-import { SettingParseError } from "@hobo/ci-cli";
 import {
 	HoboAlchemyAuthError,
 	type HoboAlchemySessionCustody,
@@ -42,16 +22,21 @@ import {
 	revokeHoboAlchemySession,
 	runHoboAlchemySetup,
 } from "./alchemy-auth-bootstrap.js";
+import { defaultHoboHome } from "./bare-metal-yard.js";
+import { resolveBrokerUriFromFlags } from "./broker-target.js";
 import {
 	clearLoginProfile,
 	type HoboAlchemyStorageKind,
 	type HoboAlchemyVaultProvider,
 	upsertLoginProfile,
 } from "./hobo-profile.js";
+import { isJsonObject, isJsonString } from "./json.js";
+import { selectLoginProvider } from "./login-provider.js";
 import {
 	DeviceGrantError,
 	type DeviceGrantResult,
 	type OidcIssuerConfig,
+	oidcIdentity,
 	resolveOidcIssuerConfig,
 	runDeviceCodeGrant,
 } from "./oidc-device-grant.js";
@@ -848,15 +833,16 @@ function sessionFromVerifiedGrant(
 	issuer: string,
 	now: () => number,
 ): YardSession {
-	const claims = grant.claims;
-	const sub = isJsonString(claims.sub) ? claims.sub : "unknown";
-	const parent = claims.parentPrincipal;
-	const principal: PrincipalRef =
-		isJsonObject(parent) &&
-		isPrincipalKind(parent.kind) &&
-		isJsonString(parent.id)
-			? { kind: parent.kind, id: parent.id }
-			: { kind: "user", id: sub.includes(":") ? sub : `user:${sub}` };
+	const identity = oidcIdentity(grant.claims);
+	if (!identity)
+		throw new DeviceGrantError(
+			"HOBO_OIDC_TOKEN_INVALID",
+			"The issuer returned an identity that HoBo cannot reuse.",
+			[
+				"Check the subject, principal and tenant claims with the issuer administrator.",
+			],
+		);
+	const { principal, tenant } = identity;
 	if (
 		isMachineAccount(principal) ||
 		principal.id.startsWith(ERASED_PRINCIPAL_PREFIX) ||
@@ -867,10 +853,6 @@ function sessionFromVerifiedGrant(
 			"The issuer returned an account name that HoBo reserves.",
 			["Sign in with an account whose subject HoBo does not reserve."],
 		);
-	const tenant =
-		isJsonString(claims.tenant) && claims.tenant.length > 0
-			? claims.tenant
-			: "hobo-dev";
 	return {
 		issuer,
 		tenant,
