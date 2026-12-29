@@ -223,21 +223,58 @@ try {
 	fallback.mutate(
 		"LateEntry",
 		"StartupOnly",
-		'IF reason = "startupReceiptMissing"',
-		'IF reason # "otherFailure"',
+		'reason = "startupReceiptMissing"',
+		'reason \\in {"startupReceiptMissing", "lateReceiptMissing"}',
 	);
+	fallback.mutate(
+		"SwitchMode",
+		"StartupOnly",
+		'mode = "pairIndependent" /\\ reason = "pristine"',
+		'reason = "pristine"',
+	);
+	for (const reason of [
+		"startupReceiptMissing",
+		"storeSelected",
+		"sessionActive",
+		"grantPresent",
+		"choiceRequired",
+		"settingsChanged",
+		"operationStarted",
+		"suppliedKey",
+		"scopeRefused",
+		"readFailed",
+	])
+		fallback.mutate(
+			"FreshWith_" + reason,
+			"StartupOnly",
+			'reason = "pristine"',
+			'reason \\in {"pristine", "' + reason + '"}',
+		);
 	fallback.mutate(
 		"TrustSameHost",
 		"StartupOnly",
-		'/\\ host = "independent"\n',
-		'/\\ host # "unregistered"\n',
+		'IF host = "independent"',
+		'IF host # "unregistered"',
+	);
+	fallback.mutate(
+		"TrustUnregistered",
+		"StartupOnly",
+		'IF host = "independent"',
+		'IF host # "sameProfile"',
 	);
 	fallback.mutate(
 		"ReuseConsent",
 		"OwnerApproval",
-		'IF consent\' = "fresh"',
-		'IF consent\' # "declined"',
+		"IF consent' = mode",
+		'IF consent\' \\in {"reuse", "pairIndependent"}',
 	);
+	for (const consent of ["declined", "expired", "otherRevision"])
+		fallback.mutate(
+			"TrustConsent_" + consent,
+			"OwnerApproval",
+			"IF consent' = mode",
+			"IF consent' \\in {mode, \"" + consent + '"}',
+		);
 	for (const offer of [
 		"missing",
 		"native",
@@ -267,6 +304,18 @@ try {
 		'approved\' = {"github"}',
 	);
 	fallback.mutate(
+		"IgnoreFreshHostChange",
+		"Rechecked",
+		'IF change\' = "none"',
+		'IF change\' \\in {"none", "ownerStateChanged"}',
+	);
+	fallback.mutate(
+		"IgnoreIsolationLoss",
+		"Rechecked",
+		'IF change\' = "none"',
+		'IF change\' \\in {"none", "isolationLost"}',
+	);
+	fallback.mutate(
 		"SkipRecheck",
 		"Rechecked",
 		'IF change\' = "none"',
@@ -292,6 +341,9 @@ try {
 	);
 	for (const invariant of [
 		"NoIndependentRelease",
+		"NoFreshHostRelease",
+		"NoFreshHostChange",
+		"NoLostIsolation",
 		"NoPartialRefusal",
 		"NoLateCancellation",
 		"NoLostPreview",
