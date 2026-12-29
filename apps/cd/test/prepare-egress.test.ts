@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { expect, it } from "vitest";
 
-import { prepareVercelConnection } from "../src/prepare.js";
+import { prepareVercelConnection } from "../platform/prepare.js";
 
 it("routes the CD store probe, signed in with the handed-over Connect token, through the configured egress proxy", async () => {
 	let connects = 0;

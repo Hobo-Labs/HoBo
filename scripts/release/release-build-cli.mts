@@ -98,7 +98,11 @@ function closure<Entry extends CliBundleEntry>(
 
 export function cliBundlePlan(dryRunJson: string): PlannedCliPackage[] {
 	const { packages, nested } = cliBuildPlan(dryRunJson);
-	return closure([...packages, ...nested]);
+	const owned = new Set(packages.map(({ directory }) => directory));
+	return closure([
+		...packages,
+		...nested.filter(({ directory }) => !owned.has(directory)),
+	]);
 }
 
 export function cliBuildPlan(dryRunJson: string) {

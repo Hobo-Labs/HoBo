@@ -1,5 +1,5 @@
 import { setImmediate } from "node:timers/promises";
-import { familySettings, type OpenedSecretStore } from "@hobo/ci";
+import { familySettings, type OpenedSecretStore } from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { describe, expect, it } from "vitest";
 

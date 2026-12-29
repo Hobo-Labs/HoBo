@@ -1,4 +1,4 @@
-import type { OpenedSecretStore, SecretStoreOpening } from "@hobo/ci";
+import type { OpenedSecretStore, SecretStoreOpening } from "@hobo/ci-cli";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import type { SavedSettings } from "@hobo/ui-connect";

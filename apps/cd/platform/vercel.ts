@@ -6,7 +6,7 @@ import {
 	storeFailureReason,
 	storeOwnershipRefusal,
 	withStoreWriteLock,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	DEFAULT_SECRET_STORES,
 	vercelConsent,

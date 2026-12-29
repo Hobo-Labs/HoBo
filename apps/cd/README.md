@@ -48,7 +48,7 @@ connection:
 ### Handed-off runs connect Vercel with a device code
 
 `hobo cd up --hand-off` uses the OAuth 2.0 Device Authorization Grant
-(RFC 8628, `src/vercel-device.ts`). Nothing is served on the machine and nothing
+(RFC 8628, `platform/vercel-device.ts`). Nothing is served on the machine and nothing
 redirects to it, so an owner who cannot reach a remote box can approve on
 vercel.com from any device. The endpoints come from Vercel's
 [OpenID configuration](https://vercel.com/.well-known/openid-configuration). The
@@ -101,7 +101,7 @@ that the prebuilt artifact for the current Git commit is promoted.
 ### Where the journal and config are placed
 
 Neither the journal nor the config is a provider this machine registers:
-`hobo cd up`'s prepare step makes them. `src/placement.ts` declares the Yards
+`hobo cd up`'s prepare step makes them. `platform/placement.ts` declares the Yards
 that say so, and `hobo cd plan|up` place on them alongside this machine's
 providers:
 
@@ -127,7 +127,7 @@ refusal occurs before the up ceremony provisions anything.
 HoBo.CD on Vercel (`packages/internal/providers/cd/vercel`) reads its journal from the owner's
 store with its own Vercel OIDC token. `hobo cd up` makes what that needs, with
 the owner's own sign-ins and the providers' APIs. Nobody creates it by hand
-(`src/workload-identity.ts`):
+(`platform/workload-identity.ts`):
 
 1. It turns on team-mode OIDC tokens for the Vercel project `hobo-cd`, when
    the project exists. A new project gets them by default. It changes only a
@@ -258,7 +258,7 @@ functions. They must be wired to real authorities before this bootstrap can
 enable public deployment.
 
 Each stateful resource declares its policy with the `continuity` trait
-(`src/continuity.ts`, attached in `src/bindle.ts`), choosing the cheapest tier
+(`core/continuity.ts`, attached in `src/bindle.ts`), choosing the cheapest tier
 that keeps what the data is for:
 
 | resource     | tier          | why                                                                 |
@@ -266,7 +266,7 @@ that keeps what the data is for:
 | `cd-journal` | `standard`, 2 standbys | Desired policy for the rollout ledger: a five-minute recovery point and seven daily backups. This is a target, not a verified availability guarantee. |
 | `cd-config`  | `rebuildable` | References into the secret store, which keeps its own replicas; `hobo cd up` rebuilds them idempotently. |
 
-`hobo cd up` plans that fleet (`src/journal-fleet.ts`): a writer, the policy's
+`hobo cd up` plans that fleet (`platform/journal-fleet.ts`): a writer, the policy's
 standbys and a witness, each a Claimable Neon database by default. The witness
 holds the register's majority vote and the scheduled backups. With several
 provisioners, members are assigned to them in turn to spread vendors. A run keeps
@@ -313,7 +313,7 @@ shortfall does not establish current replication or backup health.
 
 ## Resource names
 
-`src/resources.ts` holds the Bindle's resource names (`CD_RESOURCES`) and the
+`core/resources.ts` holds the Bindle's resource names (`CD_RESOURCES`) and the
 tick's schedule (`CD_TICK_SCHEDULE`). The Bindle declaration is loaded by the
 Bindle loader and not compiled, so these names live in a compiled module and
 are exported from `@hobo/cd`. Other packages, such as the Vercel CD provider
@@ -363,7 +363,7 @@ owner's store session `hobo cd up` stops with
 ## Shared test fixtures
 
 The device-flow spec takes the synthetic 1Password service-account token from
-`@hobo/ci/testing/onepassword-service-account`, a declared dependency, never
+`@hobo/ci-cli/testing/onepassword-service-account`, a declared dependency, never
 through a relative path into another package.
 
 ## Project id

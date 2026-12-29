@@ -1,10 +1,10 @@
 import { postgres } from "@hobo/data-postgres";
 import { bindle } from "@hobo-labs/sdk";
 
-import { CD_CONTINUITY } from "./continuity.js";
-import { CD_RESOURCES } from "./resources.js";
+import { CD_CONTINUITY } from "../core/continuity.js";
+import { CD_RESOURCES } from "../core/resources.js";
 
-export { CD_RESOURCES, CD_TICK_SCHEDULE } from "./resources.js";
+export { CD_RESOURCES, CD_TICK_SCHEDULE } from "../core/resources.js";
 
 export const cdJournal = postgres.database({ version: ">=16" });
 

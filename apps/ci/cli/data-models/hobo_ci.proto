@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package hobo.hobo_ci;
+
+message GithubConnectionConfig {
+  string relay_url = 1;
+  string owner = 2;
+  int64 owner_id = 3;
+  string secret_store = 4;
+}
+
+message GithubConnectionStep {
+  string id = 1;
+  string outcome = 2;
+  string detail = 3;
+}
+
+message GithubAppCredentialRefs {
+  string store = 1;
+  repeated string references = 2;
+}

@@ -1,4 +1,4 @@
-import { familySettings, type OpenedSecretStore } from "@hobo/ci";
+import { familySettings, type OpenedSecretStore } from "@hobo/ci-cli";
 import { existingConnection } from "@hobo/iac-alchemy-contracts/existing-connection";
 import { capability } from "@hobo-labs/core";
 import {

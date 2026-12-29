@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { forwardedArgs } from "../src/forwarded-args.js";
+import { forwardedArgs } from "../cli/forwarded-args.js";
 
 const project = () => "/default";
 

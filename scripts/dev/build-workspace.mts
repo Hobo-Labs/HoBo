@@ -271,7 +271,9 @@ export function projectsFor(
 	return pkg.steps.configs.map((config) => {
 		const wrapper = wrapperPath(root, pkg.dir, config);
 		const cache = root === REPO_ROOT && process.env.HOBO_BUILD_CACHE_DIR;
-		const record = cache ? join(cache, pkg.dir, config) : wrapper;
+		const record = cache
+			? join(cache, pkg.dir, encodeURIComponent(config))
+			: wrapper;
 		return {
 			pkg: pkg.name,
 			config,

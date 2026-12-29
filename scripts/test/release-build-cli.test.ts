@@ -60,6 +60,23 @@ const plan = cliBundlePlan(
 );
 
 describe("cliBundlePlan", () => {
+	it("archives the nested CLI once when it has its own build", () => {
+		const tasks = dryRun([
+			{ package: "@hobo/cli", directory: "apps/cli" },
+			{
+				package: "@hobo/ci",
+				directory: "apps/ci",
+				outputs: ["cli/dist/**", "dist/**"],
+			},
+			{ package: "@hobo/ci-cli", directory: "apps/ci/cli" },
+		]);
+		expect(cliBundlePlan(tasks).map(({ package: name }) => name)).toEqual([
+			"@hobo/ci",
+			"@hobo/ci-cli",
+			"@hobo/cli",
+		]);
+	});
+
 	it("keeps native external compilers and falls back on other internal compilers or cache hits", () => {
 		const batch = (command: string, status?: string) =>
 			cliBuildPlan(
