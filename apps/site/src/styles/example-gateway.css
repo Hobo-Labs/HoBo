@@ -628,3 +628,17 @@
 		min-height: 2lh;
 	}
 }
+.model-decision [data-rate-note] {
+	font-size: 0.82rem;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: anywhere;
+}
+.model-decision [data-rate-source] {
+	color: var(--spark);
+	text-underline-offset: 0.2em;
+}
+@media (max-width: 680px) {
+	.model-decision [data-rate-note] {
+		min-height: 2lh;
+	}
+}

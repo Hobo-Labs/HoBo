@@ -2062,7 +2062,16 @@ if (STRIPPED) {
 		);
 		const demo = page.locator("[data-budget-demo]");
 		const impact = page.locator("[data-model-impact]");
+		const source = page.locator("[data-rate-source]");
 		await demo.click();
+		check(
+			"gateway: missing live pair uses dated direct rates",
+			(await source.getAttribute("href")) ===
+				"https://developers.openai.com/api/docs/pricing" &&
+				(
+					(await page.locator("[data-token-rates]").textContent()) ?? ""
+				).includes("$0.4 input / $1.6 output"),
+		);
 		check(
 			"gateway: a tighter limit skips Sonnet and compares both estimates",
 			((await winner.textContent()) ?? "").includes("GPT-4.1 mini") &&

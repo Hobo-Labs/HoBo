@@ -1,5 +1,5 @@
 ---
-import { providers } from "@hobo/ai/catalog";
+import { COST_SOURCE, providers } from "@hobo/ai/catalog";
 import Icon from "./ExampleIcon.astro";
 import Setting from "./GatewaySetting.astro";
 import RouteOrigin from "./RouteOrigin.astro";
@@ -79,6 +79,7 @@ import "../styles/example-gateway.css";
 	<strong data-model-winner>Checking prices…</strong>
 	<p data-model-why>Click a provider to choose a model and add a key.</p>
 	<p data-model-impact></p>
+	<p data-rate-note><a data-rate-source href={COST_SOURCE.anthropic.sourceUrl} target="_blank" rel="noreferrer">Anthropic rates</a><span data-token-rates></span></p>
 </div>
 <Setting>
 	<fieldset class="guide-setting" aria-label="Host the gateway">
