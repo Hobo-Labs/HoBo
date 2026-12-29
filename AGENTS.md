@@ -34,12 +34,16 @@ application directly proves only that the application runs.
   task directly or record genuinely unfinished work in the HoBo Linear team,
   using an existing issue when possible, before removing its marker. Do not
   invent feature work or change behavior merely to remove a comment.
-- For a narrow read-only review of another revision, run
+- For a quick review, read a file with `git show origin/main:docs/development/mise.md`
+  or search a revision with `git grep -nF sparse-review origin/main -- scripts/dev`.
+  Pass multiple `ref:path` arguments to one `git show` for several files.
+  Scope searches to relevant paths when possible.
+- When a review needs files on disk, batch all known directories in one command
   `git sparse-review ../hobo-review origin/main docs/development .devcontainer`
   with a fresh path, the desired ref and repository-relative directories.
-  Use `git -C ../hobo-review sparse-checkout add scripts/dev` to widen the view.
-  Use a full checkout for installs, builds, tests, commits and repository-wide
-  searches. Remove a clean review tree with `git worktree remove ../hobo-review`.
+  Batch later additions too, e.g. `git -C ../hobo-review sparse-checkout add scripts/dev scripts/test`.
+  Use a full checkout for installs, builds, tests, commits and searches of
+  the entire working tree. Remove a clean review tree with `git worktree remove ../hobo-review`.
   If workspace bootstrap and pnpm prepare were skipped, run `bash scripts/dev/setup-git-performance.sh` from the repository root. Check `git config --get checkout.workers` (default `0`) and preserve existing overrides. See [Git performance](docs/development/mise.md#git-performance).
 - Keep each PR small, independently testable and scoped to at most one pnpm
   workspace package. Split unrelated work. Include shared files only when the
