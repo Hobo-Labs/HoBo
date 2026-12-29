@@ -312,6 +312,7 @@ export {
 } from "./store-cli.js";
 
 export {
+	bitwardenWriteRefused,
 	type StoreRefusal,
 	storeFailureReason,
 	storeOwnershipRefusal,

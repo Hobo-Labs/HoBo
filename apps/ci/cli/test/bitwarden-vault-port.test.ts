@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-
 import { encryptEncString } from "../src/platform/bitwarden-crypto.js";
 import {
 	bitwardenEndpoints,
@@ -11,6 +10,7 @@ import {
 	createBitwardenVaultSecretsPort,
 	oldestNoteFirst,
 } from "../src/platform/bitwarden-vault-port.js";
+import { storeWriteUncertain } from "../src/store-failure.js";
 import {
 	API_KEY,
 	fakeBitwarden,
@@ -267,4 +267,71 @@ it("confirms only the exact Bitwarden update after a lost response without repla
 		}
 		expect(updates, mode).toBe(1);
 	}
+});
+
+it.each([400, 401, 403, 404, 405, 409, 412, 422, 408, 500])(
+	"classifies a Bitwarden Vault response of %i without replaying the mutation",
+	async (status) => {
+		for (const operation of ["put", "createOnly"] as const) {
+			server.ciphers.length = 0;
+			let attempts = 0;
+			const port = createBitwardenVaultSecretsPort({
+				...options,
+				fetch: async (input, init) => {
+					if (
+						init?.method === "PUT" ||
+						(operation === "createOnly" &&
+							new URL(String(input)).pathname === "/ciphers/create")
+					) {
+						attempts++;
+						return new Response(null, { status });
+					}
+					return server.fetch(input, init);
+				},
+			});
+			if (operation === "put") await port.put("SETTING", "initial");
+			const write = port[operation];
+			if (!write) throw new Error("missing write");
+			await expect(
+				write("SETTING", "new").catch((error) => {
+					if (!(error instanceof Error)) throw error;
+					return storeWriteUncertain(error);
+				}),
+			).resolves.toBe(status === 408 || status === 500);
+			expect(attempts).toBe(1);
+		}
+	},
+);
+
+it("keeps a rejected cleanup uncertain after a competing Vault create", async () => {
+	server.ciphers.length = 0;
+	let cleanups = 0;
+	const port = createBitwardenVaultSecretsPort({
+		...options,
+		fetch: async (input, init) => {
+			if (init?.method === "DELETE") {
+				cleanups++;
+				return new Response(null, { status: 403 });
+			}
+			const result = await server.fetch(input, init);
+			if (new URL(String(input)).pathname === "/ciphers/create") {
+				const note = server.ciphers[0];
+				if (!note) throw Error("missing note");
+				server.ciphers.push({
+					...note,
+					id: "00000000-0000-4000-8000-000000000001",
+					creationDate: "2020-01-01T00:00:00.000Z",
+				});
+			}
+			return result;
+		},
+	});
+	if (!port.createOnly) throw Error("missing create");
+	await expect(
+		port.createOnly("SETTING", "new").catch((error) => {
+			if (!(error instanceof Error)) throw error;
+			return storeWriteUncertain(error);
+		}),
+	).resolves.toBe(true);
+	expect(cleanups).toBe(1);
 });

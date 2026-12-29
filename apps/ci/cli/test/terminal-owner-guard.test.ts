@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort, type SecretsPort } from "@hobo/identity-core";
+import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	loadOwnerSignInCache,
@@ -171,6 +172,58 @@ describe.runIf(supportsOwnerGuard())("terminal owner store guard", () => {
 		).not.toThrow();
 	});
 
+	it.each([
+		"ownership-unproven",
+		"invalid-input",
+		"unavailable",
+		"invalid-response",
+	] as const)(
+		"reopens only after a definitive Bitwarden refusal (%s)",
+		async (code) => {
+			const memory = createMemorySecretsPort();
+			const failure = new BitwardenError("update secret", code);
+			const put = vi.fn(async () => {
+				throw failure;
+			});
+			const open = async () => {
+				const vault = createTrustedVault();
+				vault.put("BWS_ACCESS_TOKEN", "synthetic");
+				const selected = await ownerStore("ci", vault, {
+					cwd: project,
+					env: {
+						HOME: home,
+						XDG_CONFIG_HOME: config,
+						XDG_STATE_HOME: state,
+						HOBO_SECRET_STORE: "bitwarden",
+						BWS_SERVER: "us",
+					},
+					openStore: async (id) => ({
+						ok: true,
+						store: { id, port: { ...memory, put }, reference: () => "fixture" },
+					}),
+				});
+				if (!selected.opened) throw Error("Unable to open test store");
+				return selected.opened;
+			};
+			const first = await open();
+			await expect(first.port.put("SETTING", "example")).rejects.toBe(failure);
+			const guard = ownerWriteGuard(
+				scopeForOwnerProject("ci", project),
+				project,
+			);
+			if (code === "ownership-unproven" || code === "invalid-input") {
+				guard.assertClear();
+				const next = await open();
+				await expect(next.port.access("SETTING")).resolves.toMatchObject({
+					status: "denied",
+					code: "secret-not-found",
+				});
+			} else {
+				expect(() => guard.assertClear()).toThrow(/uncertain outcome/u);
+			}
+			expect(put).toHaveBeenCalledTimes(1);
+		},
+	);
 	it("does not write when the shared scope is marked uncertain", async () => {
 		const memory = createMemorySecretsPort({ id: "memory" });
 		const store = await openTerminalStore(project, memory);
