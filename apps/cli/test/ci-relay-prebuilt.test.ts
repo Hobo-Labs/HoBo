@@ -940,7 +940,9 @@ describe("hobo ci deploy: staged production recovery", () => {
 			"HOBO_CI_RELAY_PREVIEW_URL",
 			"https://relay-preview.example.test",
 		);
-		onTestFinished(() => vi.stubEnv("HOBO_CI_RELAY_PREVIEW_URL", undefined));
+		onTestFinished(() => {
+			vi.stubEnv("HOBO_CI_RELAY_PREVIEW_URL", undefined);
+		});
 		const vercel = prebuiltVercel();
 		const relay = relayAt(SHA);
 		const ran = await deploy([...PINNED, "--wait"], {
@@ -1254,6 +1256,149 @@ describe("Bitwarden workload delivery", () => {
 		};
 		return { options, vercel, build, grants };
 	}
+	it("repairs a transient project lookup and delivers one verified build from an independent reader", async () => {
+		const { receiptDelivery } = await import(
+			"../src/owner-receipt-fallback.js"
+		);
+		const { options, grants, build } = fixture();
+		let session = Symbol();
+		const pauses: unknown[] = [];
+		let unavailable = true;
+		const choices = ["reader", "allow", "github", "allow", "vercel", "allow"];
+		let prompts = 0;
+		const persisted = {
+			...(options.entries.readBitwardenRelay && {
+				readBitwardenRelay: options.entries.readBitwardenRelay,
+			}),
+			...(options.entries.pinBitwardenDeployment && {
+				pinBitwardenDeployment: options.entries.pinBitwardenDeployment,
+			}),
+			sessionId: () => session,
+			read: async () => JSON.stringify(bitwarden),
+			write: async () => {
+				throw Error("unexpected write");
+			},
+		};
+		const results = await receiptDelivery(
+			{
+				binding: bitwarden,
+				providers: {
+					isIsolated: async (target, id) =>
+						id === session && target.revisionId === SHA,
+					projectDir: relayFixtureDir,
+					discover: async (target) => {
+						const probe = async () => ({
+							...target,
+							account: "owner",
+							revision: "v1",
+							team: TEAM,
+							projectId: bitwarden.vercelProjectId,
+						});
+						return [
+							{
+								name: "reader",
+								kind: "store",
+								source: "session",
+								probe,
+								bind: async () => ({ kind: "store", store: persisted }),
+							},
+							{
+								name: "github",
+								kind: "github",
+								source: "mcp",
+								probe,
+								bind: async () => ({ kind: "github", check: async () => true }),
+							},
+							{
+								name: "vercel",
+								kind: "credential",
+								source: "session",
+								probe,
+								bind: async () => ({
+									kind: "credential",
+									credentials: { resolve: async () => ({ token: TOKEN }) },
+								}),
+							},
+						];
+					},
+				},
+			},
+			SHA,
+			async (_method, params) => {
+				if (params.ownerFallback)
+					return { action: "accept", content: { approved: true } };
+				if (params.paused) {
+					pauses.push(params);
+					session = Symbol();
+					return {
+						action: params.retry && pauses.length === 1 ? "accept" : "cancel",
+					};
+				}
+				return {
+					action: "accept",
+					content: { choice: choices[prompts++ % choices.length] ?? "" },
+				};
+			},
+			new AbortController().signal,
+			() => {},
+			async () => {},
+			async (target) => {
+				const result = await deploy(
+					["--ref", "main", "--sha", SHA, "--target", target, "--wait"],
+					{
+						...options,
+						fetch: async (url, init) => {
+							if (
+								unavailable &&
+								new URL(url).pathname === "/v9/projects/hobo-ci"
+							) {
+								unavailable = false;
+								throw Error("temporary project read failure");
+							}
+							return options.fetch(url, init);
+						},
+						entries: {
+							read: async () => {
+								throw Error("held");
+							},
+							write: async () => {
+								throw Error("held");
+							},
+						},
+						resolveToken: async () => {
+							throw Error("held");
+						},
+					},
+				);
+				if (result.exitCode !== 0)
+					return {
+						ok: false,
+						code: String(result.envelope.code),
+						tool: "ci",
+						status: "error",
+						output: result.envelope,
+					};
+				return {
+					ok: true,
+					code: "HOBO_CI_DEPLOYED",
+					tool: "ci",
+					status: "ok",
+					output: result.envelope,
+				};
+			},
+		);
+		expect(results).toHaveLength(2);
+		expect(pauses).toMatchObject([
+			{
+				retry: true,
+				target: "preview",
+				code: "HOBO_OWNER_INDEPENDENT_UNAVAILABLE",
+			},
+		]);
+		expect(prompts).toBe(18);
+		expect(grants).toEqual(["stage", "authorize", "complete"]);
+		expect(build.bundled).toEqual([JSON.stringify(bitwarden)]);
+	});
 	it("blocks every combination of absent, empty or blank required relay entries", () => {
 		const config = relayEntries();
 		const origin = config.HOBO_CI_PUBLIC_URL;

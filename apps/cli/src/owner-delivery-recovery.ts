@@ -20,6 +20,13 @@ const headings = {
 
 const corrections = new Map<string, [Repair, string]>([
 	[
+		"HOBO_OWNER_INDEPENDENT_UNAVAILABLE",
+		[
+			"host",
+			"Check the independent Bitwarden reader, GitHub repository and Vercel project connections. The earlier save stays on hold.",
+		],
+	],
+	[
 		"HOBO_CI_RELAY_PROJECTION_REQUIRED",
 		[
 			"host",

@@ -3,6 +3,7 @@ import { isJsonString } from "./json.js";
 import {
 	type ProviderTarget,
 	providerHostFor,
+	providerRequired,
 	selectProviders,
 } from "./mcp-provider-host.js";
 import { loadRelayYard } from "./platform/ci-relay-yard.js";
@@ -39,5 +40,11 @@ export async function relayProviders(
 	);
 }
 function selectNative(): Awaited<ReturnType<typeof selectProviders>> {
+	if (providerRequired())
+		return {
+			code: "HOBO_PROVIDER_UNAVAILABLE",
+			message:
+				"Independent relay connections require the approved project and Yard.",
+		};
 	return {};
 }

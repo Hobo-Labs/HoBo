@@ -14,6 +14,7 @@ import {
 import { capabilityForTool, scopeAuthorizesCapability } from "@hobo/mcp";
 import { ownerForFamily } from "./cli.js";
 import { isJsonObject, isJsonString } from "./json.js";
+
 import { composeHoboMcp } from "./mcp-serve.js";
 import { localOperatorAuth } from "./mcp-stdio.js";
 import {
@@ -48,6 +49,10 @@ import {
 	hasDeviceStore,
 	readOwnerLocator,
 } from "./owner-device-store.js";
+import {
+	type RecoveryReader,
+	receiptDelivery,
+} from "./owner-receipt-fallback.js";
 import {
 	ownerRelayTarget,
 	recoverRelaySettings,
@@ -553,33 +558,44 @@ export async function runPairedOperations(
 		report,
 		check,
 		() => server.sessions.status(scope.cwd, scope.family).established,
-		(target) =>
-			server.server.callTool(
-				scope.family,
-				{
-					cwd: scope.cwd,
-					args: [
-						"deploy",
-						"--ref",
-						"main",
-						"--sha",
-						revision,
-						"--target",
-						target,
-						"--provision",
-						"--wait",
-					],
-				},
-				auth,
-				{ signal },
-			),
+		relaySender(server, scope, auth, signal, revision),
 	);
+}
+
+function relaySender(
+	server: PairedServer,
+	scope: Invocation,
+	auth: ReturnType<typeof localOperatorAuth>,
+	signal: AbortSignal,
+	revision: string,
+) {
+	return (target: "preview" | "production") =>
+		server.server.callTool(
+			scope.family,
+			{
+				cwd: scope.cwd,
+				args: [
+					"deploy",
+					"--ref",
+					"main",
+					"--sha",
+					revision,
+					"--target",
+					target,
+					"--provision",
+					"--wait",
+				],
+			},
+			auth,
+			{ signal },
+		);
 }
 
 type OwnerDeviceOptions = Omit<DeviceOptions, "scope"> & {
 	cwd: string;
 	revision: string;
 	storePolicy?: DeviceStorePolicy;
+	recoveryReader?: RecoveryReader;
 	report?: (status: Status, code?: string) => void;
 };
 
@@ -587,7 +603,10 @@ export function runOwnerDevice(options: OwnerDeviceOptions) {
 	return runDevice(options);
 }
 
-export type HostedPairing = Omit<OwnerDeviceOptions, "cwd" | "storePolicy"> & {
+export type HostedPairing = Omit<
+	OwnerDeviceOptions,
+	"cwd" | "storePolicy" | "recoveryReader"
+> & {
 	bitwardenKey?: SuppliedKey;
 };
 
@@ -633,6 +652,7 @@ async function runDevice(
 	const signal = options.signal ?? new AbortController().signal;
 	checkOwnerSignal(signal);
 	let policy = options.storePolicy;
+	let fallback: RecoveryReader | undefined;
 	let cwd: string;
 	try {
 		cwd = realpathSync(options.cwd);
@@ -655,10 +675,23 @@ async function runDevice(
 				error instanceof Error ? error : undefined,
 				"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
 			);
-			options.report?.("refused", failure.code);
-			throw failure;
+			if (
+				failure.code !== "HOBO_OWNER_STORE_RECEIPT_MISSING" ||
+				!options.recoveryReader
+			) {
+				options.report?.("refused", failure.code);
+				throw failure;
+			}
+			fallback = options.recoveryReader;
+			if (
+				fallback.providers.projectDir !== cwd ||
+				fallback.binding.environment !== "production"
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 		}
-		if (options.storePolicy === "reuse-only" && !available) {
+		if (options.recoveryReader && !fallback)
+			throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+		if (!fallback && options.storePolicy === "reuse-only" && !available) {
 			options.report?.("refused", "HOBO_OWNER_REUSE_UNAVAILABLE");
 			throw new OwnerDeviceFailure("HOBO_OWNER_REUSE_UNAVAILABLE");
 		}
@@ -668,7 +701,7 @@ async function runDevice(
 	if (host && cwd !== options.cwd)
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 	const check = async () => {
-		if (host && realpathSync(cwd) !== cwd)
+		if ((host || fallback) && realpathSync(cwd) !== cwd)
 			throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
 		await verifyCheckout(cwd, revision);
 	};
@@ -687,7 +720,9 @@ async function runDevice(
 		"HoBo CI relay · Vercel preview → production",
 		cwd,
 		`main @ ${revision}`,
-		"Prebuilt deployment with provisioning and readiness checks",
+		fallback
+			? "Independent Bitwarden reader · original store change stays on hold"
+			: "Prebuilt deployment with provisioning and readiness checks",
 	].join("\n");
 	applyEgressToProcess(process.env);
 	return withOwnerDevice(
@@ -721,21 +756,38 @@ async function runDevice(
 						report,
 						bitwardenKey,
 					);
-				const outcomes = await runPairedOperations(
-					mcp,
-					{ cwd, family: "ci" },
-					request,
-					signal,
-					revision,
-					report,
-					check,
-					policy,
-				);
+				const outcomes = fallback
+					? await receiptDelivery(
+							fallback,
+							revision,
+							request,
+							signal,
+							report,
+							check,
+							relaySender(
+								mcp,
+								{ cwd, family: "ci" },
+								authorizeOwner(mcp, { cwd, family: "ci" }, request),
+								signal,
+								revision,
+							),
+						)
+					: await runPairedOperations(
+							mcp,
+							{ cwd, family: "ci" },
+							request,
+							signal,
+							revision,
+							report,
+							check,
+							policy,
+						);
 				await request("elicitation/create", {
 					mode: "form",
 					finished: true,
-					message:
-						"Preview and production qualified. Your store remains connected until you end the session or it expires.",
+					message: fallback
+						? "Preview and production qualified through independent connections. The original store change remains on hold."
+						: "Preview and production qualified. Your store remains connected until you end the session or it expires.",
 					requestedSchema: { type: "object", properties: {} },
 				});
 				return outcomes;

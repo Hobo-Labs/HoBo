@@ -972,7 +972,12 @@ export async function runCiRelayDeploy(
 		};
 	const token = deployToken?.token;
 	if (access.recheck && !(await access.recheck()))
-		return refused("HOBO_PROVIDER_CHANGED", "Recheck the selected connection.");
+		return refused(
+			access.storeIdentity
+				? "HOBO_OWNER_INDEPENDENT_UNAVAILABLE"
+				: "HOBO_PROVIDER_CHANGED",
+			"Recheck the selected connection.",
+		);
 	input.emitProgress(
 		connected || access.credentials
 			? "using the approved deployment connection"

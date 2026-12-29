@@ -270,6 +270,36 @@ it
 				"refused",
 				"HOBO_OWNER_STORE_RECEIPT_MISSING",
 			);
+			if (mode === "dispatched") {
+				const discover = vi.fn(async () => []);
+				await expect(
+					runOwnerDevice({
+						cwd,
+						origin: "https://owner.example.test",
+						revision: "a".repeat(40),
+						port: 0,
+						announce,
+						storePolicy: "reuse-only",
+						recoveryReader: {
+							providers: {
+								isIsolated: async () => true,
+								projectDir: join(cwd, "other"),
+								discover,
+							},
+							binding: {
+								kind: "bitwarden-oidc",
+								environment: "production",
+								endpoint: "https://example.test",
+								vercelTeamSlug: "example",
+								vercelTeamId: "team_example",
+								vercelProjectId: "prj_example",
+								vercelProjectName: "hobo-ci",
+							},
+						},
+					}),
+				).rejects.toMatchObject({ code: "HOBO_OWNER_SCOPE_REFUSED" });
+				expect(discover).not.toHaveBeenCalled();
+			}
 			expect(announce).not.toHaveBeenCalled();
 			expect(put).toHaveBeenCalledOnce();
 			expect(() => guard().assertClear()).toThrow(/uncertain outcome/u);

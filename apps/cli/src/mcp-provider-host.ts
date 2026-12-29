@@ -65,7 +65,13 @@ export interface ProviderHost {
 		signal: AbortSignal,
 	): Promise<readonly ProviderOffer[]>;
 }
+export type ProviderRequirement = (
+	target: ProviderTarget,
+	access: Access,
+	signal: AbortSignal,
+) => Promise<Access | undefined>;
 interface Context {
+	requirement: ProviderRequirement | undefined;
 	host: ProviderHost;
 	request: ClientRequest;
 	signal: AbortSignal;
@@ -80,17 +86,22 @@ export function providerHostFor(cwd: string) {
 export function currentProviderHost() {
 	return calls.getStore()?.host;
 }
+export function providerRequired() {
+	return calls.getStore()?.requirement !== undefined;
+}
 export async function withProviderHost<T>(
 	host: ProviderHost,
 	request: ClientRequest,
 	signal: AbortSignal | undefined,
 	run: () => Promise<T>,
+	requirement?: ProviderRequirement,
 ) {
 	const lifetime = new AbortController();
 	try {
 		return await calls.run(
 			{
 				host,
+				requirement,
 				request,
 				signal: signal
 					? AbortSignal.any([signal, lifetime.signal])
@@ -116,7 +127,18 @@ async function choose(ctx: Context, message: string, choices: string[]) {
 			requestedSchema: {
 				type: "object",
 				properties: {
-					choice: { type: "string", title: "Connection", enum: choices },
+					choice: {
+						type: "string",
+						title: "Connection",
+						...(ctx.requirement
+							? {
+									oneOf: choices.map((value) => ({
+										const: value,
+										title: value,
+									})),
+								}
+							: { enum: choices }),
+					},
 				},
 				required: ["choice"],
 			},
@@ -127,7 +149,12 @@ async function choose(ctx: Context, message: string, choices: string[]) {
 		? result.data.content.choice
 		: undefined;
 }
+export type StoreIdentity = Pick<ProviderIdentity, "account" | "revision"> & {
+	name: string;
+	source: ProviderOffer["source"];
+};
 type Access = {
+	storeIdentity?: StoreIdentity;
 	store?: SecretStoreBindingStore;
 	credentials?: CredentialResolver;
 	github?: () => Promise<boolean>;
@@ -159,7 +186,7 @@ export async function selectProviders(
 	const ctx = calls.getStore();
 	if (!ctx) return {};
 	try {
-		if (!providerHostFor(cwd)) return {};
+		if (!providerHostFor(cwd)) return ctx.requirement ? mismatch : {};
 		if (!Object.values(target).every((value) => label.test(value)))
 			return mismatch;
 		const { signal } = ctx;
@@ -176,7 +203,10 @@ export async function selectProviders(
 				(o) =>
 					o.kind === role || (role === "deployment" && o.kind === "credential"),
 			);
-			if (!items.length) continue;
+			if (!items.length) {
+				if (ctx.requirement) return unavailable;
+				continue;
+			}
 			const names = items.map((item) => item.name);
 			if (
 				names.some((name) => !label.test(name) || name === "native") ||
@@ -204,8 +234,10 @@ export async function selectProviders(
 				.join(" · ");
 			const selected = await choose(
 				ctx,
-				`Inspect a ${role} connection for ${destination}? ${items.map((o) => `${o.name} (${o.source})`).join(", ")}. Choose native for HoBo's existing workflow.`,
-				[...names, "native"],
+				ctx.requirement
+					? `Choose an independent ${role} connection for ${destination}. Cancel to leave the previous save on hold.`
+					: `Inspect a ${role} connection for ${destination}? ${items.map((o) => `${o.name} (${o.source})`).join(", ")}. Choose native for HoBo's existing workflow.`,
+				ctx.requirement ? names : [...names, "native"],
 			);
 			if (selected === "native") {
 				continue;
@@ -257,6 +289,16 @@ export async function selectProviders(
 			if (port.kind !== item.kind) return mismatch;
 			switch (port.kind) {
 				case "store":
+					if (ctx.requirement) {
+						if (item.source !== "session" && item.source !== "mcp")
+							return mismatch;
+						access.storeIdentity = {
+							name: item.name,
+							source: item.source,
+							account: identity.account,
+							revision: identity.revision,
+						};
+					}
 					access.store = port.store;
 
 					break;
@@ -290,6 +332,8 @@ export async function selectProviders(
 				for (const check of checks) if (!(await check())) return false;
 				return !access.github || (await access.github().catch(() => false));
 			};
+		if (ctx.requirement)
+			return (await ctx.requirement(target, access, signal)) ?? mismatch;
 		return access;
 	} catch {
 		return unavailable;

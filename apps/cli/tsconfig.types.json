@@ -2,6 +2,7 @@
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
 		"noEmit": true,
+		"target": "es2024",
 		"rootDir": "."
 	},
 	"include": [
@@ -29,6 +30,9 @@
 		"test/deployment-records.test-d.ts",
 		"test/vercel-project.test.ts",
 		"test/vercel-deploy.test.ts",
+		"test/owner-receipt-fallback.test.ts",
+		"test/owner-service.test.ts",
+		"test/ci-relay-prebuilt.test.ts",
 		"test/owner-relay-guard.test.ts",
 		"test/owner-vercel-recovery.test.ts",
 		"test/vercel-git-deploy.test.ts",
