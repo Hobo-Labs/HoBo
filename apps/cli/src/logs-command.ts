@@ -1,7 +1,7 @@
 import type { CommandModule, DevRuntime } from "@hobo/commands";
 import { bootLocalCamp, deploymentIdFor } from "@hobo/commands";
 
-import { createDefaultDevRuntime } from "./compose.js";
+import { createDefaultDevRuntime } from "./platform/compose.js";
 
 export interface LogsCommandDeps {
 	readonly runtimeFactory?: () => DevRuntime;

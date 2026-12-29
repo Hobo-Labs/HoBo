@@ -1,4 +1,4 @@
-import type { OwnerStore } from "@hobo/ci";
+import type { OwnerStore } from "@hobo/ci-cli";
 import { createHoboCli } from "@hobo/commands";
 import type { HttpTransport, TransportResponse } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";

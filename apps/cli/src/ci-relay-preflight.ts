@@ -1,6 +1,6 @@
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
-import type { OwnerChannel } from "@hobo/ci";
+import type { OwnerChannel } from "@hobo/ci-cli";
 import {
 	RELAY_SETUP_WRITER_CLIENT_ID,
 	RELAY_SETUP_WRITER_CLIENT_SECRET,
@@ -22,9 +22,9 @@ import type { ParsedInfisicalBinding } from "@hobo/secrets-infisical";
 import { capability } from "@hobo-labs/core";
 import { z } from "zod";
 import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
-import type { RelayPlacement } from "./ci-relay-yard.js";
 import type { SecretStoreBindingStore } from "./ci-secret-store.js";
 import { type JsonObject, parseJsonObject } from "./json.js";
+import type { RelayPlacement } from "./platform/ci-relay-yard.js";
 
 type PreflightOwner = Pick<
 	OwnerChannel,
@@ -288,7 +288,7 @@ export async function bitwardenProductionOrigin(
 	binding: BitwardenBinding,
 ) {
 	const { loadRelayYard, loadRelayJoinedYards, resolveRelayPlacement } =
-		await import("./ci-relay-yard.js");
+		await import("./platform/ci-relay-yard.js");
 	const yard = await loadRelayYard(cwd);
 	if (!yard) return;
 	const placement = resolveRelayPlacement(
@@ -388,7 +388,7 @@ export async function checkRelayDeployment(
 	const definition = await loadBindleDefinition(cwd);
 	if (definition?.name !== HOBO_CI_COMPONENTS.relay.bindle) return;
 	const { loadRelayYard, loadRelayJoinedYards, resolveRelayPlacement } =
-		await import("./ci-relay-yard.js");
+		await import("./platform/ci-relay-yard.js");
 	const {
 		ownerSecretStoreBindingStore,
 		readSecretStoreBindingText,

@@ -6,6 +6,7 @@ import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { create, toJsonString } from "@bufbuild/protobuf";
+import type { AgentEnginePorts } from "@hobo/ci-agent/ai-sdk";
 import {
 	CI_SETTINGS,
 	familySettings,
@@ -16,8 +17,7 @@ import {
 	resolveGithubAppExpectation,
 	withoutSecretEnv,
 	workloadOidcOf,
-} from "@hobo/ci";
-import type { AgentEnginePorts } from "@hobo/ci-agent/ai-sdk";
+} from "@hobo/ci-cli";
 import { ConfigurationSchema, parseConfiguration } from "@hobo/ci-core";
 import {
 	type CiJobAdmission,
@@ -51,7 +51,7 @@ import type {
 	prepareCiEngineering,
 } from "./ci-engineering.js";
 import { ciRepositoryFromRemote } from "./ci-repository.js";
-import { loadOptionalHoboRelays } from "./hobo-config.js";
+import { loadOptionalHoboRelays } from "./config/hobo-config.js";
 import { defaultHoboHome } from "./hobo-home.js";
 import { isJsonNumber, isJsonObject } from "./json.js";
 import { OWNER_CREDENTIAL_SCHEME } from "./owner-store-session.js";

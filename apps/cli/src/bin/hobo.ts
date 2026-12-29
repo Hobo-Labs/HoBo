@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseCliRequest } from "@hobo/commands/argv";
-import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { localFleetRequest } from "../fleet-local.js";
+import type { DefaultYardRuntimeOptions } from "../platform/compose.js";
 import { withoutRelayFlag } from "../relay-args.js";
 import { answeredWithText, runTextRequest } from "../text-request.js";
 

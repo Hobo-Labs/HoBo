@@ -6,6 +6,11 @@ import { z } from "zod";
 
 import { config } from "../api/relay.js";
 import {
+	BUNDLED_STORE_BINDING_URL,
+	parseBundledStoreCoordinates,
+	RelayRuntimeConfigError,
+} from "../platform/relay-runtime-config.js";
+import {
 	buildCommit,
 	createHttpEntry,
 	RELAY_START_STATES,
@@ -14,11 +19,6 @@ import {
 	relayStartGaps,
 	relayStartState,
 } from "../src/entry.js";
-import {
-	BUNDLED_STORE_BINDING_URL,
-	parseBundledStoreCoordinates,
-	RelayRuntimeConfigError,
-} from "../src/relay-runtime-config.js";
 
 describe("relay failure event source", () => {
 	it("defaults only an unset or empty tenant and deployment, and refuses a blank one", () => {

@@ -108,7 +108,7 @@
 		"@hobo/fleet-signin": "workspace:*",
 		"@hobo/fleet-p2p": "workspace:*",
 		"@hobo/cd": "workspace:*",
-		"@hobo/ci": "workspace:*",
+		"@hobo/ci-cli": "workspace:*",
 		"@hobo/relay": "workspace:*",
 		"@hobo/iac-alchemy": "workspace:*",
 		"@hobo/junctions": "workspace:*",

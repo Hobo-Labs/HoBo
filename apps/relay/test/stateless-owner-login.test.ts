@@ -2,8 +2,8 @@ import { PROVIDER_SETTINGS_PATH } from "@hobo/ci-gh-actions";
 import { createMemoryBlobSdk } from "@hobo/data-vercel-blob";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { relayOwnerAccount } from "../platform/stateless-composition.js";
 import { providerSettingsBlob } from "../src/provider-settings.js";
-import { relayOwnerAccount } from "../src/stateless-composition.js";
 import { ORIGIN, openStatelessRelay } from "./stateless-harness.js";
 
 const Sealed = z.object({ device_code: z.string() });

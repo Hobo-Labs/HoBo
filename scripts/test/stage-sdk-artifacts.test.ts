@@ -387,7 +387,9 @@ describe("stage-sdk-artifacts", () => {
 		]);
 		for (const d of distributions) {
 			expect(scope.packages[d.workspace]).toBe("@hobo-labs/" + d.name);
-			expect(d.entries["."]).toBe(d.workspace);
+			expect(d.entries["."]).toBe(
+				d.name === "ci" ? "@hobo/ci-cli" : d.workspace,
+			);
 		}
 	});
 	it("maps each library export to a matching source directory and build output, and ships no proof model", () => {

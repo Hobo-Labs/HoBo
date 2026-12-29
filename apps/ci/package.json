@@ -3,43 +3,23 @@
 	"version": "0.0.1",
 	"license": "MIT",
 	"private": true,
-	"description": "HoBo's CI as a HoBo project: a Bindle (the hosted CI relay) deployable with hobo up, a CLI (hobo-ci up|down|plan|status), and the GitHub provider connection hobo ci up runs first — a GitHub App from a reviewed manifest, its credentials deposited straight into a third-party secret store (Infisical OIDC by default, 1Password), on a generative connect page.",
+	"description": "HoBo CI relay Bindle, owner channels and store contracts.",
 	"type": "module",
-	"bin": {
-		"hobo-ci": "./cli/dist/cli.js"
-	},
 	"files": [
 		"LICENSE",
 		".hobo/project.json",
 		"dist",
-		"cli/dist",
-		"config/relay.ts",
-		"src/bindle.ts"
+		"src/bindle.ts",
+		"config/relay.ts"
 	],
 	"exports": {
 		".": {
-			"types": "./cli/dist/index.d.ts",
-			"default": "./cli/dist/index.js"
+			"types": "./dist/src/index.d.ts",
+			"default": "./dist/src/index.js"
 		},
 		"./bindle": {
-			"types": "./cli/dist/config/relay.d.ts",
-			"default": "./cli/dist/config/relay.js"
-		},
-		"./hand-off-audit": {
-			"types": "./cli/dist/hand-off-audit.d.ts",
-			"default": "./cli/dist/hand-off-audit.js"
-		},
-		"./owner-store-errors": {
-			"types": "./cli/dist/owner-store-errors.d.ts",
-			"default": "./cli/dist/owner-store-errors.js"
-		},
-		"./owner-write-guard": {
-			"types": "./cli/dist/owner-write-guard.d.ts",
-			"default": "./cli/dist/owner-write-guard.js"
-		},
-		"./testing/onepassword-service-account": {
-			"types": "./cli/dist/testing/onepassword-service-account.d.ts",
-			"default": "./cli/dist/testing/onepassword-service-account.js"
+			"types": "./dist/src/bindle.d.ts",
+			"default": "./dist/src/bindle.js"
 		},
 		"./package.json": "./package.json",
 		"./core": {
@@ -52,42 +32,24 @@
 		}
 	},
 	"dependencies": {
-		"@1password/sdk": "0.6.0",
-		"@hobo/secrets-1password": "workspace:*",
-		"@hobo/secrets-bitwarden": "workspace:*",
-		"@hobo/secrets-infisical": "workspace:*",
-		"@hobo/ci-gh-actions": "workspace:*",
 		"@hobo/ui-connect": "workspace:*",
 		"@hobo/identity-core": "workspace:*",
-		"undici": "7.30.5",
-		"zod": "4.6.7",
-		"@hobo/secrets-claim-adapters": "workspace:*",
-		"@hobo/cli-shell": "workspace:*",
 		"@hobo-labs/core": "workspace:*",
 		"@hobo-labs/sdk": "workspace:*",
-		"@hobo-labs/platform-sdk": "workspace:*",
 		"@hobo/data-kv": "workspace:*"
 	},
-	"optionalDependencies": {
-		"@bitwarden/sdk-napi": "1.0.0"
-	},
 	"devDependencies": {
-		"@hobo/bindles": "workspace:*",
-		"@hobo/commands": "workspace:*",
-		"@hobo/core": "workspace:*",
 		"@hobo/data-node-sqlite": "workspace:*",
 		"@hobo/repo-root": "workspace:*",
+		"@pact-foundation/pact": "17.1.5",
 		"@types/node": "^22.15.29",
-		"fast-check": "^4.3.0",
-		"selfsigned": "^5.5.0",
-		"vitest": "^5.1.2",
-		"@pact-foundation/pact": "17.1.5"
+		"vitest": "^5.1.2"
 	},
 	"scripts": {
-		"build": "tsrs -p tsconfig.json && tsrs -p cli/tsconfig.json",
-		"typecheck": "tsrs --noEmit -p tsconfig.json && tsrs --noEmit -p cli/tsconfig.json && tsrs -p cli/tsconfig.verification.json && tsrs -p tsconfig.test.json",
+		"build": "tsrs -p tsconfig.json",
+		"typecheck": "tsrs -p tsconfig.test.json",
 		"lint": "node --experimental-strip-types --no-warnings ../../scripts/checks/lint.mts --engine=biome --here",
 		"pretest": "node --experimental-strip-types ../../scripts/dev/ensure-built.mts",
-		"test": "vitest run test/ && cd cli && vitest run test/"
+		"test": "vitest run test/"
 	}
 }

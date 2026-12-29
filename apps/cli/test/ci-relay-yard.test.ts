@@ -19,7 +19,7 @@ import {
 	loadRelayYard,
 	RelayPlacementRefusal,
 	resolveRelayPlacement,
-} from "../src/ci-relay-yard.js";
+} from "../src/platform/ci-relay-yard.js";
 
 // The relay's placement: a Yard's Camp for the target, and the rows chosen for
 // the profiles it requires (ADR-0151 hard gates, then canonical order). Yards

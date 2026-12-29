@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { applyEgressToProcess } from "@hobo/ci";
+import { applyEgressToProcess } from "@hobo/ci-cli";
 import { parseBitwardenBinding } from "@hobo/relay/preflight";
 import { createBitwardenRelayHost } from "./bitwarden-host.js";
 import { bitwardenProductionOrigin } from "./ci-relay-preflight.js";

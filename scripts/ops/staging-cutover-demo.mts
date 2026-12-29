@@ -13,7 +13,7 @@ import process from "node:process";
 import { setTimeout as pauseFor } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import type { OwnerChannel } from "#hobo/ci";
+import type { OwnerChannel } from "#hobo/ci-cli";
 import {
 	parseRoutingPlan,
 	parseRoutingPlanId,
@@ -164,7 +164,7 @@ const ownerChannel: OwnerChannel = {
 
 async function readOwnerEntry(name: string): Promise<string | undefined> {
 	const session = await import("#hobo/cli/owner-store-session");
-	const ci = await import("#hobo/ci");
+	const ci = await import("#hobo/ci-cli");
 	const ref = `${session.OWNER_CREDENTIAL_SCHEME}${name}`;
 	const sessions = session.createOwnerStoreSessions({
 		signIn: session.ownerChannelSignIn({

@@ -31,7 +31,7 @@ import {
 	type RedirectReceiver,
 	RedirectReceiverError,
 	storeOwnershipRefusal,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	createGithubAppManifest,
 	githubAppManifestJson,

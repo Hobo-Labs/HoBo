@@ -36,8 +36,8 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { selectIacProvider } from "../src/compose.js";
 import type { JsonObject, JsonValue } from "../src/json.js";
+import { selectIacProvider } from "../src/platform/compose.js";
 import type { PulumiAutomationAdapter } from "../src/pulumi-iac-provider.js";
 import {
 	createResolverBackedIacProvider,

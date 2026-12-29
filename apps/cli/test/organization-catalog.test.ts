@@ -9,10 +9,10 @@ import {
 	persistSession,
 } from "@hobo/commands";
 import { expect, it, onTestFinished } from "vitest";
-import { bootstrapDefaultProviders } from "../src/compose.js";
 import { openConsoleProviders } from "../src/console-providers.js";
 import { openHomeRuntime } from "../src/home-runtime.js";
 import { createProviderFromPorts } from "../src/local-provider.js";
+import { bootstrapDefaultProviders } from "../src/platform/compose.js";
 import { homeOrganization } from "./support/home-organization.js";
 
 const CLOUDFLARE = "@hobo/cloud-cloudflare";

@@ -9,7 +9,7 @@ import {
 	loadOptionalHoboRelays,
 	parseHoboConfig,
 	relayMcpEndpoint,
-} from "../src/hobo-config.js";
+} from "../src/config/hobo-config.js";
 
 const root = repoRoot(import.meta.url);
 const fixtures = fileURLToPath(

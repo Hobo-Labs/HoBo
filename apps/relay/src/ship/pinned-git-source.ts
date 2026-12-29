@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { devNull } from "node:os";
-import { withoutSecretEnv } from "@hobo/ci";
+import { withoutSecretEnv } from "@hobo/ci-cli";
 
 export interface PinnedGitFile {
 	readonly path: string;

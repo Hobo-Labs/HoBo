@@ -7,7 +7,7 @@ import {
 	hasSecretStoreLocator,
 	type OpenedSecretStore,
 	type StoreSignOut,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type { CommandResult } from "@hobo/commands";
 import { NeonProviderError } from "@hobo/data-neon";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";

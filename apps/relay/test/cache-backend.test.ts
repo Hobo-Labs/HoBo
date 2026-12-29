@@ -2,6 +2,10 @@ import { parseEphemeralKey, parseEphemeralTtlMs } from "@hobo/core";
 import { createMemoryBlobSdk } from "@hobo/data-vercel-blob";
 import { describe, expect, it } from "vitest";
 import {
+	defaultCacheOffers,
+	parseCacheOffers,
+} from "../config/cache-offers.js";
+import {
 	CacheBindingError,
 	cacheBindingEnv,
 	DEFAULT_MONTHLY_CACHE_COMMANDS,
@@ -9,8 +13,7 @@ import {
 	monthlyCommandAllowance,
 	openCacheBackend,
 	openCacheBackends,
-} from "../src/cache-backend.js";
-import { defaultCacheOffers, parseCacheOffers } from "../src/cache-offers.js";
+} from "../platform/cache-backend.js";
 
 const REST_URL = "https://relay-cache-12345.upstash.io";
 const TOKEN = "AXyz-secret-token-value";

@@ -7,7 +7,7 @@ import {
 	ClaimStoreUnavailableError,
 	OwnerStoreOperationUncertainError,
 	ownerStore,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";

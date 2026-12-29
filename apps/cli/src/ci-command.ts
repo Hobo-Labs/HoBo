@@ -17,7 +17,7 @@ import {
 	type RedirectReceiver,
 	redirectReceiverFrom,
 	withoutSecretEnv,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
 import {
 	CiRelayClientError,
@@ -36,7 +36,6 @@ import { runCiAgent37Connect } from "./ci-agent37-connect.js";
 import { runCiAppCreate, runCiAppDeposit } from "./ci-app-create.js";
 import { type CiCommand, findCiCommand } from "./ci-commands.js";
 import { runCiConnect } from "./ci-connect.js";
-import { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
 import { runCiFleet } from "./ci-fleet.js";
 import {
 	defaultKubernetesTransport,
@@ -59,10 +58,11 @@ import {
 	type SecretStoreBindingStore,
 } from "./ci-secret-store.js";
 import { type CiServeOptions, runCiServe } from "./ci-serve.js";
+import { CI_DEPLOY_ONLY_OPTIONS } from "./config/ci-deploy-options.js";
+import { loadOptionalHoboRelays } from "./config/hobo-config.js";
 import { fleetViews } from "./fleet-command.js";
 import { createFleetRuntime } from "./fleet-runtime.js";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
-import { loadOptionalHoboRelays } from "./hobo-config.js";
 import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";

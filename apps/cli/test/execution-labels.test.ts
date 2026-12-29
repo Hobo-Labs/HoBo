@@ -9,8 +9,8 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { composedExecution } from "../src/execution.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 it.each([
 	[{ approvedContainers: true }, "local"],

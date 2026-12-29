@@ -43,6 +43,10 @@
     "src",
     "api",
     "deploy",
+    "platform",
+    "core",
+    "config",
+    "cli",
     "alchemy.run.ts",
     "test/agent37-sandbox.type-tests.ts"
   ],

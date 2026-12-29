@@ -26,7 +26,6 @@ import { chromium } from "playwright";
 import { expect, it } from "vitest";
 import { createAccessCommand } from "../src/access-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { isJsonObject, type JsonValue, parseJsonObject } from "../src/json.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
 import { handleMcpMessage } from "../src/mcp-stdio.js";
@@ -35,6 +34,7 @@ import {
 	operationBinding,
 } from "../src/operation-binding.js";
 import { operate } from "../src/operations.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { startControlServer } from "../src/serve-control-command.js";
 
 const owner = { kind: "user", id: "owner" } as const;

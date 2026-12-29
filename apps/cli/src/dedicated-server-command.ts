@@ -1,4 +1,4 @@
-import type { OwnerChannel } from "@hobo/ci";
+import type { OwnerChannel } from "@hobo/ci-cli";
 import {
 	type CommandModule,
 	type CommandResult,

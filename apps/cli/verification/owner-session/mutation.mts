@@ -2,7 +2,7 @@ import assert, { AssertionError } from "node:assert/strict";
 import { createCipheriv, createECDH } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
-import { StoreOperationUncertainError } from "@hobo/ci";
+import { StoreOperationUncertainError } from "@hobo/ci-cli";
 import fc from "fast-check";
 import type { createOwnerDevice } from "../../src/owner-device.js";
 import type { deliverPaired } from "../../src/owner-device-delivery.js";

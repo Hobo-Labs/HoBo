@@ -1,12 +1,12 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { withLocalStateLockQueued } from "./local-state-lock.js";
 import {
 	bootstrapDefaultProviders,
 	createDefaultYardRuntime,
 	type DefaultYardRuntimeOptions,
 	defaultProviders,
-} from "./compose.js";
-import { withLocalStateLockQueued } from "./local-state-lock.js";
+} from "./platform/compose.js";
 
 export async function openHomeRuntime(
 	home: string | undefined,

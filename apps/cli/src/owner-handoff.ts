@@ -1,6 +1,6 @@
 import { realpathSync } from "node:fs";
 import { Writable } from "node:stream";
-import { hasSecretStoreLocator, showOwnerPage } from "@hobo/ci";
+import { hasSecretStoreLocator, showOwnerPage } from "@hobo/ci-cli";
 import { capabilityForTool, scopeAuthorizesCapability } from "@hobo/mcp";
 import { z } from "zod";
 import { isJsonObject, parseJsonObject } from "./json.js";

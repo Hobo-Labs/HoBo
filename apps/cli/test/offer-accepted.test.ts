@@ -6,10 +6,10 @@ import { parseArgv } from "@hobo/commands";
 import { placementCostBook } from "@hobo/economics-pricing/placement-testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { FIRST_PARTY_DEFINITIONS } from "../src/first-party-catalog.js";
 import type { JsonObject } from "../src/json.js";
 import { createOfferCommand } from "../src/offer-command.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import {
 	createOfferKeys,
 	publishOfferEvidence,

@@ -12,9 +12,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgv } from "@hobo/commands";
 import { createBrokerAwareUpCommand } from "../../src/broker-up-command.js";
-import { createDefaultYardRuntime } from "../../src/compose.js";
 import type { LocalContainerHost } from "../../src/local-container-engine.js";
 import type { startLocalDeployment } from "../../src/local-deployment.js";
+import { createDefaultYardRuntime } from "../../src/platform/compose.js";
 
 const gatewayMode = "com.docker.network.bridge.gateway_mode";
 export const isolatedNetwork = {

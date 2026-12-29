@@ -7,7 +7,7 @@ import { defineSandboxProxy, type ProxyMeta } from "@vercel/sandbox/proxy";
 import {
 	matchesSandboxDomain,
 	validSandboxDomainPattern,
-} from "./sandbox-domains.js";
+} from "../config/sandbox-domains.js";
 
 export interface SandboxEgressLedger {
 	reserveSandboxEgress(sandboxId: string, bytes: number): Promise<boolean>;

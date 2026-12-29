@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { openInBrowser } from "@hobo/ci";
+import { openInBrowser } from "@hobo/ci-cli";
 import {
 	CiRelayClientError,
 	type createCiRelayClient,

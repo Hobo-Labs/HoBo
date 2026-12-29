@@ -1294,7 +1294,7 @@ it.skipIf(!supportsOwnerGuard())(
 			await mkdtemp(join(tmpdir(), "hobo-phone-store-")),
 		);
 		const { scopeForOwnerProject, StoreOperationUncertainError } = await import(
-			"@hobo/ci"
+			"@hobo/ci-cli"
 		);
 		const { ownerWriteGuard } = await import("../src/owner-write-guard.js");
 		const { preparePhoneOwner } = await import("../src/owner-phone-host.js");

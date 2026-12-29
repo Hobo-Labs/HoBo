@@ -8,7 +8,7 @@ Direct OIDC deployments use
 [`@hobo/secrets-infisical`](../../packages/internal/providers/secrets/infisical/README.md).
 A Bitwarden deployment needs no second store.
 
-What exists now: the loader (`src/relay-runtime-config.ts`), the adapter,
+What exists now: the loader (`platform/relay-runtime-config.ts`), the adapter,
 `hobo ci app create`, and (phase 6) the relay's Yard and its delivery through
 HoBo with the owner's store session ([below](#the-deploy-workflow-on-main)). Since phase 4b `entry.ts` loads the relay's configuration
 through this loader (see [The stateless relay](README.md#the-stateless-relay)),
@@ -131,7 +131,7 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   `stored-token` ones.
 - **Fewer runtime secrets.** `HOBO_CI_SESSION_KEY`,
   `HOBO_CI_SANDBOX_PROXY_TOKEN_KEY` and `CRON_SECRET` are derived from the App
-  private key (`src/relay-derived-keys.ts`; a stored value still wins); the
+  private key (`config/relay-derived-keys.ts`; a stored value still wins); the
   GitHub App's key, webhook secret and client secret go from GitHub's
   manifest conversion straight into the store (the one-time code crosses as the
   required `HOBO_APP_MANIFEST_CODE` secret, never a workflow input, then the
@@ -459,7 +459,7 @@ session when `hobo ci` or `hobo cd` runs and never commits or prints them.
 ## What the relay deployment declares
 
 No store coordinate is a Vercel variable. The config-service binding of the
-relay's Yard ([`deploy/yard.ts`](deploy/yard.ts)) names the capability and the
+relay's Yard ([`platform/yard.ts`](platform/yard.ts)) names the capability and the
 path its coordinates are bundled at (`bundledBindingFile`), and asks the deploy
 for no input. `hobo ci deploy` stages the selected binding from the owner
 store session at that path for the duration of `vercel build` only.
@@ -552,7 +552,7 @@ needed, with what it approves. Each is a person's act by the vendor's design:
 
 Not provisioned by the workflow, by design: Turso, Vercel Blob and Valkey are
 rows of the Yard's catalog that no Camp chooses. Choosing one is a change to
-`deploy/yard.ts` (a Camp's `require`), reviewed like any other. A cache that is
+`platform/yard.ts` (a Camp's `require`), reviewed like any other. A cache that is
 already bound to the project (Turso through its existing integration, or
 `VALKEY_URL`/`BLOB_STORE_ID` in the config service) still joins the cache fleet
 ([The cache fleet](README.md#the-cache-fleet)), which picks one by budget.
@@ -597,7 +597,7 @@ verifies is not written here by the relay: it is usable for a day and logged
 by id, for `hobo ci` to add to `HOBO_CI_CONFIG_JSON`.
 
 The constraints are those of the relay runtime configuration schema
-([`src/relay-runtime-config-schema.ts`](src/relay-runtime-config-schema.ts)) plus
+([`config/relay-runtime-config-schema.ts`](config/relay-runtime-config-schema.ts)) plus
 the App's: an RSA key of 2048 bits or more, a webhook secret of 32 bytes or
 more. The record is `RelayRuntimeConfig` in
 [`data-models/relay_runtime_config.proto`](data-models/relay_runtime_config.proto)

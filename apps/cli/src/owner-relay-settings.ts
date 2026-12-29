@@ -1,14 +1,9 @@
-import { GITHUB_APP_CREDENTIAL_KEYS } from "@hobo/ci";
+import { GITHUB_APP_CREDENTIAL_KEYS } from "@hobo/ci-cli";
 import { createControlAuthenticator } from "@hobo/ci-gh-actions";
 import {
 	acceptRelaySetupValue,
 	relayConfigurationGaps,
 } from "@hobo/relay/preflight";
-import {
-	loadRelayJoinedYards,
-	loadRelayYard,
-	resolveRelayPlacement,
-} from "./ci-relay-yard.js";
 import { isJsonObject, isJsonString } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import {
@@ -17,6 +12,11 @@ import {
 	preserveStoreReceiptFailure,
 } from "./owner-device-failure.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
+import {
+	loadRelayJoinedYards,
+	loadRelayYard,
+	resolveRelayPlacement,
+} from "./platform/ci-relay-yard.js";
 
 const token = "HOBO_CI_ACCOUNT_TOKEN";
 const controls = "HOBO_CI_CONTROL_TOKENS_JSON";

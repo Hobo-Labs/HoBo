@@ -20,7 +20,7 @@ import {
 	scopeForOwnerProject,
 	scopeRunVault,
 	whichOnPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	createHoboCli,
 	deploymentIdFor,
@@ -703,7 +703,7 @@ export function composeHoboMcp(options: {
 			) => launch(write, undefined, validateBeforeDispatch),
 			runPreparedStoreWrite: <P, T>(
 				prepareReadOnly: () => Promise<
-					import("@hobo/ci").PreparedStoreWrite<P, T>
+					import("@hobo/ci-cli").PreparedStoreWrite<P, T>
 				>,
 				write: (prepared: P) => Promise<T>,
 			): Promise<T> => {

@@ -629,7 +629,7 @@ Setup refusals check and audit the caller’s tool authorization before returnin
 needs it (`src/mcp-store-choice.ts`, `src/owner-store-session.ts`). It asks the owner
 through MCP form elicitation or the `ui://hobo/store-choice` MCP App, never through tool
 arguments, writes the choice to the owner's locator for the project `cwd`
-(`ownerLocator` in `@hobo/ci`), and signs in with `signInOwnerStore` over the MCP
+(`ownerLocator` in `@hobo/ci-cli`), and signs in with `signInOwnerStore` over the MCP
 owner channel. Opened stores stay in the server's memory, keyed by project and CI/CD
 family.
 
@@ -791,7 +791,7 @@ The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS
 origin. Choose only a relay you trust. Complete GitHub approval in your own
 browser. The link and code appear together on stderr; on a terminal the CLI
-also opens the link with `@hobo/ci`'s `openInBrowser`, the same opener the fleet
+also opens the link with `@hobo/ci-cli`'s `openInBrowser`, the same opener the fleet
 sign-in and GitHub App setup use. With `--json`, stdout
 contains the final result. On-demand sign-in replaces an expired code
 once. Denials stop the command immediately. The pending command continues once after
@@ -957,7 +957,7 @@ optionally a relay of HoBo CI's own (`relay.ci`) and of HoBo CD's own
 origin. The committed general relay is the production origin the HoBo CD
 pipeline deploys the relay to (`RELAY_PLACEMENT.productionOrigin` in
 `apps/relay/deploy/yard.ts`), and `scripts/test/harness-mcp.test.ts`
-fails when the two differ. `loadHoboRelays` in `src/hobo-config.ts` resolves
+fails when the two differ. `loadHoboRelays` in `src/config/hobo-config.ts` resolves
 all three (`loadOptionalHoboRelays` reads none from a checkout without the
 file); the schema is `data-models/hobo_config.{cue,proto}`. `hobo ci` takes
 `relay.ci` for a `.hobo/ci.json` environment that names no `relayOrigin`. HoBo
@@ -1822,7 +1822,7 @@ existing service fidelity.
 Explicit cloud configuration selects the existing live IaC providers.
 `createDefaultYardRuntime` also remains available for explicitly injected
 deterministic library fixtures; product `up` does not treat its in-memory backend
-as a live deployment. IaC selection lives in `src/compose.ts`:
+as a live deployment. IaC selection lives in `src/platform/compose.ts`:
 
 | Path | When |
 |---|---|
@@ -1848,7 +1848,7 @@ provide a store opener when selecting an IaC provider); without one, secret
 references refuse rather than reading a different project's locator.
 
 The composed `hobo` never takes a real deploy token from its own process
-environment: `deployEnvironment()` in `src/compose.ts` drops a
+environment: `deployEnvironment()` in `src/platform/compose.ts` drops a
 `VERCEL_TOKEN` or `CLOUDFLARE_API_TOKEN` that is not an OpenSesame `osr_`
 surrogate before IaC selection, so a token exported in a shell (and visible to
 every child process) selects nothing and the run falls back to the local Yard.
@@ -2120,7 +2120,7 @@ deploy` (`src/ci-relay-deploy.ts`, a subcommand of the `ci` verb beside `hobo ci
 serve`) loads that Bindle from the project directory, checks it names no
 provider (`assertNoBindleProviderSelection`), places it with the relay's Yard
 (`apps/relay/deploy/yard.ts`, loaded and resolved by
-`src/ci-relay-yard.ts`, which type-checks a TypeScript Yard module with
+`src/platform/ci-relay-yard.ts`, which type-checks a TypeScript Yard module with
 `typeCheckTypeScriptModule` before importing it and refuses it with
 `HOBO_MODULE_TYPE_ERROR`, as `importTypeScriptModule` does for every TypeScript
 Bindle and delivery module. The check runs `tsrs --noEmit` against the module's
@@ -2365,7 +2365,7 @@ constructors:
 - **Actor host**: `@hobo/data-cqrs`'s in-memory host; each resource is an actor whose
   state is folded from its event stream.
 - **Executor and IaC**: `@hobo/control-plane`'s in-process executor over
-  `selectIacProvider` (`src/compose.ts`). `createPulumiBackedIacProvider`
+  `selectIacProvider` (`src/platform/compose.ts`). `createPulumiBackedIacProvider`
   resolves each resource's `ResourcePlan` from the durable `deployment.Planned`
   fact, lowers it with `provider.realize()` to a `hobo.iac-program/v1` program,
   and applies it through `@hobo/iac-pulumi`.
@@ -3634,7 +3634,7 @@ delivery journal. HoBo does not automatically retry that deployment.
 
 ### Reuse Bitwarden for Vercel relay delivery
 
-On Linux, install the [persistent owner service](deploy/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
+On Linux, install the [persistent owner service](platform/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
 
 A trusted, continuously running owner host can use one CI session for
 deployment and runtime reads. Keep the existing private MCP transport and
@@ -3729,7 +3729,7 @@ listeners left by earlier files before each file,
 so it imports that module before it takes its baseline.
 
 Tests take the synthetic 1Password service-account token from
-`@hobo/ci/testing/onepassword-service-account` and the stub Infisical server
+`@hobo/ci-cli/testing/onepassword-service-account` and the stub Infisical server
 from `@hobo/secrets-claim-adapters/testing/stub-infisical`, both declared
 dependencies, never through a relative path into another package. The release
 build test takes its GitHub and npm fixtures from `@hobo/cloud-github/testing`

@@ -4,7 +4,7 @@ import {
 	applyEgressToProcess,
 	StoreOperationUncertainError,
 	scopeForOwnerProject,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type { takeOwnerBitwardenKey } from "./owner-bitwarden-bootstrap.js";
 import { createOwnerDevice } from "./owner-device.js";
 import { preflightRelay } from "./owner-device-delivery.js";

@@ -8,7 +8,7 @@ directory outside a Git repository that supports owner-only files and atomic
 rename. The cache rejects state kept in a checkout. Set
 `PLAYWRIGHT_CHROMIUM_PATH` to use another Chromium.
 
-The cache check lives in `apps/ci/verification/`. Each package's `typecheck`
+The cache check lives in `apps/ci/cli/verification/`. Each package's `typecheck`
 covers its own checks from source. Running them needs the build below.
 
 From the repository root, build the production modules before testing them.
@@ -18,7 +18,7 @@ pnpm exec turbo run build --filter=./apps/cli
 suite=apps/cli/verification/owner-session
 for seed in 1213153871 41912 726381
 do
-  node apps/ci/verification/owner-sign-in-cache.mts "$seed" || exit 1
+  node apps/ci/cli/verification/owner-sign-in-cache.mts "$seed" || exit 1
 done
 node "$suite/provider.mts"
 node "$suite/endpoints.mts"

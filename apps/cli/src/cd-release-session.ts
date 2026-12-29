@@ -1,6 +1,6 @@
 import type { CredentialResolver } from "@hobo/cd-core";
 import type { ReleaseActionRequest } from "@hobo/cd-core/service";
-import { ownerStore, ownerStoreSessionEnvironment } from "@hobo/ci";
+import { ownerStore, ownerStoreSessionEnvironment } from "@hobo/ci-cli";
 import { parseBudgetPolicyDocumentJson } from "@hobo/core";
 import {
 	createBoundedFetchTransport,

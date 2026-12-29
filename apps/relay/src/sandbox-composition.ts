@@ -17,6 +17,7 @@ import {
 import { githubCiProviders } from "@hobo/ci-gh-actions/provider-contracts";
 import { APIError } from "@vercel/sandbox";
 import { z } from "zod";
+import { validateSandboxDomains } from "../config/sandbox-domains.js";
 import {
 	type Agent37SandboxDriverOptions,
 	createAgent37SandboxDriver,
@@ -44,7 +45,6 @@ import {
 	type SandboxLeaseStore,
 	type SandboxProxyDriver,
 } from "./sandbox-controller.js";
-import { validateSandboxDomains } from "./sandbox-domains.js";
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
 	const value = env[name];

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CLOUD_EVENTS } from "@hobo/control-plane";
 import { expect, it, onTestFinished } from "vitest";
-import { createDefaultYardRuntime } from "../src/compose.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 import { openLocalDeploymentEvents } from "../src/project-ownership.js";
 
 it.each([

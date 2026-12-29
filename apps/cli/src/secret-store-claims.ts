@@ -1,8 +1,8 @@
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import {
 	ClaimStoreUnavailableError,
 	supportsAtomicOwnerClaim,
-} from "@hobo/ci/owner-store-errors";
+} from "@hobo/ci-cli/owner-store-errors";
 import type { IdempotencyRecord, IdempotencyStore } from "@hobo/data-neon";
 import { z } from "zod";
 
@@ -36,7 +36,7 @@ const Attempt = z
 /** The longest run of failed attempts read before giving up on an intent. */
 const MAX_ATTEMPTS = 64;
 
-export { ClaimStoreUnavailableError } from "@hobo/ci/owner-store-errors";
+export { ClaimStoreUnavailableError } from "@hobo/ci-cli/owner-store-errors";
 
 /** The idempotency store, marked durable for callers that require one. */
 export type DurableClaimStore = IdempotencyStore & {

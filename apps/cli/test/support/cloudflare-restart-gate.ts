@@ -36,8 +36,6 @@ import {
 	createRuntimeLocalEventStore,
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
-
-import { toRegistrableProvider } from "../../src/compose.js";
 import {
 	isJsonArray,
 	isJsonObject,
@@ -46,6 +44,7 @@ import {
 	type JsonValue,
 	parseJsonObject,
 } from "../../src/json.js";
+import { toRegistrableProvider } from "../../src/platform/compose.js";
 import {
 	createResolverBackedIacProvider,
 	deploymentOwner,

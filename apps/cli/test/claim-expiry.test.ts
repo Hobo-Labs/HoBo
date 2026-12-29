@@ -17,8 +17,8 @@ import {
 	expireDueTrial,
 	rebuildClaimState,
 } from "../src/claim-plane.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { createComposedHoboCli } from "../src/index.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 const CREATED = Date.UTC(2026, 0, 5, 12);
 const DEADLINE = CREATED + 3_600_000;

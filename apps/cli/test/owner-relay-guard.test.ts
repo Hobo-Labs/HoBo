@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import { type OpenedSecretStore, VERCEL_DEPLOY_ENTRIES } from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, onTestFinished, vi } from "vitest";

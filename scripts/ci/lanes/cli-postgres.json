@@ -15,7 +15,7 @@
     "apps/cli/src/cd-store.ts",
     "apps/cli/src/hosted-billing.ts",
     "apps/cli/src/hosted-storage.ts",
-    "apps/cli/src/hosting-budget-authority.ts",
+    "apps/cli/src/core/hosting-budget-authority.ts",
     "apps/cli/src/hosting-host.ts",
     "apps/cli/test/cd-store-fleet.test.ts",
     "apps/cli/test/hosted-billing.test.ts",

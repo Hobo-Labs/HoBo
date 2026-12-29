@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
@@ -18,7 +18,7 @@ import {
 	type RuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { selectIacProvider } from "../src/compose.js";
+import { selectIacProvider } from "../src/platform/compose.js";
 import {
 	secretRefJunctions,
 	withSecretRefExecution,

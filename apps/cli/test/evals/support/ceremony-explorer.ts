@@ -20,7 +20,7 @@ import {
 	REACHES_FRONTIER,
 	secretStoreLocatorPath,
 	type WireMessage,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { repoRoot } from "@hobo/repo-root";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { z } from "zod";

@@ -1,4 +1,4 @@
-import type { AgentVaultProxyRoute, OwnerStore } from "@hobo/ci";
+import type { AgentVaultProxyRoute, OwnerStore } from "@hobo/ci-cli";
 import { createHoboCli } from "@hobo/commands";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {

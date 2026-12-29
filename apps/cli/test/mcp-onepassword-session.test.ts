@@ -5,8 +5,8 @@ import { PassThrough } from "node:stream";
 import {
 	type OnePasswordAccessOptions,
 	provisionOnePasswordAccess,
-} from "@hobo/ci";
-import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci/testing/onepassword-service-account";
+} from "@hobo/ci-cli";
+import { ONE_PASSWORD_TEST_TOKEN } from "@hobo/ci-cli/testing/onepassword-service-account";
 import { createHoboMcpServer } from "@hobo/mcp";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";

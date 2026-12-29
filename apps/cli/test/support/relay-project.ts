@@ -1,4 +1,10 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 export function createRelayProject(
@@ -12,7 +18,9 @@ export function createRelayProject(
 		for (const declaration of [
 			"src/bindle.ts",
 			"vercel.json",
-			"deploy/connections.ts",
+			...(existsSync(join(relayDir, "platform/yard.ts"))
+				? ["platform/yard.ts", "platform/connections.ts"]
+				: ["deploy/connections.ts"]),
 			"deploy/delivery.ts",
 			"deploy/yard.ts",
 		]) {

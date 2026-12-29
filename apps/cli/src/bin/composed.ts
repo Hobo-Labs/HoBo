@@ -1,6 +1,6 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { resolve } from "node:path";
-import { applyEgressToProcess, openInBrowser } from "@hobo/ci";
+import { applyEgressToProcess, openInBrowser } from "@hobo/ci-cli";
 import type { parseArgv } from "@hobo/commands/argv";
 import type { HoboCli } from "@hobo/commands/shell";
 import { createCommandShell, isLifecycleAction } from "@hobo/commands/shell";
@@ -9,12 +9,12 @@ import {
 	HoboHomeUnavailable,
 	prepareHoboHome,
 } from "@hobo/core/hobo-home";
-import type { DefaultYardRuntimeOptions } from "../compose.js";
 import { runsAVerb, workingDirOf } from "../credentials-opensesame.js";
 import { launchDevInDevenv } from "../dev-devenv.js";
 import { operationalSession } from "../operational-session.js";
 import { removeOwnedDirsOnSignals } from "../owned-temp-dir.js";
 import { ciUsesYard, loadOwnerKeys } from "../owner-keys.js";
+import type { DefaultYardRuntimeOptions } from "../platform/compose.js";
 import {
 	createRelayOwnerSessions,
 	type RelayConfirmation,

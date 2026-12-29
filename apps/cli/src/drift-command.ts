@@ -7,13 +7,6 @@ import type { CloudProvider, EventInput, PrincipalRef } from "@hobo-labs/core";
 import { must } from "@hobo-labs/core/total-access";
 import { PULUMI_STATE_PASSPHRASE_MISSING } from "@hobo-labs/platform-sdk/provisioning/pulumi";
 import type { CloudflareFetch } from "./cloudflare-client.js";
-import {
-	deployEnvironment,
-	type EstateResourceState,
-	readPulumiEstate,
-	selectIacProvider,
-	selectPulumiEstateAdapter,
-} from "./compose.js";
 import { describeDeployTarget } from "./deploy-preflight.js";
 import {
 	type DeploymentRecord,
@@ -24,6 +17,13 @@ import {
 	unhandledDeploymentMode,
 } from "./deployment-records.js";
 import { openDeploymentRecords } from "./deployment-records-adapter.js";
+import {
+	deployEnvironment,
+	type EstateResourceState,
+	readPulumiEstate,
+	selectIacProvider,
+	selectPulumiEstateAdapter,
+} from "./platform/compose.js";
 import { projectScope, visibleDeployment } from "./project-ownership.js";
 import type { PulumiAutomationAdapter } from "./pulumi-iac-provider.js";
 

@@ -4,8 +4,8 @@ import {
 	DEV_COLD_BUDGET_MS,
 	deploymentIdFor,
 } from "@hobo/commands";
-import { createDefaultDevRuntime } from "./compose.js";
 import { isJsonString } from "./json.js";
+import { createDefaultDevRuntime } from "./platform/compose.js";
 
 export interface SandboxCommandDeps {
 	readonly runtimeFactory?: () => DevRuntime;

@@ -12,7 +12,7 @@ import {
 	signInOwnerStore,
 	storeIdOf,
 	whichOnPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { loadBindleDefinition } from "@hobo/commands";
 import { constantTimeEqual } from "@hobo/core/constant-time";
 import type { BindleDefinition } from "@hobo-labs/sdk";

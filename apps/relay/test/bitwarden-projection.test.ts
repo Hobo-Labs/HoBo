@@ -9,12 +9,12 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	type BitwardenBinding,
 	bitwardenAudience,
-} from "../src/bitwarden-binding.js";
-import { createBitwardenProjection } from "../src/bitwarden-projection.js";
+} from "../platform/bitwarden-binding.js";
+import { createBitwardenProjection } from "../platform/bitwarden-projection.js";
 import {
 	createRelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
-} from "../src/relay-runtime-config.js";
+} from "../platform/relay-runtime-config.js";
 import { relayEntries } from "./stateless-harness.js";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });

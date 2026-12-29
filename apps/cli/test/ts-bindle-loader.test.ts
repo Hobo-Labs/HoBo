@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import type { JsonObject } from "../src/json.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 

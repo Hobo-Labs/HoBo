@@ -35,8 +35,8 @@ import {
 	isJsonObject,
 	isJsonString,
 	type JsonValue,
-} from "./json.js";
-import { typeCheckTypeScriptModule } from "./typescript-module-import.js";
+} from "../json.js";
+import { typeCheckTypeScriptModule } from "../typescript-module-import.js";
 
 // Where a relay project keeps its Yard: outside `src/`, so the build the
 // platform runs does not compile it.
@@ -108,14 +108,21 @@ function refuse(code: string, message: string): never {
 	throw new RelayPlacementRefusal(code, message);
 }
 
-async function importYardModule(absolute: string): Promise<object> {
+async function importYardModule(
+	projectDir: string,
+	absolute: string,
+): Promise<object> {
 	const url = pathToFileURL(absolute).href;
 	if (!/\.m?ts$/u.test(absolute)) return import(url);
 	const directory = new URL(".", url).href;
+	const platform = pathToFileURL(
+		path.resolve(projectDir, "platform") + path.sep,
+	).href;
 	const hooks = registerHooks({
 		resolve(specifier, context, next) {
 			if (
-				!context.parentURL?.startsWith(directory) ||
+				(!context.parentURL?.startsWith(directory) &&
+					!context.parentURL?.startsWith(platform)) ||
 				!specifier.startsWith(".") ||
 				!/\.m?js$/u.test(specifier)
 			)
@@ -149,7 +156,7 @@ export async function loadRelayJoinedYards(
 		const absolute = path.join(projectDir, candidate);
 		if (!existsSync(absolute)) continue;
 		if (/\.m?ts$/u.test(absolute)) await typeCheckTypeScriptModule(absolute);
-		const module = await importYardModule(absolute);
+		const module = await importYardModule(projectDir, absolute);
 		const declared = Object.entries(module).find(
 			([name]) => name === junctionModuleExportName,
 		)?.[1];
@@ -181,7 +188,7 @@ export async function loadRelayYard(
 		if (/\.m?ts$/u.test(absolute)) await typeCheckTypeScriptModule(absolute);
 		let module: object;
 		try {
-			module = await importYardModule(absolute);
+			module = await importYardModule(projectDir, absolute);
 		} catch {
 			return refuse(
 				"HOBO_CI_DEPLOY_YARD_UNREADABLE",

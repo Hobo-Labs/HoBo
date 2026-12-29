@@ -7,7 +7,7 @@ import {
 	onVercel,
 	openCacheBackend,
 	openCacheBackends,
-} from "../src/cache-backend.js";
+} from "../platform/cache-backend.js";
 
 const REST_URL = "https://relay-cache-12345.upstash.io";
 const TOKEN = "AXyz-secret-token-value";

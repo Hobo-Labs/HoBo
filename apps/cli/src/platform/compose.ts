@@ -4,7 +4,7 @@ import {
 	isJsonString,
 	type JsonObject,
 	type JsonValue,
-} from "./json.js";
+} from "../json.js";
 
 interface HostContext {
 	callImport: (
@@ -62,7 +62,7 @@ import {
 	ownerStore,
 	withoutSecretEnv,
 	workloadOidcOf,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import {
 	cloudflareResolverRegistry,
 	createCloudflareProvider,
@@ -118,32 +118,32 @@ import type {
 	CollectionContext,
 	CollectionTarget,
 } from "@hobo-labs/sdk";
-import { REGISTRY_STREAM } from "./add-command.js";
-import type { CloudflareFetch } from "./cloudflare-client.js";
+import { REGISTRY_STREAM } from "../add-command.js";
+import type { CloudflareFetch } from "../cloudflare-client.js";
 import {
 	refuseUnbrokeredLane,
 	requireOpenSesameSurrogate,
 	usesOpenSesameCredentials,
-} from "./credentials-opensesame.js";
-import { openHomeCatalogs } from "./home-catalogs.js";
-import { planBoundHostingAuthority } from "./hosted-billing.js";
+} from "../credentials-opensesame.js";
+import { openHomeCatalogs } from "../home-catalogs.js";
+import { planBoundHostingAuthority } from "../hosted-billing.js";
 import {
 	createProductionHostingExecution,
 	type ProductionHostingExecutionOptions,
-} from "./hosting-execution.js";
-import { createBareMetalProvider } from "./local-provider.js";
-import { ownedTempDir } from "./owned-temp-dir.js";
-import { ownerKeys, PULUMI_STATE_KEY } from "./owner-key-vault.js";
+} from "../hosting-execution.js";
+import { createBareMetalProvider } from "../local-provider.js";
+import { ownedTempDir } from "../owned-temp-dir.js";
+import { ownerKeys, PULUMI_STATE_KEY } from "../owner-key-vault.js";
 import {
 	createPulumiBackedIacProvider,
 	type PulumiAutomationAdapter,
-} from "./pulumi-iac-provider.js";
+} from "../pulumi-iac-provider.js";
 import {
 	createFetchHttpTransport,
 	createResolverBackedIacProvider,
-} from "./resolver-iac-provider.js";
-import { withSecretRefExecution } from "./secret-ref-executor.js";
-import type { FetchHandler } from "./servable-entrypoints.js";
+} from "../resolver-iac-provider.js";
+import { withSecretRefExecution } from "../secret-ref-executor.js";
+import type { FetchHandler } from "../servable-entrypoints.js";
 
 function asFetchHandler(
 	value: FetchHandler | JsonValue | undefined,

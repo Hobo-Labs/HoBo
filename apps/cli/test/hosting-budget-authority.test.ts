@@ -36,7 +36,7 @@ import {
 	createRuntimeLocalEventStore,
 } from "@hobo/runtime-local";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";
+import { createHostingBudgetAuthorityBridge } from "../src/core/hosting-budget-authority.js";
 import { createProductionHostingExecution } from "../src/hosting-execution.js";
 
 const NOW = Date.parse("2026-10-29T12:00:00.000Z"),

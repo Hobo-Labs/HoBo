@@ -8,13 +8,13 @@ import {
 	parseFleetRoutingMarks,
 } from "@hobo-labs/engine/matching/routing";
 import { z } from "zod";
-import { RELAY_CACHE_OFFER_DEFAULTS } from "./_generated-assets/relay-offers.js";
+import { RELAY_CACHE_OFFER_DEFAULTS } from "../src/_generated-assets/relay-offers.js";
 import {
 	CACHE_BACKEND_IDS,
 	type CacheBackendId,
 	CacheBindingError,
 	DEFAULT_MONTHLY_CACHE_COMMANDS,
-} from "./cache-backend.js";
+} from "./cache.js";
 
 function catalogOffer(
 	entry: (typeof RELAY_CACHE_OFFER_DEFAULTS)[number],

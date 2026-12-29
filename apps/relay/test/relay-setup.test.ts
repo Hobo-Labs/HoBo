@@ -13,6 +13,7 @@ import { parsePactDocument } from "@hobo/testing-contract-harness";
 import { type PactWorld, pactBackedTransport } from "@hobo/testing-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import * as runtimeConfig from "../platform/relay-runtime-config.js";
 import {
 	createHttpEntry,
 	http,
@@ -21,7 +22,6 @@ import {
 	relaySetupGaps,
 	relaySetupOrigin,
 } from "../src/entry.js";
-import * as runtimeConfig from "../src/relay-runtime-config.js";
 import {
 	acceptRelaySetupValue,
 	createInfisicalRelaySetupWriter,

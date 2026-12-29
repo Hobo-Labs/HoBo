@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fromJsonString } from "@bufbuild/protobuf";
-import { HoboConfigSchema } from "./_generated/hobo_config_pb.js";
+import { HoboConfigSchema } from "../_generated/hobo_config_pb.js";
 
 export const HOBO_CONFIG_PATH = ".hobo/hobo.json";
 

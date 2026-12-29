@@ -14,7 +14,7 @@ import {
 	deriveOwnerSignInCacheKey,
 	type OwnerStore,
 	scopeForOwnerProject,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 

@@ -12,7 +12,7 @@ import type { RuntimeLocalEventStore } from "@hobo/runtime-local";
 import { expect, it } from "vitest";
 import { createBrokerAwareUpCommand } from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 it("cannot bypass a production runtime's budget requirement through anonymous remote placement or a missing manifest", async () => {
 	const cwd = mkdtempSync(join(tmpdir(), "hosting-remote-gate-"));

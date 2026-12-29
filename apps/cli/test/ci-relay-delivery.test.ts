@@ -38,7 +38,10 @@ import {
 	relayCampId,
 	relayYardRegistryProvider,
 } from "../src/ci-relay-delivery.js";
-import { loadRelayJoinedYards, loadRelayYard } from "../src/ci-relay-yard.js";
+import {
+	loadRelayJoinedYards,
+	loadRelayYard,
+} from "../src/platform/ci-relay-yard.js";
 import { homeOrganization } from "./support/home-organization.js";
 
 const RELAY_DIR = repoPath(import.meta.url, "apps/relay");

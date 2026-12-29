@@ -13,7 +13,7 @@ import {
 import { parseDigest, sha256Digest } from "@hobo/cd-core/artifacts";
 import { buildIdentity } from "@hobo/cd-core/builds";
 import { promotionIdFor, rollbackIdFor } from "@hobo/cd-core/promotion";
-import { machineRunner, whichOnPath } from "@hobo/ci";
+import { machineRunner, whichOnPath } from "@hobo/ci-cli";
 import { yardBindingRowKey } from "@hobo/manifest-bindings";
 import { yard as defineYard } from "@hobo/yards/catalog";
 import {

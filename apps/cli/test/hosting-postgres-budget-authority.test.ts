@@ -26,7 +26,7 @@ import {
 } from "@hobo/economics-broker";
 import { Pool } from "pg";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHostingBudgetAuthorityBridge } from "../src/hosting-budget-authority.js";
+import { createHostingBudgetAuthorityBridge } from "../src/core/hosting-budget-authority.js";
 
 const connectionString = process.env.HOBO_TEST_POSTGRES_URL;
 const NOW = "2026-10-30T12:00:00.000Z";

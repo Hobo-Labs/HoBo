@@ -3,7 +3,7 @@ import {
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
 	VERCEL_DEPLOY_ENTRIES,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";

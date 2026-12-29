@@ -1,5 +1,5 @@
 import type { CredentialResolver } from "@hobo/cd-core";
-import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci-cli";
 import { z } from "zod";
 
 import {

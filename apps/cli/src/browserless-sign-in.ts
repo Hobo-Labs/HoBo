@@ -9,7 +9,7 @@ import {
 	provisionInfisicalAccess,
 	storeIdOf,
 	whichOnPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "./json.js";

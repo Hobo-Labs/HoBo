@@ -33,7 +33,7 @@ function isPrincipalKind(
 	}
 }
 
-import { SettingParseError } from "@hobo/ci";
+import { SettingParseError } from "@hobo/ci-cli";
 import {
 	HoboAlchemyAuthError,
 	type HoboAlchemySessionCustody,

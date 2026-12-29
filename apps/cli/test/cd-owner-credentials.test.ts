@@ -1,4 +1,4 @@
-import type { OwnerStore } from "@hobo/ci";
+import type { OwnerStore } from "@hobo/ci-cli";
 import {
 	createMemorySecretsPort,
 	type SecretsAccessResult,

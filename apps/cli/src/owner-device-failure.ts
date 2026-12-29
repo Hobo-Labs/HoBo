@@ -1,5 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
-import { StoreOperationUncertainError } from "@hobo/ci";
+import { StoreOperationUncertainError } from "@hobo/ci-cli";
 import { z } from "zod";
 
 export const OWNER_READ_ATTEMPTS = 3;

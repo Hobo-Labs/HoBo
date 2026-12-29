@@ -4,12 +4,14 @@ import {
 	parseInfisicalBinding,
 } from "@hobo/secrets-infisical";
 import { describe, expect, it } from "vitest";
-import { RelayRuntimeConfigSchema as RelayRuntimeConfigProto } from "../src/_generated/relay_runtime_config_pb.js";
-import { relayConfigurationGaps } from "../src/index.js";
 import {
 	deriveRelayKey,
 	RELAY_DERIVED_KEYS,
-} from "../src/relay-derived-keys.js";
+} from "../config/relay-derived-keys.js";
+import {
+	RELAY_RUNTIME_CONFIG_KEYS,
+	RELAY_RUNTIME_CONFIG_SETTINGS,
+} from "../config/relay-runtime-config-schema.js";
 import {
 	createRelayRuntimeConfigLoader,
 	envRelayConfigSource,
@@ -19,11 +21,9 @@ import {
 	type RelayConfigSource,
 	RelayRuntimeConfigError,
 	relayConfigSourceFromEnv,
-} from "../src/relay-runtime-config.js";
-import {
-	RELAY_RUNTIME_CONFIG_KEYS,
-	RELAY_RUNTIME_CONFIG_SETTINGS,
-} from "../src/relay-runtime-config-schema.js";
+} from "../platform/relay-runtime-config.js";
+import { RelayRuntimeConfigSchema as RelayRuntimeConfigProto } from "../src/_generated/relay_runtime_config_pb.js";
+import { relayConfigurationGaps } from "../src/index.js";
 import { ORIGIN, relayEntries } from "./stateless-harness.js";
 
 const pem = generateKeyPairSync("rsa", { modulusLength: 2048 })

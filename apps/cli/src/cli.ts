@@ -9,7 +9,7 @@ import {
 	openInBrowser,
 	prepareGithubConnection,
 	whichOnPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type { VerbName } from "@hobo/cli-shell";
 import { AWS_REGION_JURISDICTIONS, createAwsProvider } from "@hobo/cloud-aws";
 import { createDigitalOceanProvider } from "@hobo/cloud-digitalocean";
@@ -61,13 +61,6 @@ import {
 import { isCdReleaseCommand } from "./cd-release-command.js";
 import type { CdReleaseClient } from "./cd-release-session.js";
 import { CI_HELP } from "./ci-help.js";
-import {
-	createDefaultYardRuntime,
-	deployEnvironment,
-	resolveProjectCollectionTarget,
-	resolveProjectDevRuntime,
-	toRegistrableProvider,
-} from "./compose.js";
 import type { DeploymentRecords } from "./deployment-records.js";
 import {
 	deploymentRecordSources,
@@ -83,6 +76,13 @@ import { createLocalProvider } from "./local-provider.js";
 import { isUnattended } from "./operational-session.js";
 import type { OperationsSession } from "./operations.js";
 import type { OwnerStoreSessions } from "./owner-store-session.js";
+import {
+	createDefaultYardRuntime,
+	deployEnvironment,
+	resolveProjectCollectionTarget,
+	resolveProjectDevRuntime,
+	toRegistrableProvider,
+} from "./platform/compose.js";
 import { guardProjectPlace } from "./project-place.js";
 import { createProviderCeremonyUp } from "./provider-ceremony.js";
 import type { RelayOwnerSessions } from "./relay-owner-session.js";

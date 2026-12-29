@@ -8,7 +8,7 @@ import {
 	parseOnePasswordVaultId,
 	SettingParseError,
 	StoreOperationUncertainError,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { appOnlyTool, FormGrant, type McpToolDefinition } from "@hobo/mcp";
 import { z } from "zod";
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";

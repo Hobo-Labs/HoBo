@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import * as upCommand from "../src/broker-up-command.js";
 import { createComposedHoboCli } from "../src/cli.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 afterEach(() => vi.restoreAllMocks());
 

@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { secretStoreLocatorPath } from "@hobo/ci";
+import { secretStoreLocatorPath } from "@hobo/ci-cli";
 import { createInMemoryKms, JwtSvidIssuer } from "@hobo/identity-core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {

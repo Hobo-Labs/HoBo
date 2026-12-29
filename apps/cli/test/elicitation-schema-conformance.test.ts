@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { OwnerSettingsStore } from "@hobo/ci";
+import type { OwnerSettingsStore } from "@hobo/ci-cli";
 import { relaySetupForm } from "@hobo/ci-gh-actions";
 import { RELAY_SETUP_ENTRIES } from "@hobo/relay";
 import { describe, expect, it } from "vitest";

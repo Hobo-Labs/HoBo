@@ -12,8 +12,8 @@ import {
 	claimStatusView,
 	rebuildClaimState,
 } from "../src/claim-plane.js";
-import { createDefaultYardRuntime } from "../src/compose.js";
 import { createFileOneTimeActionStore } from "../src/one-time-action-store-file.js";
+import { createDefaultYardRuntime } from "../src/platform/compose.js";
 
 // The ownership ceremony (ADR-0151): a provider redirect is an observation,
 // never proof; obligations gate completion; and a bundle with two providers

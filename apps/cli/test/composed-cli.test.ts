@@ -156,7 +156,7 @@ describe("composed hobo CLI runs the default local/mocked runtime end to end", (
 			const cli = createComposedHoboCli({
 				yardRuntime: runtime,
 				devRuntime: (
-					await import("../src/compose.js")
+					await import("../src/platform/compose.js")
 				).createDefaultDevRuntime(),
 			});
 

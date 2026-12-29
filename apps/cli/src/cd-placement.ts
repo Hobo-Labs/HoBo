@@ -39,7 +39,7 @@ import {
 	loadRelayYard,
 	RelayPlacementRefusal,
 	resolveRelayPlacement,
-} from "./ci-relay-yard.js";
+} from "./platform/ci-relay-yard.js";
 
 export {
 	type CdPrebuiltDelivery,

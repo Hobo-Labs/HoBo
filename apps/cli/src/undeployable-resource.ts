@@ -7,7 +7,7 @@ import {
 	loadSession,
 	type YardRuntime,
 } from "@hobo/commands";
-import { selectPulumiEstateAdapter } from "./compose.js";
+import { selectPulumiEstateAdapter } from "./platform/compose.js";
 import { realizePlannedResource } from "./pulumi-iac-provider.js";
 
 export async function undeployableResourceRefusal(

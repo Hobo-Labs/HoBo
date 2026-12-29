@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci";
+import { VERCEL_DEPLOY_ENTRIES } from "@hobo/ci-cli";
 import { describe, expect, it } from "vitest";
 import {
 	runCloudflareHelloBindle,

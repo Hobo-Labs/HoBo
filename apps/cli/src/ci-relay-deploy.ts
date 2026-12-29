@@ -89,13 +89,6 @@ import {
 	relayOrigin,
 	relayVerifyFailure,
 } from "./ci-relay-verify.js";
-import {
-	loadRelayJoinedYards,
-	loadRelayYard,
-	type RelayPlacement,
-	RelayPlacementRefusal,
-	resolveRelayPlacement,
-} from "./ci-relay-yard.js";
 import { validRepository } from "./ci-repository.js";
 import {
 	parseOwnerStoreBinding,
@@ -111,6 +104,13 @@ import {
 	isJsonString,
 	parseJsonObject,
 } from "./json.js";
+import {
+	loadRelayJoinedYards,
+	loadRelayYard,
+	type RelayPlacement,
+	RelayPlacementRefusal,
+	resolveRelayPlacement,
+} from "./platform/ci-relay-yard.js";
 import {
 	checkoutHeadOf,
 	findStagedBuild,
@@ -169,7 +169,7 @@ export const CI_DEPLOY_OPTIONS = [
 	"deadline",
 ] as const;
 
-export { CI_DEPLOY_ONLY_OPTIONS } from "./ci-deploy-options.js";
+export { CI_DEPLOY_ONLY_OPTIONS } from "./config/ci-deploy-options.js";
 
 export interface CiRelayDeployInput {
 	readonly nativeConnection?: () => Promise<

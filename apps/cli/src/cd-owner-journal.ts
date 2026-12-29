@@ -5,7 +5,7 @@ import {
 	ownerStore,
 	withoutSecretEnv,
 	workloadOidcOf,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createTrustedVault } from "@hobo-labs/core";
 
 import type { CdSecretReader } from "./cd-store.js";

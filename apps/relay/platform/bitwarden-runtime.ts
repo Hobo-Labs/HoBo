@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { getVercelOidcToken } from "@vercel/oidc";
 import { z } from "zod";
+import { RELAY_RUNTIME_CONFIG_KEYS } from "../config/relay-runtime-config-schema.js";
+import { readBoundedJsonResponse } from "../src/ship/bounded-json-response.js";
 import {
 	type BitwardenBinding,
 	bitwardenAudience,
 } from "./bitwarden-binding.js";
-import { RELAY_RUNTIME_CONFIG_KEYS } from "./relay-runtime-config-schema.js";
-import { readBoundedJsonResponse } from "./ship/bounded-json-response.js";
 
 const document = z.strictObject({
 	entries: z.record(

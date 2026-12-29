@@ -5,17 +5,18 @@ import {
 	meterExecutor,
 } from "@hobo/data-kv";
 import { describe, expect, it } from "vitest";
-import type {
-	CacheBackendId,
-	CacheBackendKind,
-	OpenedCacheBackend,
-} from "../src/cache-backend.js";
+import { parseCacheOffers } from "../config/cache-offers.js";
 import {
 	type CacheFleetLogLine,
 	CacheFleetUnavailableError,
 	createCacheFleet,
-} from "../src/cache-fleet.js";
-import { parseCacheOffers } from "../src/cache-offers.js";
+} from "../core/cache-fleet.js";
+import type {
+	CacheBackendId,
+	CacheBackendKind,
+	OpenedCacheBackend,
+} from "../platform/cache-backend.js";
+import { loadCostTables } from "../platform/cache-backend.js";
 
 const TTL = 60_000;
 const SEAL = 150_000;
@@ -65,6 +66,7 @@ function world(ids: CacheBackendId[] = ["upstash", "valkey", "turso"]) {
 	const scheduled: { delaySeconds: number; epoch: number }[] = [];
 	const instance = (offersJson?: string) =>
 		createCacheFleet({
+			loadCostTables,
 			backends: members,
 			environment: "test",
 			offers: parseCacheOffers(offersJson),
@@ -250,6 +252,7 @@ describe("an unplanned move", () => {
 	it("holds when the active member's failure is not yet long enough", async () => {
 		const w = world();
 		const fleet = createCacheFleet({
+			loadCostTables,
 			backends: w.members,
 			environment: "test",
 			offers: parseCacheOffers(

@@ -11,7 +11,7 @@ import { REGISTRY_STREAM } from "./add-command.js";
 import { APPLICATION_PORT, APPLICATION_PROVIDER } from "./cd-application.js";
 import { GITOPS_PROVIDER } from "./cd-gitops-camps.js";
 import { portPlannerProviders } from "./cd-planner-offerings.js";
-import { defaultProviders, toRegistrableProvider } from "./compose.js";
+import { defaultProviders, toRegistrableProvider } from "./platform/compose.js";
 import {
 	CATALOG_REALIZED_PRODUCTS,
 	PROVIDER_DELIVERY_COVERAGE,

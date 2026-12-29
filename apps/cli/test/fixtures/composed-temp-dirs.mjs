@@ -13,12 +13,11 @@
 import { readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import { removeOwnedDirsOnSignals } from "../../dist/owned-temp-dir.js";
 import {
 	createDefaultYardRuntime,
 	selectPulumiEstateAdapter,
-} from "../../dist/compose.js";
-import { removeOwnedDirsOnSignals } from "../../dist/owned-temp-dir.js";
+} from "../../dist/platform/compose.js";
 
 const [mode, report, dataDir] = process.argv.slice(2);
 // As the bins do before they compose.

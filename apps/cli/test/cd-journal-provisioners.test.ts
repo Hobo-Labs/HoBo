@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { prepareJournalFleet } from "@hobo/cd";
-import type { OpenedSecretStore } from "@hobo/ci";
+import type { OpenedSecretStore } from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import {
 	createOnePasswordSecretsPort,

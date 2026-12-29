@@ -5,7 +5,7 @@ import {
 	type OwnerStore,
 	ownerStore,
 	withoutSecretEnv,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createTrustedVault, type TrustedVault } from "@hobo/core";
 import {
 	readSecretStoreBinding,

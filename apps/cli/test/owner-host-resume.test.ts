@@ -7,7 +7,7 @@ import {
 	OwnerSelectionChangedError,
 	scopeForOwnerProject,
 	secretStoreLocatorPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import { createTrustedVault } from "@hobo-labs/core";

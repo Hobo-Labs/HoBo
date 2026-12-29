@@ -9,7 +9,7 @@ import {
 	ownerSignInCache,
 	scopeForOwnerProject,
 	secretStoreLocatorPath,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import { fileSettingsStore } from "@hobo/ui-connect";
 import type { TrustedVault } from "@hobo-labs/core";
 import { OwnerDeviceFailure } from "./owner-device-failure.js";
