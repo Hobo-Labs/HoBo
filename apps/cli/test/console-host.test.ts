@@ -57,16 +57,23 @@ async function freePort() {
 const run = (...extra: readonly string[]) =>
 	hobo(directory, "serve", "console", "--config", configPath, ...extra);
 
+function commandEnvironment(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		PATH: process.env.PATH ?? "",
+		HOME: directory,
+		HOBO_HOME: join(directory, "home"),
+		NODE_NO_WARNINGS: "1",
+		HOBO_BROKER_URI: "https://broker.example.test",
+	};
+	if (!process.env.NODE_V8_COVERAGE)
+		env.NODE_COMPILE_CACHE = join(directory, "compiled");
+	return env;
+}
+
 async function mcpPlan(cwd: string) {
 	const child = spawn(process.execPath, [HOBO_MCP], {
 		cwd,
-		env: {
-			PATH: process.env.PATH ?? "",
-			HOME: directory,
-			HOBO_HOME: join(directory, "home"),
-			NODE_NO_WARNINGS: "1",
-			HOBO_BROKER_URI: "https://broker.example.test",
-		},
+		env: commandEnvironment(),
 		stdio: ["pipe", "pipe", "ignore"],
 	});
 	onTestFinished(() => {
@@ -93,12 +100,8 @@ async function hobo(cwd: string, ...args: readonly string[]) {
 	const child: ChildProcess = spawn(process.execPath, [HOBO, ...args], {
 		cwd,
 		env: {
-			PATH: process.env.PATH ?? "",
-			HOME: directory,
-			HOBO_HOME: join(directory, "home"),
+			...commandEnvironment(),
 			NODE_EXTRA_CA_CERTS: issuer.certificatePath,
-			NODE_NO_WARNINGS: "1",
-			HOBO_BROKER_URI: "https://broker.example.test",
 		},
 		stdio: ["ignore", "pipe", "pipe"],
 	});
