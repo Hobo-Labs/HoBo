@@ -246,7 +246,8 @@ evaluation aggregates. Here is one illustrative row.
 ```
 
 Use the same representative tasks and acceptance criteria for each model,
-at least 20 attempts per row. Include billed output from failures and
+at least 20 attempts per row. Use chat models only. Fractional mean output
+counts are preserved when ranking costs. Include billed output from failures and
 reasoning in the total. Categories are knowledge, transform, math, analysis
 and code. For that category and tier, only measured models compete. The
 mean output count replaces the default length and passed/attempts replaces

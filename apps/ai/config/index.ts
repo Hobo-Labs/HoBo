@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { prepareHoboHome } from "@hobo/core/hobo-home";
 import { modelId } from "../core/catalog.js";
-import { type ModelConnection, parseRoute } from "../core/models.js";
+import { type ModelConnection, parseRoute, routeId } from "../core/models.js";
 import { type Account, accounts } from "./accounts.js";
 import { trials } from "./trials.js";
 
@@ -96,7 +96,7 @@ export async function settings(
 	}
 	return {
 		port,
-		trials: trials(env.HOBO_AI_TASK_TRIALS, seen),
+		trials: trials(env.HOBO_AI_TASK_TRIALS, new Set(connections.map(routeId))),
 		accounts: tenants,
 		rerankKey,
 		connections,
