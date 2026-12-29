@@ -280,6 +280,68 @@ try {
 	);
 	save.mutate("RetryForever", "BoundedReads", "attempts' = Limit", "attempts' > Limit");
 	save.mutate("FenceExisting", "NoPhantomHold", "held' = FALSE", "held' = TRUE");
+	save.mutate(
+		"FenceRejection",
+		"RejectionSettled",
+		"held' = ~ConfirmedRefusal(result')",
+		"held' = TRUE",
+	);
+	save.mutate(
+		"ReleaseAcceptedWrite",
+		"AwaitReceipt",
+		"held' = ~ConfirmedRefusal(result')",
+		"held' = (result' \\notin {\"rejected\", \"accepted\"})",
+	);
+	for (const result of ["disconnected", "cancelled", "superseded"]) {
+		save.mutate(
+			"Release" + result,
+			"UnresolvedDispatch",
+			'reply = "rejected"',
+			"reply \\in {\"rejected\", \"" + result + "\"}",
+		);
+	}
+	save.mutate(
+		"ReleaseReadRefusal",
+		"KeepUncertain",
+		"UNCHANGED <<writable, approved, sends, held, matched, method>>",
+		"held' = FALSE /\\ UNCHANGED <<writable, approved, sends, matched, method>>",
+	);
+	save.mutate(
+		"RetryUnknown",
+		"RejectionOnly",
+		'phase = "rejected" /\\ retry = "idle"',
+		'phase \\in {"rejected","unknown"} /\\ retry = "idle"',
+	);
+	save.mutate(
+		"RetryAutomatically",
+		"OwnerDirected",
+		"IF directed' THEN",
+		"IF TRUE THEN",
+	);
+	for (const outcome of [
+		"expiredGrant",
+		"changedTarget",
+		"changedEntry",
+		"changedProject",
+		"lostAuthority",
+		"unavailable",
+	]) {
+		save.mutate(
+			"RetryAfter" + outcome,
+			"Revalidated",
+			"IF recheck' = \"verified\"",
+			"IF recheck' \\in {\"verified\",\"" + outcome + "\"}",
+		);
+	}
+	save.witness("NoEligibleRetry");
+	save.witness("NoDismissedRetry");
+	save.witness("NoDeniedRetry");
+	save.witness("NoRejectedCreate");
+	save.witness("NoRejectedRotation");
+	save.witness("NoDisconnect");
+	save.witness("NoCancelledRefusal");
+	save.witness("NoSupersededRefusal");
+	save.witness("NoReadRefusal");
 	save.witness("NoDelayedRead");
 	save.witness("NoConcurrentCreate");
 	save.witness("NoFailedFinalCheck");
