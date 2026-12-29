@@ -142,6 +142,27 @@ Verify the result after each owner action. An open browser tab, a local
 MCP connection and a successful health check each prove only that step.
 Keep OAuth, webhook and authenticated relay checks open until observed.
 
+### Independent relay delivery
+
+On `HOBO_OWNER_STORE_RECEIPT_MISSING` or a store picker result of
+`receipt-missing`, preserve the original session and the pending write.
+A provider approval proves neither persistence nor failure. Reopen the
+same owner flow if HoBo confirms completion.
+
+If the receipt cannot be recovered, check whether the managed owner host
+offers independent delivery. The host must verify that its authorized
+Bitwarden reader, GitHub App installation and Vercel project access are
+independent of the held operation. A second login, an empty host or a
+connector listing cannot establish this. If the host cannot verify
+isolation, leave the write on hold and continue checks that need no
+credentials.
+
+Use the private owner dialog for the exact revision and each target.
+Recheck the reader session, workload grant, binding and project. Stop on
+any change. Promote only the build that qualified in preview. Verify
+production readiness and authenticated MCP access separately. Record
+the delivery outcome separately from the unresolved save.
+
 ## Running `hobo ci up` / `hobo cd up` for the owner
 
 You are usually in a box the owner cannot reach (a remote managed session).
