@@ -9,12 +9,13 @@ import { priceQuestion, runGateway } from "../core/index.js";
 import { modelId } from "../core/model-route.js";
 import { modelRouter } from "../core/model-router.js";
 import { routeId } from "../core/models.js";
+import { modelRates } from "../core/offers.js";
 import { parsePolicy } from "../core/policy.js";
 import { relayToProvider } from "../core/provider-fetch.js";
 import { sampling } from "../core/sampling.js";
 import { selectChat } from "../core/selection.js";
 import { type Ledger, ledger } from "./ledger.js";
-import { meter, rate } from "./meter.js";
+import { meter } from "./meter.js";
 
 function perToken(rates: TokenRates) {
 	const dollars = (price?: string) =>
@@ -73,7 +74,7 @@ function teamGateway(
 	db: Ledger,
 	fetcher: typeof fetch,
 ) {
-	const track = meter(db, account);
+	const track = meter(db, account, fetcher);
 	const unique = collectUnique(connections, routeId, Object.is);
 	if (unique.kind !== "ok") throw Error("Duplicate model.");
 	const models = unique.entries;
@@ -98,8 +99,9 @@ function teamGateway(
 			if (usage) return usage;
 			const visible = [...account.models];
 			if (defaults.length) visible.unshift(modelId);
+			const rates = await modelRates(fetcher, visible);
 			const data = visible.map((id) => {
-				const offer = rate(id);
+				const offer = rates.get(id);
 				const name = id.split("/").slice(1).join("/");
 				const type = name.includes("embedding")
 					? "embedding"
@@ -114,7 +116,7 @@ function teamGateway(
 							source:
 								offer.tag === "openai" || offer.tag === "anthropic"
 									? COST_SOURCE[offer.tag]
-									: undefined,
+									: offer.source,
 							long_context: offer.longContext
 								? {
 										above_input_tokens: offer.longContext.above,

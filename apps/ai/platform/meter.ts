@@ -6,14 +6,12 @@ import {
 	isJsonString,
 } from "@hobo/core/json-value";
 import type { Account } from "../config/accounts.js";
-import { nativeModels } from "../core/catalog.js";
+import type { Offer } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
+import { modelRates } from "../core/offers.js";
 import { observedUsage, tokenPrice } from "../core/pricing.js";
 import type { Ledger } from "./ledger.js";
 
-export function rate(id: string) {
-	return nativeModels.find((item) => item.tag + "/" + item.id === id);
-}
 function micros(cents: number) {
 	const value = cents * 10000;
 	return Math.ceil(value - Number.EPSILON * value);
@@ -41,7 +39,12 @@ function standardText(path: string, body: JsonObject) {
 	return true;
 }
 
-function estimate(path: string, body: JsonObject, models: string[]) {
+function estimate(
+	path: string,
+	body: JsonObject,
+	models: string[],
+	rates: Map<string, Offer>,
+) {
 	const output =
 		path === "/v1/chat/completions"
 			? (body.max_completion_tokens ?? body.max_tokens)
@@ -63,7 +66,7 @@ function estimate(path: string, body: JsonObject, models: string[]) {
 		path === "/v1/messages" && payload.includes('"cache_control":');
 	let max = 0;
 	for (const id of models) {
-		const model = rate(id);
+		const model = rates.get(id);
 		if (!model) return;
 		const price = tokenPrice(model, {
 			input,
@@ -98,7 +101,11 @@ function metadata(body: JsonObject) {
 	};
 }
 
-export function meter(db: Ledger, account: Account) {
+export function meter(
+	db: Ledger,
+	account: Account,
+	fetcher: typeof fetch = fetch,
+) {
 	return async (
 		path: string,
 		body: JsonObject,
@@ -110,11 +117,12 @@ export function meter(db: Ledger, account: Account) {
 		const supported = standardText(path, body);
 		if (bounded && !supported)
 			return chatError(400, "No standard text price for this request.");
+		const rates = await modelRates(fetcher, path === "/run" ? [] : models);
 		const hold = !supported
 			? undefined
 			: path === "/run" && isJsonNumber(body.cents)
 				? Math.round(body.cents * 10000)
-				: estimate(path, body, models);
+				: estimate(path, body, models, rates);
 		if (bounded && hold === undefined)
 			return chatError(
 				400,
@@ -184,7 +192,7 @@ export function meter(db: Ledger, account: Account) {
 			return response;
 		}
 		function settle(complete = true) {
-			const model = rate(actual);
+			const model = rates.get(actual);
 			const tokens = observedUsage(totals);
 			if (
 				complete &&
