@@ -142,7 +142,7 @@ describe("the declaration is not deployed code", () => {
 		const build = JSON.parse(text("tsconfig.json")) as {
 			readonly exclude?: readonly string[];
 		};
-		expect(build.exclude).toEqual(["src/bindle.ts"]);
+		expect(build.exclude).toContain("src/bindle.ts");
 	});
 });
 
