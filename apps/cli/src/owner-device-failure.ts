@@ -5,7 +5,7 @@ import { z } from "zod";
 export const OWNER_READ_ATTEMPTS = 3;
 
 export const missingReceiptMessage =
-	"HoBo has no confirmed receipt for a store change. Keep the saved sign-in. Let the original operation finish or reconcile its provider receipt before continuing. Signing in again cannot confirm the save.";
+	"HoBo has no confirmed receipt for a store change. Keep the saved sign-in. Let the original operation finish or reconcile its provider receipt before continuing. Signing in again cannot confirm the save. A trusted host with a separate authorized Bitwarden reader can offer independent delivery.";
 
 const failureMessages = {
 	HOBO_OWNER_STORE_RECEIPT_MISSING: missingReceiptMessage,

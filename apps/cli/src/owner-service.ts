@@ -3,6 +3,7 @@ import { Writable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { applyEgressToProcess } from "@hobo/ci-cli";
 import { parseBitwardenBinding } from "@hobo/relay/preflight";
+import { z } from "zod";
 import { createBitwardenRelayHost } from "./bitwarden-host.js";
 import { bitwardenProductionOrigin } from "./ci-relay-preflight.js";
 import type { ProviderHost } from "./mcp-provider-host.js";
@@ -21,6 +22,7 @@ import {
 import type { HostedPairing } from "./owner-device-operations.js";
 import { readOwnerLocator } from "./owner-device-store.js";
 import { ownerGrant } from "./owner-grant.js";
+import type { RecoveryProviders } from "./owner-receipt-fallback.js";
 import { ownerTransport } from "./owner-transport.js";
 
 export async function startOwnerService(
@@ -29,12 +31,16 @@ export async function startOwnerService(
 	runtime = "/run/hobo-owner",
 	state = "/var/lib/hobo-owner-grants",
 	providerHost?: ProviderHost,
+	recoveryProviders?: RecoveryProviders,
 ) {
 	const binding = parseBitwardenBinding(readFileSync(bindingFile, "utf8"));
 	if (
 		binding?.environment !== "production" ||
 		realpathSync(projectDir) !== projectDir ||
-		(providerHost && providerHost.projectDir !== projectDir)
+		(providerHost && providerHost.projectDir !== projectDir) ||
+		(recoveryProviders &&
+			(recoveryProviders.projectDir !== projectDir ||
+				!z.function().safeParse(recoveryProviders.isIsolated).success))
 	)
 		throw Error("Invalid host configuration");
 	const productionOrigin = await bitwardenProductionOrigin(projectDir, binding);
@@ -143,17 +149,34 @@ export async function startOwnerService(
 					: lifetime.signal;
 				reset();
 				const task = import("./owner-device-operations.js").then(
-					async ({ runHostedOwnerDevice }) => {
+					async ({ runHostedOwnerDevice, runOwnerDevice }) => {
 						if (
 							!signal.aborted &&
 							!owner.sessions.status(projectDir, "ci").established
-						)
-							await recover(signal).catch((error) => {
-								throw ownerFailure(
+						) {
+							try {
+								await recover(signal);
+							} catch (error) {
+								const failure = ownerFailure(
 									error instanceof Error ? error : undefined,
 									"HOBO_OWNER_PERSISTENCE_UNAVAILABLE",
 								);
-							});
+								if (
+									mode !== "reuse" ||
+									options.bitwardenKey ||
+									!recoveryProviders ||
+									failure.code !== "HOBO_OWNER_STORE_RECEIPT_MISSING"
+								)
+									throw failure;
+								return runOwnerDevice({
+									...options,
+									signal,
+									cwd: projectDir,
+									storePolicy: "reuse-only",
+									recoveryReader: { providers: recoveryProviders, binding },
+								});
+							}
+						}
 						return runHostedOwnerDevice(
 							owner,
 							projectDir,

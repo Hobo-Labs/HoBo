@@ -740,7 +740,9 @@ export function createCiCommand(
 				});
 			}
 			if (command === "deploy") {
-				const owner = deps.ownerFor?.(flags.cwd);
+				const { providerRequired } = await import("./mcp-provider-host.js");
+				const independent = providerRequired();
+				const owner = independent ? undefined : deps.ownerFor?.(flags.cwd);
 				if (positionals.length !== 1)
 					return usage("hobo ci deploy takes no positional arguments.");
 				const { CI_DEPLOY_OPTIONS, runCiRelayDeploy } = await import(
@@ -757,11 +759,11 @@ export function createCiCommand(
 					cwd: flags.cwd,
 					values,
 					env: deps.env ?? process.env,
-					...bindingStoreFor(deps.ownerEntries, flags.cwd),
+					...(!independent && bindingStoreFor(deps.ownerEntries, flags.cwd)),
 					...(deps.credentialFetch !== undefined
 						? { credentialFetch: deps.credentialFetch }
 						: undefined),
-					...(deps.ownerCredentials !== undefined
+					...(!independent && deps.ownerCredentials !== undefined
 						? { ownerCredentials: deps.ownerCredentials(flags.cwd) }
 						: undefined),
 					...(deps.vercelFetch !== undefined

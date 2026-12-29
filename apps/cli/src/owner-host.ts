@@ -29,4 +29,5 @@ export {
 export { serveHoboMcpOn } from "./mcp-serve.js";
 export { takeOwnerBitwardenKey } from "./owner-bitwarden-bootstrap.js";
 export { preparePhoneOwner } from "./owner-phone-host.js";
+export type { RecoveryProviders } from "./owner-receipt-fallback.js";
 export { startOwnerService } from "./owner-service.js";

@@ -16,7 +16,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { repoPath } from "@hobo/repo-root";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import type { JsonObject } from "../src/json.js";
 import { OwnerDeviceFailure } from "../src/owner-device-failure.js";
 import * as deviceStore from "../src/owner-device-store.js";
@@ -121,6 +129,164 @@ describe.skipIf(process.platform !== "linux" || !supportsOwnerGuard())(
 				expect(project).toHaveBeenCalledTimes(1);
 			} finally {
 				await stop();
+			}
+		});
+		it("only routes an unavailable receipt to an independently configured reader in reuse mode", async () => {
+			const source = repoPath(import.meta.url, "apps/relay/");
+			const project = createRelayProject(source, (target) =>
+				symlinkSync(join(source, "node_modules"), target, "dir"),
+			);
+			vi.stubEnv("HOBO_HOME", root);
+			try {
+				const cwd = await realpath(project);
+				await writeFile(
+					config,
+					JSON.stringify({ ...binding, vercelProjectName: "hobo-ci" }),
+				);
+				const missing = new OwnerDeviceFailure(
+					"HOBO_OWNER_STORE_RECEIPT_MISSING",
+				);
+				vi.spyOn(deviceStore, "readOwnerLocator").mockRejectedValue(missing);
+				const check = vi
+					.spyOn(deviceStore, "hasDeviceStore")
+					.mockImplementation(() => {
+						throw missing;
+					});
+				const ordinary = { projectDir: cwd, discover: vi.fn(async () => []) };
+				const options = {
+					origin: "https://private.example.com",
+					announce: vi.fn(),
+					port: 0,
+					revision: "invalid",
+				};
+				for (const isolated of [false, true]) {
+					const stop = await startOwnerService(
+						cwd,
+						config,
+						runtime,
+						state,
+						ordinary,
+						isolated
+							? { ...ordinary, isIsolated: async () => true }
+							: undefined,
+					);
+					try {
+						check.mockClear();
+						await expect(stop.connectAndPair(options)).rejects.toMatchObject({
+							code: missing.code,
+						});
+						expect(check).not.toHaveBeenCalled();
+						await expect(stop.pair(options)).rejects.toMatchObject({
+							code: isolated ? "HOBO_OWNER_REVISION_INVALID" : missing.code,
+						});
+						expect(check).toHaveBeenCalledTimes(isolated ? 1 : 0);
+						expect(options.announce).not.toHaveBeenCalled();
+						expect(ordinary.discover).not.toHaveBeenCalled();
+						expect(await read()).toBe(401);
+					} finally {
+						await stop();
+					}
+				}
+			} finally {
+				await rm(project, { force: true, recursive: true });
+			}
+		});
+		it("reaches independent discovery through the composed CI tool while a historical write remains on hold", async () => {
+			const { PassThrough } = await import("node:stream");
+			const { composeHoboMcp } = await import("../src/mcp-serve.js");
+			const { localOperatorAuth } = await import("../src/mcp-stdio.js");
+			const { receiptDelivery } = await import(
+				"../src/owner-receipt-fallback.js"
+			);
+			const { ownerWriteGuard } = await import("../src/owner-write-guard.js");
+			const relay = repoPath(import.meta.url, "apps/relay/");
+			const cwd = await realpath(
+				createRelayProject(relay, (target) =>
+					symlinkSync(join(relay, "node_modules"), target, "dir"),
+				),
+			);
+			vi.stubEnv("HOBO_HOME", root);
+			onTestFinished(async () => {
+				await rm(cwd, { recursive: true, force: true });
+			});
+			const guard = ownerWriteGuard(`ci\u0000${cwd}`, cwd);
+			await expect(
+				guard.run(
+					async () => {
+						throw Error("lost response");
+					},
+					() => false,
+				),
+			).rejects.toThrow("lost response");
+			expect(() => guard.assertClear()).toThrow(/uncertain outcome/u);
+			const mcp = composeHoboMcp({
+				output: new PassThrough(),
+				projectDir: cwd,
+				remote: true,
+				ephemeralOwner: true,
+			});
+			const revision = "a".repeat(40);
+			const discover = vi.fn(async () => []);
+			const reports = vi.fn();
+			try {
+				await expect(
+					receiptDelivery(
+						{
+							providers: {
+								projectDir: cwd,
+								discover,
+								isIsolated: async () => true,
+							},
+							binding: {
+								kind: "bitwarden-oidc",
+								environment: "production",
+								endpoint: "https://reader.example.test",
+								vercelTeamSlug: "example",
+								vercelTeamId: "team_example",
+								vercelProjectId: "prj_example",
+								vercelProjectName: "hobo-ci",
+							},
+						},
+						revision,
+						async (_method, params) =>
+							params.ownerFallback
+								? { action: "accept", content: { approved: true } }
+								: { action: "cancel" },
+						new AbortController().signal,
+						reports,
+						async () => {},
+						async (target) =>
+							mcp.server.callTool(
+								"ci",
+								{
+									cwd,
+									args: [
+										"deploy",
+										"--ref",
+										"main",
+										"--sha",
+										revision,
+										"--target",
+										target,
+										"--provision",
+										"--wait",
+									],
+								},
+								localOperatorAuth({}),
+							),
+					),
+				).rejects.toThrow();
+				expect(
+					discover,
+					JSON.stringify(reports.mock.calls),
+				).toHaveBeenCalledOnce();
+				expect(reports).toHaveBeenCalledWith(
+					"paused",
+					"HOBO_OWNER_INDEPENDENT_UNAVAILABLE",
+				);
+				expect(() => guard.assertClear()).toThrow(/uncertain outcome/u);
+			} finally {
+				await mcp.close();
 			}
 		});
 		it("reserves the bound service for a single pairing and never falls back to a fresh login", async () => {

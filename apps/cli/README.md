@@ -1935,6 +1935,38 @@ the saved selection, withholds access and skips device approval while the
 outcome remains uncertain. Never delete the marker or use another sign-in
 to clear it. Older markers alone cannot establish what the provider saved.
 
+### Deliver when the original receipt is unavailable
+
+A managed owner service can still deliver through independent connections.
+This leaves the original request and saved sign-in untouched. A second
+login to the same profile cannot supply this evidence.
+
+The optional sixth argument to `startOwnerService` is a
+`RecoveryProviders` host. Register a separate, already authorized
+Bitwarden reader, the installation check for the HoBo GitHub App and a
+Vercel deployment or credential adapter. Use `registeredProviders` to
+scope discovery to the canonical relay directory, Yard repository,
+Vercel project and each environment. Its ordinary fifth-argument
+registry does not authorize recovery.
+
+The trusted host implements `isIsolated(plan, session, signal)`. It must
+verify the session against its live registry and establish that none of
+the approved connections depend on the held profile or inputs the
+interrupted write could change. A different label or a new session
+identifier alone proves neither. Return false on uncertainty. Bindings
+must honor cancellation. The reader must serve the configured Bitwarden
+projection and support workload grants without writing vault entries.
+
+After bounded receipt checks, `pair` offers independent delivery for
+the reviewed revision. The owner approves each connection separately
+for preview and production. HoBo checks the account and project on each
+use. A repaired reader can be approved again before preview dispatch.
+Production requires the reader, binding, repository and build that qualified
+preview. GitHub and Vercel access may be selected anew for the same target.
+A refused preflight offers correction. An uncertain deployment requires
+reconciliation and is never automatically replayed. Without the independent
+host, the original receipt error remains in effect.
+
 If Bitwarden explicitly refuses a relay create or update before changing
 the entry, HoBo keeps the sign-in available for correction. A refusal while
 reading back an accepted write still requires the original receipt.

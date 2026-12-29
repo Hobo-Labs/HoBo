@@ -113,9 +113,9 @@ function render(prompt,stage,deadline){
  const schema=prompt.params.requestedSchema;
  const review=!!schema.properties.approved;
  submit.textContent=prompt.params.retry?'Try again':'Continue';
- $('heading').textContent=prompt.params.ownerApp?'Verify GitHub App':prompt.params.ownerRelay?'Restore relay settings':prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
+ $('heading').textContent=prompt.params.ownerFallback?'Use independent connections':prompt.params.ownerApp?'Verify GitHub App':prompt.params.ownerRelay?'Restore relay settings':prompt.params.retry?'Check your store':review?'Review deployment':schema.properties.store?'Choose your store':schema.properties.BWS_SERVER?'Choose your Bitwarden region':'Confirm in HoBo';
  $('scope').hidden=!review;
- note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
+ note.textContent='Your answers are encrypted for the waiting HoBo process. Never enter a master password or MFA code here.'+(review&&!prompt.params.ownerFallback?' Bitwarden setup may grant machine access and issue a one-day token. Cancelling prevents the next target. A running deployment may finish.':'');
  showRecovery(prompt.params,Object.keys(schema.properties).length===0);
  for(const [name,spec] of Object.entries(schema.properties)){
   const label=document.createElement('label');label.textContent=spec.title||name;fields.append(label);
