@@ -77,6 +77,7 @@ export type Offer = Selection &
 		name: string;
 		provider: string;
 		longContext?: TokenRates & { above: number };
+		source?: { sourceUrl: string; fetchedAt: string };
 		canonical?: string;
 		withoutTools?: boolean;
 		messagesFields?: JsonObject;

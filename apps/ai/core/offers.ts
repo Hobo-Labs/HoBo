@@ -17,11 +17,8 @@ import {
 	providers,
 } from "./catalog.js";
 
-function rate(amount?: JsonValue) {
-	if (!isJsonString(amount) || !/^\d{1,3}(?:\.\d{1,12})?$/u.test(amount))
-		return;
-	return String(Number((Number(amount) * 1_000_000).toFixed(6)));
-}
+import { catalogPricing } from "./catalog-pricing.js";
+
 function model(source: Provider, item: JsonValue): Offer[] {
 	if (
 		!isJsonObject(item) ||
@@ -55,29 +52,15 @@ function model(source: Provider, item: JsonValue): Offer[] {
 			? item.top_provider.max_completion_tokens
 			: item.max_tokens;
 	if (isJsonNumber(max) && max < outputTokens) return [];
-	const price = item.pricing;
-	const input = rate(router ? price.prompt : price.input),
-		output = rate(router ? price.completion : price.output);
+	const pricing = catalogPricing(item.pricing, router);
 	if (
-		input === undefined ||
-		output === undefined ||
-		["request", "internal_reasoning"].some(
-			(key) => price[key] !== undefined && rate(price[key]) !== "0",
-		)
+		!pricing ||
+		(item.id.endsWith(":free") &&
+			(pricing.input !== "0" ||
+				pricing.output !== "0" ||
+				"longContext" in pricing))
 	)
 		return [];
-	if (
-		price.input_cache_read !== undefined &&
-		!(Number(rate(price.input_cache_read)) <= Number(input))
-	)
-		return [];
-	const cacheRead = rate(price.input_cache_read);
-	if (
-		price.input_cache_write !== undefined &&
-		!(Number(rate(price.input_cache_write)) <= Number(input))
-	)
-		return [];
-	if (item.id.endsWith(":free") && (input !== "0" || output !== "0")) return [];
 	const name = isJsonString(item.name)
 		? item.name.replace(/^.{1,28}: /u, "")
 		: item.id;
@@ -87,9 +70,11 @@ function model(source: Provider, item: JsonValue): Offer[] {
 			tag: source.tag,
 			provider: source.name,
 			name: name.slice(0, 90),
-			input,
-			output,
-			cacheRead: cacheRead ?? input,
+			...pricing,
+			source: {
+				sourceUrl: source.endpoint.replace("/chat/completions", "/models"),
+				fetchedAt: new Date().toISOString(),
+			},
 			canonical: isJsonString(item.canonical_slug)
 				? item.canonical_slug
 				: item.id,
@@ -104,6 +89,7 @@ async function listed(fetcher: typeof fetch, source: Provider) {
 			{
 				redirect: "error",
 				credentials: "omit",
+				referrerPolicy: "no-referrer",
 				cache: "no-store",
 				signal: AbortSignal.timeout(10000),
 			},
@@ -134,7 +120,9 @@ const recent = new WeakMap<
 	Map<string, { at: number; list: Promise<Offer[]> }>
 >();
 function remembered(fetcher: typeof fetch, source: Provider, fresh: boolean) {
-	const lists = recent.get(fetcher) ?? new Map();
+	const lists =
+		recent.get(fetcher) ??
+		new Map<string, { at: number; list: Promise<Offer[]> }>();
 	recent.set(fetcher, lists);
 	const hit = lists.get(source.tag);
 	if (!fresh && hit && offersFresh(hit.at)) return hit.list;
@@ -163,4 +151,10 @@ export async function loadOffers(
 		}),
 	);
 	return lists.flat();
+}
+
+export async function modelRates(fetcher: typeof fetch, ids: string[]) {
+	const tags = ids.map((id) => id.split("/")[0] ?? "");
+	const offers = await loadOffers(fetcher, tags);
+	return new Map(offers.map((offer) => [offer.tag + "/" + offer.id, offer]));
 }

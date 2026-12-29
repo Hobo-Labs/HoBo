@@ -144,8 +144,15 @@ from [OpenAI](https://developers.openai.com/api/docs/pricing) and
 [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing),
 checked December 29, 2026. Check those sources before changing the rates.
 The models API converts them to dollars per token. OpenRouter and Vercel
-supply live catalog rates for budgeted questions. A reported cost on their
-receipt takes precedence over a token estimate.
+supply live catalog rates for budgeted questions, model discovery and chat.
+For example, set `HOBO_AI_MODELS=vercel/anthropic/claude-sonnet-5.5,openrouter/openai/gpt-4.1-mini`
+and configure `AI_GATEWAY_API_KEY` and `OPENROUTER_API_KEY`. The gateway reads
+[OpenRouter](https://openrouter.ai/api/v1/models) and [Vercel](https://ai-gateway.vercel.sh/v1/models)
+without keys or prompts. Check `pricing.source` in `GET /v1/models` for the URL
+and retrieval time. Discovery caches successful lists for up to one minute.
+Chat pins a price for reservation and settlement. A funded account cannot
+use a missing or unsupported price. A budgeted `/run` refreshes prices before
+dispatch and prefers a provider-reported charge over a token estimate.
 
 HoBo's [economics calculator](../../packages/internal/economics/calculator/README.md)
 prices uncached input, cache hits, five-minute writes, one-hour writes and

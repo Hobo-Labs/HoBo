@@ -56,7 +56,9 @@ describe("HoBo AI host", () => {
 			await expect(configured({ ...env, ...change })).rejects.toThrow();
 	});
 	it("advertises only configured models to authenticated clients", async () => {
-		const handle = gateway(await configured());
+		const handle = gateway(await configured(), async () =>
+			Response.json({ data: [] }),
+		);
 		expect(
 			(await handle(request("/v1/models", undefined, "wrong"))).status,
 		).toBe(401);
@@ -115,6 +117,7 @@ describe("HoBo AI host", () => {
 	it("streams the pinned chat model with only its own credentials", async () => {
 		const sent: Request[] = [];
 		const handle = gateway(await configured(), async (url, init) => {
+			if (String(url).endsWith("/models")) return Response.json({ data: [] });
 			sent.push(new Request(url, init));
 			const chunk = {
 				id: "c",
@@ -182,6 +185,7 @@ describe("Gateway provider options", () => {
 			const sent: string[] = [];
 			const handle = gateway(await configured(), async (url, init) => {
 				const req = new Request(url, init);
+				if (req.method === "GET") return Response.json({ data: [] });
 				sent.push(new URL(req.url).host);
 				if (sent.length === 1)
 					return Response.json({ error: { message: "busy" } }, { status: 429 });
