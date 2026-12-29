@@ -82,10 +82,15 @@ export type Offer = Selection &
 		withoutTools?: boolean;
 		messagesFields?: JsonObject;
 		outputTokens?: number;
+		maxOutput?: number;
+		context?: number;
 	};
 export const outputLimit = (offer: Offer) => offer.outputTokens ?? outputTokens;
 export type Policy = { routes: Selection[] };
-export type Question = { prompt: string; preference: "economy" | "quality" };
+export type Question = {
+	prompt: string;
+	preference: "economy" | "quality" | "auto";
+};
 export type RequestPolicy = Question & { cents: number; policy?: Policy };
 export type Endpoints = Record<string, { url: string; model: Offer }>;
 export const COST_SOURCE = {

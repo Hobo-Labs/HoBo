@@ -3,9 +3,11 @@ import { prepareHoboHome } from "@hobo/core/hobo-home";
 import { modelId } from "../core/catalog.js";
 import { type ModelConnection, parseRoute } from "../core/models.js";
 import { type Account, accounts } from "./accounts.js";
+import { trials } from "./trials.js";
 
 export type Settings = {
 	port: number;
+	trials?: ReturnType<typeof trials>;
 	accounts: (Account & { token: string })[];
 	database: string;
 	rerankKey: string | undefined;
@@ -94,6 +96,7 @@ export async function settings(
 	}
 	return {
 		port,
+		trials: trials(env.HOBO_AI_TASK_TRIALS, seen),
 		accounts: tenants,
 		rerankKey,
 		connections,

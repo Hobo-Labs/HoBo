@@ -6,7 +6,7 @@ import type { Settings } from "../config/index.js";
 import { COST_SOURCE, type TokenRates } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
 import { priceQuestion, runGateway } from "../core/index.js";
-import { modelId } from "../core/model-route.js";
+import { automatic, modelId } from "../core/model-route.js";
 import { modelRouter } from "../core/model-router.js";
 import { routeId } from "../core/models.js";
 import { modelRates } from "../core/offers.js";
@@ -14,6 +14,7 @@ import { parsePolicy } from "../core/policy.js";
 import { relayToProvider } from "../core/provider-fetch.js";
 import { sampling } from "../core/sampling.js";
 import { selectChat } from "../core/selection.js";
+import { autoChat } from "./auto.js";
 import { type Ledger, ledger } from "./ledger.js";
 import { meter } from "./meter.js";
 
@@ -51,6 +52,7 @@ export function gateway(config: Settings, fetcher: typeof fetch = fetch) {
 			config.rerankKey,
 			db,
 			fetcher,
+			config.trials ?? [],
 		),
 	}));
 	async function handle(request: Request) {
@@ -73,6 +75,7 @@ function teamGateway(
 	rerankKey: string | undefined,
 	db: Ledger,
 	fetcher: typeof fetch,
+	trials: NonNullable<Settings["trials"]>,
 ) {
 	const track = meter(db, account, fetcher);
 	const unique = collectUnique(connections, routeId, Object.is);
@@ -98,7 +101,7 @@ function teamGateway(
 			const usage = db.read(account, url);
 			if (usage) return usage;
 			const visible = [...account.models];
-			if (defaults.length) visible.unshift(modelId);
+			if (defaults.length) visible.unshift(modelId, automatic);
 			const rates = await modelRates(fetcher, visible);
 			const data = visible.map((id) => {
 				const offer = rates.get(id);
@@ -129,7 +132,9 @@ function teamGateway(
 					id,
 					name: offer?.name ?? id,
 					object: "model",
-					owned_by: models.get(id)?.tag ?? (id === modelId ? "hobo" : "cohere"),
+					owned_by:
+						models.get(id)?.tag ??
+						(id === modelId || id === automatic ? "hobo" : "cohere"),
 					type,
 					pricing,
 				};
@@ -157,7 +162,9 @@ function teamGateway(
 			const { prompt, preference, cents } = body;
 			if (
 				!isJsonString(prompt) ||
-				(preference !== "quality" && preference !== "economy") ||
+				(preference !== "quality" &&
+					preference !== "economy" &&
+					preference !== "auto") ||
 				!isJsonNumber(cents) ||
 				body.keys !== undefined ||
 				body.endpoints !== undefined
@@ -167,18 +174,26 @@ function teamGateway(
 					"Supply prompt, preference and cents. Credentials are server-managed.",
 				);
 			try {
-				const policy = parsePolicy(body.policy ?? { routes: allowed });
+				const auto = preference === "auto";
+				const routes = auto
+					? connections
+							.filter((c) => c.tag !== "kilo")
+							.map((c) => ({ tag: c.tag, id: c.model }))
+					: allowed;
+				const policy = parsePolicy(body.policy ?? { routes }, auto);
 				if (policy.routes.some((r) => !models.has(r.tag + "/" + r.id)))
 					return chatError(403, "Model unavailable.");
 				const input = { prompt, preference, cents, policy } as const;
-				const quote = await priceQuestion(input, fetcher);
+				const quote = await priceQuestion(input, fetcher, trials);
 				if (path === "/quote") return Response.json(quote);
 				return track(
 					path,
 					body,
 					policy.routes.map((r) => r.tag + "/" + r.id),
 					async () =>
-						Response.json(await runGateway({ ...input, keys }, fetcher)),
+						Response.json(
+							await runGateway({ ...input, keys }, fetcher, {}, {}, trials),
+						),
 				);
 			} catch (error) {
 				return chatError(
@@ -235,7 +250,7 @@ function teamGateway(
 		if (
 			provider
 				? connection?.tag !== provider
-				: !connection && body.model !== modelId
+				: !connection && body.model !== modelId && body.model !== automatic
 		)
 			return chatError(403, "Model unavailable.");
 		if (!provider) {
@@ -255,7 +270,18 @@ function teamGateway(
 				return chatError(400, "Invalid output limit.");
 		}
 		let selected: Settings["connections"] | undefined;
-		if (
+		let auto: Awaited<ReturnType<typeof autoChat>> | undefined;
+		if (!provider && body.model === automatic) {
+			try {
+				auto = await autoChat(body, connections, fetcher, trials);
+				selected = auto.selected;
+			} catch (error) {
+				return chatError(
+					400,
+					error instanceof Error ? error.message : "Invalid automatic route.",
+				);
+			}
+		} else if (
 			!provider &&
 			(body.model !== modelId || body.providerOptions !== undefined)
 		) {
@@ -285,14 +311,14 @@ function teamGateway(
 					? Object.assign(Object.create(null), body, {
 							model: connection?.model,
 						})
-					: body,
+					: (auto?.payload ?? body),
 			),
 		});
 		if (!provider && (!isJsonArray(body.messages) || !body.messages.length))
 			return chatError(400, "Supply messages.");
-		return track(
+		const response = await track(
 			path,
-			body,
+			auto?.payload ?? body,
 			provider ? [body.model] : (selected ?? defaults).map(routeId),
 			async () => {
 				try {
@@ -313,6 +339,22 @@ function teamGateway(
 					return chatError(502, "Provider request failed.");
 				}
 			},
+			auto?.rates,
 		);
+		if (auto && response.ok) {
+			const route = auto.plan.routes.find(
+				(o) => o.tag + "/" + o.id === response.headers.get("x-hobo-model"),
+			);
+			if (auto.plan.task && route?.estimate) {
+				response.headers.set("x-hobo-tier", auto.plan.task.tier);
+				response.headers.set("x-hobo-category", auto.plan.task.category);
+				response.headers.set(
+					"x-hobo-estimated-success-cents",
+					String(route.estimate.perSuccessCents),
+				);
+				response.headers.set("x-hobo-benchmark", route.estimate.evidence.name);
+			}
+		}
+		return response;
 	};
 }

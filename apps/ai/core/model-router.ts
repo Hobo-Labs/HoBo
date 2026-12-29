@@ -12,7 +12,12 @@ import { type LanguageModel, streamText } from "ai";
 import { type ChatCall, chatError, readChat, writeChat } from "./chat-wire.js";
 import { modelBalance, type Work } from "./model-balance.js";
 import type { Generate } from "./model-route.js";
-import { answerModelRequest, contextLength, modelId } from "./model-route.js";
+import {
+	answerModelRequest,
+	automatic,
+	contextLength,
+	modelId,
+} from "./model-route.js";
 import {
 	type HarnessId,
 	type InferenceRoute,
@@ -133,7 +138,7 @@ export function modelRouter(options: {
 				tools: call.tools,
 				...limits,
 				...sampling(parsed),
-				maxRetries: last ? 2 : 0,
+				maxRetries: last && parsed.model !== automatic ? 2 : 0,
 				abortSignal: signal,
 				onError: () => undefined,
 			});
@@ -233,6 +238,8 @@ export function modelRouter(options: {
 					response.headers.set("x-hobo-model", routeId(route));
 				return response;
 			}
+			if (parsed.model === automatic && ![404, 429].includes(response.status))
+				return response;
 			balance.failed(route, response);
 			failed.push(route.tag);
 		}

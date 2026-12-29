@@ -177,3 +177,78 @@ The generation API identifies the cost basis. Only a provider-reported
 receipt populates `upstream_inference_cost`. Reports split `total_cost` into
 `estimated_cost`, `reported_cost` and `unclassified_cost` for older records.
 Team spending limits use these estimates for routing. They never bill a card.
+
+## Route by expected cost per successful task
+
+Use `"preference":"auto"` with `/quote` or `/run`. With no explicit policy, the
+host considers all the account's configured budgeted models (up to 64).
+An explicit policy can include multiple models from the same provider. For
+example, configure `openai/gpt-4.1-nano,openai/gpt-4.1-mini,anthropic/claude-sonnet-5-5`
+and quote the following request.
+
+```json
+{
+  "prompt": "Implement a TypeScript function that sorts dates.",
+  "preference": "auto",
+  "cents": 0.2
+}
+```
+
+With the December 29, 2026 standard text prices, the estimates are
+
+| Model | Per attempt | Aider Polyglot diff score | Per success | Request ceiling estimate |
+| --- | ---: | ---: | ---: | ---: |
+| GPT-4.1 nano | 0.00409¢ | 6.2% | 0.06597¢ | 0.01329¢ |
+| GPT-4.1 mini | 0.01636¢ | 31.6% | 0.05177¢ | 0.05316¢ |
+
+Mini wins despite its higher token price. A limit of 0.02¢ excludes mini.
+Ask a simple fact and nano wins. Ask for a proof of linearizability of a
+distributed consensus protocol and Sonnet qualifies at a 3¢ limit. At 0.2¢
+the request stops. Inspect `plan.task`, `plan.prices[].estimate`, the evidence
+link, score, floor and `plan.routes`. A run reports the served route's estimate
+separately from actual usage. A benchmark score proxies the fraction of tasks
+solved in a comparable batch. Dividing estimated spend per attempt by that
+fraction amortizes unsuccessful attempts across successes. HoBo never buys
+extra attempts to reach that statistical average.
+
+For text-only Chat Completions, set `model` to `hobo/auto` and
+`providerOptions.gateway.budgetCents` to the per-request limit. The gateway
+respects `only` and uses `order` for ties. Short approvals inherit the previous
+user request. The response includes `x-hobo-model`, `x-hobo-tier`,
+`x-hobo-category`, `x-hobo-benchmark` and `x-hobo-estimated-success-cents`.
+Use explicit models for tools, images or custom endpoints.
+
+### Assumptions and calibration
+
+The [local English classifier](core/task.ts) uses task verbs, constraints and
+structural cues. It makes no paid classification call. The default output
+forecast and cap are 24/96 tokens for light, 96/256 for standard, 384/1024
+for advanced and 1024/2048 for frontier. The ranking forecast assumes roughly
+three UTF-8 bytes per input token plus eight tokens of framing. The independent
+budget check prices a conservative byte count plus 256 tokens and the full
+output cap, with no assumed cache hit. Chat includes the envelope in the
+byte count. These are planning assumptions and can miss actual usage.
+
+[Benchmark profiles](core/task-evidence.ts) use the [OpenAI comparison tables](https://openai.com/index/gpt-4-1/)
+for MMLU, IFEval, AIME 2024 and Aider Polyglot diff. The other profiles link
+to [Artificial Analysis](https://artificialanalysis.ai/models/claude-sonnet-5-5)
+for AA-LCR, Humanity's Last Exam and Terminal-Bench 4.1. Scores were checked
+December 29, 2026. Each comparison uses one benchmark. Missing scores do
+not qualify. Thresholds are HoBo policy choices. Benchmark effort, tools,
+output lengths and prompts differ from production, particularly for Claude
+Max results. Scores are proxies, not calibrated probabilities for your prompt.
+
+To calibrate the model, set `HOBO_AI_TASK_TRIALS` to a JSON array of owner
+evaluation aggregates. Here is one illustrative row.
+
+```json
+[{"category":"code","tier":"standard","model":"openai/gpt-4.1-mini","attempts":100,"passed":86,"outputTokens":9600}]
+```
+
+Use the same representative tasks and acceptance criteria for each model,
+at least 20 attempts per row. Include billed output from failures and
+reasoning in the total. Categories are knowledge, transform, math, analysis
+and code. For that category and tier, only measured models compete. The
+mean output count replaces the default length and passed/attempts replaces
+the public proxy. Minimum pass rates are 70%, 75%, 80% and 90% from light
+through frontier. Re-evaluate when model, workload or effort settings change.

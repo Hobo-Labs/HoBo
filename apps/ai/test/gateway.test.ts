@@ -66,6 +66,7 @@ describe("HoBo AI host", () => {
 		expect(await result.json()).toMatchObject({
 			data: [
 				{ id: "hobo-ai" },
+				{ id: "hobo/auto", owned_by: "hobo" },
 				{
 					id: "openai/gpt-4.1-mini",
 					pricing: {

@@ -15,6 +15,7 @@ import {
 import { loadOffers } from "./offers.js";
 import { checkInput, checkQuestion, planQuestion } from "./policy.js";
 import { sendQuestion } from "./request.js";
+import type { Trial } from "./task-cost.js";
 
 export { loadOffers, planQuestion };
 
@@ -24,6 +25,7 @@ async function quote(
 	fetcher: typeof fetch,
 	endpoints: Endpoints = {},
 	fresh = false,
+	trials: readonly Trial[] = [],
 ) {
 	const { routes } = checkInput(input);
 	const plan = planQuestion(
@@ -33,7 +35,12 @@ async function quote(
 			routes.map((r) => r.tag),
 			endpoints,
 			fresh,
+		).then((offers) =>
+			input.preference === "auto"
+				? offers.filter((o) => !endpoints[o.tag])
+				: offers,
 		),
+		trials,
 	);
 	if (!plan.chosen) throw new Error(plan.reason + " No question was sent.");
 	return { ...plan, chosen: plan.chosen };
@@ -41,8 +48,9 @@ async function quote(
 export async function priceQuestion(
 	input: RequestPolicy,
 	fetcher: typeof fetch = fetch,
+	trials: readonly Trial[] = [],
 ) {
-	const plan = await quote(input, fetcher);
+	const plan = await quote(input, fetcher, {}, false, trials);
 	const { id: model, provider, maxCents } = plan.chosen;
 	return { model, provider, maxCents, reason: plan.reason, plan };
 }
@@ -54,6 +62,7 @@ export async function runGateway(
 	fetcher: typeof fetch = fetch,
 	endpoints: Endpoints = {},
 	federated: FederatedModels = {},
+	trials: readonly Trial[] = [],
 ) {
 	const { routes } = checkInput(input);
 	const exchange = (tag: string) =>
@@ -79,6 +88,7 @@ export async function runGateway(
 		fetcher,
 		endpoints,
 		true,
+		trials,
 	);
 	const attempts: { model: string; provider: string; status: number }[] = [];
 	for (const chosen of plan.routes) {
@@ -95,6 +105,8 @@ export async function runGateway(
 		if (receipt)
 			return {
 				...receipt,
+				task: plan.task,
+				estimate: chosen.estimate,
 				attempts,
 				reason:
 					attempts.length > 1

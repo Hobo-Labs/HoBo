@@ -64,8 +64,13 @@ function model(source: Provider, item: JsonValue): Offer[] {
 	const name = isJsonString(item.name)
 		? item.name.replace(/^.{1,28}: /u, "")
 		: item.id;
+	const limits: Pick<Offer, "context" | "maxOutput"> = {};
+	const context = router ? item.context_length : item.context_window;
+	if (isJsonNumber(context)) limits.context = context;
+	if (isJsonNumber(max)) limits.maxOutput = max;
 	return [
 		{
+			...limits,
 			id: item.id,
 			tag: source.tag,
 			provider: source.name,
