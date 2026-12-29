@@ -1,9 +1,11 @@
 import {
+	createHash,
 	createHmac,
 	generateKeyPairSync,
 	randomBytes,
 	randomUUID,
 } from "node:crypto";
+import { checkRelayMcp } from "@hobo/ci-gh-actions";
 import { type JWTPayload, SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -15,7 +17,11 @@ import {
 	createRelayRuntimeConfigLoader,
 	relayConfigSourceFromEnv,
 } from "../platform/relay-runtime-config.js";
-import { relayEntries } from "./stateless-harness.js";
+import {
+	ORIGIN,
+	openStatelessRelay,
+	relayEntries,
+} from "./stateless-harness.js";
 
 const keys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const binding: BitwardenBinding = {
@@ -179,9 +185,8 @@ describe("Bitwarden projection", () => {
 	});
 });
 
-it("reads an authorized deployment through both adapters and stops on revocation", async () => {
-	const { handle, controller, read } = fixture();
-	const source = relayConfigSourceFromEnv(
+function projectedSource(handle: ReturnType<typeof fixture>["handle"]) {
+	return relayConfigSourceFromEnv(
 		{ VERCEL_ENV: "production", VERCEL_PROJECT_ID: binding.vercelProjectId },
 		{
 			bundled: () => binding,
@@ -192,11 +197,89 @@ it("reads an authorized deployment through both adapters and stops on revocation
 			fetch: async (url, init) => handle(new Request(url, init)),
 		},
 	);
-	const loader = createRelayRuntimeConfigLoader({ source });
+}
+
+it("reads an authorized deployment through both adapters and stops on revocation", async () => {
+	const { handle, controller, read } = fixture();
+	const loader = createRelayRuntimeConfigLoader({
+		source: projectedSource(handle),
+	});
 	expect((await loader.load()).HOBO_CI_PUBLIC_URL).toBe(
 		entries.HOBO_CI_PUBLIC_URL,
 	);
 	controller.abort();
 	await expect(loader.load()).rejects.toThrow("projection unavailable");
 	expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("qualifies read-only MCP with a projected configuration and withdraws readiness on revocation", async () => {
+	const { handle, controller, read } = fixture();
+	const reader = randomBytes(32).toString("base64url");
+	const h = await openStatelessRelay({
+		environment: "production",
+		configSource(settings) {
+			const credential = (secret: string, scopes: string[]) => ({
+				accountId: settings.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
+				installationIds: [10],
+				tokenSha256: createHash("sha256").update(secret).digest("hex"),
+				scopes,
+			});
+			read.mockResolvedValue({
+				...settings,
+				HOBO_CI_CONTROL_TOKENS_JSON: JSON.stringify({
+					tokens: [
+						credential(settings.HOBO_CI_ONBOARDING_CONTROL_TOKEN, [
+							"policy:read",
+							"policy:write",
+							"repositories:write",
+						]),
+						credential(reader, ["policy:read"]),
+					],
+				}),
+			});
+			return projectedSource(handle);
+		},
+	});
+	const ready = async () =>
+		(await h.relay.handle(new Request(`${ORIGIN}/readyz`))).status;
+	try {
+		const target = {
+			origin: ORIGIN,
+			fetch: (url, init) => h.relay.handle(new Request(url, init)),
+		} satisfies Parameters<typeof checkRelayMcp>[0];
+		expect(await ready()).toBe(200);
+		expect(await checkRelayMcp(target)).toBe("authentication-required");
+		expect(await checkRelayMcp({ ...target, accountBearer: reader })).toBe(
+			"ready-stateless",
+		);
+		const denied = await h.relay.handle(
+			new Request(`${ORIGIN}/mcp`, {
+				method: "POST",
+				headers: {
+					accept: "application/json, text/event-stream",
+					"content-type": "application/json",
+					authorization: `Bearer ${reader}`,
+				},
+				body: JSON.stringify({
+					jsonrpc: "2.0",
+					id: 1,
+					method: "tools/call",
+					params: {
+						name: "retry_quarantined_webhook",
+						arguments: { deliveryId: "fixture" },
+					},
+				}),
+			}),
+		);
+		const reply = await denied.text();
+		expect(reply).toContain('"isError":true');
+		expect(reply).toContain("account scope required: operations:write");
+		const reads = read.mock.calls.length;
+		expect(reads).toBeGreaterThan(0);
+		controller.abort();
+		expect(await ready()).toBe(503);
+		expect(read).toHaveBeenCalledTimes(reads);
+	} finally {
+		await h.relay.close();
+	}
 });
