@@ -1,4 +1,5 @@
 import {
+	bitwardenWriteRefused,
 	GITHUB_APP_CREDENTIAL_KEYS,
 	type OpenedSecretStore,
 	storeOwnershipRefusal,
@@ -60,12 +61,22 @@ function unavailable(error?: Error): never {
 	throw Error("The relay store could not be verified.");
 }
 
+export class RelayWriteRefused extends Error {
+	constructor() {
+		super("The relay store could not be verified.");
+	}
+}
+
+interface WriteReadback {
+	readonly previous?: { readonly value: string; readonly version: string };
+}
+
 export async function readBitwardenEntry(
 	port: OpenedSecretStore["port"],
 	name: string,
 	assertCurrent: () => void,
 	signal: AbortSignal = new AbortController().signal,
-	verifyWrite = false,
+	readback?: WriteReadback,
 ) {
 	const result = await readOwnerSession(
 		async () => {
@@ -87,9 +98,12 @@ export async function readBitwardenEntry(
 		},
 		signal,
 		(entry) =>
-			verifyWrite &&
-			entry.status === "denied" &&
-			entry.code === "secret-not-found",
+			readback !== undefined &&
+			(entry.status === "denied"
+				? entry.code === "secret-not-found"
+				: readback.previous !== undefined &&
+					entry.versionId === readback.previous.version &&
+					entry.material === readback.previous.value),
 	);
 	assertCurrent();
 	return result;
@@ -131,14 +145,18 @@ function createSetupStore(
 	validate: typeof checkReplacements,
 ): RelaySetupStore {
 	if (store.id !== "bitwarden") unavailable();
-	async function read(name: string, signal?: AbortSignal, verifyWrite = false) {
+	async function read(
+		name: string,
+		signal?: AbortSignal,
+		readback?: WriteReadback,
+	) {
 		if (!allowed.has(name)) unavailable();
 		const result = await readBitwardenEntry(
 			store.port,
 			name,
 			assertCurrent,
 			signal,
-			verifyWrite,
+			readback,
 		);
 		if (result.status === "denied" && result.code === "secret-not-found")
 			return;
@@ -178,9 +196,9 @@ function createSetupStore(
 				check();
 				await validate(proposed, replacements);
 				check();
-				const confirmed = await withPreparedStoreWriteLock<
+				const outcome = await withPreparedStoreWriteLock<
 					{ missing: Map<string, string>; rotations: Map<string, string> },
-					boolean
+					boolean | Error
 				>(
 					store,
 					async () => {
@@ -209,15 +227,16 @@ function createSetupStore(
 						return { kind: "write", value: { missing, rotations } };
 					},
 					async ({ missing, rotations }) => {
-						let awaitingReceipt = false;
+						let pending: "dispatch" | "readback" | undefined;
 						const receipts = new Map<string, string>();
 						const verify = async (
 							name: string,
 							value: string,
 							version: string,
+							readback: WriteReadback = {},
 						) => {
 							check();
-							const after = await read(name, signal, true);
+							const after = await read(name, signal, readback);
 							if (
 								!version ||
 								after?.value !== value ||
@@ -225,15 +244,16 @@ function createSetupStore(
 							)
 								unavailable();
 							receipts.set(name, version);
-							awaitingReceipt = false;
+							pending = undefined;
 						};
 						try {
 							for (const [name, value] of missing) {
 								check();
-								awaitingReceipt = true;
+								pending = "dispatch";
 								const result = await create(name, value);
+								pending = "readback";
 								if (result.created === false) {
-									awaitingReceipt = false;
+									pending = undefined;
 									check();
 									if ((await read(name, signal))?.value !== value)
 										unavailable();
@@ -253,9 +273,12 @@ function createSetupStore(
 								)
 									unavailable();
 								check();
-								awaitingReceipt = true;
+								pending = "dispatch";
 								const written = await store.port.put(name, value);
-								await verify(name, value, written.versionId);
+								pending = "readback";
+								await verify(name, value, written.versionId, {
+									previous: { value: current.value, version },
+								});
 							}
 							for (const [name, value] of proposed) {
 								check();
@@ -269,7 +292,18 @@ function createSetupStore(
 							check();
 							return true;
 						} catch (error) {
-							if (awaitingReceipt)
+							if (
+								pending === "dispatch" &&
+								!signal.aborted &&
+								error instanceof Error &&
+								bitwardenWriteRefused(error)
+							) {
+								assertCurrent();
+								return storeOwnershipRefusal(error) === undefined
+									? new RelayWriteRefused()
+									: error;
+							}
+							if (pending)
 								throw new OwnerDeviceFailure(
 									"HOBO_OWNER_STORE_RECEIPT_MISSING",
 								);
@@ -281,8 +315,10 @@ function createSetupStore(
 					},
 				);
 				check();
-				if (!confirmed) unavailable();
+				if (outcome instanceof Error) throw outcome;
+				if (!outcome) unavailable();
 			} catch (error) {
+				if (error instanceof RelayWriteRefused) throw error;
 				if (
 					error instanceof Error &&
 					storeOwnershipRefusal(error) !== undefined

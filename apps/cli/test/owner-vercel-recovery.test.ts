@@ -283,3 +283,99 @@ it.each(["resume", "writable", "deposit", "verify"] as const)(
 		expect(request).toHaveBeenCalledTimes(started ? 2 : 0);
 	},
 );
+it.each(["create", "rotate"] as const)(
+	"offers a new guarded save after a confirmed %s refusal using the same approval",
+	async (mode) => {
+		const { request, api, port, store, run } = fixture();
+		if (mode === "rotate") await port.put(key, "fixture-stale");
+		const save = vi.spyOn(store, "deposit");
+		const refusal = new BitwardenError(
+			"update",
+			mode === "create" ? "invalid-input" : "ownership-unproven",
+			"private-note-id",
+		);
+		if (mode === "rotate") vi.spyOn(port, "put").mockRejectedValueOnce(refusal);
+		else vi.spyOn(port, "createOnly").mockRejectedValueOnce(refusal);
+		const writable = vi.spyOn(store, "checkWritable");
+		const accept = { action: "accept", content: {} };
+		request
+			.mockResolvedValueOnce(accept)
+			.mockResolvedValueOnce(accept)
+			.mockImplementationOnce(async () => {
+				expect(save).toHaveBeenCalledOnce();
+				expect(api.poll).toHaveBeenCalledOnce();
+				return accept;
+			})
+			.mockResolvedValueOnce(accept)
+			.mockResolvedValue({ action: "cancel", content: {} });
+		await run();
+		expect(save).toHaveBeenCalledTimes(2);
+		expect(writable).toHaveBeenCalledTimes(2);
+		expect(await store.read(key)).toBe("fixture-current");
+		expect(api.start).toHaveBeenCalledOnce();
+		expect(api.poll).toHaveBeenCalledOnce();
+		expect(api.team).toHaveBeenCalledTimes(2);
+		expect(
+			api.projectAccess.mock.calls.filter(
+				([value]) => value === "fixture-current",
+			),
+		).toHaveLength(2);
+		expect(JSON.stringify(request.mock.calls[2])).toContain("Recheck and save");
+		expect(JSON.stringify(request.mock.calls)).not.toMatch(
+			/fixture-current|fixture-stale|private-note-id/,
+		);
+	},
+);
+it.each([
+	"cancel",
+	"changed",
+	"writable",
+	"team",
+	"project",
+	"read failed",
+	"receipt",
+	"abort",
+] as const)("does not resend a rejected Vercel save on %s", async (mode) => {
+	const { request, api, port, store, run, control } = fixture();
+	const save = vi
+		.spyOn(store, "deposit")
+		.mockRejectedValueOnce(
+			new BitwardenError("update", "ownership-unproven", "private-note-id"),
+		);
+	const accept = { action: "accept", content: {} };
+	const cancel = { action: "cancel", content: {} };
+	request
+		.mockResolvedValueOnce(accept)
+		.mockResolvedValueOnce(accept)
+		.mockImplementationOnce(async () => {
+			if (mode === "cancel") return cancel;
+			if (mode === "abort") control.abort();
+			if (mode === "changed") await port.put(key, "fixture-concurrent");
+			if (mode === "writable")
+				vi.spyOn(store, "checkWritable").mockRejectedValueOnce(
+					Error("private-note-id"),
+				);
+			if (mode === "team") api.team.mockResolvedValueOnce("other");
+			if (mode === "project") api.projectAccess.mockResolvedValueOnce(false);
+			if (mode === "read failed")
+				vi.spyOn(store, "read").mockRejectedValueOnce(Error("private-note-id"));
+			if (mode === "receipt")
+				vi.spyOn(store, "read").mockRejectedValueOnce(
+					new OwnerStoreOperationUncertainError(),
+				);
+			return accept;
+		})
+		.mockResolvedValue(cancel);
+	await expect(run()).rejects.toMatchObject({
+		code:
+			mode === "receipt"
+				? "HOBO_OWNER_STORE_RECEIPT_MISSING"
+				: "HOBO_OWNER_CANCELLED",
+	});
+	expect(save).toHaveBeenCalledOnce();
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(api.poll).toHaveBeenCalledOnce();
+	expect(JSON.stringify(request.mock.calls)).not.toMatch(
+		/fixture-current|fixture-concurrent|private-note-id/,
+	);
+});

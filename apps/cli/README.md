@@ -1935,13 +1935,24 @@ the saved selection, withholds access and skips device approval while the
 outcome remains uncertain. Never delete the marker or use another sign-in
 to clear it. Older markers alone cannot establish what the provider saved.
 
+If Bitwarden explicitly refuses a relay create or update before changing
+the entry, HoBo keeps the sign-in available for correction. A refusal while
+reading back an accepted write still requires the original receipt.
+
 HoBo confirms each relay setup write against both its Bitwarden revision
-and its exact value. If a new revision is temporarily invisible, HoBo retries
+and its exact value. If an entry is temporarily missing or still shows both
+the previous revision and the previous value after rotation, HoBo retries
 the read up to three times in total without repeating the write. A confirmed
 write stays confirmed if a later batch check fails. A concurrent create that
 returns an existing entry must also match the requested value. In either
 case, a failed final check stops setup and keeps the sign-in available for
 a recheck. An unconfirmed write still requires its original receipt.
+
+If Bitwarden explicitly refuses to save Vercel access, correct the write
+permissions and choose **Recheck and save**. HoBo keeps the current approval
+and checks that the entry is unchanged, the store allows the write and
+the approval still covers the original Vercel team and project. Only then
+does HoBo send another save request.
 
 If the writer completed and only the reply to the Vercel setup flow was
 lost, **Recheck saved access** compares the approved value with the entry
