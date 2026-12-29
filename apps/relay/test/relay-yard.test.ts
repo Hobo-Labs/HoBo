@@ -205,9 +205,11 @@ describe("the Yard is not deployed code", () => {
 		for (const file of files) expect(text(file), file).not.toMatch(importsIt);
 		const build = JSON.parse(text("tsconfig.json")) as {
 			readonly include?: readonly string[];
+			readonly exclude?: readonly string[];
 			readonly compilerOptions?: { readonly rootDir?: string };
 		};
-		expect(build.include).toEqual(["src", "core", "config", "cli"]);
+		expect(build.include).toEqual(["src", "core", "config", "cli", "platform"]);
+		expect(build.exclude).toContain("platform/yard.ts");
 		expect(build.compilerOptions?.rootDir).toBe(".");
 	});
 });

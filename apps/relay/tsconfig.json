@@ -5,6 +5,12 @@
     "rootDir": ".",
     "types": ["node"]
   },
-  "include": ["src", "core", "config", "cli"],
-  "exclude": ["src/bindle.ts"]
+  "include": ["src", "core", "config", "cli", "platform"],
+  "exclude": [
+    "src/bindle.ts",
+    "platform/alchemy-*.ts",
+    "platform/connections.ts",
+    "platform/owner-credentials.ts",
+    "platform/yard.ts"
+  ]
 }
