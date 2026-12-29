@@ -235,7 +235,7 @@ export async function selectProviders(
 			const selected = await choose(
 				ctx,
 				ctx.requirement
-					? `Choose an independent ${role} connection for ${destination}. Cancel to leave the previous save on hold.`
+					? `Choose an independent ${role} connection for ${destination}. Cancel to stop before dispatch.`
 					: `Inspect a ${role} connection for ${destination}? ${items.map((o) => `${o.name} (${o.source})`).join(", ")}. Choose native for HoBo's existing workflow.`,
 				ctx.requirement ? names : [...names, "native"],
 			);

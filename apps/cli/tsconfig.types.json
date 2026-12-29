@@ -3,7 +3,8 @@
 	"compilerOptions": {
 		"noEmit": true,
 		"target": "es2024",
-		"rootDir": "."
+		"rootDir": "../..",
+		"allowImportingTsExtensions": true
 	},
 	"include": [
 		"verification",
@@ -32,6 +33,7 @@
 		"test/vercel-deploy.test.ts",
 		"test/owner-receipt-fallback.test.ts",
 		"test/owner-service.test.ts",
+		"test/owner-service-independent.test.ts",
 		"test/ci-relay-prebuilt.test.ts",
 		"test/owner-relay-guard.test.ts",
 		"test/owner-vercel-recovery.test.ts",

@@ -40,13 +40,17 @@ export async function receiptDelivery(
 	report: Delivery[2],
 	check: Delivery[3],
 	send: Delivery[5],
+	checkFresh?: () => Promise<void>,
 ) {
+	checkOwnerSignal(signal);
+	await checkFresh?.();
 	checkOwnerSignal(signal);
 	const answer = await request("elicitation/create", {
 		mode: "form",
 		ownerFallback: true,
-		message:
-			"The previous Bitwarden save has no receipt. HoBo will leave it on hold. Use a separate, authorized Bitwarden reader and verify GitHub and Vercel access for this revision. HoBo will not change vault entries.",
+		message: checkFresh
+			? "This host has no enrolled store. Use a separate, authorized Bitwarden reader and verify GitHub and Vercel access for this revision. HoBo will not enroll this host or change vault entries."
+			: "The previous Bitwarden save has no receipt. HoBo will leave it on hold. Use a separate, authorized Bitwarden reader and verify GitHub and Vercel access for this revision. HoBo will not change vault entries.",
 		requestedSchema: {
 			type: "object",
 			properties: {
@@ -67,6 +71,8 @@ export async function receiptDelivery(
 		answer.content.approved !== true
 	)
 		throw new OwnerDeviceFailure("HOBO_OWNER_CONSENT_DECLINED");
+	await checkFresh?.();
+	checkOwnerSignal(signal);
 	let pinned:
 		| {
 				session: symbol;
@@ -112,16 +118,17 @@ export async function receiptDelivery(
 							pinned.repository !== plan.repository))
 				)
 					return;
-				const isolated = async () =>
-					!active.aborted &&
-					store.sessionId?.() === session &&
-					(await recovery.providers.isIsolated(
+				const isolated = async () => {
+					if (active.aborted || store.sessionId?.() !== session) return false;
+					const isolatedSession = await recovery.providers.isIsolated(
 						Object.freeze({ ...plan }),
 						session,
 						active,
-					)) === true &&
-					!active.aborted &&
-					store.sessionId?.() === session;
+					);
+					if (isolatedSession !== true || active.aborted) return false;
+					await checkFresh?.();
+					return !active.aborted && store.sessionId?.() === session;
+				};
 				if (!(await isolated())) return;
 				const text = await store.read();
 				if (!text || (pinned && text !== pinned.text)) return;
@@ -201,6 +208,8 @@ export async function receiptDelivery(
 				() => send(target),
 				validate,
 			);
+			checkOwnerSignal(signal);
+			await checkFresh?.();
 			checkOwnerSignal(signal);
 			if (!validated && reply.ok)
 				throw new OwnerDeviceFailure("HOBO_OWNER_DELIVERY_UNCERTAIN");

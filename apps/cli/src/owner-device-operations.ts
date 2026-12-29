@@ -1,6 +1,6 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { execFile } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { Writable } from "node:stream";
 import { isDeepStrictEqual, promisify } from "node:util";
 import {
@@ -49,6 +49,7 @@ import {
 	hasDeviceStore,
 	readOwnerLocator,
 } from "./owner-device-store.js";
+import { privateDirectory } from "./owner-grant.js";
 import {
 	type RecoveryReader,
 	receiptDelivery,
@@ -610,6 +611,59 @@ export type HostedPairing = Omit<
 	bitwardenKey?: SuppliedKey;
 };
 
+export async function runIndependentOwnerDevice(
+	host: PairedServer,
+	projectDir: string,
+	options: Omit<HostedPairing, "bitwardenKey">,
+	reader: RecoveryReader,
+	state: string,
+) {
+	const signal = options.signal ?? new AbortController().signal;
+	if (
+		"bitwardenKey" in options ||
+		reader.providers.projectDir !== projectDir ||
+		reader.binding.environment !== "production"
+	)
+		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+	const guard = ownerWriteGuard(
+		scopeForOwnerProject("ci", projectDir),
+		projectDir,
+	);
+	const { generation } = await readOwnerSession(
+		() => guard.currentSelection(),
+		signal,
+	);
+	const requireFresh = async () => {
+		await requireEmptyReader(host, projectDir, signal);
+		await readOwnerSession(() => {
+			privateDirectory(state, 0o700);
+			const selected = guard.currentSelection();
+			if (selected.generation !== generation || selected.requiresChoice)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+			const snapshot = guard.currentPreparationSnapshot(generation);
+			if (
+				snapshot.operationRevision !== 0 ||
+				snapshot.settingsRevision !== 0 ||
+				readdirSync(state).length !== 0
+			)
+				throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+		}, signal);
+	};
+	await requireFresh();
+	const checkFresh = async () => {
+		try {
+			await requireFresh();
+		} catch {
+			checkOwnerSignal(signal);
+			throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
+		}
+	};
+	return runDevice(
+		{ ...options, cwd: projectDir, storePolicy: "reuse-only", signal },
+		{ reader, checkFresh },
+	);
+}
+
 export async function runHostedOwnerDevice(
 	host: ReturnType<typeof composeHoboMcp>,
 	projectDir: string,
@@ -634,9 +688,7 @@ export async function runHostedOwnerDevice(
 			);
 		return await runDevice(
 			{ ...device, cwd: projectDir, storePolicy: "reuse-only" },
-			host,
-			connect,
-			bitwardenKey,
+			{ host, connect, bitwardenKey },
 		);
 	} finally {
 		bitwardenKey?.clear();
@@ -645,14 +697,21 @@ export async function runHostedOwnerDevice(
 
 async function runDevice(
 	options: OwnerDeviceOptions,
-	host?: ReturnType<typeof composeHoboMcp>,
-	connect = false,
-	bitwardenKey?: SuppliedKey,
+	mode?:
+		| {
+				host: PairedServer;
+				connect: boolean;
+				bitwardenKey: SuppliedKey | undefined;
+		  }
+		| { reader: RecoveryReader; checkFresh: () => Promise<void> },
 ) {
+	const hosted = mode && "host" in mode ? mode : undefined;
+	const host = hosted?.host;
+	const fresh = mode && "reader" in mode ? mode : undefined;
 	const signal = options.signal ?? new AbortController().signal;
 	checkOwnerSignal(signal);
 	let policy = options.storePolicy;
-	let fallback: RecoveryReader | undefined;
+	let fallback = fresh?.reader;
 	let cwd: string;
 	try {
 		cwd = realpathSync(options.cwd);
@@ -665,7 +724,7 @@ async function runDevice(
 		!["ephemeral", "remember", "reuse-only"].includes(options.storePolicy)
 	)
 		throw new OwnerDeviceFailure("HOBO_OWNER_POLICY_INVALID");
-	if (!host && options.storePolicy !== "ephemeral") {
+	if (!mode && options.storePolicy !== "ephemeral") {
 		let available = false;
 		try {
 			available = await readOwnerSession(() => hasDeviceStore(cwd), signal);
@@ -698,17 +757,19 @@ async function runDevice(
 	}
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
-	if (host && cwd !== options.cwd)
+	if (mode && cwd !== options.cwd)
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 	const check = async () => {
 		if ((host || fallback) && realpathSync(cwd) !== cwd)
 			throw new OwnerDeviceFailure("HOBO_OWNER_CHECKOUT_CHANGED");
 		await verifyCheckout(cwd, revision);
+		await fresh?.checkFresh();
 	};
 	try {
 		await check();
 		checkOwnerSignal(signal);
 		await preflightRelay(cwd, revision);
+		await fresh?.checkFresh();
 		checkOwnerSignal(signal);
 	} catch (error) {
 		throw ownerFailure(
@@ -720,9 +781,11 @@ async function runDevice(
 		"HoBo CI relay · Vercel preview → production",
 		cwd,
 		`main @ ${revision}`,
-		fallback
-			? "Independent Bitwarden reader · original store change stays on hold"
-			: "Prebuilt deployment with provisioning and readiness checks",
+		fresh
+			? "Independent Bitwarden reader · no local enrollment"
+			: fallback
+				? "Independent Bitwarden reader · original store change stays on hold"
+				: "Prebuilt deployment with provisioning and readiness checks",
 	].join("\n");
 	applyEgressToProcess(process.env);
 	return withOwnerDevice(
@@ -746,7 +809,7 @@ async function runDevice(
 					progress(`HoBo · ${status}${code ? ` · ${code}` : ""}`);
 					options.report?.(status, code);
 				};
-				if (host && connect)
+				if (host && hosted?.connect)
 					await connectPairedReader(
 						host,
 						cwd,
@@ -754,7 +817,7 @@ async function runDevice(
 						signal,
 						check,
 						report,
-						bitwardenKey,
+						hosted.bitwardenKey,
 					);
 				const outcomes = fallback
 					? await receiptDelivery(
@@ -771,6 +834,7 @@ async function runDevice(
 								signal,
 								revision,
 							),
+							fresh?.checkFresh,
 						)
 					: await runPairedOperations(
 							mcp,
@@ -785,9 +849,11 @@ async function runDevice(
 				await request("elicitation/create", {
 					mode: "form",
 					finished: true,
-					message: fallback
-						? "Preview and production qualified through independent connections. The original store change remains on hold."
-						: "Preview and production qualified. Your store remains connected until you end the session or it expires.",
+					message: fresh
+						? "Preview and production qualified through independent connections. This host remains unenrolled."
+						: fallback
+							? "Preview and production qualified through independent connections. The original store change remains on hold."
+							: "Preview and production qualified. Your store remains connected until you end the session or it expires.",
 					requestedSchema: { type: "object", properties: {} },
 				});
 				return outcomes;
