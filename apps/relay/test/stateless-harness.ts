@@ -26,6 +26,7 @@ import type { OpenedCacheBackend } from "../platform/cache-backend.js";
 import {
 	createRelayRuntimeConfigLoader,
 	envRelayConfigSource,
+	type RelayConfigSource,
 } from "../platform/relay-runtime-config.js";
 import {
 	composeStatelessRelay,
@@ -216,6 +217,9 @@ export async function openStatelessRelay(
 		environment?: "production" | "development";
 		githubFor?: (request: Request) => Promise<Response | undefined>;
 		settings?: Readonly<Record<string, string>>;
+		configSource?: (
+			entries: ReturnType<typeof relayEntries>,
+		) => RelayConfigSource;
 		failSend?: (topic: RelayQueueTopic) => boolean;
 	} = {},
 ) {
@@ -531,8 +535,11 @@ export async function openStatelessRelay(
 	const token = randomBytes(32).toString("base64url");
 	const entries = relayEntries(nowMs, token, options.accountId);
 	const lines: StatelessRelayLogLine[] = [];
+	const settings = { ...entries, ...options.settings };
+	const source =
+		options.configSource?.(settings) ?? envRelayConfigSource(settings);
 	const loader = createRelayRuntimeConfigLoader({
-		source: envRelayConfigSource({ ...entries, ...options.settings }),
+		source,
 		now: () => nowMs,
 	});
 	const relay: StatelessRelay = await composeStatelessRelay({
@@ -544,7 +551,7 @@ export async function openStatelessRelay(
 					}
 				: { VERCEL_ENV: "development" },
 		config: loader,
-		configService: "env",
+		configService: source.kind,
 		send,
 		cacheBackends: [backend],
 		routeIdentity: options.routeIdentity,
