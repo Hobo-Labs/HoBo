@@ -5,6 +5,7 @@ import { appContext } from "../agent/app-context.mts";
 import { readsLiveTree } from "../lib/live-tree.mts";
 
 readsLiveTree(
+	"apps/*/package.json",
 	"apps/*/README.md",
 	"apps/*/acp/instructions.md",
 	"apps/*/mcp/description.md",

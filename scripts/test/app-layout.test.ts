@@ -8,8 +8,10 @@ import { packageDirsByName, REPO_ROOT } from "../lib/workspace-packages.mts";
 
 readsLiveTree(
 	"**/package.json",
-	"apps/*/core/**/*.ts",
-	"apps/*/src/core/**/*.ts",
+	"apps/**/core/**/*.{ts,tsx}",
+	"apps/**/public/manifest.webmanifest",
+	"apps/*/**/cli/**",
+	"apps/*/**/pwa/**",
 );
 
 const workspaces = packageDirsByName();
