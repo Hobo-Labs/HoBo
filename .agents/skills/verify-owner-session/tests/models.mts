@@ -130,6 +130,82 @@ try {
 		'THEN "connected" ELSE "connected"',
 	);
 	recovery.witness("NoRecoveredWrite");
+	const settlement = model("OwnerSettlement");
+	settlement.mutate(
+		"CertifyUnknown",
+		"TerminalProof",
+		'outcome # "unknown"',
+		"TRUE",
+	);
+	settlement.mutate(
+		"CertifyOrdinary",
+		"TerminalProof",
+		'writer = "prepared" /\\ outcome #',
+		'writer # "legacy" /\\ outcome #',
+	);
+	settlement.mutate(
+		"TrustNonceAlone",
+		"ExactOnly",
+		"Eligible ==\n    /\\ committed",
+		"Eligible ==\n    /\\ TRUE",
+	);
+	for (const field of [
+		"scope",
+		"generation",
+		"choice",
+		"settings",
+		"operation",
+		"nonce",
+		"corrupt",
+	]) {
+		settlement.mutate(
+			"IgnoreMismatch" + field,
+			"ExactOnly",
+			'difference # "' + field + '"',
+			"TRUE",
+		);
+	}
+	for (const marker of ["uncertain", "cleanup"]) {
+		settlement.mutate(
+			"IgnoreMarker" + marker,
+			"ExactOnly",
+			'marker # "' + marker + '"',
+			"TRUE",
+		);
+	}
+	settlement.mutate(
+		"UnlockAfterFailure",
+		"KeepGuard",
+		"held' = (cleanup' # \"durable\")",
+		"held' = (cleanup' = \"refused\")",
+	);
+	settlement.mutate(
+		"ReadWhileHeld",
+		"ReadAfterCleanup",
+		'IF held\' THEN "stopped"',
+		'IF FALSE THEN "stopped"',
+	);
+	settlement.mutate(
+		"ReplaySave",
+		"NoReplay",
+		"sends' = sends /",
+		"sends' = sends + 1 /",
+	);
+	settlement.mutate(
+		"NewGrant",
+		"NoNewGrant",
+		"grants' = grants",
+		"grants' = grants + 1",
+	);
+	for (const invariant of [
+		"NoVerifiedRecovery",
+		"NoRefusalRecovery",
+		"NoMissingProof",
+		"NoLegacyHold",
+		"NoCleanupFailure",
+	])
+		settlement.witness(invariant);
+
 	const handoff = model("OwnerHandoff");
 	handoff.mutate(
 		"RecoverAfterExpiry",
