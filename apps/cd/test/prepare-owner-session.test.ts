@@ -3,7 +3,7 @@ import {
 	OwnerSelectionChangedError,
 	type OwnerSettingsStore,
 	StoreOperationUncertainError,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";

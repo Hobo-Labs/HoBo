@@ -12,7 +12,7 @@ import {
 	type PrivateIssuerCandidates,
 	type PrivateIssuerJournal,
 	prepareCdIssuer,
-} from "../src/issuer-bootstrap.js";
+} from "../core/issuer-bootstrap.js";
 
 const origin = "https://cd.fixture.test";
 

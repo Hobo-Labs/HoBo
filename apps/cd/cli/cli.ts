@@ -2,9 +2,8 @@
 import "@hobo-labs/platform-sdk/storage/sqlite/install";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-
+import { cdProjectDir } from "../src/project.js";
 import { forwardedArgs } from "./forwarded-args.js";
-import { cdProjectDir } from "./project.js";
 
 const args = process.argv.slice(2);
 const forwarded = forwardedArgs("cd", args, cdProjectDir);

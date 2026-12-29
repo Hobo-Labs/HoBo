@@ -5,7 +5,7 @@ import {
 	type OpenedSecretStore,
 	OwnerStoreOperationUncertainError,
 	type SecretStoreOpening,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type { CommandRunInput, PrepareInput } from "@hobo/cli-shell";
 import { createTrustedVault } from "@hobo/core";
 import { createMemorySecretsPort } from "@hobo/identity-core";
@@ -1014,7 +1014,7 @@ describe("prepareVercelConnection", () => {
 	});
 
 	it("offers Bitwarden as a secret store", async () => {
-		const { STORE_CHOICE } = await import("@hobo/ci");
+		const { STORE_CHOICE } = await import("@hobo/ci-cli");
 		expect(STORE_CHOICE.field.options).toContainEqual(
 			expect.objectContaining({ value: "bitwarden" }),
 		);

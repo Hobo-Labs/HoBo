@@ -283,9 +283,9 @@ importers:
       '@hobo-labs/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
-      '@hobo/ci':
+      '@hobo/ci-cli':
         specifier: workspace:*
-        version: link:../ci
+        version: link:../ci/cli
       '@hobo/cli-shell':
         specifier: workspace:*
         version: link:../../packages/internal/core/cli-shell

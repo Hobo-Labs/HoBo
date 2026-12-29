@@ -37,7 +37,7 @@ import {
 	withoutStoreSignIn,
 	withStoreWriteLock,
 	workloadOidcOf,
-} from "@hobo/ci";
+} from "@hobo/ci-cli";
 import type {
 	CommandResult,
 	PreparedStep,
@@ -45,7 +45,6 @@ import type {
 	PrepareOutcome,
 } from "@hobo/cli-shell";
 import {
-	type CeremonySetting,
 	type ConnectFlow,
 	type ConnectPage,
 	configureThen,
@@ -53,14 +52,18 @@ import {
 	startConnectPage,
 } from "@hobo/ui-connect";
 import { createTrustedVault, type TrustedVault } from "@hobo-labs/core";
-
+import { parseVercelRedirect } from "../config/redirect.js";
+import {
+	CD_SETTINGS,
+	CLIENT_SECRET_SETTING,
+	DEFAULT_VERCEL_REDIRECT_URI,
+} from "../config/settings.js";
 import {
 	JournalFleetSettingsError,
 	type JournalMemberProvisioner,
 	prepareJournalFleet,
 } from "./journal-fleet.js";
 import { resolveVercelJunction } from "./junction.js";
-import { parseVercelRedirect } from "./redirect.js";
 import {
 	createVercelConnectFlow,
 	OWNERSHIP_REMEDIATION,
@@ -90,56 +93,10 @@ import {
 	VercelSignInRejectedError,
 } from "./workload-identity.js";
 
-export const DEFAULT_VERCEL_REDIRECT_URI =
-	"http://127.0.0.1:8792/vercel/callback";
-
-export const CD_SETTINGS: readonly CeremonySetting[] = Object.freeze([
-	{
-		field: {
-			name: "HOBO_CD_VERCEL_INTEGRATION",
-			label: "Vercel Integration slug",
-			description: "HoBo CD's Integration (vercel.com/integrations/<slug>).",
-			kind: "text",
-			required: true,
-		},
-		validate: (value) =>
-			/^[a-z0-9-]{1,64}$/u.test(value)
-				? undefined
-				: "Lowercase letters, digits and dashes.",
-	},
-	{
-		field: {
-			name: "HOBO_CD_VERCEL_CLIENT_ID",
-			label: "Integration client ID",
-			kind: "text",
-			required: true,
-		},
-		validate: (value) =>
-			/^oac_[A-Za-z0-9]+$/u.test(value)
-				? undefined
-				: "An Integration client id starts with oac_.",
-	},
-	{
-		field: {
-			name: "HOBO_CD_VERCEL_REDIRECT_URI",
-			label: "Integration Redirect URL",
-			kind: "url",
-			required: false,
-		},
-		fallback: DEFAULT_VERCEL_REDIRECT_URI,
-	},
-]);
-
-const CLIENT_SECRET_SETTING: CeremonySetting = {
-	field: {
-		name: "HOBO_CD_VERCEL_CLIENT_SECRET",
-		label: "Integration client secret",
-		description:
-			"Written straight to your secret store, once; HoBo reads it from there for each connection.",
-		kind: "secret",
-		required: true,
-	},
-};
+export {
+	CD_SETTINGS,
+	DEFAULT_VERCEL_REDIRECT_URI,
+} from "../config/settings.js";
 
 export interface PrepareVercelDeps extends OwnerStoreDeps {
 	readonly interactive?: boolean;
