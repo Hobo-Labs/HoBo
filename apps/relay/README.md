@@ -13,6 +13,10 @@ source upload, build settings and verified promotion in
 loads `@hobo/relay/ship` at run time, so `@hobo/cli` lists `@hobo/relay` as a
 production dependency and the `hobo-cli` release image carries it.
 
+The Relay build preserves the project directory structure inside `dist/`.
+When packaging the CLI, the release check verifies the compiled modules
+from `src/_generated-assets/` under `dist/src/_generated-assets/`.
+
 For relay recovery when the deployed relay is unavailable, see [BOOTSTRAP.md](BOOTSTRAP.md). Its local sequence qualifies preview and then deploys production from the same commit and `HOBO_HOME` journal. The deploy workflow uses the Vercel CLI pinned in the root frozen lockfile, and production verification requires `GITHUB_SHA`; neither dependency resolution nor commit attestation can silently fall back.
 
 Manual dispatches run the deploy job only from `main`, before any OIDC or deploy step. Record-based preview verification refuses a delivery module unless it updates a declared preview verification node. Root pnpm overrides replace Vercel's vulnerable `path-to-regexp@6.1.0` and `undici@5.28.4` resolutions with `6.3.0` and `5.29.0`, so frozen installs cannot retain those duplicates.
