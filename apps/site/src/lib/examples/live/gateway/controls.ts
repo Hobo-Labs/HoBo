@@ -18,6 +18,7 @@ type Client = typeof import("@hobo/ai");
 type Result = Awaited<ReturnType<Client["runGateway"]>>;
 const money = (value: number) =>
 	value === 0 ? "Free" : Number(value.toPrecision(4)) + "¢";
+const centsLabel = (value: number) => (value === 0 ? "0¢" : money(value));
 const press = (element: HTMLElement, chosen: boolean) =>
 	element.setAttribute("aria-pressed", String(chosen));
 export function gatewayControls(
@@ -42,6 +43,10 @@ export function gatewayControls(
 	const limit = guideElement<HTMLInputElement>(story, "[name=model-cost]");
 	const prompt = guideElement(story, "textarea");
 	const presets = story.querySelectorAll<HTMLButtonElement>("[data-price]");
+	const rules = story.querySelectorAll<HTMLButtonElement>(
+		"[data-gateway-rule]",
+	);
+	const demo = guideElement<HTMLButtonElement>(story, "[data-budget-demo]");
 	const client = (): Promise<Client> =>
 		import(/* @vite-ignore */ base + "gateway.mjs");
 	const selected: Record<string, string> = {};
@@ -51,7 +56,7 @@ export function gatewayControls(
 		!!story.querySelector("[data-host=cloudflare][aria-pressed=true]");
 	let primary: string = providers[0].tag;
 	let policy = "quality";
-	let result: Result | undefined;
+	let result: (Result & { limit: number }) | undefined;
 	let offers: Offer[] = nativeModels;
 	let planner: Client["planQuestion"] | undefined;
 	let pending: Promise<void> | undefined;
@@ -101,6 +106,27 @@ export function gatewayControls(
 			limit.value = preset.dataset.price ?? "";
 			change();
 		};
+	for (const rule of rules)
+		rule.onclick = () => {
+			policy = rule.dataset.gatewayRule ?? "quality";
+			change();
+		};
+	const comparingSonnet = () =>
+		primary === "anthropic" &&
+		selected.anthropic === "claude-sonnet-5-5" &&
+		selected.openai === "gpt-4.1-mini" &&
+		policy === "quality" &&
+		limit.valueAsNumber === 0.05;
+	demo.onclick = () => {
+		if (connected() || Object.keys(endpoints).length) return;
+		const raise = comparingSonnet();
+		primary = "anthropic";
+		selected.anthropic = "claude-sonnet-5-5";
+		selected.openai = "gpt-4.1-mini";
+		policy = "quality";
+		limit.value = raise ? "0.2" : "0.05";
+		change();
+	};
 	const stored = (tag: string) =>
 		!hosted() && !Object.keys(endpoints).length && remembered(root, tag);
 	const hasKey = (tag: string) => Boolean(keys[tag]) || stored(tag);
@@ -222,6 +248,11 @@ export function gatewayControls(
 	function render(plan?: Plan, error?: string) {
 		const winner = result?.tag ?? plan?.chosen?.tag;
 		const catalog = available();
+		demo.textContent = comparingSonnet()
+			? "Compare with a 0.2¢ limit"
+			: "Try a 0.05¢ limit with Sonnet first";
+		demo.hidden = connected() || !!Object.keys(endpoints).length || !!result;
+		for (const rule of rules) press(rule, rule.dataset.gatewayRule === policy);
 		for (const [i, provider] of providers.entries()) {
 			const { tag } = provider;
 			const button = get("[data-provider=" + tag + "]");
@@ -229,6 +260,7 @@ export function gatewayControls(
 			const offer = catalog.find((m) => m.id === id && m.tag === tag);
 			const quote = plan?.prices.find((p) => p.tag === tag);
 			const pick = winner === tag;
+			const rank = plan?.routes.findIndex((route) => route.tag === tag) ?? -1;
 			const active = policy !== "economy" && primary === tag;
 			press(button, active);
 			button.dataset.modelId = id;
@@ -268,13 +300,36 @@ export function gatewayControls(
 								? "Off"
 								: !quote.withinBudget
 									? "Over limit"
-									: stored(tag) && !keys[tag]
-										? "Saved"
-										: keys[tag]
-											? "Ready"
-											: "Choose";
+									: rank > 0 && !result
+										? "Backup " + rank
+										: "Ready";
 		}
 		const chosen = plan?.chosen;
+		const impact = get("[data-model-impact]");
+		const cap = dailyLimit(limit.valueAsNumber);
+		const first = plan?.prices.find((route) => route.tag === primary);
+		impact.textContent = "";
+		if (result) {
+			impact.textContent =
+				"Limit " +
+				centsLabel(result.limit) +
+				" · Route estimate " +
+				centsLabel(result.maxCents) +
+				" · " +
+				(result.estimated ? "Usage estimate " : "Billed ") +
+				centsLabel(result.costCents);
+		} else if (plan) {
+			const label = cap < limit.valueAsNumber ? "Daily budget left " : "Limit ";
+			const difference = first && chosen ? first.maxCents - chosen.maxCents : 0;
+			const comparison =
+				first && difference > 0
+					? money(difference) + " less than " + first.name + " (estimate)"
+					: chosen
+						? centsLabel(Math.max(0, cap - chosen.maxCents)) +
+							" below the limit"
+						: "No question sent";
+			impact.textContent = label + centsLabel(cap) + " · " + comparison;
+		}
 		const title = get("[data-model-winner]");
 		title.textContent = result
 			? result.provider + " answered · " + result.name
@@ -349,7 +404,7 @@ export function gatewayControls(
 			if (keys[tag]) allowed[tag] = keys[tag];
 			else if (stored(tag)) saved.push(tag);
 		const payload = { ...input, keys: allowed };
-		result = await budgeted(
+		const response = await budgeted(
 			input.cents,
 			async () =>
 				direct || (!id && Object.keys(endpoints).length)
@@ -362,6 +417,7 @@ export function gatewayControls(
 						}),
 			(reply) => reply.costCents,
 		);
+		result = { ...response, limit: input.cents };
 		output.textContent = result.answer;
 		if (result.tokens) {
 			const usage = document.createElement("p");

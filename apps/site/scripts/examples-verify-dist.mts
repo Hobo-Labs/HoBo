@@ -2060,6 +2060,39 @@ if (STRIPPED) {
 			(await page.locator("[data-provider]").count()) === 4 &&
 				((await winner.textContent()) ?? "").includes("Anthropic"),
 		);
+		const demo = page.locator("[data-budget-demo]");
+		const impact = page.locator("[data-model-impact]");
+		await demo.click();
+		check(
+			"gateway: a tighter limit skips Sonnet and compares both estimates",
+			((await winner.textContent()) ?? "").includes("GPT-4.1 mini") &&
+				((await impact.textContent()) ?? "").includes(
+					"less than Claude Sonnet",
+				) &&
+				(await page
+					.locator("[data-provider=anthropic] [data-model-status]")
+					.textContent()) === "Over limit",
+		);
+		await page.locator("[data-gateway-rule=only]").click();
+		check(
+			"gateway: locking the over-budget provider stops the question",
+			((await winner.textContent()) ?? "").includes("No route") &&
+				((await impact.textContent()) ?? "").includes("No question sent"),
+		);
+		await page.locator("[data-gateway-rule=economy]").click();
+		check(
+			"gateway: lowest price picks the free offer",
+			((await winner.textContent()) ?? "").includes("Gemma 4"),
+		);
+		await page.locator("[data-gateway-rule=quality]").click();
+		await demo.click();
+		check(
+			"gateway: raising the budget restores the preferred model",
+			((await winner.textContent()) ?? "").includes("Claude Sonnet") &&
+				(await page
+					.locator("[data-provider=openai] [data-model-status]")
+					.textContent()) === "Backup 1",
+		);
 		await node("route").evaluate((el) =>
 			el.scrollIntoView({ block: "center" }),
 		);

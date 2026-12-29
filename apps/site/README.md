@@ -653,6 +653,14 @@ from their public catalogs. These lookups send no key or question.
 A loaded model list is reused for less than one minute, and a list dated after
 the browser clock (the clock moved back) is fetched again.
 
+Try **0.05¢ with Sonnet first** on the [gateway example](https://hobo-labs.github.io/HoBo/examples/#gateway).
+With the sample question and current catalog, Sonnet costs an estimated 0.1844¢
+and GPT-4.1 mini costs 0.03176¢. HoBo skips Sonnet before dispatch and picks
+mini. Switch to **No fallback** to see the request stop. Raise the limit to
+0.2¢ and choose **Prefer my pick** to restore Sonnet. **Lowest price** can
+choose an even cheaper eligible model. The comparison uses estimates for the
+same question. A provider may bill a different amount.
+
 Select a provider, choose a model, enter a limited key and press **Use model**.
 Repeat for another provider to allow fallback. **Ask model** sends the request.
 Without keys, you can compare prices. With keys, only connected providers

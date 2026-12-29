@@ -1,6 +1,6 @@
 import { providers } from "@hobo/ai/catalog";
 import { expect, it, vi } from "vitest";
-import { digest, relay } from "../worker.js";
+import { digest, relay, runWorkload } from "../worker.js";
 
 it("applies the AI app's budget and destination policy at the site relay", async () => {
 	const [anthropic] = providers;
@@ -43,4 +43,55 @@ it("applies the AI app's budget and destination policy at the site relay", async
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+it("routes the same question by budget before contacting either provider", async () => {
+	const [anthropic, openai] = providers;
+	const sonnet = { tag: anthropic.tag, id: "claude-sonnet-5-5" };
+	const mini = { tag: openai.tag, id: "gpt-4.1-mini" };
+	const send = vi.fn(async (url: Parameters<typeof fetch>[0]) =>
+		Response.json(
+			url === anthropic.endpoint
+				? {
+						model: sonnet.id,
+						content: [{ type: "text", text: "Tokyo" }],
+						usage: { input_tokens: 20, output_tokens: 2 },
+					}
+				: {
+						model: mini.id,
+						choices: [{ message: { content: "Tokyo" } }],
+						usage: { prompt_tokens: 20, completion_tokens: 2 },
+					},
+		),
+	);
+	const ask = (
+		cents: number,
+		preference = "quality",
+		routes = [sonnet, mini],
+	) =>
+		runWorkload(
+			"gateway",
+			{
+				prompt: "What is Japan’s capital?",
+				preference,
+				cents,
+				policy: { routes },
+				keys: { anthropic: "first-example", openai: "second-example" },
+			},
+			send,
+		);
+
+	await expect(ask(0.05, "quality", [sonnet])).rejects.toThrow(
+		"No question was sent",
+	);
+	await expect(ask(0)).rejects.toThrow("No question was sent");
+	expect(send).not.toHaveBeenCalled();
+	await expect(ask(0.05)).resolves.toMatchObject({ model: mini.id });
+	await expect(ask(0.2)).resolves.toMatchObject({ model: sonnet.id });
+	await expect(ask(0.2, "economy")).resolves.toMatchObject({ model: mini.id });
+	expect(send.mock.calls.map(([url]) => url)).toEqual([
+		openai.endpoint,
+		anthropic.endpoint,
+		openai.endpoint,
+	]);
 });
