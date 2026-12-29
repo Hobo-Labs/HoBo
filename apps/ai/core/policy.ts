@@ -82,6 +82,7 @@ export function rankOffers(
 	bytes: number,
 	trials: readonly Trial[] = [],
 	maxTokens?: number,
+	forecastBytes = bytes,
 ) {
 	const inputTokens = bytes + 256;
 	const task =
@@ -101,7 +102,7 @@ export function rankOffers(
 		);
 		if (!price) return [];
 		const estimate = task
-			? taskCost(offer, task, Math.ceil(bytes / 3) + 8, limit, trials)
+			? taskCost(offer, task, Math.ceil(forecastBytes / 3) + 8, limit, trials)
 			: undefined;
 		return [
 			{

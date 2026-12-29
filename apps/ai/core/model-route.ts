@@ -9,6 +9,7 @@ import {
 } from "@hobo/core/json";
 
 export const modelId = "hobo-ai";
+export const chatOutputLimit = 8192;
 export const automatic = "hobo/auto";
 export const contextLength = 131072;
 

@@ -213,8 +213,10 @@ extra attempts to reach that statistical average.
 
 For text-only Chat Completions, set `model` to `hobo/auto` and
 `providerOptions.gateway.budgetCents` to the per-request limit. The gateway
-respects `only` and uses `order` for ties. Short approvals inherit the previous
-user request. The response includes `x-hobo-model`, `x-hobo-tier`,
+respects `only` and uses `order` for ties. Consecutive short approvals inherit
+the most recent substantive user request. Explicit output limits must be
+integers from 1 through 8192 and cover the expected output.
+The response includes `x-hobo-model`, `x-hobo-tier`,
 `x-hobo-category`, `x-hobo-benchmark` and `x-hobo-estimated-success-cents`.
 Use explicit models for tools, images or custom endpoints.
 
@@ -226,8 +228,9 @@ forecast and cap are 24/96 tokens for light, 96/256 for standard, 384/1024
 for advanced and 1024/2048 for frontier. The ranking forecast assumes roughly
 three UTF-8 bytes per input token plus eight tokens of framing. The independent
 budget check prices a conservative byte count plus 256 tokens and the full
-output cap, with no assumed cache hit. Chat includes the envelope in the
-byte count. These are planning assumptions and can miss actual usage.
+output cap, with no assumed cache hit. Chat forecasts from the full message
+history and reserves for the full request envelope, including gateway metadata.
+These are planning assumptions and can miss actual usage.
 
 [Benchmark profiles](core/task-evidence.ts) use the [OpenAI comparison tables](https://openai.com/index/gpt-4-1/)
 for MMLU, IFEval, AIME 2024 and Aider Polyglot diff. The other profiles link
