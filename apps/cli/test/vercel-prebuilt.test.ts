@@ -4,6 +4,7 @@ import {
 	mkdtempSync,
 	readFileSync,
 	rmSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -135,6 +136,8 @@ describe("staging a build's build", () => {
 				"--prod",
 				"--skip-domain",
 				"--yes",
+				"--env",
+				`HOBO_CI_SOURCE_SHA=${SHA}`,
 				"--meta",
 				`hoboBuild=${BUILD}`,
 				"--meta",
@@ -303,6 +306,7 @@ describe("promoting the staged build", () => {
 			alreadyLive: false,
 			previousDeploymentId: "dpl_live",
 		});
+		expect(calls).toContain(`list ${PROJECT_ID} production`);
 		expect(calls).toContain(`promote ${PROJECT_ID} dpl_staged`);
 		expect(await servesProduction(client, "hobo-ci", "dpl_staged")).toBe(true);
 	});
@@ -430,12 +434,22 @@ describe("the staging checkout's Vercel output", () => {
 		const checkout = mkdtempSync(path.join(tmpdir(), "hobo-stage-"));
 		mkdirSync(path.join(checkout, "deploy"));
 		const file = path.join(checkout, "deploy", "secret-store.binding.json");
+		writeFileSync(
+			path.join(checkout, "vercel.json"),
+			JSON.stringify({ functions: { "api/relay.ts": {} } }),
+		);
+		const output = path.join(
+			checkout,
+			".vercel/output/functions/api/relay.func/deploy",
+		);
 		const built: string[] = [];
 		const stage = (text: string) => {
 			const run: VercelBuildRunner = async (args) => {
 				if (args[0] === "build") {
 					await new Promise((resolve) => setTimeout(resolve, 20));
 					built.push(existsSync(file) ? readFileSync(file, "utf8") : "missing");
+					mkdirSync(output, { recursive: true });
+					writeFileSync(path.join(output, path.basename(file)), text);
 				}
 				return {
 					code: 0,
@@ -458,7 +472,8 @@ describe("the staging checkout's Vercel output", () => {
 			});
 		};
 		try {
-			await Promise.all([stage("first"), stage("second")]);
+			const results = await Promise.all([stage("first"), stage("second")]);
+			expect(results.every((result) => result.ok)).toBe(true);
 			expect(built.sort()).toEqual(["first", "second"]);
 			expect(existsSync(file)).toBe(false);
 		} finally {

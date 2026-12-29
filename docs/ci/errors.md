@@ -682,7 +682,11 @@ What to do: follow the message.
 
 Returned from `apps/cli/src/vercel-prebuilt.ts`.
 
-Message:
+Messages:
+
+```text
+The prebuilt relay does not contain the approved runtime binding in every function. Check vercel.json and rebuild. Nothing was uploaded.
+```
 
 ```text
 vercel {…} failed (exit {result.code}) trying to {what}:

@@ -1,9 +1,11 @@
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,6 +55,7 @@ import {
 import {
 	fakeVercelBuild,
 	PROJECT_ID,
+	packagedBinding,
 	prebuiltVercel,
 	STAGED_URL,
 } from "./support/prebuilt-vercel.js";
@@ -942,7 +945,7 @@ describe("hobo ci deploy: staged production recovery", () => {
 		const relay = relayAt(SHA);
 		const ran = await deploy([...PINNED, "--wait"], {
 			fetch: vercel.fetch,
-			build: fakeVercelBuild(vercel).run,
+			build: fakeVercelBuild(vercel, BUNDLE).run,
 			env: {
 				...STAGED_ENV,
 				HOBO_CI_RELAY_STAGED_PRODUCTION: "false",
@@ -1313,6 +1316,45 @@ describe("Bitwarden workload delivery", () => {
 		expect(ran.exitCode).not.toBe(0);
 		expect(grants).toEqual([]);
 	});
+	it.each(["missing", "changed"])(
+		"refuses a %s workload binding in a built queue function before publication",
+		async (fault) => {
+			const { options, vercel, build, grants } = fixture();
+			const cache = join(relayFixtureDir, ".vercel/node");
+			const manifest = join(cache, "package-manifest.json");
+			const result = await deploy([...PINNED, "--wait"], {
+				...options,
+				build: async (args, opts) => {
+					const response = await options.build(args, opts);
+					if (args[0] === "build") {
+						mkdirSync(cache, { recursive: true });
+						writeFileSync(manifest, "{}");
+						const file = packagedBinding(opts.cwd, BUNDLE, "lease-steps");
+						if (fault === "missing") rmSync(file);
+						else
+							writeFileSync(
+								file,
+								JSON.stringify({ ...bitwarden, environment: "preview" }),
+							);
+					}
+					return response;
+				},
+			});
+			expect(result.envelope).toMatchObject({
+				ok: false,
+				code: "HOBO_CI_DEPLOY_BUILD_FAILED",
+			});
+			expect(JSON.stringify(result.envelope)).not.toContain(bitwarden.endpoint);
+			expect(build.runs.map((r) => r.args[0])).toEqual(["pull", "build"]);
+			expect(vercel.state.deployments).toEqual([]);
+			expect(grants).toEqual([]);
+			expect(existsSync(BUNDLE)).toBe(false);
+			expect(existsSync(manifest)).toBe(false);
+			expect(existsSync(packagedBinding(REPO_ROOT, BUNDLE, "relay"))).toBe(
+				false,
+			);
+		},
+	);
 	it("revokes a Bitwarden grant when configuration changes during workload authorization", async () => {
 		const { options, vercel, grants } = fixture();
 		expect((await deploy([...PINNED, "--wait"], options)).exitCode).toBe(0);
@@ -1343,6 +1385,9 @@ describe("Bitwarden workload delivery", () => {
 			expect(staged.exitCode, JSON.stringify(staged.envelope)).toBe(0);
 			expect(grants).toEqual(["stage"]);
 			expect(build.bundled).toEqual([JSON.stringify(bitwarden)]);
+			expect(build.runs.find((r) => r.args[0] === "build")?.args).toContain(
+				"--standalone",
+			);
 			expect(JSON.stringify(staged)).not.toContain(bitwarden.endpoint);
 			if (mode === "replaced")
 				for (const item of vercel.state.deployments) item.uid = "dpl_other";

@@ -1,6 +1,13 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -11,7 +18,7 @@ import {
 	VercelPromotionUnconfirmedError,
 	VercelTransportError,
 } from "@hobo/cloud-vercel/deployment-client";
-import { isJsonNumber } from "./json.js";
+import { isJsonNumber, isJsonObject, parseJsonObject } from "./json.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
 
 export const VERCEL_PREBUILT_META = Object.freeze({
@@ -197,6 +204,16 @@ async function stageLocked(
 ): Promise<StagedBuild | VercelPrebuiltFailure> {
 	const output = path.join(input.cwd, VERCEL_OUTPUT_DIRECTORY);
 	const removeOutput = input.removeOutput ?? removeDirectory;
+	const manifest =
+		input.bundle &&
+		path.join(
+			path.dirname(input.bundle.file),
+			"..",
+			VERCEL_OUTPUT_DIRECTORY,
+			"node",
+			"package-manifest.json",
+		);
+	const generated = manifest && !existsSync(manifest) ? manifest : undefined;
 	removeOutput(output);
 	try {
 		if (input.bundle !== undefined)
@@ -205,6 +222,51 @@ async function stageLocked(
 	} finally {
 		if (input.bundle !== undefined) rmSync(input.bundle.file, { force: true });
 		removeOutput(output);
+		if (
+			generated &&
+			existsSync(generated) &&
+			realpathSync(generated) === generated
+		)
+			rmSync(generated, { force: true });
+	}
+}
+
+function hasPackagedBindings(
+	cwd: string,
+	bundle: NonNullable<StageInput["bundle"]>,
+): boolean {
+	try {
+		const project = path.dirname(path.dirname(bundle.file));
+		const relative = path.relative(cwd, bundle.file);
+		if (path.isAbsolute(relative) || relative.split(path.sep).includes(".."))
+			return false;
+		const { functions } = parseJsonObject(
+			readFileSync(path.join(project, "vercel.json"), "utf8"),
+		);
+		if (!isJsonObject(functions)) return false;
+		const entries = Object.keys(functions);
+		const output = path.join(
+			realpathSync(cwd),
+			VERCEL_OUTPUT_DIRECTORY,
+			"output",
+			"functions",
+		);
+		return (
+			entries.length > 0 &&
+			readdirSync(path.join(output, "api")).filter((name) =>
+				name.endsWith(".func"),
+			).length === entries.length &&
+			entries.every((entry) => {
+				if (!/^api\/[a-zA-Z0-9_-]+\.ts$/u.test(entry)) return false;
+				const file = path.join(output, `${entry.slice(0, -3)}.func`, relative);
+				return (
+					realpathSync(file) === file &&
+					readFileSync(file, "utf8") === bundle.text
+				);
+			})
+		);
+	} catch {
+		return false;
 	}
 }
 
@@ -218,7 +280,11 @@ async function buildAndUpload(
 			["pull", "--yes", "--environment=production"],
 			PULL_TIMEOUT_MS,
 		],
-		["build for production", ["build", "--prod", "--yes"], BUILD_TIMEOUT_MS],
+		[
+			"build for production",
+			["build", "--prod", ...(input.bundle ? ["--standalone"] : []), "--yes"],
+			BUILD_TIMEOUT_MS,
+		],
 		[
 			"upload the build as a staged production deployment",
 			[
@@ -227,6 +293,8 @@ async function buildAndUpload(
 				"--prod",
 				"--skip-domain",
 				"--yes",
+				"--env",
+				`HOBO_CI_SOURCE_SHA=${sha}`,
 				"--meta",
 				`${VERCEL_PREBUILT_META.build}=${input.buildId}`,
 				"--meta",
@@ -238,6 +306,13 @@ async function buildAndUpload(
 	let uploaded: string | undefined;
 	for (const [what, args, timeoutMs] of steps) {
 		if (args[0] === "deploy") {
+			if (input.bundle && !hasPackagedBindings(input.cwd, input.bundle))
+				return {
+					ok: false,
+					code: VERCEL_PREBUILT_REFUSAL.buildFailed,
+					message:
+						"The prebuilt relay does not contain the approved runtime binding in every function. Check vercel.json and rebuild. Nothing was uploaded.",
+				};
 			const denied = await input.authorizePublication();
 			if (denied) return denied;
 		}
@@ -331,11 +406,8 @@ export async function promoteStagedBuild(
 		emit: (message: string) => void;
 	}>,
 ): Promise<PromotedBuild | VercelPrebuiltFailure> {
-	const staged = await findStagedBuild(
-		input.client,
-		input.project,
-		input.buildId,
-	);
+	const read = await input.client.readProject(input.project);
+	const staged = await findStagedBuild(input.client, read.id, input.buildId);
 	if (staged === undefined)
 		return {
 			ok: false,
@@ -355,7 +427,6 @@ export async function promoteStagedBuild(
 			code: VERCEL_PREBUILT_REFUSAL.stagedNotReady,
 			message: `The build staged for build ${input.buildId} (${staged.id}) is ${staged.readyState ?? "of unknown state"}, not READY: only a ready build is promoted.`,
 		};
-	const read = await input.client.readProject(input.project);
 	await input.authorize?.(read.id, staged);
 	const denied = await input.authorizePublication();
 	if (denied) return denied;
