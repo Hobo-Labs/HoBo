@@ -90,7 +90,7 @@ surrogate for it may reach. It is a `CredentialBindings` document
 }
 ```
 
-- `locator` is the `hobo-token://` reference the resolvers already ask for (`apps/cli/src/compose.ts`): no new scheme.
+- `locator` must match the `hobo-token://` reference requested by the [CLI](../../../../../apps/cli/README.md) resolver. For Vercel deployments, the CLI requests `hobo-token://vercel/deploy`.
 - `connection` is the OpenSesame connection; its last segment names the provider.
   The token is the sealed entry `connections/acme/vercel`, put there by a person with
   `opensesame pass insert connections/acme/vercel` (HoBo never writes it).
