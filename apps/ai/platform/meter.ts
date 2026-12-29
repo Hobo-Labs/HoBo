@@ -8,6 +8,7 @@ import {
 import type { Account } from "../config/accounts.js";
 import type { Offer } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
+import { chatOutputLimit } from "../core/model-route.js";
 import { modelRates } from "../core/offers.js";
 import { observedUsage, tokenPrice } from "../core/pricing.js";
 import type { Ledger } from "./ledger.js";
@@ -57,7 +58,7 @@ function estimate(
 		!isJsonNumber(output) ||
 		!Number.isSafeInteger(output) ||
 		output < 1 ||
-		output > 8192
+		output > chatOutputLimit
 	)
 		return;
 	const payload = JSON.stringify(body);

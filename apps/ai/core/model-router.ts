@@ -15,6 +15,7 @@ import type { Generate } from "./model-route.js";
 import {
 	answerModelRequest,
 	automatic,
+	chatOutputLimit,
 	contextLength,
 	modelId,
 } from "./model-route.js";
@@ -30,7 +31,6 @@ import { providerFetch, relayToProvider } from "./provider-fetch.js";
 import { sampling } from "./sampling.js";
 
 const relayPath = "/to/";
-const deliberateLimit = 8192;
 const apiKey = "added-when-sent";
 const patienceMs = 60_000;
 
@@ -129,7 +129,7 @@ export function modelRouter(options: {
 		return (signal: AbortSignal, progress?: () => void) => {
 			const { maxTokens } = call;
 			const limits: Limits = {};
-			if (maxTokens && maxTokens <= deliberateLimit)
+			if (maxTokens && maxTokens <= chatOutputLimit)
 				limits.maxOutputTokens = maxTokens;
 			const { stream } = streamText({
 				model: languageModel(connection, options.fetcher),

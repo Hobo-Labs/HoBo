@@ -6,7 +6,7 @@ import {
 	type JsonObject,
 } from "@hobo/core/json";
 import { validBudget } from "../core/budget.js";
-import { modelId } from "../core/model-route.js";
+import { chatOutputLimit, modelId } from "../core/model-route.js";
 import { type ModelConnection, routeId } from "../core/models.js";
 import { modelRates } from "../core/offers.js";
 import { rankOffers } from "../core/policy.js";
@@ -22,7 +22,10 @@ function taskText(body: JsonObject) {
 			(m) =>
 				!isJsonObject(m) ||
 				!isJsonString(m.content) ||
-				!["user", "system", "assistant", "developer"].includes(String(m.role)),
+				m.tool_calls !== undefined ||
+				m.function_call !== undefined ||
+				!isJsonString(m.role) ||
+				!["user", "system", "assistant", "developer"].includes(m.role),
 		)
 	)
 		throw Error("Auto routing needs text messages without tools.");
@@ -33,9 +36,8 @@ function taskText(body: JsonObject) {
 	);
 	const last = prompts.at(-1);
 	if (!last) throw Error("Supply a user message.");
-	return /^(go ahead|continue|yes|do it|proceed)[.!]?$/iu.test(last)
-		? prompts.slice(-2).join("\n")
-		: last;
+	const approval = /^(go ahead|continue|yes|do it|proceed)[.!]?$/iu;
+	return prompts.findLast((text) => text && !approval.test(text)) ?? last;
 }
 
 export async function autoChat(
@@ -54,28 +56,38 @@ export async function autoChat(
 	);
 	if (!isJsonNumber(budgetCents) || !validBudget(budgetCents))
 		throw Error("Invalid auto budget.");
+	const { max_completion_tokens: completion, max_tokens: legacy } = body;
+	if (completion !== undefined && legacy !== undefined)
+		throw Error("Supply one output limit.");
+	const max = completion === undefined ? legacy : completion;
+	if (
+		max !== undefined &&
+		(!isJsonNumber(max) ||
+			!Number.isSafeInteger(max) ||
+			max < 1 ||
+			max > chatOutputLimit)
+	)
+		throw Error("Invalid output limit.");
 	const available = selectChat(modelId, { gateway: rules }, connections);
 	const rates = await modelRates(fetcher, available.map(routeId));
 	const offers = available.flatMap((c) => rates.get(routeId(c)) ?? []);
-	const max = body.max_completion_tokens ?? body.max_tokens;
-	if (body.max_completion_tokens !== undefined && body.max_tokens !== undefined)
-		throw Error("Supply one output limit.");
-	if (max !== undefined && !isJsonNumber(max))
-		throw Error("Invalid output limit.");
 	const req = { prompt, cents: budgetCents, preference: "auto" } as const;
-	const bytes = new TextEncoder().encode(JSON.stringify(body)).length;
+	const encoder = new TextEncoder();
+	const envelopeBytes = encoder.encode(JSON.stringify(body)).length;
+	const messageBytes = encoder.encode(JSON.stringify(body.messages)).length;
 	const plan = rankOffers(
 		req,
 		offers,
-		bytes + 32,
+		envelopeBytes + 32,
 		trials,
-		isJsonNumber(max) ? max : undefined,
+		max,
+		messageBytes,
 	);
 	if (!plan.chosen) throw Error(plan.reason);
 	const selected = plan.routes.flatMap((o) =>
 		available.filter((c) => c.tag === o.tag && c.model === o.id),
 	);
-	const payload =
+	const payload: JsonObject =
 		max === undefined
 			? { ...body, max_tokens: plan.chosen.outputTokens }
 			: body;
