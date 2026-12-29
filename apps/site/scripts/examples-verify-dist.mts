@@ -2231,6 +2231,25 @@ if (STRIPPED) {
 					((await run.textContent()) ?? "").includes("Add API key"),
 			);
 		}
+		await page.locator("[data-gateway-rule=auto]").click();
+		const summary = page.locator("[data-task-summary]");
+		await page.locator("[data-task-sample=fact]").click();
+		check(
+			"gateway: auto routes a light fact to nano",
+			((await winner.textContent()) ?? "").includes("nano") &&
+				((await summary.textContent()) ?? "").includes("MMLU"),
+		);
+		await page.locator("[data-task-sample=proof]").click();
+		check(
+			"gateway: auto requires frontier capability for a proof",
+			((await winner.textContent()) ?? "").includes("Sonnet") &&
+				((await summary.textContent()) ?? "").includes("Terminal-Bench"),
+		);
+		await page.locator('[data-price="0.2"]').click();
+		check(
+			"gateway: insufficient budget cannot downgrade a proof",
+			((await winner.textContent()) ?? "").includes("No route"),
+		);
 		await page.locator("[data-settings-open]").click();
 		await page
 			.locator('[data-story="gateway"] [data-host="cloudflare"]')

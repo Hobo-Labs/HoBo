@@ -47,8 +47,13 @@ export async function runWorkload(
 			keys[tag] = jsonStringField(body.keys, tag) ?? "";
 		return runGateway(
 			{
-				policy: parsePolicy(body.policy),
-				...question(body),
+				policy: parsePolicy(body.policy, body.preference === "auto"),
+				...(body.preference === "auto"
+					? {
+							preference: body.preference,
+							prompt: jsonStringField(body, "prompt") ?? "",
+						}
+					: question(body)),
 				keys,
 				cents: Number(cents),
 			},
