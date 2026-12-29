@@ -158,7 +158,9 @@ For example, GPT-4.1 mini with 1,000 input tokens including 800 cache hits and
 or $0.000320. Quotes assume no cache hits. The ledger rounds the combined
 request cost up once to whole microdollars. A Claude Messages request with
 cache controls reserves at the one-hour write rate until usage arrives.
-Missing write durations and incomplete usage leave costs unknown.
+Missing write durations and incomplete usage leave costs unknown. The ledger
+keeps observed counts and the reservation when a Claude stream ends before
+its final output count or cache writes lack a duration breakdown.
 
 These estimates cover standard text generation. Provider-hosted tools,
 nonstandard service tiers, multimodal charges, taxes, negotiated discounts

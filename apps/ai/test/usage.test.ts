@@ -352,3 +352,61 @@ it("refuses unpriced hosted tools on a funded account and reports unknown cost o
 		db.close();
 	}
 });
+
+it.each(["truncated stream", "unknown write duration"])(
+	"retains observed Claude usage and the reservation for %s",
+	async (scenario) => {
+		const db = ledger(":memory:");
+		const [account] = (await settings(env, credentials)).accounts;
+		if (!account) throw Error("Missing account");
+		const stream = scenario === "truncated stream";
+		const usage = {
+			input_tokens: 100,
+			output_tokens: 1,
+			cache_read_input_tokens: 50,
+			cache_creation_input_tokens: stream ? 0 : 20,
+		};
+		try {
+			const response = await meter(db, account)(
+				"/v1/messages",
+				{ max_tokens: 32, stream },
+				["anthropic/claude-sonnet-5-5"],
+				async () =>
+					stream
+						? new Response(
+								"data: " +
+									JSON.stringify({
+										type: "message_start",
+										message: { usage },
+									}) +
+									"\n\n",
+								{ headers: { "content-type": "text/event-stream" } },
+							)
+						: Response.json({ usage }),
+			);
+			await response.text();
+			const key = response.headers.get("x-generation-id");
+			expect(
+				await db
+					.read(account, new URL("http://localhost/v1/generation?id=" + key))
+					?.json(),
+			).toMatchObject({
+				data: {
+					cost_basis: "unknown",
+					native_tokens_prompt: stream ? 150 : 170,
+					native_tokens_completion: 1,
+					native_tokens_cached: 50,
+					native_tokens_cache_creation: stream ? 0 : 20,
+				},
+			});
+			expect(
+				await db.read(account, new URL("http://localhost/v1/credits"))?.json(),
+			).toMatchObject({
+				total_used: "0.000000",
+				reserved: expect.not.stringMatching(/^0\.000000$/u),
+			});
+		} finally {
+			db.close();
+		}
+	},
+);

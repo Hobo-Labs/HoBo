@@ -8,7 +8,7 @@ import {
 import type { Account } from "../config/accounts.js";
 import { nativeModels } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
-import { tokenPrice, tokenUsage } from "../core/pricing.js";
+import { observedUsage, tokenPrice } from "../core/pricing.js";
 import type { Ledger } from "./ledger.js";
 
 export function rate(id: string) {
@@ -139,6 +139,7 @@ export function meter(db: Ledger, account: Account) {
 		let cached = 0;
 		let written = 0;
 		let reason = "stop";
+		let finalUsage = false;
 		const chat = path === "/v1/chat/completions";
 		function observe(data: JsonObject) {
 			if (data.error) reason = "error";
@@ -153,6 +154,12 @@ export function meter(db: Ledger, account: Account) {
 					? value.tokens
 					: {};
 			Object.assign(totals, usage);
+			if (
+				isJsonObject(data.usage) &&
+				isJsonNumber(data.usage.output_tokens) &&
+				(data.type === undefined || data.type === "message_delta")
+			)
+				finalUsage = true;
 			if (path === "/run" && isJsonNumber(value.costCents)) {
 				charge = micros(value.costCents);
 				reported = value.estimated === false;
@@ -176,10 +183,16 @@ export function meter(db: Ledger, account: Account) {
 			finish(actual, "error", response.status < 500 ? 0 : null);
 			return response;
 		}
-		function settle() {
+		function settle(complete = true) {
 			const model = rate(actual);
-			const tokens = tokenUsage(totals);
-			if (supported && charge === undefined && model && tokens)
+			const tokens = observedUsage(totals);
+			if (
+				complete &&
+				supported &&
+				charge === undefined &&
+				model &&
+				tokens?.writeDurationsKnown
+			)
 				charge = tokenPrice(model, tokens)?.micros;
 			finish(
 				actual,
@@ -191,10 +204,7 @@ export function meter(db: Ledger, account: Account) {
 				{
 					basis: reported ? "reported" : "estimated",
 					cached: path === "/run" ? cached : (tokens?.cacheRead ?? 0),
-					written:
-						path === "/run"
-							? written
-							: (tokens?.write5m ?? 0) + (tokens?.write1h ?? 0),
+					written: path === "/run" ? written : (tokens?.written ?? 0),
 				},
 			);
 		}
@@ -228,7 +238,7 @@ export function meter(db: Ledger, account: Account) {
 					flush(controller) {
 						pending += decoder.decode();
 						if (pending) controller.enqueue(encoder.encode(line(pending)));
-						settle();
+						settle(path !== "/v1/messages" || finalUsage);
 					},
 				}),
 			);

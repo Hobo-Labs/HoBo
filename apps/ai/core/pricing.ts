@@ -20,7 +20,7 @@ function count(value: JsonObject[string] | undefined) {
 		: Number.NaN;
 }
 
-export function tokenUsage(usage: JsonObject): Tokens | undefined {
+export function observedUsage(usage: JsonObject) {
 	const raw = usage.prompt_tokens ?? usage.input_tokens ?? usage.input;
 	const completion =
 		usage.completion_tokens ?? usage.output_tokens ?? usage.output;
@@ -34,26 +34,44 @@ export function tokenUsage(usage: JsonObject): Tokens | undefined {
 	if (writes != null && !isJsonObject(writes)) return;
 	const write5m = count(writes?.ephemeral_5m_input_tokens);
 	const write1h = count(writes?.ephemeral_1h_input_tokens);
+	const written = count(
+		usage.cache_creation_input_tokens ??
+			details?.cache_write_tokens ??
+			write5m + write1h,
+	);
+	const classified = write5m + write1h;
 	if (
-		count(
-			usage.cache_creation_input_tokens ??
-				details?.cache_write_tokens ??
-				write5m + write1h,
-		) !==
-		write5m + write1h
+		!Number.isSafeInteger(written) ||
+		!Number.isSafeInteger(classified) ||
+		classified > written
 	)
 		return;
 	const separate =
-		usage.cache_read_input_tokens !== undefined || writes != null;
-	const input = count(raw) + (separate ? cacheRead + write5m + write1h : 0);
+		usage.cache_read_input_tokens !== undefined ||
+		usage.cache_creation_input_tokens !== undefined ||
+		writes != null;
+	const input = count(raw) + (separate ? cacheRead + written : 0);
 	const output = count(completion);
 	if (
 		!Number.isSafeInteger(input + output) ||
-		input < cacheRead + write5m + write1h ||
+		input < cacheRead + written ||
 		!Number.isFinite(cacheRead)
 	)
 		return;
-	return { input, output, cacheRead, write5m, write1h };
+	return {
+		input,
+		output,
+		cacheRead,
+		write5m,
+		write1h,
+		written,
+		writeDurationsKnown: classified === written,
+	};
+}
+
+export function tokenUsage(usage: JsonObject): Tokens | undefined {
+	const tokens = observedUsage(usage);
+	return tokens?.writeDurationsKnown ? tokens : undefined;
 }
 
 export function tokenPrice(offer: Offer, tokens: Tokens, budgetCents?: number) {
