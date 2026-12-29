@@ -64,20 +64,21 @@ const DIST_OUTPUT = "dist/**";
 const CLI_OUTPUT = "cli/dist/**";
 const GENERATED_SOURCE = /^src\/([A-Za-z0-9._/-]+)(?<!\.d)\.ts$/u;
 
-function compiledSource(output: string): string | undefined {
+function compiledSource(output: string, outDir: string): string | undefined {
 	const stem = GENERATED_SOURCE.exec(output)?.[1];
 	return stem === undefined || stem.split("/").includes("..")
 		? undefined
-		: `dist/${stem}.js`;
+		: `${outDir}/${stem}.js`;
 }
 
 function compiledSources(task: {
 	package: string;
 	outputs: readonly string[];
 }): string[] {
+	const outDir = task.package === "@hobo/relay" ? "dist/src" : "dist";
 	const compiled = task.outputs
 		.filter((output) => output !== DIST_OUTPUT && output !== CLI_OUTPUT)
-		.map(compiledSource);
+		.map((output) => compiledSource(output, outDir));
 	if (
 		!task.outputs.includes(DIST_OUTPUT) ||
 		!compiled.every((path) => path !== undefined)
