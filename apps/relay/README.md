@@ -536,10 +536,10 @@ means promoting an earlier deployment.
    deployment carries (the store binding bundled into a prebuilt production
    build). Production requires this binding even when the selector is unset.
    Only local and preview runs can use the environment. HoBo reads no store
-   coordinates from the environment. Configuration is
-   loaded once per instance and refreshed at most once a minute; a failed
-   refresh keeps the last good copy and is logged as
-   `hobo_ci_config_refresh_failed`. The config document (`HOBO_CI_CONFIG_JSON`)
+   coordinates from the environment. Each Bitwarden load needs a successful
+   reader response. Concurrent callers can share an in-flight request. The
+   direct OIDC store caches configuration for a minute by default and keeps
+   its last good copy if refresh fails. The config document (`HOBO_CI_CONFIG_JSON`)
    and the control tokens follow each refresh; the App key, webhook secret and
    cron secret are the ones the instance started with.
 2. **The cache fleet** (`platform/cache-backend.ts`, `core/cache-fleet.ts`,
@@ -774,7 +774,7 @@ but refused by their parser). Entries the relay does not use are never named.
 | Name | Where | What |
 |---|---|---|
 | `deploy/secret-store.binding.json` | bundled into the prebuilt production build from the owner's store session, removed once staged; never committed | the store's coordinates ([Config service](CONFIG-SERVICE.md)) |
-| `HOBO_CI_CONFIG_SERVICE` | optional | Production always requires the Infisical binding. Only local and preview runs accept `env`. |
+| `HOBO_CI_CONFIG_SERVICE` | optional | Leave unset in production. The bundled binding selects `bitwarden-oidc` or `infisical`. An explicit selector must match the binding. Only local and preview runs accept `env`. |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`, or `KV_REST_API_URL` + `KV_REST_API_TOKEN`; `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`; `BLOB_STORE_ID` | injected by each cache's Marketplace integration or store connection | cache-fleet members (or `VALKEY_URL` / `REDIS_URL` for Aiven or a self-hosted Valkey) |
 | `VALKEY_URL`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `BLOB_STORE_ID` | the config service, optional | members the environment does not bind (an Aiven Valkey URL is stored here) |
 | `VERCEL_USAGE_TOKEN` | the config service, optional | lets budgets use what Vercel billed for Sandboxes ([Provider spend](#provider-spend)) |

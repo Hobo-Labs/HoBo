@@ -62,6 +62,10 @@ deployment with a valid grant if the new deployment cannot pass readiness.
 
 ## How the relay signs in
 
+For `bitwarden-oidc`, follow the [reader instructions](#bitwarden-through-an-owner-operated-reader)
+or [recover an unconfigured relay](#recovering-an-unconfigured-relay).
+The token exchange and default audience below apply only to direct Infisical OIDC.
+
 The relay is a Vercel Function. Each request carries a Vercel OIDC token
 (`getVercelOidcToken()` of `@vercel/oidc`). The relay posts it to Infisical's
 OIDC Auth login (`POST /api/v1/auth/oidc-auth/login`, `{identityId, jwt}`) and
@@ -88,9 +92,10 @@ them; the relay asks for one per login and caches only Infisical's token.
 
 ## Where the store comes from: chosen at deploy, handed over by claim
 
-There is no one-time owner setup: nothing is created by hand,
-nothing lives in Vercel environment secrets, and nothing lives in GitHub
-secrets or variables.
+Use the owner's existing binding first. The commands and preferences below
+apply to provisioning a new direct OIDC store. Skip them for a Bitwarden
+reader. Keep the binding and the relay's secrets out of Vercel environment
+variables and GitHub Actions.
 
 The store is the capability `secrets.config-service/v1`. When the HoBo
 deployment runs, an agent following the [`hobo-deploy`](../../.claude/skills/hobo-deploy/SKILL.md)
@@ -110,10 +115,9 @@ hobo claim finalize secret-store
 | 2 | Infisical on the owner's compute fleet, bootstrapped by HoBo (chosen by naming `--fleet-host`) | a sealed sign-in, revealed once by `hobo claim open`; finalize revokes HoBo's bootstrap identity | yes |
 | 3, 4 | 1Password, Bitwarden Secrets Manager | the owner's own account | no direct workload login. Bitwarden supports the owner-operated reader above |
 
-HoBo routes to the first offer whose evidence is present, whose runtime
-binding is built and whose workloads sign in without a stored token. No option
-lifts these gates. Infisical Cloud with OIDC Auth is the default (the owner's
-choice, 2026-11-12).
+When provisioning, HoBo routes to the first offer whose evidence is present,
+whose runtime binding is built and whose workloads sign in without a stored
+token. For delivery, HoBo uses the selected owner binding.
 
 ### The relay's store today: secretless first
 
@@ -158,17 +162,18 @@ credential in the owner's store and follow [the bootstrap sequence](BOOTSTRAP.md
   committed, printed, put in a document or pull request, set as an environment
   variable or Actions secret, or asked for in a chat. In production
   (`VERCEL_ENV=production`), the loader reads the
-  store's origin, project, environment, folder and the relay's identity from
+  selected [Bitwarden reader binding](#bitwarden-through-an-owner-operated-reader)
+  or the direct store's coordinates and workload identity from
   `deploy/secret-store.binding.json` inside the function bundle
   (`vercel.json` `includeFiles`). That file exists only in a build HoBo makes:
-  `hobo ci deploy` writes those six fields from the owner store
+  `hobo ci deploy` writes the selected binding from the owner store
   session just before `vercel build`, and removes the file once the build is
   staged. The path is ignored by git, and `secrets:guard` rejects a commit of
   it. A command that needs the coordinates without an owner store session
   stops with `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`. The loader never reads a
   coordinate from the environment. In production a missing binding or an
   explicit `env` selector stops startup.
-- **Connecting** (once): the `hobo-deploy` skill walks the owner through the
+- **Connecting a direct Infisical store.** The `hobo-deploy` skill walks the owner through the
   dashboard one step at a time, every value prefilled: projects `hobo-ci`
   (folder `/hobo-ci-relay`, `prod`) and `hobo-ci-deploy` (`prod`);
   `hobo-ci-relay` with OIDC Auth trusting Vercel (issuer
@@ -491,20 +496,38 @@ Public setup always returns `writable: false` and `providable: []`. These
 fields describe the public endpoint. They cannot establish whether an owner
 session can read or update the store.
 
+Check the revision at `/healthz` before changing any entries. Older releases
+such as `c34f42c92` read the environment when both the binding and selector
+are absent, even in production. They can report missing settings without
+ever contacting Bitwarden. To use a Bitwarden reader, deploy a revision
+whose [loader](platform/relay-runtime-config.ts) supports `bitwarden-oidc`.
+
 1. Reuse the owner's store session for `apps/relay`. If a store connection
    is needed, begin with `choose_secret_store` on a HoBo host that supports
    a private owner handoff. Keep credentials out of standard MCP forms.
-2. Verify the prebuilt binding, workload identity and configuration in that
-   store. A missing entry on the relay can also indicate a binding mismatch.
-   If the deployment credential is missing, follow the
+   If it reports `receipt-missing`, preserve the session and pending write.
+   Reconcile the original receipt or use the managed host's
+   [independent delivery path](../cli/README.md#deliver-when-the-original-receipt-is-unavailable)
+   with separately authorized connections. Never replay an uncertain save.
+2. For `verify-prebuilt-binding`, check the binding bundled with the served
+   revision before editing vault entries. The missing count describes
+   gaps in the loaded configuration. A binding failure can return empty
+   lists. Neither result establishes what the vault contains. For Bitwarden,
+   verify the [HTTPS reader](#bitwarden-through-an-owner-operated-reader),
+   its owner session, team issuer, project and production environment.
+   Confirm it can authorize the verified deployment ID. If the deployment
+   credential is missing, follow the
    [deployment recovery instructions](README.md#deploying-the-relay-with-hobo).
-3. Qualify the intended revision in preview and promote the same build
-   using the same delivery journal.
+3. Qualify the intended revision in preview and promote the same prebuilt
+   deployment using the same delivery journal. For Bitwarden, use `--wait`
+   on both commands and leave `HOBO_CI_RELAY_STAGED_PRODUCTION` unset.
+   Confirm the reader's production grant for that deployment.
 
 Do not copy the missing names into Vercel as environment secrets, link
 the project to Git, or adopt an unrelated deployment. Verify production
-at the intended SHA, then check the authenticated CI tools with a scoped
-identity. A setup response cannot qualify the relay for CI.
+at the intended SHA, then initialize MCP with a scoped read identity.
+Check `get_relay_status`, then call `list_events` and resume from its cursor.
+A setup response cannot qualify the relay for CI.
 
 **`hobo ci deploy` delivers through HoBo CD.** Preview stages a production
 build without assigning production domains. Check the pinned commit, project
@@ -514,7 +537,9 @@ journal and verify the served commit at `/healthz` and HTTP 200 at
 `/readyz`. A setup response is insufficient even if the endpoint answers.
 For the prebuilt recovery path, HoBo attempts the rollback described in
 [the relay guide](README.md#deploying-the-relay-with-hobo), including what to
-remove first when the previous build is from before account plans. With `HOBO_CI_RELAY_STAGED_PRODUCTION=true` production is staged
+remove first when the previous build is from before account plans.
+Only the direct OIDC path supports `HOBO_CI_RELAY_STAGED_PRODUCTION=true`.
+In that mode production is staged
 without assigning domains, verified on the staged deployment, and promoted
 only after it passes; every promotion is confirmed by a fresh production read
 naming the staged candidate, then the public origin `HOBO_CI_RELAY_PUBLIC_URL`
