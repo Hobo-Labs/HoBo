@@ -1974,6 +1974,26 @@ A refused preflight offers correction. An uncertain deployment requires
 reconciliation and is never automatically replayed. Without the independent
 host, the original receipt error remains in effect.
 
+### Deliver through independent connections on a new owner host
+
+On a new Vercel host, pass the independent `RecoveryProviders` registry
+as the sixth argument to `startOwnerService`. Call `pairIndependent` on
+the returned service with the approved revision and private pairing
+options. This is an explicit host API. Neither `pair` nor `connectAndPair`
+switches to this mode when access is unavailable or refused.
+
+The host must have an empty private grant directory, an unchanged initial
+store selection, no prior store operations, no configured store and no
+saved or active owner session. Do not pass a Bitwarden key. HoBo checks
+that the host stays empty throughout delivery. The separate reader must
+already be authorized for the relay and retain its own workload grants.
+The owner reviews the revision and approves the independent connections
+for each target. Only the build that qualified preview can reach production.
+This leaves the new host unenrolled and any earlier store operation on
+another host untouched.
+
+### Verify Bitwarden writes and retry refused changes
+
 If Bitwarden explicitly refuses a relay create or update before changing
 the entry, HoBo keeps the sign-in available for correction. A refusal while
 reading back an accepted write still requires the original receipt.

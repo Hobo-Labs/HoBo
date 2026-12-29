@@ -40,6 +40,7 @@ export async function startOwnerService(
 		(providerHost && providerHost.projectDir !== projectDir) ||
 		(recoveryProviders &&
 			(recoveryProviders.projectDir !== projectDir ||
+				!z.function().safeParse(recoveryProviders.discover).success ||
 				!z.function().safeParse(recoveryProviders.isIsolated).success))
 	)
 		throw Error("Invalid host configuration");
@@ -137,9 +138,9 @@ export async function startOwnerService(
 		});
 		const startPairing = async (
 			options: HostedPairing,
-			mode: "reuse" | "enroll",
+			mode: "reuse" | "enroll" | "independent",
 		) => {
-			if (!admit(mode))
+			if (!admit(mode === "independent" ? "reuse" : mode))
 				throw new OwnerDeviceFailure("HOBO_OWNER_HOST_UNAVAILABLE");
 			try {
 				if (!productionOrigin)
@@ -149,7 +150,22 @@ export async function startOwnerService(
 					: lifetime.signal;
 				reset();
 				const task = import("./owner-device-operations.js").then(
-					async ({ runHostedOwnerDevice, runOwnerDevice }) => {
+					async ({
+						runHostedOwnerDevice,
+						runIndependentOwnerDevice,
+						runOwnerDevice,
+					}) => {
+						if (mode === "independent") {
+							if (!recoveryProviders || options.bitwardenKey)
+								throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
+							return runIndependentOwnerDevice(
+								owner,
+								projectDir,
+								{ ...options, signal },
+								{ providers: recoveryProviders, binding },
+								state,
+							);
+						}
 						if (
 							!signal.aborted &&
 							!owner.sessions.status(projectDir, "ci").established
@@ -214,6 +230,8 @@ export async function startOwnerService(
 		};
 		return Object.assign(shutdown, {
 			pair: (options: HostedPairing) => startPairing(options, "reuse"),
+			pairIndependent: (options: Omit<HostedPairing, "bitwardenKey">) =>
+				startPairing(options, "independent"),
 			connectAndPair: (options: HostedPairing) =>
 				startPairing(options, "enroll"),
 		});

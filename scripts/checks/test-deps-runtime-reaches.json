@@ -238,6 +238,13 @@
 			"why": "copies apps/relay into a fixture project at run time to pair with the bound relay service"
 		},
 		{
+			"from": "apps/cli/test/owner-service-independent.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "copies apps/relay into a temporary Git repository to verify independent delivery on a fresh owner host"
+		},
+		{
 			"from": "apps/cli/test/cd-listener.test.ts",
 			"needs": [
 				"@hobo/camps#build"
