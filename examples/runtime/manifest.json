@@ -4,19 +4,19 @@
   "componentDigest": "sha256:f6a78b6b483a8dafd22ac671227a2f1d47fc55d9d01fa1497e1d61fa3e10cf0b",
   "witWorld": "hobo:try/browser-station@0.1.0",
   "toolchain": {
-    "jco": "1.43.0",
-    "componentizeJs": "0.23.0",
+    "jco": "1.44.0",
+    "componentizeJs": "0.25.1",
     "esbuild": "0.28.2",
     "quickjsWasi": "3.10.0"
   },
   "sourceDigest": "sha256:2284a03f04e990c20bbc386bfee4a3a5ecfde5657b49baa1924e5d9709878aa2",
-  "buildDigest": "sha256:6884cce9190ea68bd387edd30e98e3373fed491dacd622f9d98ec7f8b5390694",
+  "buildDigest": "sha256:6200c740694915a0fe46184c4312929b74e985c0cef479796936cea0e3fea9a3",
   "assets": [
     "station.core.wasm",
     "station.js"
   ],
   "assetDigests": {
     "station.core.wasm": "sha256:98ac4f65d802d84c36ff44e25d5feb3070ee7d3552f5f85ba02761aa2d2397af",
-    "station.js": "sha256:5badfbc0fccbd77b4ecf6b078970047b1e15621288107372f15a9566d7c2d680"
+    "station.js": "sha256:6bdcaa19194b3fc9772bf1e01801fd4a568b58cb5ad5ecca16f5d2a128f2e65c"
   }
 }

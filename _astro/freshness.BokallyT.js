@@ -1,0 +1,1 @@
+function e(e){return Number.isFinite(e)&&e>=0&&e<=864e13}function t(t,n,r,i){if(!e(t)||!e(n)||!e(r)||!e(i))return!1;let a=n-t;return a>=-i&&a<r}export{t};
