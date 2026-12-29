@@ -59,7 +59,9 @@ function checkPersonas(): string[] {
 function childDirs(parent: string): string[] {
 	const abs = path.join(root, parent);
 	if (!existsSync(abs)) return [];
-	return readdirSync(abs).map((child) => path.join(parent, child));
+	return readdirSync(abs, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => path.join(parent, entry.name));
 }
 
 function projectDirs(parents: readonly string[]): string[] {
