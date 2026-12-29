@@ -236,6 +236,105 @@ describe("resolveOidcIssuerConfig", () => {
 });
 
 describe("discovery", () => {
+	it.each([
+		"http://issuer.example",
+		"https://user:example@issuer.example",
+		"https://issuer.example?tenant=sample",
+		"https://issuer.example#route",
+		"not-an-issuer",
+	])("refuses an unusable issuer before discovery (%s)", async (url) => {
+		const fetched = issuer({});
+		const error = await grantFails(
+			{},
+			{
+				config: { ...CONFIG, issuer: url },
+				fetchImpl: fetched.impl,
+			},
+		);
+		expect(error.code).toBe("HOBO_OIDC_METADATA_INVALID");
+		expect(error.message).toContain("HTTPS");
+		expect(error.message).not.toContain(url);
+		expect(fetched.seen).toHaveLength(0);
+	});
+
+	it.each([
+		["device_authorization_endpoint", "http://device.example/device"],
+		["token_endpoint", "https://user:example@issuer.example/token"],
+		["jwks_uri", "http://keys.example/jwks"],
+		["jwks_uri", "/keys"],
+		["token_endpoint", "https://issuer.example/token#fragment"],
+	])("refuses invalid %s before requesting a code", async (field, url) => {
+		const fetched = issuer({
+			discovery: { json: { ...METADATA, [field]: url } },
+		});
+		const progress: string[] = [];
+		const error = await grantFails(
+			{},
+			{
+				fetchImpl: fetched.impl,
+				emitProgress: (message) => progress.push(message),
+			},
+		);
+		expect(error.code).toBe("HOBO_OIDC_METADATA_INVALID");
+		expect(error.message).toContain(field);
+		expect(error.message).not.toContain(url);
+		expect(progress).toEqual([]);
+		expect(fetched.seen).toHaveLength(1);
+	});
+
+	it("uses bounded requests without following redirects on each HTTPS endpoint", async () => {
+		const fetched = issuer({
+			discovery: {
+				json: {
+					...METADATA,
+					device_authorization_endpoint: "https://device.example/device",
+					token_endpoint: "https://auth.example/token",
+					jwks_uri: "https://keys.example/public?format=jwks",
+				},
+			},
+			tokens: [{ json: { access_token: "invalid" } }],
+		});
+		const options: (RequestInit | undefined)[] = [];
+		const error = await grantFails(
+			{},
+			{
+				fetchImpl: (url, init) => {
+					options.push(init);
+					return fetched.impl(url, init);
+				},
+			},
+		);
+		expect(error.code).toBe("HOBO_OIDC_TOKEN_INVALID");
+		expect(options).toHaveLength(4);
+		for (const init of options) {
+			expect(init?.redirect).toBe("error");
+			expect(init?.signal).toBeInstanceOf(AbortSignal);
+		}
+	});
+
+	it.each([
+		"http://issuer.example/activate",
+		"https://user:example@issuer.example/verify",
+	])(
+		"does not show an unsafe verification URI %s or start polling",
+		async (url) => {
+			const fetched = issuer({
+				authorization: { json: { ...AUTHORIZATION, verification_uri: url } },
+			});
+			const progress: string[] = [];
+			const error = await grantFails(
+				{},
+				{
+					fetchImpl: fetched.impl,
+					emitProgress: (message) => progress.push(message),
+				},
+			);
+			expect(error.code).toBe("HOBO_OIDC_DEVICE_AUTH_FAILED");
+			expect(progress).toEqual([]);
+			expect(fetched.tokenCalls).toBe(0);
+		},
+	);
+
 	it("fetches the well-known document from the issuer", async () => {
 		const fetched = issuer({});
 		await runDeviceCodeGrant({
@@ -349,6 +448,26 @@ describe("device authorization", () => {
 			expect(error.message).toContain("missing device_code");
 		}
 	});
+
+	it.each([{ device_code: "" }, { user_code: " " }, { user_code: "ABC\nDEF" }])(
+		"refuses invalid codes without prompting or polling",
+		async (fields) => {
+			const fetched = issuer({
+				authorization: { json: { ...AUTHORIZATION, ...fields } },
+			});
+			const progress: string[] = [];
+			const error = await grantFails(
+				{},
+				{
+					fetchImpl: fetched.impl,
+					emitProgress: (message) => progress.push(message),
+				},
+			);
+			expect(error.code).toBe("HOBO_OIDC_DEVICE_AUTH_FAILED");
+			expect(progress).toEqual([]);
+			expect(fetched.tokenCalls).toBe(0);
+		},
+	);
 
 	it("tells the user where to go and what to type", async () => {
 		// The progress line is the only way the person learns the code. Without

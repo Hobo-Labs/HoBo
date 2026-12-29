@@ -9,8 +9,10 @@ import {
 	JwtSvidIssuer,
 } from "@hobo/identity-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadHoboProfile, profilePath } from "../src/hobo-profile.js";
 import { createBrokerAwareLoginCommand } from "../src/index.js";
 import type { JsonObject, JsonValue } from "../src/json.js";
+import { verifyProfileToken } from "../src/oidc-device-grant.js";
 
 // `hobo login` device-code grant (RFC 8628) against an in-test fake issuer:
 // discovery + device endpoint + token endpoint + JWKS all served through the
@@ -180,6 +182,86 @@ describe("hobo login — no issuer configured (offline default)", () => {
 
 describe("hobo login — device-code grant (issuer configured)", () => {
 	const env = { HOBO_OIDC_ISSUER: ISSUER };
+
+	it("keeps a verified profile reusable through an invalid issuer change", async () => {
+		clockMs = Date.now();
+		const now = Math.floor(clockMs / 1000);
+		const jwt = await issuer.signJwtSvid(
+			svidClaims({ iat: now, nbf: now - 10, exp: now + 3600 }),
+		);
+		const { fetchImpl, requests } = createFakeIssuerFetch({
+			tokenResponses: [jsonResponse(200, { access_token: jwt })],
+		});
+		const login = (url: string) =>
+			createBrokerAwareLoginCommand({
+				env: { HOBO_OIDC_ISSUER: url },
+				fetchImpl,
+				...seams(),
+			}).run(runInput());
+		expect((await login(ISSUER)).ok).toBe(true);
+		const previous = readFileSync(profilePath(home));
+		const count = requests.length;
+		progress = [];
+		for (const url of [
+			"http://issuer.test",
+			"https://user:example@issuer.test",
+			"https://issuer.test#invalid",
+		]) {
+			const denied = await login(url);
+			expect(denied).toMatchObject({
+				ok: false,
+				code: "HOBO_LOGIN_PROVIDER_CONFIG_INVALID",
+			});
+			expect(JSON.stringify(denied)).not.toContain(url);
+		}
+		expect(progress).toEqual([]);
+		expect(requests).toHaveLength(count);
+		expect(previous.equals(readFileSync(profilePath(home)))).toBe(true);
+		const session = loadHoboProfile(home)?.session;
+		if (!session) throw new Error("saved session missing");
+		expect(
+			await verifyProfileToken(
+				{ issuer: ISSUER, clientId: "hobo-cli", audience: "hobo-cli" },
+				session,
+				fetchImpl,
+			),
+		).toBe(true);
+	});
+
+	it.each([
+		{ sub: "unknown" },
+		{ sub: "" },
+		{ tenant: "" },
+		{ parentPrincipal: { kind: "user", id: "" } },
+	])(
+		"refuses unusable verified claims without replacing the profile",
+		async (override) => {
+			const signingInput = [
+				{ alg: "RS256", kid: "kid-1" },
+				{ ...svidClaims(), iss: ISSUER, ...override },
+			]
+				.map((part) => Buffer.from(JSON.stringify(part)).toString("base64url"))
+				.join(".");
+			const jwt =
+				signingInput +
+				"." +
+				kms.sign("kid-1", signingInput).toString("base64url");
+			const { fetchImpl } = createFakeIssuerFetch({
+				tokenResponses: [jsonResponse(200, { access_token: jwt })],
+			});
+			const command = createBrokerAwareLoginCommand({
+				env,
+				fetchImpl,
+				...seams(),
+			});
+			expect(await command.run(runInput())).toMatchObject({
+				ok: false,
+				code: "HOBO_OIDC_TOKEN_INVALID",
+			});
+			expect(existsSync(profilePath(home))).toBe(false);
+			expect(await loadSession(cwd)).toBeNull();
+		},
+	);
 
 	it("runs discovery -> device auth -> polling -> JWKS-verified session", async () => {
 		const jwt = await issuer.signJwtSvid(svidClaims());

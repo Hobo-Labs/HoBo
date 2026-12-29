@@ -785,7 +785,14 @@ Only advertise `chatgpt`, `claude` or another name when the issuer actually supp
 that route. Never put secrets or inference credentials in this map. Selecting an
 identity does not choose an inference harness or confer GitHub App permissions.
 Omit the map to retain the single-issuer or relay flow. A token may omit `nbf`, as
-Keycloak's do; `hobo login` still checks one that is present.
+Keycloak's do. HoBo checks `nbf` when present.
+
+Use HTTPS for the issuer, discovery endpoints and device verification link.
+Specify the final endpoint URLs because HoBo does not follow redirects during
+the grant or when verifying a saved session. The issuer may include a path.
+Omit credentials, query and fragment from its URL. If HoBo rejects the issuer
+or the account claims, correct the issuer settings and retry. The previous
+profile stays in place.
 
 The binary starts owner sign-in on demand at `https://hobo-ci.vercel.app`.
 `hobo login`, `hobo ci` and `hobo cd` accept an explicit `--relay` HTTPS

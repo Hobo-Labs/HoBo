@@ -1,6 +1,6 @@
 import type { CommandResult } from "@hobo/commands";
 import { isJsonString, parseJsonObject } from "./json.js";
-import type { OidcIssuerConfig } from "./oidc-device-grant.js";
+import { type OidcIssuerConfig, validOidcIssuer } from "./oidc-device-grant.js";
 
 export function selectLoginProvider(
 	config: OidcIssuerConfig | null,
@@ -9,7 +9,6 @@ export function selectLoginProvider(
 ):
 	| { config: OidcIssuerConfig | null; provider?: string }
 	| { result: CommandResult } {
-	if (raw === undefined && !args.length) return { config };
 	const refuse = (code: string, message: string, providers: string[] = []) => ({
 		result: {
 			ok: false as const,
@@ -20,6 +19,12 @@ export function selectLoginProvider(
 			data: { command: "login", providers },
 		},
 	});
+	if (config && !validOidcIssuer(config.issuer))
+		return refuse(
+			"HOBO_LOGIN_PROVIDER_CONFIG_INVALID",
+			"Set HOBO_OIDC_ISSUER to an HTTPS issuer URL without credentials, query or fragment.",
+		);
+	if (raw === undefined && !args.length) return { config };
 	const clients = new Map<string, string>();
 	const invalid = () =>
 		refuse(
@@ -27,16 +32,7 @@ export function selectLoginProvider(
 			"Configure an HTTPS OIDC issuer and distinct public device clients in HOBO_OIDC_PROVIDER_CLIENTS.",
 		);
 	if (raw !== undefined) {
-		const issuer = config && URL.parse(config.issuer);
-		if (
-			issuer?.protocol !== "https:" ||
-			issuer.username ||
-			issuer.password ||
-			issuer.search ||
-			issuer.hash ||
-			raw.length > 8192
-		)
-			return invalid();
+		if (!config || raw.length > 8192) return invalid();
 		for (const [name, client] of Object.entries(parseJsonObject(raw))) {
 			if (
 				!/^[a-z][a-z0-9-]{0,31}$/.test(name) ||
