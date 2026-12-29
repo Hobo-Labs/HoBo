@@ -206,6 +206,98 @@ try {
 	])
 		settlement.witness(invariant);
 
+	const fallback = model("OwnerFallback");
+	fallback.mutate(
+		"ReleaseHistoricalHold",
+		"IntactFence",
+		"held' = held",
+		"held' = FALSE",
+	);
+	for (const action of ["read", "login", "save", "replay"])
+		fallback.mutate(
+			"Local_" + action,
+			"IntactFence",
+			'localAction\' = "none"',
+			"localAction' = \"" + action + '"',
+		);
+	fallback.mutate(
+		"LateEntry",
+		"StartupOnly",
+		'IF reason = "startupReceiptMissing"',
+		'IF reason # "otherFailure"',
+	);
+	fallback.mutate(
+		"TrustSameHost",
+		"StartupOnly",
+		'/\\ host = "independent"\n',
+		'/\\ host # "unregistered"\n',
+	);
+	fallback.mutate(
+		"ReuseConsent",
+		"OwnerApproval",
+		'IF consent\' = "fresh"',
+		'IF consent\' # "declined"',
+	);
+	for (const offer of [
+		"missing",
+		"native",
+		"heldProfile",
+		"wrongRole",
+		"unverified",
+		"refused",
+		"wrongTarget",
+		"staleApproval",
+	])
+		fallback.mutate(
+			"Accept_" + offer,
+			"VerifiedOffers",
+			'IF offer\' = "verified"',
+			'IF offer\' \\in {"verified", "' + offer + '"}',
+		);
+	fallback.mutate(
+		"PartialProviders",
+		"CompleteSet",
+		"IF approved' = Roles",
+		"IF approved' # {}",
+	);
+	fallback.mutate(
+		"CarryPreviewGrant",
+		"FreshSelection",
+		"approved' = {}",
+		'approved\' = {"github"}',
+	);
+	fallback.mutate(
+		"SkipRecheck",
+		"Rechecked",
+		'IF change\' = "none"',
+		"IF TRUE",
+	);
+	fallback.mutate(
+		"RepeatDelivery",
+		"NoReplay",
+		"dispatches + 1",
+		"dispatches + 2",
+	);
+	fallback.mutate(
+		"TrustUnknownPreview",
+		"PreviewRequired",
+		'IF preview\' = "qualified"',
+		'IF preview\' # "failed"',
+	);
+	fallback.mutate(
+		"TrustDifferentBuild",
+		"SameBuild",
+		'IF production\' = "sameBuild"',
+		'IF production\' # "failed"',
+	);
+	for (const invariant of [
+		"NoIndependentRelease",
+		"NoPartialRefusal",
+		"NoLateCancellation",
+		"NoLostPreview",
+	])
+		fallback.witness(invariant);
+
 	const handoff = model("OwnerHandoff");
 	handoff.mutate(
 		"RecoverAfterExpiry",
