@@ -653,6 +653,15 @@ from their public catalogs. These lookups send no key or question.
 A loaded model list is reused for less than one minute, and a list dated after
 the browser clock (the clock moved back) is fetched again.
 
+Choose **Auto by task** on the gateway example to compare estimated cost per
+successful task. Preview **Fact**, **Code**, and **Proof** before adding keys.
+The code example uses a higher-priced model when its Aider score makes
+it cheaper per success. The proof example raises the preview limit to 3¢.
+Lower it to 0.2¢ to see HoBo stop when no qualified model fits. These
+examples replace the question and model choices and never send a request
+to an inference endpoint. A run uses only connected models. The estimate
+uses [HoBo AI's benchmark profiles and assumptions](../ai/README.md#route-by-expected-cost-per-successful-task).
+
 Try **live prices at 0.05¢** on the [gateway example](https://hobo-labs.github.io/HoBo/examples/#gateway).
 HoBo compares Claude Sonnet 5.5 through Vercel with GPT-4.1 mini through
 OpenRouter. The price link opens the source for the selected route. Compare

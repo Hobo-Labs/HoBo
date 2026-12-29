@@ -14,6 +14,7 @@ import { post } from "../client.js";
 import { remembered, savedAccess } from "../connection/providers.js";
 import { budgeted, dailyLimit } from "../spending.js";
 import { providerEditor } from "./editor.js";
+import { taskSummary } from "./task-summary.js";
 
 type Client = typeof import("@hobo/ai");
 type Result = Awaited<ReturnType<Client["runGateway"]>>;
@@ -142,6 +143,28 @@ export function gatewayControls(
 		limit.value = raise ? "0.2" : "0.05";
 		change();
 	};
+	for (const sample of story.querySelectorAll<HTMLButtonElement>(
+		"[data-task-sample]",
+	)) {
+		sample.onclick = () => {
+			if (connected() || Object.keys(endpoints).length) return;
+			const task = sample.dataset.taskSample;
+			prompt.value =
+				task === "proof"
+					? "Prove linearizability of the distributed consensus protocol."
+					: task === "code"
+						? "Implement a TypeScript function that sorts dates."
+						: "What is Japan’s capital?";
+			selected.anthropic = "claude-sonnet-5-5";
+			selected.openai = "gpt-4.1-nano";
+			selected.openrouter = mini;
+			selected.vercel = sonnet;
+			primary = "openrouter";
+			policy = "auto";
+			limit.value = task === "proof" ? "3" : "0.2";
+			change();
+		};
+	}
 	const stored = (tag: string) =>
 		!hosted() && !Object.keys(endpoints).length && remembered(root, tag);
 	const hasKey = (tag: string) => Boolean(keys[tag]) || stored(tag);
@@ -169,6 +192,8 @@ export function gatewayControls(
 		rule = policy,
 		cents = dailyLimit(limit.valueAsNumber),
 	): RequestPolicy {
+		if (rule === "auto" && Object.keys(endpoints).length)
+			throw Error("Choose official endpoints for task benchmarks.");
 		const routes = [
 			preferred(primary),
 			...providers
@@ -190,7 +215,7 @@ export function gatewayControls(
 			);
 		return {
 			prompt: prompt.value,
-			preference: rule === "economy" ? "economy" : "quality",
+			preference: rule === "economy" || rule === "auto" ? rule : "quality",
 			cents,
 			policy: { routes },
 		};
@@ -213,7 +238,8 @@ export function gatewayControls(
 	function restore(params: URLSearchParams) {
 		primary = preferred(params.get("primary") ?? "").tag;
 		const prefer = params.get("prefer");
-		if (prefer === "only" || prefer === "economy") policy = prefer;
+		if (prefer === "only" || prefer === "economy" || prefer === "auto")
+			policy = prefer;
 		if (params.has("limit")) limit.value = params.get("limit") ?? "";
 		for (const p of providers) {
 			const id = params.get(p.tag);
@@ -228,6 +254,12 @@ export function gatewayControls(
 					id: "quality",
 					title: "Prefer my selection",
 					detail: "Switch if unavailable or over budget.",
+				},
+				{
+					id: "auto",
+					title: "Auto by task",
+					detail:
+						"Compare cost per success using task difficulty and benchmarks.",
 				},
 				{
 					id: "economy",
@@ -275,7 +307,10 @@ export function gatewayControls(
 			: livePair()
 				? "Try live prices at 0.05¢"
 				: "Try published rates at 0.05¢";
-		demo.hidden = connected() || !!Object.keys(endpoints).length || !!result;
+		const preview = !connected() && !Object.keys(endpoints).length && !result;
+		demo.hidden = !preview || policy === "auto";
+		get("[data-task-examples]").hidden = !preview || policy !== "auto";
+		taskSummary(get("[data-task-summary]"), plan, result);
 		for (const rule of rules) press(rule, rule.dataset.gatewayRule === policy);
 		for (const [i, provider] of providers.entries()) {
 			const { tag } = provider;
@@ -285,7 +320,8 @@ export function gatewayControls(
 			const quote = plan?.prices.find((p) => p.tag === tag);
 			const pick = winner === tag;
 			const rank = plan?.routes.findIndex((route) => route.tag === tag) ?? -1;
-			const active = policy !== "economy" && primary === tag;
+			const active =
+				policy !== "economy" && policy !== "auto" && primary === tag;
 			press(button, active);
 			button.dataset.modelId = id;
 			button.toggleAttribute("data-quoted", pick && !result);
@@ -322,17 +358,23 @@ export function gatewayControls(
 							? "Add key"
 							: !quote
 								? "Off"
-								: !quote.withinBudget
-									? "Over limit"
-									: rank > 0 && !result
-										? "Backup " + rank
-										: "Ready";
+								: plan?.task && !quote.estimate
+									? "No data"
+									: plan?.task && !quote.estimate?.qualified
+										? "Below target"
+										: !quote.withinBudget
+											? "Over limit"
+											: rank > 0 && !result
+												? "Backup " + rank
+												: "Ready";
 		}
 		const chosen = plan?.chosen;
 		const source = guideElement<HTMLAnchorElement>(story, "[data-rate-source]");
 		const rates = get("[data-token-rates]");
 		const offer =
-			!result && (chosen ?? plan?.prices.find((p) => p.tag === primary));
+			!result &&
+			(chosen ??
+				(plan?.task ? undefined : plan?.prices.find((p) => p.tag === primary)));
 		source.textContent = "";
 		source.removeAttribute("href");
 		rates.textContent = "";
@@ -372,7 +414,7 @@ export function gatewayControls(
 			const label = cap < limit.valueAsNumber ? "Daily budget left " : "Limit ";
 			const difference = first && chosen ? first.maxCents - chosen.maxCents : 0;
 			const comparison =
-				first && difference > 0
+				!plan.task && first && difference > 0
 					? money(difference) + " less than " + first.name + " (estimate)"
 					: chosen
 						? centsLabel(Math.max(0, cap - chosen.maxCents)) +
