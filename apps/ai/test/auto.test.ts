@@ -233,3 +233,62 @@ it("ignores missing evidence, short context and insufficient output limits", () 
 		]).chosen,
 	).toBeUndefined();
 });
+
+it("prices the full trial output without rounding up every attempt", () => {
+	const [offer] = nativeModels;
+	if (!offer) throw Error("Missing offer");
+	const model = offer.tag + "/" + offer.id;
+	const result = planQuestion(
+		{
+			...auto,
+			prompt: patch,
+			policy: { routes: [{ tag: offer.tag, id: offer.id }] },
+		},
+		[offer],
+		[
+			{
+				model,
+				category: "code",
+				tier: "standard",
+				attempts: 20,
+				passed: 16,
+				outputTokens: 21,
+			},
+		],
+	);
+	const estimate = result.chosen?.estimate;
+	if (!estimate) throw Error("Missing estimate");
+	const total =
+		(20 * estimate.estimatedInput * Number(offer.input) +
+			21 * Number(offer.output)) /
+		10000;
+	expect(estimate.attemptCents).toBeCloseTo(total / 20, 12);
+	expect(estimate.perSuccessCents).toBeCloseTo(total / 16, 12);
+});
+
+it("rejects task trials for a reranker even when it is configured", async () => {
+	const model = "cohere/rerank-v3.5";
+	await expect(
+		settings(
+			{
+				HOBO_AI_MODELS: models[0] + "," + model,
+				HOBO_AI_DATABASE: ":memory:",
+				HOBO_AI_TASK_TRIALS: JSON.stringify([
+					{
+						model,
+						category: "code",
+						tier: "standard",
+						attempts: 20,
+						passed: 16,
+						outputTokens: 21,
+					},
+				]),
+			},
+			{
+				async resolve(ref) {
+					return { token: ref.slice(8) };
+				},
+			},
+		),
+	).rejects.toThrow("Invalid task trial");
+});

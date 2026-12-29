@@ -43,19 +43,26 @@ export function taskCost(
 	)
 		return;
 	const expectedOutput = local
-		? Math.ceil(local.outputTokens / local.attempts)
+		? local.outputTokens / local.attempts
 		: task.expectedOutput;
-	const price = tokenPrice(offer, {
-		input: estimatedInput,
-		output: expectedOutput,
-	});
+	const lower = Math.floor(expectedOutput);
+	const price = tokenPrice(offer, { input: estimatedInput, output: lower });
 	if (!price) return;
+	let attemptCents = price.cents;
+	if (expectedOutput !== lower) {
+		const upper = tokenPrice(offer, {
+			input: estimatedInput,
+			output: lower + 1,
+		});
+		if (!upper) return;
+		attemptCents += (upper.cents - price.cents) * (expectedOutput - lower);
+	}
 	return {
 		evidence,
 		estimatedInput,
 		expectedOutput,
-		attemptCents: price.cents,
-		perSuccessCents: (price.cents * 100) / evidence.percent,
+		attemptCents,
+		perSuccessCents: (attemptCents * 100) / evidence.percent,
 		qualified: evidence.percent >= evidence.floor && expectedOutput <= limit,
 	};
 }
