@@ -114,6 +114,14 @@ and admits no exceptions.
   the fleet's `data.credentialSource` name the service and hosts only. On
   `HOBO_AGENT_VAULT_PROJECT_AMBIGUOUS`, ask the owner which project HoBo
   should use; they sign in with an identity that reaches only that one.
+- `receipt-missing` with `reconcile-store-operation` means HoBo cannot
+  confirm a store change. Keep the original project, store selection and
+  saved sign-in. Let the original writer finish. Recheck through
+  `choose_secret_store` when its outcome changes. Only a matching
+  completion record can settle the write. Never clear the marker, replay
+  the save, reselect the store or request another sign-in to resolve it.
+  For relay delivery, follow the independent reader procedure in the
+  [deployment skill](../hobo-deploy/SKILL.md#independent-relay-delivery).
 - `sign-in-needed` (with a code): the choice is kept; call
   `choose_secret_store` again when the owner is ready. Do not claim the store
   is connected. Its `reason` has links and identifiers redacted.
