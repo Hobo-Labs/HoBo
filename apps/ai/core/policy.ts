@@ -1,9 +1,5 @@
 import type { JsonValue } from "@hobo/core/json";
 import { isJsonArray, isJsonObject, isJsonString } from "@hobo/core/json-value";
-import {
-	compareProviders,
-	parseComparisonRequest,
-} from "@hobo/economics-calculator";
 import { validBudget } from "./budget.js";
 import {
 	modelId,
@@ -14,6 +10,7 @@ import {
 	type RequestPolicy,
 	type Selection,
 } from "./catalog.js";
+import { tokenPrice } from "./pricing.js";
 
 export function checkQuestion({ prompt, preference }: Question) {
 	if (!isJsonString(prompt) || !prompt.trim() || prompt.length > 500)
@@ -60,52 +57,15 @@ export function planQuestion(request: RequestPolicy, catalog: Offer[]) {
 		catalog.filter((o) => o.tag === tag && o.id === id),
 	);
 	const inputTokens = new TextEncoder().encode(request.prompt).length + 256;
-	const rows = offers.flatMap((offer, i) =>
-		compareProviders(
-			parseComparisonRequest({
-				at: Math.floor(Date.now() / 1000),
-				budget: (request.cents / 100).toFixed(6),
-				usage: [
-					{
-						dimension: "input",
-						unit: "token",
-						quantity: String(inputTokens),
-					},
-					{
-						dimension: "output",
-						unit: "token",
-						quantity: String(outputLimit(offer)),
-					},
-				],
-				offers: [
-					{
-						id: "model-" + i,
-						currency: "USD",
-						fixed: "0",
-						rates: (["input", "output"] as const).map((dimension) => ({
-							dimension,
-							unit: "token",
-							per: "1000000",
-							baseline: "0",
-							mode: "graduated",
-							settlement: "cash",
-							bands: [{ from: "0", price: offer[dimension], flat: "0" }],
-						})),
-					},
-				],
-			}),
-		),
-	);
-	const prices = rows.flatMap((row) => {
-		const offer = offers[Number(row.id.slice(6))];
-		if (!offer || row.status !== "estimated" || !row.cash) return [];
-
+	const prices = offers.flatMap((offer) => {
+		const price = tokenPrice(
+			offer,
+			{ input: inputTokens, output: outputLimit(offer) },
+			request.cents,
+		);
+		if (!price) return [];
 		return [
-			{
-				...offer,
-				withinBudget: row.withinBudget === true,
-				maxCents: Number(row.cash) * 100,
-			},
+			{ ...offer, withinBudget: price.withinBudget, maxCents: price.cents },
 		];
 	});
 	const routes = prices.filter((p) => p.withinBudget);

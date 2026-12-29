@@ -136,3 +136,31 @@ All lookups are scoped to the authenticated account.
 
 The ledger records user IDs and tags supplied with calls. Keep sensitive content
 out of these fields. Prompts, completions and credentials are excluded.
+
+## How HoBo prices model usage
+
+The [catalog](core/catalog.ts) uses standard USD text rates per million tokens
+from [OpenAI](https://developers.openai.com/api/docs/pricing) and
+[Anthropic](https://platform.claude.com/docs/en/about-claude/pricing),
+checked December 28, 2026. Check those sources before changing the rates.
+The models API converts them to dollars per token. OpenRouter and Vercel
+supply live catalog rates for budgeted questions. A reported cost on their
+receipt takes precedence over a token estimate.
+
+HoBo's [economics calculator](../../packages/internal/economics/calculator/README.md)
+prices uncached input, cache hits, five-minute writes, one-hour writes and
+output separately. OpenAI includes cache hits in its input count. Claude
+reports them separately. Above 100,000 total input tokens, Haiku 5.5's higher
+rates apply to the whole request. Output includes billed reasoning tokens.
+
+For example, GPT-4.1 mini with 1,000 input tokens including 800 cache hits and
+100 output tokens costs (200 × $0.40 + 800 × $0.10 + 100 × $1.60) / 1,000,000
+or $0.000320. Quotes assume no cache hits. The ledger rounds the combined
+request cost up once to whole microdollars. A Claude Messages request with
+cache controls reserves at the one-hour write rate until usage arrives.
+Missing write durations and incomplete usage leave costs unknown.
+
+These estimates cover standard text generation. Provider-hosted tools,
+nonstandard service tiers, multimodal charges, taxes, negotiated discounts
+and account credits can change the invoice. Use the provider's statement
+for reconciliation. The ledger reports unpriced generations separately.

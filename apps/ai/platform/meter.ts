@@ -8,6 +8,7 @@ import {
 import type { Account } from "../config/accounts.js";
 import { nativeModels } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
+import { tokenPrice, tokenUsage } from "../core/pricing.js";
 import type { Ledger } from "./ledger.js";
 
 export function rate(id: string) {
@@ -17,6 +18,29 @@ function micros(cents: number) {
 	const value = cents * 10000;
 	return Math.ceil(value - Number.EPSILON * value);
 }
+function standardText(path: string, body: JsonObject) {
+	if (path !== "/v1/messages" && path !== "/v1/responses")
+		return path === "/run" || path === "/v1/chat/completions";
+	if (
+		body.service_tier &&
+		!["standard", "default"].includes(String(body.service_tier))
+	)
+		return false;
+	if (body.previous_response_id || body.conversation || body.inference_geo)
+		return false;
+	if (
+		isJsonArray(body.tools) &&
+		body.tools.some(
+			(tool) =>
+				!isJsonObject(tool) ||
+				(tool.type !== "function" &&
+					!(path === "/v1/messages" && tool.type === undefined)),
+		)
+	)
+		return false;
+	return true;
+}
+
 function estimate(path: string, body: JsonObject, models: string[]) {
 	const output =
 		path === "/v1/chat/completions"
@@ -33,22 +57,23 @@ function estimate(path: string, body: JsonObject, models: string[]) {
 		output > 8192
 	)
 		return;
-	const input = new TextEncoder().encode(JSON.stringify(body)).length + 256;
+	const payload = JSON.stringify(body);
+	const input = new TextEncoder().encode(payload).length + 256;
+	const writing =
+		path === "/v1/messages" && payload.includes('"cache_control":');
 	let max = 0;
 	for (const id of models) {
 		const model = rate(id);
 		if (!model) return;
-		max = Math.max(
-			max,
-			Math.ceil(input * Number(model.input) + output * Number(model.output)),
-		);
+		const price = tokenPrice(model, {
+			input,
+			output,
+			write1h: writing ? input : 0,
+		});
+		if (!price) return;
+		max = Math.max(max, price.micros);
 	}
 	return max;
-}
-function count(value: JsonObject[string] | undefined) {
-	return isJsonNumber(value) && Number.isSafeInteger(value) && value >= 0
-		? value
-		: undefined;
 }
 function metadata(body: JsonObject) {
 	const options = body.providerOptions;
@@ -82,8 +107,12 @@ export function meter(db: Ledger, account: Account) {
 	) => {
 		const bounded =
 			account.credits !== undefined || account.monthly !== undefined;
-		const hold =
-			path === "/run" && isJsonNumber(body.cents)
+		const supported = standardText(path, body);
+		if (bounded && !supported)
+			return chatError(400, "No standard text price for this request.");
+		const hold = !supported
+			? undefined
+			: path === "/run" && isJsonNumber(body.cents)
 				? Math.round(body.cents * 10000)
 				: estimate(path, body, models);
 		if (bounded && hold === undefined)
@@ -104,8 +133,7 @@ export function meter(db: Ledger, account: Account) {
 		if (entry instanceof Response) return entry;
 		const { id, finish, started } = entry;
 		let actual = requested;
-		let input: number | undefined;
-		let output: number | undefined;
+		const totals: JsonObject = Object.create(null);
 		let charge: number | undefined;
 		let reason = "stop";
 		const chat = path === "/v1/chat/completions";
@@ -121,13 +149,9 @@ export function meter(db: Ledger, account: Account) {
 				: isJsonObject(value.tokens)
 					? value.tokens
 					: {};
-			input =
-				count(usage.prompt_tokens ?? usage.input_tokens ?? usage.input) ??
-				input;
-			output =
-				count(usage.completion_tokens ?? usage.output_tokens ?? usage.output) ??
-				output;
-			if (isJsonNumber(value.costCents)) charge = micros(value.costCents);
+			Object.assign(totals, usage);
+			if (path === "/run" && isJsonNumber(value.costCents))
+				charge = micros(value.costCents);
 			if (isJsonString(value.tag) && isJsonString(value.model))
 				actual = value.tag + "/" + value.model;
 			const first = isJsonArray(data.choices) ? data.choices[0] : undefined;
@@ -146,22 +170,15 @@ export function meter(db: Ledger, account: Account) {
 		}
 		function settle() {
 			const model = rate(actual);
-			if (
-				charge === undefined &&
-				model &&
-				input !== undefined &&
-				output !== undefined &&
-				input + output > 0
-			)
-				charge = Math.ceil(
-					input * Number(model.input) + output * Number(model.output),
-				);
+			const tokens = tokenUsage(totals);
+			if (supported && charge === undefined && model && tokens)
+				charge = tokenPrice(model, tokens)?.micros;
 			finish(
 				actual,
 				reason,
 				reason === "error" ? null : (charge ?? null),
-				input,
-				output,
+				tokens?.input,
+				tokens?.output,
 				latency,
 			);
 		}

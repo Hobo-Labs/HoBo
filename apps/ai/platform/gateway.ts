@@ -3,6 +3,7 @@ import { collectUnique } from "@hobo/core/collect-unique";
 import { parseJsonObject } from "@hobo/core/json";
 import { isJsonArray, isJsonNumber, isJsonString } from "@hobo/core/json-value";
 import type { Settings } from "../config/index.js";
+import type { TokenRates } from "../core/catalog.js";
 import { chatError } from "../core/chat-wire.js";
 import { priceQuestion, runGateway } from "../core/index.js";
 import { modelId } from "../core/model-route.js";
@@ -14,6 +15,22 @@ import { sampling } from "../core/sampling.js";
 import { selectChat } from "../core/selection.js";
 import { type Ledger, ledger } from "./ledger.js";
 import { meter, rate } from "./meter.js";
+
+function perToken(rates: TokenRates) {
+	const dollars = (price?: string) =>
+		price === undefined
+			? undefined
+			: Number(price + "e-6")
+					.toFixed(12)
+					.replace(/0+$/u, "");
+	return {
+		input: dollars(rates.input),
+		output: dollars(rates.output),
+		input_cache_read: dollars(rates.cacheRead),
+		input_cache_write_5m: dollars(rates.write5m),
+		input_cache_write_1h: dollars(rates.write1h),
+	};
+}
 
 const native = new Map([
 	["/v1/messages", "anthropic"],
@@ -93,8 +110,13 @@ function teamGateway(
 							: "language";
 				const pricing = offer
 					? {
-							input: String(Number(offer.input) / 1e6),
-							output: String(Number(offer.output) / 1e6),
+							...perToken(offer),
+							long_context: offer.longContext
+								? {
+										above_input_tokens: offer.longContext.above,
+										...perToken(offer.longContext),
+									}
+								: undefined,
 						}
 					: undefined;
 				return {

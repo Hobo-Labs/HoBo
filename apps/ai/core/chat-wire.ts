@@ -160,6 +160,10 @@ const asError = (cause: Parameters<typeof String>[0]) =>
 	cause instanceof Error ? cause : new Error(String(cause));
 
 const emptyReply = "The model sent an empty reply.";
+type PromptTokenDetails = {
+	cached_tokens?: number;
+	cache_write_tokens?: number;
+};
 type Step = { delta?: JsonObject; finish?: string; usage?: JsonObject };
 
 async function* steps(parts: Parts): AsyncGenerator<Step> {
@@ -189,7 +193,12 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 				},
 			};
 		else if (part.type === "finish") {
-			const { inputTokens, outputTokens } = part.totalUsage;
+			const { inputTokens, outputTokens, inputTokenDetails } = part.totalUsage;
+			const details: PromptTokenDetails = {};
+			if (inputTokenDetails?.cacheReadTokens)
+				details.cached_tokens = inputTokenDetails.cacheReadTokens;
+			if (inputTokenDetails?.cacheWriteTokens)
+				details.cache_write_tokens = inputTokenDetails.cacheWriteTokens;
 			yield {
 				finish: calls
 					? "tool_calls"
@@ -199,6 +208,7 @@ async function* steps(parts: Parts): AsyncGenerator<Step> {
 						? {}
 						: {
 								prompt_tokens: inputTokens,
+								prompt_tokens_details: details,
 								completion_tokens: outputTokens,
 								total_tokens: inputTokens + outputTokens,
 							},
