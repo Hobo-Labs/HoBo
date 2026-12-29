@@ -298,8 +298,10 @@ Separate commits on one branch still count together. For an upper layer, set
 `pnpm agent:check -- --base=<parent-branch>` before review.
 
 A stack lands as one PR: merge each layer into its parent from the top down,
-then queue the bottom PR. CI then checks each folded layer on its own. The
-commits a layer adds, and any change made while merging it beyond git's
+then queue the bottom PR. CI checks each folded layer against the workspace
+layout at its tip. Registering a nested workspace in a later layer does not
+change ownership of files in an earlier one. The commits a layer adds, and
+any change made while merging it beyond git's
 automatic merge, must stay within one package. The pre-commit hook applies the same rule to a fold merge you
 commit locally: it reads the pending `MERGE_HEAD` as a folded layer, so you
 can commit the merge against the bottom PR's base without overriding
