@@ -30,6 +30,7 @@
 		"test/vercel-client.test-d.ts",
 		"test/deployment-records.test-d.ts",
 		"test/vercel-project.test.ts",
+		"test/vercel-prebuilt.test.ts",
 		"test/vercel-deploy.test.ts",
 		"test/owner-receipt-fallback.test.ts",
 		"test/owner-service.test.ts",

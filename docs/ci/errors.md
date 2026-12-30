@@ -721,6 +721,10 @@ Messages:
 The checkout at {input.cwd} is at {…}, not the build's commit {input.sha}: HoBo builds only the commit the build pins. Check out {input.sha} and run again.
 ```
 
+```text
+Could not verify the pinned build checkout. Check the local commit and initialize its pinned submodules before retrying. Nothing was uploaded.
+```
+
 What to do: follow the message.
 
 ### HOBO_CI_DEPLOY_COMMIT_MISMATCH

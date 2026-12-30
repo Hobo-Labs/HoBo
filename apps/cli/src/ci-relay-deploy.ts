@@ -111,6 +111,7 @@ import {
 	RelayPlacementRefusal,
 	resolveRelayPlacement,
 } from "./platform/ci-relay-yard.js";
+import type { VercelBuildCheckout } from "./vercel-build-checkout.js";
 import {
 	checkoutHeadOf,
 	findStagedBuild,
@@ -190,6 +191,7 @@ export interface CiRelayDeployInput {
 	readonly credentialFetch?: typeof fetch;
 	readonly runVercelCli?: VercelCliRunner;
 	readonly runVercelBuild?: VercelBuildRunner;
+	readonly vercelCheckout?: VercelBuildCheckout;
 	readonly checkoutHead?: (repoRoot: string) => Promise<string>;
 	// `--wait`'s clock; injected in tests.
 	readonly sleep?: (ms: number) => Promise<void>;
@@ -1204,6 +1206,9 @@ export async function runCiRelayDeploy(
 				}),
 			);
 		const staged = await stageVercelBuild({
+			...(input.vercelCheckout
+				? { checkout: input.vercelCheckout }
+				: undefined),
 			authorizePublication,
 			run,
 			client,

@@ -1,3 +1,5 @@
+import "../../../test/setup/isolated-git-environment.js";
+import { execFileSync } from "node:child_process";
 import {
 	existsSync,
 	mkdirSync,
@@ -13,6 +15,7 @@ import type {
 	VercelProjectDeployment,
 } from "@hobo/cloud-vercel/deployment-client";
 import { describe, expect, it } from "vitest";
+import { verifyCheckout } from "../src/owner-device-operations.js";
 import {
 	promoteStagedBuild,
 	servesProduction,
@@ -21,6 +24,7 @@ import {
 	type VercelBuildRunner,
 	vercelBuildEnvironment,
 } from "../src/vercel-prebuilt.js";
+import { fixtureCheckout } from "./support/prebuilt-vercel.js";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const BUILD = "frt_relay_0123";
@@ -33,6 +37,10 @@ function fakeClient(state: {
 }) {
 	const calls: string[] = [];
 	const client: VercelClient = {
+		async getProductionDeploymentId() {
+			if (!state.production) throw new Error("No production deployment");
+			return state.production;
+		},
 		async readProject(project) {
 			calls.push(`read ${project}`);
 			return {
@@ -116,6 +124,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient(state);
 		const runner = recordingRunner({}, () => state.deployments.push(staged()));
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
@@ -151,6 +160,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
@@ -172,6 +182,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner({ build: 2 });
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
@@ -200,6 +211,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient(state);
 		const runner = recordingRunner({}, () => state.deployments.push(staged()));
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
@@ -216,6 +228,7 @@ describe("staging a build's build", () => {
 	it("fails when vercel deploy prints no deployment URL, whatever builds the build has", async () => {
 		const { client } = fakeClient({ deployments: [staged()] });
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: recordingRunner({}, undefined, "").run,
 			client,
@@ -239,6 +252,7 @@ describe("staging a build's build", () => {
 		]) {
 			const { client } = fakeClient({ deployments: [staged({ meta })] });
 			const result = await stageVercelBuild({
+				checkout: fixtureCheckout,
 				authorizePublication: async () => undefined,
 				run: recordingRunner().run,
 				client,
@@ -260,6 +274,7 @@ describe("staging a build's build", () => {
 		const { client } = fakeClient({ deployments: [] });
 		const runner = recordingRunner();
 		const result = await stageVercelBuild({
+			checkout: fixtureCheckout,
 			authorizePublication: async () => undefined,
 			run: runner.run,
 			client,
@@ -458,6 +473,7 @@ describe("the staging checkout's Vercel output", () => {
 				};
 			};
 			return stageVercelBuild({
+				checkout: fixtureCheckout,
 				authorizePublication: async () => undefined,
 				run,
 				client: fakeClient({ deployments: [staged()] }).client,
@@ -481,11 +497,50 @@ describe("the staging checkout's Vercel output", () => {
 		}
 	});
 
+	it("retains a verified upload receipt if cleanup fails", async () => {
+		const events: string[] = [];
+		const runner = recordingRunner();
+		let removed = false;
+		const result = await stageVercelBuild({
+			checkout: async (cwd) => ({
+				cwd,
+				unchanged: async () => true,
+				close: async () => {
+					throw Error("private detail");
+				},
+			}),
+			authorizePublication: async () => undefined,
+			run: runner.run,
+			client: fakeClient({ deployments: [staged()] }).client,
+			project: "hobo-ci",
+			cwd: "/repo",
+			head: SHA,
+			buildId: BUILD,
+			sha: SHA,
+			emit: (message) => events.push(message),
+			removeOutput: () => {
+				if (removed) throw Error("private detail");
+				removed = true;
+			},
+		});
+		expect(result).toEqual({ ok: true, deployment: staged() });
+		expect(runner.runs.map((run) => run.args[0])).toEqual([
+			"pull",
+			"build",
+			"deploy",
+		]);
+		expect(
+			events.filter((line) => line.includes("cleanup failed")),
+		).toHaveLength(2);
+		expect(events.join(" ")).not.toContain("private detail");
+	});
+
 	it("is removed before and after staging, whatever the outcome", async () => {
 		for (const exitCodes of [{}, { build: 1 }]) {
 			const removed: string[] = [];
 			const { client } = fakeClient({ deployments: [staged()] });
 			await stageVercelBuild({
+				checkout: fixtureCheckout,
 				authorizePublication: async () => undefined,
 				run: recordingRunner(exitCodes).run,
 				client,
@@ -522,4 +577,163 @@ describe("the staging checkout's Vercel output", () => {
 			alreadyLive: true,
 		});
 	});
+});
+
+function committedSource(cwd: string) {
+	const git = (directory: string, ...args: string[]) =>
+		execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();
+	const commit = (directory: string) => {
+		git(
+			directory,
+			"-c",
+			"user.name=Test",
+			"-c",
+			"user.email=test@example.test",
+			"commit",
+			"-qm",
+			"fixture",
+		);
+		return git(directory, "rev-parse", "HEAD");
+	};
+	const module = path.join(cwd, "external/lib");
+	const relay = path.join(cwd, "apps/relay");
+	mkdirSync(module, { recursive: true });
+	mkdirSync(path.join(relay, "deploy"), { recursive: true });
+	git(cwd, "init", "-q");
+	git(module, "init", "-q");
+	writeFileSync(path.join(module, "source"), "library");
+	git(module, "add", "source");
+	const linked = commit(module);
+	writeFileSync(
+		path.join(relay, "vercel.json"),
+		JSON.stringify({ functions: { "api/relay.ts": {} } }),
+	);
+	writeFileSync(path.join(relay, "deploy/yard.ts"), "export {};");
+	writeFileSync(path.join(cwd, ".gitignore"), ".vercel/local\n");
+	git(cwd, "add", ".gitignore", "apps");
+	git(
+		cwd,
+		"update-index",
+		"--add",
+		"--cacheinfo",
+		`160000,${linked},external/lib`,
+	);
+	return commit(cwd);
+}
+
+describe("publication from a pinned Git checkout", () => {
+	it.each([
+		"clean",
+		"owner changed",
+		"scratch changed",
+		"submodule changed",
+		"uninitialized",
+		"build failed",
+		"outside",
+	])(
+		"isolates generated files and verifies both checkouts: %s",
+		async (scenario) => {
+			const cwd = mkdtempSync(path.join(tmpdir(), "hobo-owner-source-"));
+			const relay = path.join(cwd, "apps/relay");
+			const relative = "apps/relay/deploy/secret-store.binding.json";
+			const local = path.join(cwd, ".vercel/local");
+			const calls: string[] = [];
+			let scratch = "";
+			try {
+				const sha = committedSource(cwd);
+				mkdirSync(path.dirname(local));
+				writeFileSync(local, "preserve");
+				await verifyCheckout(relay, sha);
+				if (scenario === "uninitialized")
+					rmSync(path.join(cwd, "external/lib"), { recursive: true });
+				const run: VercelBuildRunner = async (args, options) => {
+					scratch = options.cwd;
+					expect(scratch).not.toBe(cwd);
+					expect(existsSync(path.join(scratch, ".vercel/local"))).toBe(false);
+					expect(
+						readFileSync(path.join(scratch, "external/lib/source"), "utf8"),
+					).toBe("library");
+					calls.push(args[0] ?? "");
+					if (args[0] === "build") {
+						const binding = path.join(scratch, relative);
+						expect(readFileSync(binding, "utf8")).toBe("binding");
+						for (const name of [
+							`.vercel/output/functions/api/relay.func/${relative}`,
+							"apps/relay/.vercel/node/package-manifest.json",
+							"external/lib/.turbo/turbo-build.log",
+						]) {
+							const target = path.join(scratch, name);
+							mkdirSync(path.dirname(target), { recursive: true });
+							writeFileSync(target, "binding");
+						}
+						if (scenario === "owner changed")
+							writeFileSync(path.join(cwd, "external/lib/untracked"), "other");
+						if (scenario === "scratch changed")
+							writeFileSync(
+								path.join(scratch, "apps/relay/deploy/yard.ts"),
+								"other",
+							);
+						if (scenario === "submodule changed")
+							writeFileSync(path.join(scratch, "external/lib/source"), "other");
+					}
+					return {
+						code: args[0] === "build" && scenario === "build failed" ? 1 : 0,
+						stdout: staged().url,
+						stderr: "",
+					};
+				};
+				const result = await stageVercelBuild({
+					cwd,
+					sha,
+					head: sha,
+					run,
+					project: PROJECT_ID,
+					buildId: BUILD,
+					client: fakeClient({
+						deployments: [staged({ meta: { hoboBuild: BUILD, hoboSha: sha } })],
+					}).client,
+					emit: () => {},
+					bundle: {
+						file: path.join(
+							cwd,
+							scenario === "outside" ? "../outside.json" : relative,
+						),
+						text: "binding",
+					},
+					authorizePublication: async () => {
+						calls.push("authorize");
+						expect(readFileSync(local, "utf8")).toBe("preserve");
+						try {
+							await verifyCheckout(relay, sha);
+						} catch {
+							return { ok: false, code: "owner_changed", message: "Stop" };
+						}
+						return undefined;
+					},
+				});
+				if (scenario === "clean") {
+					expect(result.ok).toBe(true);
+					expect(calls).toEqual(["pull", "build", "authorize", "deploy"]);
+				} else {
+					const code =
+						scenario === "build failed"
+							? VERCEL_PREBUILT_REFUSAL.buildFailed
+							: scenario === "owner changed"
+								? "owner_changed"
+								: VERCEL_PREBUILT_REFUSAL.checkoutMismatch;
+					expect(result).toMatchObject({ ok: false, code });
+					expect(calls).not.toContain("deploy");
+					if (scenario === "uninitialized" || scenario === "outside")
+						expect(calls).toEqual([]);
+				}
+				if (scratch) expect(existsSync(scratch)).toBe(false);
+				expect(readFileSync(local, "utf8")).toBe("preserve");
+				expect(existsSync(path.join(cwd, relative))).toBe(false);
+				if (scenario !== "owner changed" && scenario !== "uninitialized")
+					await verifyCheckout(relay, sha);
+			} finally {
+				rmSync(cwd, { recursive: true, force: true });
+			}
+		},
+	);
 });
