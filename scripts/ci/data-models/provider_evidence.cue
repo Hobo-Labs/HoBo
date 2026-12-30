@@ -191,9 +191,9 @@ observations: {
 			usdPerMinute: "blaxel-sandbox-4vcpu": 8 * 0.0000115 * 60
 		}
 		"https://lizard.build/ci": {
-			checkedAt: "2026-12-26"
+			checkedAt: "2026-12-30"
 			readBy:    "agent"
-			quotes:    ["Medium 4 vCPU, 8 GB $0.00054/min"]
+			quotes:    ["Medium 4 vCPU, 8 GB, 40 GB disk $0.00054/min"]
 			usdPerMinute: "lizard-runner-4vcpu": 0.00054
 		}
 		"https://developers.cloudflare.com/containers/platform/pricing/": {
