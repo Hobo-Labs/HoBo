@@ -830,6 +830,25 @@ describe("checkAgentPlugin (integration)", () => {
 		);
 	});
 
+	it("loads the Bitwarden SDK from the CI CLI package in a HoBo checkout", async () => {
+		const shim = "apps/agent-plugin/src/bitwarden-sdk-napi.mts";
+		const { repoRoot: checkout } = await scratchPlugin({
+			"repo:package.json": JSON.stringify({ name: "hobo-design" }),
+			"repo:pnpm-workspace.yaml": "packages:\n  - apps/ci/cli\n",
+			[`repo:${shim}`]: await readFile(path.join(repoRoot, shim), "utf8"),
+			"repo:apps/ci/cli/package.json": JSON.stringify({
+				name: "@hobo/ci-cli",
+				optionalDependencies: { "@bitwarden/sdk-napi": "1.0.0" },
+			}),
+			"repo:apps/ci/cli/node_modules/@bitwarden/sdk-napi/index.js":
+				'exports.BitwardenClient = class { secrets() { return "ci-cli"; } };\n',
+		});
+		const { BitwardenClient } = await import(
+			pathToFileURL(path.join(checkout, shim)).href
+		);
+		expect(new BitwardenClient({}).secrets()).toBe("ci-cli");
+	});
+
 	it("refuses a Bitwarden SDK resolved from an ancestor of a portable plugin", async () => {
 		const source = readFileSync(
 			path.join(repoRoot, "apps/agent-plugin/src/bitwarden-sdk-napi.mts"),
