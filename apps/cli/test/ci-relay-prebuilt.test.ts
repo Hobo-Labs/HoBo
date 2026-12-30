@@ -60,10 +60,9 @@ import {
 	prebuiltVercel,
 	STAGED_URL,
 } from "./support/prebuilt-vercel.js";
-import { createRelayProject } from "./support/relay-project.js";
+import { createRelayCheckout } from "./support/relay-project.js";
 
 const RELAY_DIR = repoPath(import.meta.url, "apps/relay/");
-const REPO_ROOT = repoRoot(import.meta.url);
 const TOKEN = "synthetic-token-prebuilt-0123";
 const TEAM = "team_hobo";
 const SHA = "0123456789abcdef0123456789abcdef01234567";
@@ -90,8 +89,9 @@ const INFISICAL_PACT = parsePactDocument(
 	),
 );
 
-const relayFixtureDir = createRelayProject(RELAY_DIR, (target) =>
-	symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir"),
+const { root: fixtureRoot, project: relayFixtureDir } = createRelayCheckout(
+	RELAY_DIR,
+	(target) => symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir"),
 );
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
@@ -112,7 +112,7 @@ function freshHome(): string {
 }
 afterAll(() => {
 	for (const home of homes) rmSync(home, { recursive: true, force: true });
-	rmSync(relayFixtureDir, { recursive: true, force: true });
+	rmSync(fixtureRoot, { recursive: true, force: true });
 	rmSync(OWNER_STORE, { recursive: true, force: true });
 });
 
@@ -470,7 +470,8 @@ describe("hobo ci deploy: stage on the preview node", () => {
 			"build",
 			"deploy",
 		]);
-		expect(build.runs.every((r) => r.cwd === REPO_ROOT)).toBe(true);
+		expect(fixtureRoot).not.toBe(repoRoot(import.meta.url));
+		expect(build.runs.every((r) => r.cwd === fixtureRoot)).toBe(true);
 		const upload = build.runs[2]?.args ?? [];
 		expect(upload).toEqual(
 			expect.arrayContaining(["--prebuilt", "--prod", "--skip-domain"]),
@@ -1497,7 +1498,7 @@ describe("Bitwarden workload delivery", () => {
 			expect(grants).toEqual([]);
 			expect(existsSync(BUNDLE)).toBe(false);
 			expect(existsSync(manifest)).toBe(false);
-			expect(existsSync(packagedBinding(REPO_ROOT, BUNDLE, "relay"))).toBe(
+			expect(existsSync(packagedBinding(fixtureRoot, BUNDLE, "relay"))).toBe(
 				false,
 			);
 		},
