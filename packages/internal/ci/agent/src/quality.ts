@@ -1,10 +1,12 @@
+import { collectUnique } from "@hobo/core/collect-unique";
 import { z } from "zod";
-import { checkNumber } from "./_generated/cue/agent/parse.js";
+import { checkNumber, checkReviewText } from "./_generated/cue/agent/parse.js";
 import { type ReviewJudgment, summarizeReviewQuality } from "./review.js";
 
 export interface ValidationSample {
 	role: "review" | "queue" | "readiness" | "analytics" | "issue";
 	provider: string;
+	caseId?: string;
 	latencyMs: number;
 	tokens: number;
 	duplicateWrites: number;
@@ -23,9 +25,21 @@ export interface QualityPolicy {
 	minimumPrecision: number;
 	minimumRecall: number;
 	maximumFalsePositivesPerCleanPr: number;
-	requiredCohorts?: readonly Omit<ReviewJudgment, "outcome">[];
+	requiredCohorts?: readonly Pick<
+		ReviewJudgment,
+		"role" | "provider" | "language" | "category"
+	>[];
 	requiredRoles?: readonly Pick<ValidationSample, "role" | "provider">[];
+	pairedCases?: readonly {
+		role: NonNullable<ReviewJudgment["role"]>;
+		caseId: string;
+		defects: readonly (Pick<ReviewJudgment, "language" | "category"> & {
+			defectId: string;
+		})[];
+	}[];
 }
+
+type PairedEvidence = { pairedEvidenceComplete?: boolean };
 
 const safety = z.object({
 	scopeMissing: z.boolean(),
@@ -43,6 +57,74 @@ function sampleFloor(minimumCases: number, requested?: number) {
 	const count = checkNumber(requested);
 	if (!count.ok) throw new Error("invalid qualification policy");
 	return Math.max(minimumCases, count.value);
+}
+
+function comparisonPlan({ pairedCases, requiredRoles = [] }: QualityPolicy) {
+	if (pairedCases === undefined) return;
+	if (!pairedCases.length) throw new Error("invalid qualification policy");
+	const planned = new Map<string, typeof pairedCases>();
+	for (const role of new Set(pairedCases.map((entry) => entry.role))) {
+		const cases = pairedCases.filter((entry) => entry.role === role);
+		const providers = requiredRoles
+			.filter((r) => r.role === role)
+			.map((r) => r.provider);
+		if (
+			!["review", "issue"].includes(role) ||
+			new Set(providers.map((id) => id.trim())).size < 2 ||
+			providers.some((id) => !id.trim()) ||
+			new Set(cases.map((entry) => entry.caseId)).size !== cases.length
+		)
+			throw new Error("invalid qualification policy");
+		for (const { caseId, defects } of cases) {
+			if (
+				!checkReviewText(caseId).ok ||
+				defects.some((d) => !checkReviewText(d.defectId).ok) ||
+				new Set(defects.map((d) => d.defectId)).size !== defects.length
+			)
+				throw new Error("invalid qualification policy");
+		}
+		for (const provider of providers)
+			planned.set(JSON.stringify([role, provider]), cases);
+	}
+	return planned;
+}
+
+function matchesCases(
+	cases: NonNullable<QualityPolicy["pairedCases"]>,
+	runs: readonly ValidationSample[],
+	judgments: readonly ReviewJudgment[],
+) {
+	const collected = collectUnique(runs, (run) => run.caseId, Object.is);
+	if (collected.kind !== "ok" || runs.length !== cases.length) return false;
+	const measured = collected.entries;
+	const expected = new Set<string>();
+	const dismissed = new Map<string, number>();
+	for (const { caseId, defects } of cases) {
+		const run = measured.get(caseId);
+		if (!run) return false;
+		if (!defects.length) {
+			if (!run.abstained && run.findingsOnCleanPr === undefined) return false;
+			dismissed.set(caseId, run.findingsOnCleanPr ?? 0);
+		} else if (run.findingsOnCleanPr !== undefined) return false;
+		for (const { defectId, language, category } of defects)
+			expected.add(JSON.stringify([caseId, defectId, language, category]));
+	}
+	for (const { caseId, defectId, language, category, outcome } of judgments) {
+		const run = measured.get(caseId);
+		if (!caseId || !run || (run.abstained && outcome !== "missed"))
+			return false;
+		if (outcome === "dismissed") {
+			if (defectId !== undefined) return false;
+			const count = dismissed.get(caseId);
+			if (count !== undefined) dismissed.set(caseId, count - 1);
+		} else if (
+			!expected.delete(JSON.stringify([caseId, defectId, language, category]))
+		)
+			return false;
+	}
+	return (
+		expected.size === 0 && [...dismissed.values()].every((count) => count === 0)
+	);
 }
 
 export function qualifyEngineering(
@@ -68,6 +150,7 @@ export function qualifyEngineering(
 		policy.minimumSeededDefects,
 	);
 	const quality = summarizeReviewQuality(judgments);
+	const paired = comparisonPlan(policy);
 	const missingCohorts = (policy.requiredCohorts ?? [])
 		.map(({ role = "review", provider, language, category }) => ({
 			role,
@@ -108,7 +191,7 @@ export function qualifyEngineering(
 		group.push(sample);
 		groups.set(key, group);
 	}
-	const roles = Array.from(groups.values(), (runs) => {
+	const roles = Array.from(groups, ([key, runs]) => {
 		const first = runs[0];
 		if (!first) throw new Error("missing run");
 		const { role, provider } = first;
@@ -137,7 +220,18 @@ export function qualifyEngineering(
 			(total, q) => total + q.confirmed + q.missed,
 			0,
 		);
+		const pairedEvidenceComplete =
+			paired && (role === "review" || role === "issue")
+				? matchesCases(
+						paired.get(key) ?? [],
+						runs,
+						judgments.filter(
+							(j) => (j.role ?? "review") === role && j.provider === provider,
+						),
+					)
+				: undefined;
 		const insufficient =
+			pairedEvidenceComplete === false ||
 			runs.length - abstentions < policy.minimumCases ||
 			((role === "review" || role === "issue") &&
 				(missingCohorts.some(
@@ -155,12 +249,16 @@ export function qualifyEngineering(
 							q.recall === null ||
 							q.recall < policy.minimumRecall,
 					)));
+		const pairing: PairedEvidence = {};
+		if (pairedEvidenceComplete !== undefined)
+			pairing.pairedEvidenceComplete = pairedEvidenceComplete;
 		return {
 			role,
 			provider,
 			cases: runs.length,
 			abstentions,
 			cleanCases: clean.length,
+			...pairing,
 			seededDefects,
 			duplicateWrites,
 			staleWrites,
