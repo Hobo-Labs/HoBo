@@ -40,39 +40,60 @@ Use the [capacity guide](agent-capacity.md) to size a host and plan load sheddin
 
 ## Connect the test tenant
 
+**Connecting a repository changes runner access**, even when the agent only observes.
+Prefer an existing, approved connection. Before adding one, review the
+[shared runner policy](../../packages/internal/providers/ci/gh-actions/ONBOARDING.md#public-repositories-and-pull-requests).
+Even in a private repository, GitHub can assign any matching job to an
+online runner, including fork pull requests and jobs using default labels.
+If that scope or the runner budget is unapproved, stay with the offline
+rehearsal. Do not connect a repository to try a read.
+
 1. **Operator.** Use a separate OS identity, private state directory and
-   installation limited to the test repository. Set `TEST_RELAY` to the approved
-   HTTPS test origin. Verify its `/readyz` returns 200 and owner login is
-   configured. A healthy `/healthz` alone is insufficient. Use the owner's
-   private store prompt for `choose_secret_store` with the test checkout as
-   `cwd`. Keep credentials,
-   store coordinates and approval codes out of chat, shell history and reports.
-   For the connection step of [CI setup](setup-guide.md), select the test relay
-   explicitly. Stop after connection.
-
-   ```sh
-   hobo ci connect --relay "${TEST_RELAY:?set the approved test origin}"
-   ```
-
-2. **Developer.** Obtain the same test origin from the operator. Set
-   `TEST_RELAY` in your shell and run this read from the connected checkout.
+   installation limited to the disposable test repository. In that checkout,
+   confirm the Git remote and set `TEST_RELAY` to the approved HTTPS origin.
+   Require HTTP 200 from `/readyz` and configured owner login. If only
+   `/healthz` succeeds, follow [relay recovery](#recover-access-without-repeating-a-write).
+   Record which connections, grants and runners predate the pilot.
+2. **Installation owner.** GitHub device sign-in requires the personal
+   installation owner or an active administrator of the organization. Run
+   the command yourself and complete MFA in your own browser.
+   Use the link and code printed to stderr. Keep that stream private. Never
+   forward codes, store coordinates, credentials or callback URLs.
+   A developer with a monitoring grant should use the
+   [scoped read](#discover-tools-and-recover-a-denied-read) instead.
 
    ```sh
    HOBO_SESSION_MODE=required hobo ci status --relay "${TEST_RELAY:?set the approved test origin}" --json
    ```
 
-   Complete GitHub approval and MFA in your own browser when prompted.
-   Keep the terminal open. The process resumes once, writes the result to
-   stdout and releases its relay session on exit. Use the private stderr
-   text link and code with a keyboard or screen reader. If expired, start a
-   fresh read. Confirm the expected repository and installation before proceeding.
-3. **Unattended host.** CI cannot wait for device approval. Provision a
-   verified OIDC profile or supported project store with workload identity.
-   Keep required mode enabled in the managed launcher and enforce grants on
-   the server too. For `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`, have the owner
-   reconnect the intended store in the same workspace. See
-   [command sessions](../../apps/cli/README.md#command-session-enforcement)
-   and [CI errors](errors.md).
+   Verify the origin, account and repository. A local fleet report alone
+   cannot confirm the connection. If `connected` is true, require `isolated`
+   and the approved installation ID. Stop on any mismatch. Skip enrollment
+   for an existing, verified connection.
+3. **New connection only.** A disconnected repository has no installation
+   ID in the status response. With approval for all matching jobs, check the
+   App installation and repository access in GitHub against the relay account.
+   Set `TEST_INSTALLATION_ID` to the verified numeric installation ID, which
+   differs from the App ID. The consent prompt shows the account, origin
+   and repository. Check all three before accepting.
+
+   ```sh
+   hobo ci connect --relay "${TEST_RELAY:?set the approved test origin}" \
+     --installation-id "${TEST_INSTALLATION_ID:?set the approved installation ID}"
+   ```
+
+   Stop after the connection step of [CI setup](setup-guide.md). Leave
+   workflow labels unchanged. Repeat the status read and verify the
+   installation ID. Each explicit relay command can prompt again because
+   device approval lasts for that process. Keep the command running during
+   approval. HoBo resumes it once and prints the final JSON on stdout for
+   `--json`.
+4. **Unattended host.** Device approval needs an interactive owner. For a
+   worker, configure a verified OIDC profile or supported project store with
+   workload identity. Keep required mode enabled in the managed launcher
+   and enforce grants on the server. An explicit `--relay` selects the
+   interactive sign-in path even with a local profile. See
+   [command sessions](../../apps/cli/README.md#command-session-enforcement).
 
 ## Discover tools and recover a denied read
 
@@ -153,6 +174,11 @@ grant and remove the journal projections first. Then restore the
 together. If the earlier version cannot read the journal, keep writes off and
 follow [worker recovery](agent-recovery.md).
 
+If the worker uses a [durable allowance](../../packages/internal/runtime/core/README.md#keep-an-allowance-across-local-worker-restarts),
+retain its latest database and outstanding reservations. Leave admission off
+when the older worker cannot reopen that window. Never restore earlier
+counters or switch to an in-memory allowance to get past a failed reopen.
+
 ## Replace a provider
 
 Stop new turns, drain the agent and save the approved configuration revision
@@ -202,15 +228,21 @@ tools stay hidden or their evidence stays unknown.
 HoBo CD is optional. The CI agent, its budgets and the CI read tools work
 without it. Release reads through `cd` need a delivery host.
 
-1. Read [HoBo CD](../../apps/cli/CD.md) and choose the journal, artifact store
-   and Camps. Preview with `--simulate`, which labels its results and
-   still asks for sign-in:
+1. Read [HoBo CD](../../apps/cli/CD.md). For the simulation, use a clean
+   disposable home and empty directory with no project store locator, Yard
+   configuration or inherited CD settings. Set only the approved test origin
+   for this example. The installation owner signs in at that origin.
+   **`--relay` selects the login service.** A configured PostgreSQL journal,
+   owner store fleet or shared artifact store can still be selected with
+   `--simulate`. Verify isolation before running. The expected result,
+   `data.simulated` set to true, cannot establish which stores opened.
 
    ```sh
-   hobo cd status --simulate --json
+   hobo cd --relay "${TEST_RELAY:?set the approved test origin}" status --simulate --json
    ```
 
-2. To allow release actions, configure the owner entries and operator grants for the
+2. For a separately approved release, choose the journal, artifact store and
+   Camps. Configure the owner entries and operator grants for the
    [authenticated release host](../../apps/cli/CD.md#starting-an-authenticated-release-host).
    Then set `HOBO_CD_RELEASE_HOST=enabled` and run `hobo serve cd`. Without
    that setting the server mounts no release actions.
@@ -229,7 +261,11 @@ A real delivery needs separate approval. This pilot only reads releases.
 2. For a test deployment, grant a separate `sre` principal `tool:cd`.
    Discover `cd` and read `{"args":["status"]}` then
    `{"args":["logs"]}` for counts. For timestamps and evidence digests,
-   request a separate `tool:monitoring-releases` grant and installed projection.
+   the in-process host needs a separate `tool:monitoring-releases` grant and
+   an installed projection. For [remote reads](../../apps/mcp/README.md#workload-enrollment-for-remote-reads),
+   issue just `tool:cd` to the workload, bind the approved sources on the
+   monitoring host and restrict the profile. Use a monitoring audience that
+   no delivery server accepts.
    Read `monitoring-releases` with empty arguments, then pass each returned
    cursor as the only entry in `args` until `complete` is true. Treat unavailable
    or incomplete evidence as unknown. Keep probes running if inference fails.
@@ -245,34 +281,65 @@ A real delivery needs separate approval. This pilot only reads releases.
    await `stop()` and verify `status().stopped` and zero active work. If drain
    stalls, maintain the fence, escalate and reconcile the journal against
    destination receipts before any replay.
-5. **Disconnect.** Revoke provider and monitoring grants. Repeat the denied
-   read. Remove the test repository from the GitHub App installation, or
-   uninstall an installation dedicated to that test. Verify the installation
-   no longer lists the repository and have relay operations confirm the
-   connection is inactive. Revoke reusable tokens at the issuer and remove
-   temporary profiles. Preserve approved audit evidence through its retention
-   period. A connection-only pilot has no workflow labels to restore, machines
-   to detach or adopted runners to release. Leave existing repository settings
-   intact. Use [CI removal](remove.md) only for resources actually added.
+5. **Disconnect.** Revoke the pilot's provider and monitoring grants. Repeat
+   the denied read. For a connection added by this pilot, have relay operations
+   stop new assignments and verify that all leases have drained and no pilot
+   runner is online. Revocation or cancellation alone can leave a runner
+   available until its timeout. Reconcile actual assignments and usage before
+   removing test repository access from the App. Uninstall only a dedicated
+   test installation. Verify the removal in GitHub and confirm the connection
+   is inactive with relay operations. Preserve pre-existing connections.
+6. Revoke pilot tokens at the issuer, remove temporary profiles and keep audit
+   evidence for its retention period. Follow [CI removal](remove.md) only for
+   resources added by the pilot.
 
 Scheduled evidence has its own journal. Before you delete it, follow
 [journal maintenance](../../packages/internal/providers/ci/queue-agent/README.md#maintain-an-offline-evidence-journal)
 to check legal holds, then export, expire or erase each connection.
 
+## Recover access without repeating a write
+
+Read the last result before trying again. With `--json`, a refused session
+returns `HOBO_SESSION_REQUIRED` and may include a more specific `reason`.
+Repeat only a read while investigating. Reconcile an interrupted write with
+its original receipt before considering another attempt.
+
+- **Relay in setup.** Have relay operations compare the served commit and
+  loaded binding with the approved deployment. An unavailable setting can
+  mean the running version never contacted the vault. Follow
+  [relay recovery](../../apps/relay/CONFIG-SERVICE.md#recovering-an-unconfigured-relay)
+  before changing entries.
+- **Store access.** Reuse the [owner store session](../../apps/cli/README.md#owner-store-session-over-mcp)
+  for the intended project and scope. On `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`,
+  run `doctor` through the same owner MCP session and checkout used for
+  `choose_secret_store`. Inspect `ownerStoreSessions.ci.established` or, for
+  CD, `ownerStoreSessions.cd.established`. A separate shell cannot report
+  those live connections. A monitoring grant cannot inspect them either.
+  If disconnected, check for pending writes before using the private store
+  picker. HoBo tries eligible shared access first. Respect any explicit
+  separation of stores or accounts.
+- **Unconfirmed save.** On `receipt-missing` or
+  `HOBO_OWNER_STORE_RECEIPT_MISSING`, keep the sign-in and pending operation.
+  Signing in again cannot prove the save. Do not delete the marker, replay
+  the write or rotate keys based on this result. If the receipt cannot be
+  recovered, relay operations can check for an [independent authorized reader](../../apps/cli/README.md#deliver-when-the-original-receipt-is-unavailable).
+  Delivery needs separate approval. After promotion, **Recheck MCP** repeats
+  the read-only verification without deploying again.
+
 ## Diagnose a symptom
 
-Run the failing command again with `--json` and read `code`. For a failed
-sign-in, `code` is `HOBO_SESSION_REQUIRED` and `reason` names the cause. MCP
-tools return the same kind of code. The [CI error catalog](errors.md) lists
-every `HOBO_CI_*` message.
+Use the [CI error catalog](errors.md) for command-specific guidance.
 
 | Symptom | Code or event | First step | Escalate to |
 | --- | --- | --- | --- |
-| Sign-in expired or was declined | `HOBO_RELAY_LOGIN_EXPIRED`, `HOBO_RELAY_LOGIN_DENIED` | Start a fresh read and approve the new code | Relay operations |
-| Wrong person approved the sign-in | `HOBO_RELAY_LOGIN_NOT_OWNER` | Sign in as an administrator of the App installation | Identity operations |
+| Sign-in expired | `HOBO_RELAY_LOGIN_EXPIRED` | The interactive command replaces an expired code once. After it exits, start a fresh read | Relay operations |
+| Owner declined sign-in | `HOBO_RELAY_LOGIN_DENIED` | Respect the decision. Stop the pending task | Identity operations |
+| Device flow unavailable | `HOBO_RELAY_LOGIN_DEVICE_FLOW` | Ask the App owner to check **Enable Device Flow** under **Identifying and authorizing users** | Identity operations |
+| Wrong person approved the sign-in | `HOBO_RELAY_LOGIN_NOT_OWNER` | Have the installation owner or active organization administrator run the read | Identity operations |
 | Relay does not answer | `HOBO_RELAY_LOGIN_UNREACHABLE`, [`HOBO_CI_RELAY_ERROR`](errors.md#hobo_ci_relay_error) | Check the `--relay` origin and its `/readyz` | Relay operations |
-| Relay setup is incomplete | `HOBO_RELAY_LOGIN_NOT_CONFIGURED`, [`HOBO_CI_INSTALL_REQUIRED`](errors.md#hobo_ci_install_required) | Finish the GitHub App installation, then retry | Relay operations |
-| CI account credential is missing | [`HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE`](errors.md#hobo_ci_account_credential_unavailable) | Have the owner reconnect the store with `choose_secret_store` | Relay operations |
+| Relay owner login unavailable | `HOBO_RELAY_LOGIN_NOT_CONFIGURED` | Check the relay account and its App installation with [relay recovery](#recover-access-without-repeating-a-write) | Relay operations |
+| App installation missing | [`HOBO_CI_INSTALL_REQUIRED`](errors.md#hobo_ci_install_required) | Check the account and install the App only on the approved test repository | Relay operations |
+| CI account credential is missing | [`HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE`](errors.md#hobo_ci_account_credential_unavailable) | Check the [existing store session and pending writes](#recover-access-without-repeating-a-write) | Relay operations |
 | Repository is linked to another account or installation | [`HOBO_CI_ACCOUNT_MISMATCH`](errors.md#hobo_ci_account_mismatch), [`HOBO_CI_INSTALLATION_MISMATCH`](errors.md#hobo_ci_installation_mismatch) | Read `hobo ci status --relay <origin> --repo <owner/name> --json`, which ignores the saved link, and compare it with the approved scope. Do not relink to clear the error | Relay operations |
 | Relay's `/mcp` refuses a read | [`HOBO_CI_MCP_AUTH_REQUIRED`](errors.md#hobo_ci_mcp_auth_required), [`HOBO_CI_MCP_SCOPE_REQUIRED`](errors.md#hobo_ci_mcp_scope_required) | Check that the account token is sent and has `policy:read` | Relay operations |
 | Monitoring tool is denied | `MCP_SCOPE_DENIED` | Compare the grant, version and Camp. Reissue only the same scope | Relay operations |

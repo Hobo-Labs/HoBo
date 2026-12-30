@@ -197,5 +197,7 @@ pnpm --dir packages/internal/ci/agent exec vitest run test/agent.test.ts -t 'obs
 Require one passing selected test. It creates a conflicting branch, verifies
 a local resolution, and checks that remote branches remain unchanged, no
 publication event appears, and comment and enqueue calls stay empty. The
-other tests are intentionally filtered out. Return to the
-[pilot connection steps](agent-operations.md#connect-the-test-tenant).
+other tests are intentionally filtered out. The offline rehearsal ends here. Save the
+revision, counts and outcomes without the temporary grants. Proceed to
+[the pilot](agent-operations.md#connect-the-test-tenant) only with an
+approved test tenant and repository scope.
