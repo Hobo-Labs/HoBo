@@ -58,12 +58,16 @@ verified private channel for credentials. If the host lacks one, continue
 only the steps that need no credentials.
 
 For a store workflow, first call HoBo's `choose_secret_store` with the
-project directory
-as `cwd` and no store settings or credentials in its arguments. It reuses an
-established owner store session. Otherwise the owner selects a store in a
-host-rendered form (MCP form elicitation) or HoBo's store picker widget
+existing project root as `cwd` and an explicit `family`. Use `"ci"` for CI,
+including the relay at `apps/relay`, and `"cd"` for CD. Omitting `family`
+selects CD. Keep both arguments unchanged on retries. Omit `reselect` by
+default so HoBo can reuse eligible access under the host's store policy.
+Never pass store settings or credentials.
+
+If HoBo needs a choice, the owner selects a store in a host-rendered
+form (MCP form elicitation) or HoBo's store picker widget
 (MCP Apps). HoBo saves the selection outside the repository and handles
-sign-in privately. The agent receives only a status and the store's name.
+sign-in privately. The agent receives only the connection status.
 The owner's store choice is theirs alone.
 Do not ask for store settings, identifiers, or credentials in chat or put them
 in commands or the repository.
@@ -83,7 +87,12 @@ and admits no exceptions.
 
 - `established`: the session is ready. HoBo verbs read the provider
   credentials they need (for example `owner://HOSTINGER_API_TOKEN`) from it;
-  values never reach you. `doctor` reports `ownerStoreSession`. For example,
+  values never reach you. Call `doctor` on the same HoBo MCP server with
+  the same `cwd`. In its JSON output, check `data.ownerStoreSessions.ci.established`
+  or `data.ownerStoreSessions.cd.established` and respect any
+  `data.ownerStoreRecovery` action for that family. A separate shell cannot
+  inspect this live session. The singular `ownerStoreSession` reports CD only.
+  For example,
   the `ci` tool with `args: ["fleet", "status"]` lists the CI fleet's
   Hostinger VPS, and `["fleet", "restart", "<vm>"]` or
   `["fleet", "start", "<vm>"]` repairs one the account owns, and
