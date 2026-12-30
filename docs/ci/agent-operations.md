@@ -238,7 +238,7 @@ without it. Release reads through `cd` need a delivery host.
    `data.simulated` set to true, cannot establish which stores opened.
 
    ```sh
-   hobo cd status --simulate --relay "${TEST_RELAY:?set the approved test origin}" --json
+   hobo cd --relay "${TEST_RELAY:?set the approved test origin}" status --simulate --json
    ```
 
 2. For a separately approved release, choose the journal, artifact store and
