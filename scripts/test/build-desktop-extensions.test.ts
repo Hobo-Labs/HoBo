@@ -14,8 +14,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
 import {
+	compilerEntries,
 	stampedManifest,
-	typescriptEntries,
 	zip,
 } from "../agent/build-desktop-extensions.mts";
 
@@ -118,9 +118,7 @@ describe("Claude Desktop extensions", () => {
 			writeFileSync(path.join(root, "lib/version.cjs"), "");
 			writeFileSync(path.join(root, "node_modules/.bin/tsc"), "#!/bin/sh\n");
 			expect(
-				typescriptEntries([{ name: "typescript", root }]).map(
-					({ name }) => name,
-				),
+				compilerEntries([{ name: "typescript", root }]).map(({ name }) => name),
 			).toEqual(["node_modules/typescript/lib/version.cjs"]);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
