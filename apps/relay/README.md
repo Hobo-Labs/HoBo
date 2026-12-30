@@ -460,11 +460,13 @@ repository by this change.**
 project (`VercelProject`, never linked to Git) and a source deployment of the
 checked-out commit (`VercelServiceDeployment`, whose artifact digest is the full
 commit SHA). Alchemy opens the CD session for the deploy credential and
-the CI session for the relay binding. Check both with
-[`choose_secret_store`](BOOTSTRAP.md), using the same absolute relay
-directory as `cwd` and specifying `family: "cd"` and `family: "ci"` in
-separate calls. HoBo can reuse an eligible connection across families.
-Run the following commands from this directory:
+the CI session for the relay binding. [Alchemy](alchemy.run.ts) uses the
+**checkout root** from `git rev-parse --show-toplevel` for both lookups.
+In a private owner handoff, call `choose_secret_store` twice with that
+absolute root as `cwd`, once with `family: "cd"` and once with
+`family: "ci"`. Omit `reselect` to reuse eligible access. The
+[`hobo ci deploy` example](BOOTSTRAP.md) uses a different directory,
+`apps/relay`. Run the following Alchemy commands from `apps/relay`:
 
 ```sh
 pnpm deploy:alchemy
