@@ -94,7 +94,9 @@ relay (`hobo ci deploy --target production`) and HoBo.CD
 the build from the owner's store session and removes them afterwards. Never set
 a coordinate as a Vercel variable. `hobo ci deploy` needs `--sha` and a
 checkout at that commit: preview builds it once, and production promotes that
-same build. The deploy uses the owner's existing CD connection. A headless runner must have an
+same build. The relay reads the CD deployment credential through the CI
+owner session. Use the `ci` tool on the same MCP server and relay directory
+as the picker. A headless runner must have an
 authorized owner-store session or workload identity and owner-selected store
 settings outside the repository. Report a missing session accurately.
 

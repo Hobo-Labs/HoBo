@@ -87,9 +87,12 @@ and admits no exceptions.
 
 - `established`: the session is ready. HoBo verbs read the provider
   credentials they need (for example `owner://HOSTINGER_API_TOKEN`) from it;
-  values never reach you. Check `ownerStoreSessions.ci.established` or
-  `ownerStoreSessions.cd.established` in `hobo doctor --json` for the same
-  project. The legacy `ownerStoreSession` reports CD only. For example,
+  values never reach you. Call `doctor` on the same HoBo MCP server with
+  the same `cwd`. In its JSON output, check `data.ownerStoreSessions.ci.established`
+  or `data.ownerStoreSessions.cd.established` and respect any
+  `data.ownerStoreRecovery` action for that family. A separate shell cannot
+  inspect this live session. The singular `ownerStoreSession` reports CD only.
+  For example,
   the `ci` tool with `args: ["fleet", "status"]` lists the CI fleet's
   Hostinger VPS, and `["fleet", "restart", "<vm>"]` or
   `["fleet", "start", "<vm>"]` repairs one the account owns, and
