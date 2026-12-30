@@ -21,6 +21,51 @@ import {
 	type NbgvRunner,
 } from "../lib/nbgv-release-version.mts";
 
+const platform = `${process.platform}-${process.arch}`;
+
+function oxcTarget(): string {
+	if (process.platform === "win32") return `${platform}-msvc`;
+	if (process.platform === "android" && process.arch === "arm")
+		return `${platform}-eabi`;
+	if (process.platform !== "linux") return platform;
+	const { header } = z
+		.object({
+			header: z.object({ glibcVersionRuntime: z.string().optional() }),
+		})
+		.parse(process.report.getReport());
+	const libc = header.glibcVersionRuntime ? "gnu" : "musl";
+	return `${platform}-${libc}${process.arch === "arm" ? "eabihf" : ""}`;
+}
+
+const oxc = oxcTarget();
+
+export const pluginCompilers = [
+	{
+		name: "typescript",
+		entry: "lib/version.cjs",
+		native: `@typescript/typescript-${platform}`,
+		binary: process.platform === "win32" ? "lib/tsc.exe" : "lib/tsc",
+	},
+	{
+		name: "tsrs",
+		entry: "bin/tsrs",
+		native: `@tsrs/${process.platform === "linux" ? oxc : platform}`,
+		binary: process.platform === "win32" ? "tsrs.exe" : "tsrs",
+	},
+	{
+		name: "oxc-transform",
+		entry: "index.js",
+		native: `@oxc-transform/binding-${oxc}`,
+		binary: `transform.${oxc}.node`,
+	},
+	{
+		name: "esbuild",
+		entry: "lib/main.js",
+		native: `@esbuild/${platform}`,
+		binary: process.platform === "win32" ? "esbuild.exe" : "bin/esbuild",
+	},
+] as const;
+
 export const PLUGIN_SCHEMA_ID =
 	"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json";
 export const MCP_SCHEMA_ID =
@@ -1345,23 +1390,22 @@ export async function checkAgentPlugin(input: {
 				);
 			}
 		}
-		if (
-			!existsSync(
-				path.join(pluginRoot, "node_modules/typescript/lib/version.cjs"),
-			) ||
-			!existsSync(
-				path.join(
-					pluginRoot,
-					`node_modules/@typescript/typescript-${process.platform}-${process.arch}/lib`,
-					process.platform === "win32" ? "tsc.exe" : "tsc",
-				),
-			)
-		) {
-			issues.push({
-				file: "node_modules/typescript",
-				message:
-					"is missing while bin/hobo-mcp.mjs is present; the bundle loads typescript at runtime, rebuild with pnpm run agent-plugin:build",
-			});
+		for (const { name, entry, native, binary } of pluginCompilers) {
+			for (const [dependency, file] of [
+				[name, entry],
+				[native, binary],
+			] as const) {
+				const root = path.join(pluginRoot, "node_modules", dependency);
+				if (
+					!existsSync(path.join(root, "package.json")) ||
+					!existsSync(path.join(root, file))
+				) {
+					issues.push({
+						file: `node_modules/${dependency}`,
+						message: `is missing runtime files for ${name} while bin/hobo-mcp.mjs is present. Rebuild with pnpm run agent-plugin:build`,
+					});
+				}
+			}
 		}
 		const pluginSrc = path.join(pluginRoot, "src");
 		if (existsSync(pluginSrc)) {

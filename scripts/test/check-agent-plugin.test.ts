@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { compareSemver, semver } from "#hobo/core/order";
 import {
 	buildAgentPlugin,
-	copyTypescriptPackages,
+	copyCompilerPackages,
 } from "../agent/build-plugin.mts";
 import {
 	AGENT_TOOLING_HEADING,
@@ -750,6 +750,39 @@ describe("frontmatter helpers", () => {
 describe("checkAgentPlugin (integration)", () => {
 	it("validates the repository's real plugin with no issues", async () => {
 		const pluginRoot = await buildRealPluginForCheck();
+		const typecheck = spawnSync(
+			process.execPath,
+			[
+				"--no-global-search-paths",
+				path.join(pluginRoot, "node_modules/tsrs/bin/tsrs"),
+				"--noEmit",
+				"--version",
+			],
+			{ cwd: pluginRoot, encoding: "utf8", env: {} },
+		);
+		expect(typecheck.status, typecheck.stderr).toBe(0);
+		expect(typecheck.stdout).toContain("tsrs");
+		const transforms = spawnSync(
+			process.execPath,
+			["--no-global-search-paths", "--input-type=commonjs"],
+			{
+				cwd: path.join(pluginRoot, "bin"),
+				encoding: "utf8",
+				env: {},
+				input: `
+				const { strict: assert } = require("node:assert");
+				const plain = require("oxc-transform").transformSync("bindle.ts", "export const port: number = 80");
+				assert.deepEqual(plain.errors, []);
+				assert.match(plain.code, /port = 80/);
+				const decorated = require("esbuild").transformSync("@register class Bindle {}", {
+					loader: "ts", supported: { decorators: false },
+				});
+				assert.match(decorated.code, /register/);
+				assert.doesNotMatch(decorated.code, /@register/);
+			`,
+			},
+		);
+		expect(transforms.status, transforms.stderr).toBe(0);
 		stubCiOff();
 		const report = await checkAgentPlugin({
 			pluginRoot,
@@ -795,6 +828,25 @@ describe("checkAgentPlugin (integration)", () => {
 		expect(() => client.secrets()).toThrowError(
 			/@bitwarden\/sdk-napi[\s\S]*portable bundle cannot carry/u,
 		);
+	});
+
+	it("loads the Bitwarden SDK from the CI CLI package in a HoBo checkout", async () => {
+		const shim = "apps/agent-plugin/src/bitwarden-sdk-napi.mts";
+		const { repoRoot: checkout } = await scratchPlugin({
+			"repo:package.json": JSON.stringify({ name: "hobo-design" }),
+			"repo:pnpm-workspace.yaml": "packages:\n  - apps/ci/cli\n",
+			[`repo:${shim}`]: await readFile(path.join(repoRoot, shim), "utf8"),
+			"repo:apps/ci/cli/package.json": JSON.stringify({
+				name: "@hobo/ci-cli",
+				optionalDependencies: { "@bitwarden/sdk-napi": "1.0.0" },
+			}),
+			"repo:apps/ci/cli/node_modules/@bitwarden/sdk-napi/index.js":
+				'exports.BitwardenClient = class { secrets() { return "ci-cli"; } };\n',
+		});
+		const { BitwardenClient } = await import(
+			pathToFileURL(path.join(checkout, shim)).href
+		);
+		expect(new BitwardenClient({}).secrets()).toBe("ci-cli");
 	});
 
 	it("refuses a Bitwarden SDK resolved from an ancestor of a portable plugin", async () => {
@@ -1881,13 +1933,15 @@ describe("checkAgentPlugin (integration)", () => {
 			recursive: true,
 		});
 		await mkdir(path.join(native, "lib"), { recursive: true });
+		await writeFile(path.join(typescript, "package.json"), "{}");
+		await writeFile(path.join(native, "package.json"), "{}");
 		await writeFile(path.join(typescript, "lib/version.cjs"), "");
 		await writeFile(path.join(native, "lib", compiler), "");
 		await symlink(
 			path.join(native, "lib", compiler),
 			path.join(typescript, "node_modules/.bin/tsc"),
 		);
-		copyTypescriptPackages(pluginRoot, [
+		copyCompilerPackages(pluginRoot, [
 			{ name: "typescript", root: typescript },
 			{ name: platform, root: native },
 		]);
@@ -1897,7 +1951,20 @@ describe("checkAgentPlugin (integration)", () => {
 		});
 		expect(
 			report.issues.filter((issue) => issue.file.startsWith("node_modules")),
-		).toEqual([]);
+		).toEqual([
+			expect.objectContaining({ file: "node_modules/tsrs" }),
+			expect.objectContaining({
+				file: expect.stringMatching(/^node_modules\/@tsrs\//u),
+			}),
+			expect.objectContaining({ file: "node_modules/oxc-transform" }),
+			expect.objectContaining({
+				file: expect.stringMatching(/^node_modules\/@oxc-transform\/binding-/u),
+			}),
+			expect.objectContaining({ file: "node_modules/esbuild" }),
+			expect.objectContaining({
+				file: expect.stringMatching(/^node_modules\/@esbuild\//u),
+			}),
+		]);
 	});
 
 	it("pins vendored schema digests from MANIFEST.sha256", async () => {

@@ -80,21 +80,27 @@ pnpm exec turbo run build --filter=@hobo/cli...
 pnpm run agent-plugin:build
 ```
 
-The build also copies the `typescript` package and its native compiler for the
-build platform (`@typescript/typescript-<platform>-<arch>`) into `node_modules`
-beside the bundle, because code generation runs it and reads its library
-declarations at runtime. It leaves out the `node_modules` folder that an install
-may add inside `typescript`. `agent-plugin:check` reports a bundle without either.
+The plugin and desktop extensions ship the CLI's TypeScript tools in
+`node_modules` beside the bundle. Loading a Bindle uses `oxc-transform`
+for ordinary TypeScript and `esbuild` for decorators. The CLI checks
+deployment modules with `tsrs` before loading them. Code generation uses
+`typescript` and its library declarations. Each tool ships with its pinned
+native package for the build platform. Build for the target OS, CPU and
+Linux C library. The build excludes nested `node_modules` directories.
+`agent-plugin:check` reports missing packages or runtime files.
 
 AgentV's optional Pi SDK stays external to this bundle. AgentV can load the SDK
 at runtime when a user has installed it.
 
-On trusted `main` pushes, schedules, and manual runs, HoBo Fabric's isolated
-`agent-plugin-provenance` job builds the bundle and publishes GitHub artifact
-provenance with pinned `actions/attest-build-provenance`. It is the only
-`hobo-ci.yml` job with `id-token: write` and `attestations: write`. Pull-request
-and merge-group jobs have only `contents: read`, no OIDC grant, and no
-`GITHUB_TOKEN` export; they build a bundle marked non-publishing. The marker binds the
+### Bundle validation and provenance
+
+The [current workflow](https://github.com/Hobo-Labs/HoBo/blob/main/.github/workflows/hobo-ci.yml) has no
+`agent-plugin-provenance` or `main-gate` job. A passing integration run
+does not establish provenance for a portable plugin. A release tag or CLI
+attestation alone cannot verify the plugin either.
+
+Pull-request and merge-group validation builds are marked non-publishing.
+The marker binds the
 event, run ID, run attempt, commit, and bundle SHA-256 digest. Validation
 requires that marker and rejects a missing, malformed, stale, wrong-event, or
 wrong-digest record. The build writes no bearer token or local attestation
@@ -107,15 +113,13 @@ tree is identical to the event commit's tree, because the proven-tree lane
 replaces the shared checkout's `HEAD` with a synthetic descendant carrying
 the identical tree. Trusted `main` builds require the exact event commit.
 
-On trusted `main`, `main-gate` has `contents: read` and `attestations: read`.
-It rebuilds the current commit's bundle immediately before verification on both
-affected and full-scope paths, and requires the current run's provenance job to
-succeed. Only its verification and S0 steps rely on the job `GITHUB_TOKEN`;
-it is never exported through `GITHUB_ENV`. The signed subject is the sha256 of
-`bin/hobo-mcp.mjs`; copied `fixtures/deploy` is checked separately for presence
-and secrets, not attestation bytes.
+The verifier covers the SHA-256 digest of `bin/hobo-mcp.mjs` only.
+The fixtures, compiler packages and native binaries are separate files.
+Treat their checks as packaging tests. Verify the entire distribution
+before publishing it.
 
-`agent-plugin:check` runs `gh attestation verify` against GitHub's current
+In verification mode, `agent-plugin:check` runs `gh attestation verify`
+against GitHub's current
 attestation API with the HoBo repository, the exact `--cert-identity` of
 `.github/workflows/hobo-ci.yml@refs/heads/main`, and the `GITHUB_SHA` source
 digest pinned. It passes no `--signer-workflow`, because `gh` rejects that flag
@@ -128,15 +132,9 @@ extension (the field `gh attestation verify --format json` emits) to match
 three fields under `certificate.extensions`; newer ones (such as 2.89) put them
 directly on `certificate`. Both shapes are read, and the same three values must
 match. Tests pin a captured verify result of each shape.
-Missing, forged, stale, wrong-workflow, wrong-ref, wrong-commit, and
-wrong-attempt attestations fail closed. A legacy `.bundle-attestation.json` is
-rejected rather than treated as provenance, required on `main` through
-`--verify-attestation`. Outside main CI, `pnpm agent:check` selects
-`agent-plugin:check` on affected plugin, skill, and
-MCP inputs; on main CI the dedicated attestation-verification step covers the
-plugin instead. The check hashes the built bundle and does not rebuild it, so
-caller-controlled files and retired external-attestation switches cannot
-substitute a different artifact.
+With `--verify-attestation`, a missing or mismatched attestation fails
+the check. The check hashes the built bundle without rebuilding it and
+rejects a legacy `.bundle-attestation.json`.
 
 Any CI signal outside GitHub Actions fails the bundle check. With no recognized
 CI signal, build and check are explicit local-only paths that require
@@ -145,11 +143,10 @@ checks report that provenance is absent and cannot be reused as CI validation.
 The build deletes a legacy local attestation before bundling so an old
 bearer-token record cannot survive beside new output.
 
-The build bundles `apps/cli/src/bin/hobo-mcp.ts` (esbuild resolves
-through `@hobo/cli`), copies `apps/cli/fixtures/deploy` to
+[The plugin builder](https://github.com/Hobo-Labs/HoBo/blob/main/scripts/agent/build-plugin.mts) bundles the
+CLI’s MCP entry point with esbuild, copies `apps/cli/fixtures/deploy` to
 `fixtures/deploy` (the deploy providers read it relative to the bundle), and
-leaves `typescript` and the native Bitwarden SDK resolvable from the
-surrounding checkout rather than inlining them. Run the server with
+keeps the native Bitwarden SDK external. Run the server with
 `node bin/hobo-mcp.mjs` — the same stdio protocol as the repo-registered
 launcher in `.mcp.json`.
 
@@ -160,11 +157,12 @@ Node execution env keys (`NODE_OPTIONS`, `NODE_TLS_REJECT_UNAUTHORIZED`,
 `NODE_EXTRA_CA_CERTS`, `NODE_PATH`, and related injection keys) are rejected in
 `mcp.json` server `env` maps.
 
-The native `@bitwarden/sdk-napi` binding cannot be carried by a portable
-bundle. Inside a HoBo checkout with installed dependencies it resolves
-through the workspace; elsewhere, Bitwarden store operations report how to
-make the package available, and every pure-JavaScript path (Infisical and
-1Password ceremonies included) keeps working.
+For Bitwarden, install the native `@bitwarden/sdk-napi` package in the
+standalone plugin's `node_modules`. Within a verified HoBo checkout, the
+plugin can also use the installed dependency owned by `apps/ci/cli` or
+resolve it through `apps/cli`. The loader checks the resolved file against
+the trusted root. It rejects packages found only in unrelated parent
+directories. Other stores work without the Bitwarden SDK.
 
 ## Skills
 

@@ -17,32 +17,34 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { workloadOidcOf } from "#hobo/ci-cli";
-import { agentPluginCiActive } from "./check-plugin.ts";
+import { agentPluginCiActive, pluginCompilers } from "./check-plugin.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const pluginRoot = path.join(repoRoot, "apps", "agent-plugin");
 const entry = path.join(repoRoot, "apps/cli/src/bin/portable-hobo-mcp.ts");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
-const typescriptRoot = path.dirname(
-	createRequire(path.join(repoRoot, "apps/cli/package.json")).resolve(
-		"typescript/package.json",
-	),
+const requireFromHoboPackage = createRequire(
+	path.join(repoRoot, "apps/cli/package.json"),
 );
-const typescriptPlatform = `@typescript/typescript-${process.platform}-${process.arch}`;
-export const typescriptPackages: readonly Readonly<{
+export const compilerPackages: readonly Readonly<{
 	name: string;
 	root: string;
-}>[] = [
-	{ name: "typescript", root: typescriptRoot },
-	{
-		name: typescriptPlatform,
-		root: path.dirname(
-			createRequire(path.join(typescriptRoot, "package.json")).resolve(
-				`${typescriptPlatform}/package.json`,
-			),
-		),
-	},
-];
+}>[] = pluginCompilers.flatMap(({ name, native }) => {
+	const manifest = requireFromHoboPackage.resolve(`${name}/package.json`);
+	const resolveFromCompiler = createRequire(manifest);
+	const binding = resolveFromCompiler.resolve(`${native}/package.json`);
+	if (
+		resolveFromCompiler(manifest).optionalDependencies[native] !==
+		resolveFromCompiler(binding).version
+	)
+		throw new Error(
+			`agent-plugin:build: ${native} does not match the version pinned by ${name}`,
+		);
+	return [
+		{ name, root: path.dirname(manifest) },
+		{ name: native, root: path.dirname(binding) },
+	];
+});
 
 export function isInstalledDependency(
 	packageRoot: string,
@@ -51,9 +53,9 @@ export function isInstalledDependency(
 	return path.relative(packageRoot, file).split(path.sep)[0] === "node_modules";
 }
 
-export function copyTypescriptPackages(
+export function copyCompilerPackages(
 	targetPluginRoot: string,
-	packages: typeof typescriptPackages = typescriptPackages,
+	packages: typeof compilerPackages = compilerPackages,
 ): void {
 	for (const { name, root } of packages)
 		cpSync(root, path.join(targetPluginRoot, "node_modules", name), {
@@ -126,9 +128,6 @@ type EsbuildModule = {
 	) => Promise<{ readonly errors: readonly unknown[] }>;
 };
 
-const requireFromHoboPackage = createRequire(
-	path.join(repoRoot, "apps/cli/package.json"),
-);
 const esbuild: EsbuildModule = requireFromHoboPackage("esbuild");
 
 export function agentPluginLocalBuildAllowed(
@@ -293,7 +292,7 @@ export async function bundleHoboMcp(outfile: string): Promise<boolean> {
 			),
 		},
 		external: [
-			"typescript",
+			...pluginCompilers.map(({ name }) => name),
 			"@effect/platform-bun/*",
 			"react-devtools-core",
 			"@earendil-works/pi-coding-agent",
@@ -348,7 +347,7 @@ export async function buildAgentPlugin(
 		return;
 	}
 	cpSync(fixturesSource, targetFixtures, { recursive: true });
-	copyTypescriptPackages(targetPluginRoot);
+	copyCompilerPackages(targetPluginRoot);
 	if (agentPluginBuildIsNonPublishing()) {
 		const marker = {
 			publishable: false,
