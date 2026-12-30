@@ -66,22 +66,28 @@ rehearsal. Do not connect a repository to try a read.
    HOBO_SESSION_MODE=required hobo ci status --relay "${TEST_RELAY:?set the approved test origin}" --json
    ```
 
-   Check the relay origin, account, repository, `connected`, `isolated` and
-   installation ID in the result. A local fleet report alone cannot confirm
-   the connection. Stop on a mismatch. Skip the next step if the expected
-   connection is already active.
-3. **New connection only.** With approval for all matching jobs, follow
-   [CI setup](setup-guide.md) through the connection step. Review the
-   account, origin and repository in the interactive prompt.
+   Verify the origin, account and repository. A local fleet report alone
+   cannot confirm the connection. If `connected` is true, require `isolated`
+   and the approved installation ID. Stop on any mismatch. Skip enrollment
+   for an existing, verified connection.
+3. **New connection only.** A disconnected repository has no installation
+   ID in the status response. With approval for all matching jobs, check the
+   App installation and repository access in GitHub against the relay account.
+   Set `TEST_INSTALLATION_ID` to the verified numeric installation ID, which
+   differs from the App ID. The consent prompt shows the account, origin
+   and repository. Check all three before accepting.
 
    ```sh
-   hobo ci connect --relay "${TEST_RELAY:?set the approved test origin}"
+   hobo ci connect --relay "${TEST_RELAY:?set the approved test origin}" \
+     --installation-id "${TEST_INSTALLATION_ID:?set the approved installation ID}"
    ```
 
-   Leave workflow labels unchanged. Repeat the status read above. Each
-   explicit relay command can prompt again because device approval lasts for
-   that process. Keep the command running during approval. HoBo resumes it
-   once and prints the final JSON on stdout for `--json`.
+   Stop after the connection step of [CI setup](setup-guide.md). Leave
+   workflow labels unchanged. Repeat the status read and verify the
+   installation ID. Each explicit relay command can prompt again because
+   device approval lasts for that process. Keep the command running during
+   approval. HoBo resumes it once and prints the final JSON on stdout for
+   `--json`.
 4. **Unattended host.** Device approval needs an interactive owner. For a
    worker, configure a verified OIDC profile or supported project store with
    workload identity. Keep required mode enabled in the managed launcher
@@ -222,15 +228,21 @@ tools stay hidden or their evidence stays unknown.
 HoBo CD is optional. The CI agent, its budgets and the CI read tools work
 without it. Release reads through `cd` need a delivery host.
 
-1. Read [HoBo CD](../../apps/cli/CD.md) and choose the journal, artifact store
-   and Camps. The installation owner can simulate a status read on the same
-   test origin. Check `data.simulated` is true before interpreting the result.
+1. Read [HoBo CD](../../apps/cli/CD.md). For the simulation, use a clean
+   disposable home and empty directory with no project store locator, Yard
+   configuration or inherited CD settings. Set only the approved test origin
+   for this example. The installation owner signs in at that origin.
+   **`--relay` selects the login service.** A configured PostgreSQL journal,
+   owner store fleet or shared artifact store can still be selected with
+   `--simulate`. Verify isolation before running. The expected result,
+   `data.simulated` set to true, cannot establish which stores opened.
 
    ```sh
    hobo cd status --simulate --relay "${TEST_RELAY:?set the approved test origin}" --json
    ```
 
-2. To allow release actions, configure the owner entries and operator grants for the
+2. For a separately approved release, choose the journal, artifact store and
+   Camps. Configure the owner entries and operator grants for the
    [authenticated release host](../../apps/cli/CD.md#starting-an-authenticated-release-host).
    Then set `HOBO_CD_RELEASE_HOST=enabled` and run `hobo serve cd`. Without
    that setting the server mounts no release actions.
@@ -299,11 +311,13 @@ its original receipt before considering another attempt.
   before changing entries.
 - **Store access.** Reuse the [owner store session](../../apps/cli/README.md#owner-store-session-over-mcp)
   for the intended project and scope. On `HOBO_CI_SECRET_STORE_SESSION_REQUIRED`,
-  check `ownerStoreSessions.ci.established` in the same owner's `doctor`
-  result. For CD check `ownerStoreSessions.cd.established`. If disconnected,
-  the owner can use `choose_secret_store` in that checkout through a private
-  prompt. HoBo tries eligible shared access first. Respect a separate store
-  selection or host isolation policy.
+  run `doctor` through the same owner MCP session and checkout used for
+  `choose_secret_store`. Inspect `ownerStoreSessions.ci.established` or, for
+  CD, `ownerStoreSessions.cd.established`. A separate shell cannot report
+  those live connections. A monitoring grant cannot inspect them either.
+  If disconnected, check for pending writes before using the private store
+  picker. HoBo tries eligible shared access first. Respect any explicit
+  separation of stores or accounts.
 - **Unconfirmed save.** On `receipt-missing` or
   `HOBO_OWNER_STORE_RECEIPT_MISSING`, keep the sign-in and pending operation.
   Signing in again cannot prove the save. Do not delete the marker, replay
