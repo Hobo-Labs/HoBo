@@ -49,6 +49,7 @@ import {
 } from "./relay-queue.js";
 import { createInfisicalRelaySetupWriter } from "./relay-setup.js";
 import { streamsBody } from "./relay-streams.js";
+import { RetryLater } from "./store-unavailable.js";
 import { keepPlanUsage } from "./tenant-plan.js";
 
 const queue = new QueueClient();
@@ -418,18 +419,28 @@ export function reportQueueBinding(metadata: MessageMetadata) {
 	} catch {}
 }
 
+class QueueConfigDeferred extends RetryLater {
+	constructor(readonly state: RelayStartState) {
+		super(30_000, "queue configuration unavailable");
+		this.name = "QueueConfigDeferred";
+	}
+}
+
 export const retryQueueWakeup: RetryHandler = (error, metadata) => {
 	const directive = redeliverRefusedWakeup(error, metadata);
-	if (directive && "afterSeconds" in directive)
-		reportRelayFailure(
-			"hobo_ci_queue_handoff_deferred",
-			{
-				status: error instanceof QueueHandoffError ? error.status : 0,
-				afterSeconds: directive.afterSeconds,
-				deliveryCount: metadata.deliveryCount,
-			},
-			error instanceof Error ? error : undefined,
-		);
+	if (!directive || !("afterSeconds" in directive)) return directive;
+	const fields = {
+		status: error instanceof QueueHandoffError ? error.status : 0,
+		afterSeconds: directive.afterSeconds,
+		deliveryCount: metadata.deliveryCount,
+	};
+	reportRelayFailure(
+		"hobo_ci_queue_handoff_deferred",
+		error instanceof QueueConfigDeferred
+			? { ...fields, state: error.state }
+			: fields,
+		error instanceof Error ? error : undefined,
+	);
 	return directive;
 };
 
@@ -438,7 +449,17 @@ async function handOver(parsed: RelayQueueMessage): Promise<void> {
 		await withRelay((relay) => relay.run(parsed));
 		return;
 	}
-	const config = await configLoader().config.load();
+	let config: RelayRuntimeConfig;
+	try {
+		config = await configLoader().config.load();
+	} catch (error) {
+		if (
+			error instanceof RelayRuntimeConfigError ||
+			error instanceof ProjectionError
+		)
+			throw new QueueConfigDeferred(relayStartState(error));
+		throw error;
+	}
 	await forwardQueueHandoff({
 		origin: config.HOBO_CI_PUBLIC_URL,
 		secret: config.CRON_SECRET,
