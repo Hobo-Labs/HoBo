@@ -68,7 +68,12 @@ export {
 	type AgentInferenceBudget,
 	budgetedAgentReasoning,
 	createAgentBudget,
+	openAgentBudgetWindow,
 } from "./agent-budget.js";
+export {
+	type AgentBudgetWindow,
+	initializeAgentBudgetWindow,
+} from "./agent-budget-window.js";
 export {
 	advanceAgentCheckpoint,
 	initialAgentCheckpoint,

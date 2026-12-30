@@ -1463,10 +1463,11 @@ cannot time it out. The
 [capacity guide](../../../../docs/ci/agent-capacity.md) covers options, sizing,
 shedding and alarms.
 
-### Single-process budget and worker controls
+### Agent budgets and worker controls
 
-Construct one `createAgentBudget` pool per accounting window and inject
-`budgetedAgentReasoning` as the role's reasoning port. Policy must authorize
+For an in-memory window construct one `createAgentBudget` pool. For a
+restartable window use `openAgentBudgetWindow` as described below. Inject
+the pool into `budgetedAgentReasoning` as the role's reasoning port. Policy must authorize
 the exact provider and billing mode and set tenant, target, role, task and
 provider ceilings. Reserve worst-case usage. The adapter must enforce those
 bounds while executing. Settle from trusted usage reports. Missing reports
@@ -1492,9 +1493,62 @@ the thresholds. Compare the same role, provider and billing mode. The
 numerator includes failed attempts. Subscription use, any missing receipt
 or no successful inference leaves cost unknown. Absent queue timestamps
 are excluded from the mean and the sample count is returned. Export
-aggregates only. Pools retain keys for the window. Drain all work before
-replacing one. A shared worker fleet needs a shared transactional quota
-authority.
+aggregates only. Measures cover the current process. Use the host's durable
+usage receipts for reporting across restarts.
+
+#### Keep an allowance across local worker restarts
+
+Use one private, durable SQLite database per approved accounting window.
+The host supplies a dedicated connection from `@hobo/core/sqlite`, the
+approved window ID and its UTC millisecond bounds. The ID is an opaque
+reference to the same account, policy revision and limits for all workers.
+All processes must use the same file, policy and trusted clock.
+
+```ts
+import { openSqlite } from "@hobo/core/sqlite"
+import {
+  initializeAgentBudgetWindow,
+  openAgentBudgetWindow,
+} from "@hobo/runtime-core"
+
+const window = { database: openSqlite(path), id, startsAtMs, expiresAtMs }
+if (provisioningNewWindow) initializeAgentBudgetWindow(window)
+const budget = openAgentBudgetWindow(policy, window)
+```
+
+Only the host provisioning a newly authorized window sets
+`provisioningNewWindow`. On startup always reopen. A missing file,
+second initialization, lock conflict or identity mismatch stops admission.
+Do not substitute an in-memory pool or automatically initialize a new
+allowance. Keep the connection open until all reservations settle. Close it
+before retiring the window under the owner's retention policy.
+
+SQLite serializes the short write transactions on this local partition.
+Policy checks must be synchronous and free of I/O. Inference runs after
+the reservation commits. HoBo checks the clock again after commit. A
+clock error or insufficient time leaves the estimate and slot reserved
+without dispatch. Each settlement consumes a unique hold in the same
+transaction as the refund. If storage is unavailable, HoBo retries a
+pause once with the original deadline. The inference adapter retries
+a failed settlement once with the original usage report. Neither retries
+inference. If storage stays unavailable, keep the hold for reconciliation.
+An acknowledgement lost after commit cannot
+cause a second refund or a new provider pause through the settled ticket.
+The records retain usage by scope, prior billing
+routes, provider pauses and quota deadlines. Capacity and route payloads
+use the existing Protobuf and CUE contracts. No prompt or provider secret
+belongs in a budget key.
+
+A reported failure with unknown usage charges the estimate and frees the
+slot. A crash before settlement keeps both the estimate and the slot.
+Reconcile outstanding work independently before replacing the window.
+Let late receipts settle, even after expiry. New reservations must fit
+entirely inside the window. Never restore an older counter snapshot or
+let an older binary reopen a spent allowance as a fresh in-memory pool.
+For multiple machines use one shared quota authority or allocate
+nonoverlapping shares. Do not share a SQLite file over a network volume.
+
+#### Operate the worker
 
 Deploy the runtime with a host-owned verifier and an outbound transport.
 Create one `createAgentWorker` per registration. The verifier must check
