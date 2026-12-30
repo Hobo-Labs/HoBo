@@ -29,6 +29,7 @@ import { recordVerifiedPreviewRecords } from "../src/ci-relay-verify.js";
 import { isJsonObject, type JsonObject, parseJsonObject } from "../src/json.js";
 import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
 import { loadRelayYard } from "../src/platform/ci-relay-yard.js";
+import { repositoryRoot } from "../src/vercel-prebuilt.js";
 import {
 	keepInOwnerStore,
 	ownerStoreEntries,
@@ -39,7 +40,7 @@ import {
 	fixtureCheckout,
 	prebuiltVercel,
 } from "./support/prebuilt-vercel.js";
-import { createRelayProject } from "./support/relay-project.js";
+import { createRelayCheckout } from "./support/relay-project.js";
 
 const RELAY_DIR = repoPath(import.meta.url, "apps/relay/");
 const TOKEN = "synthetic-token-0123";
@@ -49,7 +50,10 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 
 const linkRelayModules = (target: string) =>
 	symlinkSync(join(RELAY_DIR, "node_modules"), target, "dir");
-const relayFixtureDir = createRelayProject(RELAY_DIR, linkRelayModules);
+const { root: relayRoot, project: relayFixtureDir } = createRelayCheckout(
+	RELAY_DIR,
+	linkRelayModules,
+);
 const OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 keepInOwnerStore(OWNER_STORE, syntheticRelayBinding());
 
@@ -73,10 +77,8 @@ keepInOwnerStore(
 );
 const EMPTY_OWNER_STORE = mkdtempSync(join(tmpdir(), "hobo-owner-store-"));
 
-const credentialFreeFixtureDir = createRelayProject(
-	RELAY_DIR,
-	linkRelayModules,
-);
+const { root: credentialFreeRoot, project: credentialFreeFixtureDir } =
+	createRelayCheckout(RELAY_DIR, linkRelayModules);
 
 it("keeps independent relay deployments outside the apps workspace glob", () => {
 	expect(credentialFreeFixtureDir).not.toBe(relayFixtureDir);
@@ -84,6 +86,14 @@ it("keeps independent relay deployments outside the apps workspace glob", () => 
 		expect(dirname(project)).not.toBe(dirname(RELAY_DIR));
 		expect(existsSync(join(project, "package.json"))).toBe(false);
 	}
+});
+it("isolates Vercel output between relay fixtures and the developer checkout", () => {
+	const roots = [RELAY_DIR, relayFixtureDir, credentialFreeFixtureDir].map(
+		repositoryRoot,
+	);
+	expect(roots).not.toContain(undefined);
+	expect(roots.slice(1)).toEqual([relayRoot, credentialFreeRoot]);
+	expect(new Set(roots).size).toBe(3);
 });
 
 const fixture = (name: string) =>
@@ -224,8 +234,8 @@ function freshHome(): string {
 }
 afterAll(() => {
 	for (const home of homes) rmSync(home, { recursive: true, force: true });
-	rmSync(relayFixtureDir, { recursive: true, force: true });
-	rmSync(credentialFreeFixtureDir, { recursive: true, force: true });
+	rmSync(relayRoot, { recursive: true, force: true });
+	rmSync(credentialFreeRoot, { recursive: true, force: true });
 	for (const store of [
 		OWNER_STORE,
 		CREDENTIAL_FREE_OWNER_STORE,

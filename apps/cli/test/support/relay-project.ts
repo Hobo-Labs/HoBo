@@ -3,6 +3,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	realpathSync,
 	rmSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -10,8 +11,8 @@ import { dirname, join, resolve } from "node:path";
 export function createRelayProject(
 	relayDir: string,
 	linkModules: (target: string) => void,
+	scratch = resolve(relayDir, "../../.tmp"),
 ): string {
-	const scratch = resolve(relayDir, "../../.tmp");
 	mkdirSync(scratch, { recursive: true });
 	const project = mkdtempSync(join(scratch, "ci-relay-"));
 	try {
@@ -32,6 +33,23 @@ export function createRelayProject(
 		return project;
 	} catch (error) {
 		rmSync(project, { recursive: true, force: true });
+		throw error;
+	}
+}
+
+export function createRelayCheckout(
+	relayDir: string,
+	linkModules: (target: string) => void,
+) {
+	const scratch = resolve(relayDir, "../../.tmp");
+	mkdirSync(scratch, { recursive: true });
+	const root = realpathSync(mkdtempSync(join(scratch, "relay-checkout-")));
+	try {
+		mkdirSync(join(root, ".git"));
+		const project = createRelayProject(relayDir, linkModules, root);
+		return { root, project };
+	} catch (error) {
+		rmSync(root, { recursive: true, force: true });
 		throw error;
 	}
 }

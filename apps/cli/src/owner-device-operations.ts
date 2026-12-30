@@ -883,13 +883,16 @@ async function runDevice(
 							check,
 							policy,
 						);
+				const verification = confirmed
+					? "HoBo verified MCP status, event access and cursor resume."
+					: "Authenticated MCP access is unverified.";
 				await request("elicitation/create", {
 					mode: "form",
 					finished: true,
 					message: fresh
-						? "Preview and production passed their deployment checks through independent connections. This host remains unenrolled. Authenticated MCP access is unverified."
+						? `Preview and production passed their deployment checks through independent connections. This host remains unenrolled. ${verification}`
 						: fallback
-							? "Preview and production passed their deployment checks through independent connections. The original store change remains on hold. Authenticated MCP access is unverified."
+							? `Preview and production passed their deployment checks through independent connections. The original store change remains on hold. ${verification}`
 							: confirmed
 								? "Production is live. HoBo verified MCP status, event access and cursor resume. Your store remains connected until the session ends."
 								: "Preview and production passed their deployment checks. Authenticated MCP access is unverified. Your store remains connected until the session ends.",

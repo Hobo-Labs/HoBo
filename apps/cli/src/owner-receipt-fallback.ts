@@ -17,8 +17,14 @@ import {
 	checkOwnerSignal,
 	OwnerDeviceFailure,
 } from "./owner-device-failure.js";
+import {
+	type MonitoringChecks,
+	type RecoveryMonitoring,
+	recoveryMonitor,
+} from "./owner-recovery-monitor.js";
 
 export interface RecoveryProviders extends ProviderHost {
+	readonly monitoring?: RecoveryMonitoring;
 	isIsolated(
 		plan: ProviderTarget,
 		session: symbol,
@@ -41,9 +47,17 @@ export async function receiptDelivery(
 	check: Delivery[3],
 	send: Delivery[5],
 	checkFresh?: () => Promise<void>,
+	checks?: MonitoringChecks,
 ) {
 	checkOwnerSignal(signal);
 	await checkFresh?.();
+	checkOwnerSignal(signal);
+	const monitor = await recoveryMonitor(
+		recovery.providers,
+		signal,
+		checkFresh,
+		checks,
+	);
 	checkOwnerSignal(signal);
 	const answer = await request("elicitation/create", {
 		mode: "form",
@@ -56,8 +70,9 @@ export async function receiptDelivery(
 			properties: {
 				approved: {
 					type: "boolean",
-					title:
-						"Use independent connections to deploy preview and promote the same build if it qualifies",
+					title: monitor
+						? `Deploy preview, promote the same build if it qualifies and verify read-only MCP access at ${monitor.origin} through the independent reader`
+						: "Use independent connections to deploy preview and promote the same build if it qualifies",
 				},
 			},
 			required: ["approved"],
@@ -81,13 +96,15 @@ export async function receiptDelivery(
 				identity: StoreIdentity;
 		  }
 		| undefined;
-	return deliverPaired(
+	let confirm: (() => Promise<void>) | undefined;
+	const outcomes = await deliverPaired(
 		request,
 		signal,
 		report,
 		check,
 		() => !signal.aborted,
 		async (target) => {
+			confirm = undefined;
 			if (target === "preview") pinned = undefined;
 			if (target === "production" && !pinned)
 				throw new OwnerDeviceFailure("HOBO_OWNER_DELIVERY_UNCERTAIN");
@@ -118,16 +135,20 @@ export async function receiptDelivery(
 							pinned.repository !== plan.repository))
 				)
 					return;
+				const sameSession = () =>
+					!active.aborted &&
+					store.sessionId?.() === session &&
+					(!monitor || monitor.matches(plan, session));
 				const isolated = async () => {
-					if (active.aborted || store.sessionId?.() !== session) return false;
+					if (!sameSession()) return false;
 					const isolatedSession = await recovery.providers.isIsolated(
 						Object.freeze({ ...plan }),
 						session,
 						active,
 					);
-					if (isolatedSession !== true || active.aborted) return false;
+					if (isolatedSession !== true || !sameSession()) return false;
 					await checkFresh?.();
-					return !active.aborted && store.sessionId?.() === session;
+					return sameSession();
 				};
 				if (!(await isolated())) return;
 				const text = await store.read();
@@ -142,14 +163,11 @@ export async function receiptDelivery(
 				)
 					return;
 				const sameStore = async () =>
-					(await isolated()) &&
-					(await store.read()) === text &&
-					store.sessionId?.() === session &&
-					!active.aborted;
+					(await isolated()) && (await store.read()) === text && sameSession();
 				const current = async () => {
-					if (active.aborted || store.sessionId?.() !== session) return false;
+					if (!sameSession()) return false;
 					await check();
-					return !active.aborted && (await recheck()) && (await sameStore());
+					return sameSession() && (await recheck()) && (await sameStore());
 				};
 				if (!(await current())) return;
 				pinned ??= {
@@ -159,6 +177,19 @@ export async function receiptDelivery(
 					identity: storeIdentity,
 				};
 				validated = true;
+				if (monitor && target === "production") {
+					const approved = Object.freeze({ ...plan });
+					confirm = () =>
+						monitor.verify(
+							approved,
+							session,
+							text,
+							revision,
+							check,
+							request,
+							report,
+						);
+				}
 				const requireCurrent = async () => {
 					if (!(await sameStore()))
 						throw new OwnerDeviceFailure("HOBO_OWNER_SESSION_CHANGED");
@@ -169,10 +200,7 @@ export async function receiptDelivery(
 					...access,
 					recheck: () => current().catch(() => false),
 					store: {
-						sessionId: () =>
-							!active.aborted && store.sessionId?.() === session
-								? session
-								: undefined,
+						sessionId: () => (sameSession() ? session : undefined),
 						async read() {
 							if (!(await sameStore().catch(() => false)))
 								throw new SecretStoreBindingRefusal(
@@ -225,4 +253,14 @@ export async function receiptDelivery(
 			return reply;
 		},
 	);
+	if (monitor) {
+		try {
+			if (!confirm) throw new OwnerDeviceFailure("HOBO_OWNER_MCP_UNVERIFIED");
+			await confirm();
+		} catch (error) {
+			report("refused", "HOBO_OWNER_MCP_UNVERIFIED");
+			throw error;
+		}
+	}
+	return outcomes;
 }
