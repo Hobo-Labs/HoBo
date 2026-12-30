@@ -1254,8 +1254,9 @@ new callback forwards a validated wakeup to the canonical relay and acknowledges
 it only after the current worker succeeds. Keep the canonical URL and the
 `CRON_SECRET` in the config service stable while those messages can be retried. The
 handoff does not change callbacks from deployments predating this mechanism;
-retire or drain those separately. Messages expire after one hour; GitHub,
-re-read by the repair tick, remains the source of truth for recovery.
+retire or drain those separately. Retention depends on the message. Delivery
+and plan usage messages request seven days. Changing a lease leaves the original
+expiry in place. The repair tick checks GitHub for the current job state.
 
 The handoff is one request, never retried inside the function. Any answer but
 `204` fails with `queue handoff failed: status <code>`, plus
@@ -1267,7 +1268,8 @@ option; `redeliverRefusedWakeup` in `src/queue-forwarding.ts`):
 | The callback failed with | The queue is told | Next delivery |
 | --- | --- | --- |
 | `503` from the relay, or the store back-off in-process | `{ afterSeconds }`: the message's lease is moved out and the callback answers `200` | After the larger of the relay's `Retry-After` and 5 s doubling per delivery of that message (5, 10, 20, 40, 80, 160), never more than 300 s |
-| Any other status, a network failure, a timeout, missing configuration | Nothing: the error propagates and the callback answers `500` | The queue's default interval |
+| Production cannot load the binding or validate runtime configuration, or the Bitwarden reader denies access or is unavailable | Move the existing lease without contacting the relay | At least 30 s, doubling from the same 5 s base up to 300 s |
+| Any other status, a handoff network failure, a timeout or an unexpected error | Nothing: the error propagates and the callback answers `500` | The queue's default interval |
 
 Before this, every failure was thrown straight back, and while the relay's
 store was down each wakeup came round again about every 15 seconds until it
@@ -1278,8 +1280,15 @@ writes `hobo_ci_queue_handoff_deferred` for it (see the failure log below).
 `test/queue-redelivery.test.ts` runs the installed queue client against a
 stand-in for the queue service and checks the lease change it sends.
 
-A repair tick (`{"source": ..., "name": "hobo-ci-repair"}`) that fails, for
-any reason, is answered `204` and dropped, because the next tick does the same
+For failures loading production configuration, check the state in
+`hobo_ci_queue_handoff_deferred` against `/readyz`. Verify the bundled binding
+for `not-configured`, the workload grant for `config-service-denied` or the
+reader's availability for `config-service-unavailable`. The next delivery
+tries to load configuration again. Access checks still apply. Old deployments
+keep their original consumer code.
+
+Once the relay accepts a repair tick (`{"source": ..., "name": "hobo-ci-repair"}`),
+a failed tick is answered `204` and dropped because the next tick does the same
 work. The reason does not matter: the first attempt after a store back-off
 fails with the store's own error, not `StoreUnavailable`. That matters for old
 production deployments: each keeps its own queue consumer and schedule, still
@@ -1515,7 +1524,7 @@ start looked like a relay nobody was calling.
 | `hobo_ci_webhook_ingest_failed` | A signed delivery could not be committed (GitHub redelivers) | `event` |
 | `hobo_ci_control_failed` | An account or registration API call threw | `method`, `route` |
 | `hobo_ci_ready_check_failed` | The readiness check itself threw | none |
-| `hobo_ci_queue_handoff_deferred` | The queue consumer could not hand a wakeup over (relay `503`, or store back-off) and asked the queue to redeliver it later | `status` (0 when the back-off was raised in-process), `afterSeconds`, `deliveryCount` |
+| `hobo_ci_queue_handoff_deferred` | The queue consumer could not hand a wakeup over (relay `503`, store back-off or deferred configuration load) and asked the queue to redeliver it later | `state` for a configuration delay, `status` (0 when the back-off was raised in-process), `afterSeconds`, `deliveryCount` |
 
 Each line carries the error's class, its message and its cause's message, with URL credentials and
 anything shaped like a token removed and the text capped at 300 characters. A route has its
