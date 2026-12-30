@@ -502,9 +502,11 @@ are absent, even in production. They can report missing settings without
 ever contacting Bitwarden. To use a Bitwarden reader, deploy a revision
 whose [loader](platform/relay-runtime-config.ts) supports `bitwarden-oidc`.
 
-1. Reuse the owner's store session for `apps/relay`. If a store connection
-   is needed, begin with `choose_secret_store` on a HoBo host that supports
-   a private owner handoff. Keep credentials out of standard MCP forms.
+1. Reuse the CI owner session for the relay. On a HoBo host with a private
+   owner handoff, call [`choose_secret_store`](BOOTSTRAP.md) with
+   `family: "ci"` and the absolute path to the same `apps/relay` directory
+   as `cwd`. Omitting `family` checks CD. Leave out `reselect` and keep
+   credentials out of standard MCP forms.
    If it reports `receipt-missing`, preserve the session and pending write.
    Reconcile the original receipt or use the managed host's
    [independent delivery path](../cli/README.md#deliver-when-the-original-receipt-is-unavailable)

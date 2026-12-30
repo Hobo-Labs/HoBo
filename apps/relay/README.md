@@ -349,8 +349,9 @@ repository, an Actions secret or variable, or an environment variable. No
 GitHub Actions job can hold that session, so no workflow deploys the relay:
 [`.github/workflows/relay-deploy.yml`](../../.github/workflows/relay-deploy.yml)
 has no push or manual trigger and keeps only the reusable `app-credentials`
-job. Deploy from an owner session (HoBo MCP's `choose_secret_store`, then
-`hobo ci deploy`, see [BOOTSTRAP.md](BOOTSTRAP.md)): preview
+job. Deploy from the CI owner session with `hobo ci deploy`. First use
+[HoBo MCP's `choose_secret_store`](BOOTSTRAP.md) with `family: "ci"` and
+the absolute relay directory as `cwd`. The default family is CD. Preview
 builds the checkout of `--sha` once and stages it; production promotes that
 same build and is verified at the Yard's production domain (`/healthz` names
 the commit, `/readyz` answers 200), rolling back when that fails
@@ -422,8 +423,8 @@ By hand, for a preview or to read a plan:
 hobo ci deploy --cwd apps/relay --ref main --sha <commit> --team team_… \
   --set HOBO_CI_PUBLIC_URL=https://… --dry-run
 
-# A real run reads the deploy token through the owner's store session
-# (HoBo MCP's choose_secret_store first). Preview is the default: it builds the
+# A real run reads the deploy token through the CI owner session.
+# Use choose_secret_store with family "ci" first. Preview builds the
 # checkout, stages the build, verifies its record and qualifies it.
 hobo ci deploy --cwd apps/relay --ref <branch> --sha <commit> \
   --team team_… --wait
@@ -458,8 +459,15 @@ repository by this change.**
 (`hobo-ci-relay`) of two `@hobo/yard-vercel/provider` resources: the Vercel
 project (`VercelProject`, never linked to Git) and a source deployment of the
 checked-out commit (`VercelServiceDeployment`, whose artifact digest is the full
-commit SHA). From this directory, after HoBo has established the owner's store
-session (HoBo MCP's `choose_secret_store`, or `hobo ci up`):
+commit SHA). Alchemy opens the CD session for the deploy credential and
+the CI session for the relay binding. [Alchemy](alchemy.run.ts) uses the
+**checkout root** from `git rev-parse --show-toplevel` for both lookups.
+In a private owner handoff, call `choose_secret_store` twice with that
+absolute root as `cwd`, once with `family: "cd"` and once with
+`family: "ci"`. Omit `reselect` to reuse eligible access. The
+[`hobo ci deploy` example](BOOTSTRAP.md) uses a different directory,
+`apps/relay`. Alchemy runs in a separate process and needs access to both saved
+sign-ins. Run the following commands from `apps/relay`:
 
 ```sh
 pnpm deploy:alchemy
