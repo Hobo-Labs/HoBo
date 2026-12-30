@@ -81,6 +81,7 @@ import {
 	type VercelCliRunner,
 } from "./ci-relay-provision.js";
 import {
+	bitwardenRelayProbe,
 	commitCheckingProbe,
 	deployedPreviewSuites,
 	RELAY_PREVIEW_DEPLOYMENT_SUITE,
@@ -1418,37 +1419,13 @@ export async function runCiRelayDeploy(
 		records = recordVerifiedPreviewRecords(loaded.value);
 		input.emitProgress("verifying preview by its Vercel deployment record");
 	}
-	const verifiedPaths = new Set<string>();
-	const projectedProbe: HttpTransport | undefined =
+	const projectedProbe =
 		bitwarden && target === "production" && verify
-			? async (request) => {
-					const { pathname } = new URL(request.url);
-					if (
-						request.method !== "GET" ||
-						(pathname !== "/readyz" && pathname !== "/healthz")
-					)
-						throw Error("Unexpected production probe");
-					const result = await verify.probe.transport({
-						method: "GET",
-						url: verify.origin + pathname,
-						headers: {},
-						timeoutMs: request.timeoutMs,
-						maxResponseBytes: request.maxResponseBytes,
-					});
-					verifiedPaths.delete(pathname);
-					if (result.status === 200) {
-						if (pathname === "/readyz") {
-							try {
-								if (parseJsonObject(result.body).ready !== true)
-									return { ...result, status: 503 };
-							} catch {
-								return { ...result, status: 503 };
-							}
-						}
-						verifiedPaths.add(pathname);
-					}
-					return result;
-				}
+			? bitwardenRelayProbe(
+					verify,
+					Math.min(startedAt + WAIT_LIMIT_MS, deadlineAt ?? Infinity),
+					now,
+				)
 			: undefined;
 	const waitLimitMs =
 		deadlineAt === undefined
@@ -1489,7 +1466,7 @@ export async function runCiRelayDeploy(
 				}
 			: undefined),
 		...(verify !== undefined
-			? { http: projectedProbe ?? verify.probe.transport }
+			? { http: projectedProbe?.transport ?? verify.probe.transport }
 			: input.probe !== undefined
 				? { http: input.probe }
 				: undefined),
@@ -1767,7 +1744,7 @@ export async function runCiRelayDeploy(
 			(delivered.report.node !== target ||
 				delivered.report.state !== "PROMOTED" ||
 				delivered.handover.deploymentId !== created.deploymentId ||
-				(target === "production" && verifiedPaths.size !== 2))
+				(target === "production" && !projectedProbe?.verified()))
 		) {
 			if (approvedId) await pinDeployment(bitwarden, approvedId, "revoke");
 			return refused(

@@ -3719,10 +3719,19 @@ delivery journal. HoBo does not automatically retry that deployment.
 
 ### Reuse Bitwarden for Vercel relay delivery
 
-After the paired Bitwarden workflow promotes the preview build, HoBo verifies
-the production commit, initializes MCP, checks the GitHub Actions engine,
-reads one event page and resumes from its cursor. It checks the commit again
-before reporting success. The saved relay account token must have only
+When the paired Bitwarden workflow promotes the preview build, the first
+production `/readyz` check allows up to 30 seconds for the owner reader to
+wake. The delivery deadline still applies. Later readiness checks and all
+`/healthz` checks keep their usual five-second limit. Every required
+observation must pass.
+
+Before reading the monitoring token, HoBo verifies the production commit and
+checks `/readyz` without credentials. This check has its own 30-second limit
+so a sleeping reader can wake before the 15-second MCP check begins.
+HoBo confirms the commit again before sending the token. It then initializes
+MCP, checks the GitHub Actions engine, reads one event page
+and resumes from its cursor. It checks the commit again before reporting
+success. The saved relay account token must have only
 `policy:read` for the verified account and include the approved installation.
 HoBo keeps the token on the owner side and sends it only to the production
 relay. Preview never receives it.
@@ -3731,7 +3740,8 @@ If the deployment succeeds but access cannot be confirmed, **Recheck MCP**
 repeats only these reads. The same store session must still be active. Correct
 the reported configuration or restore the checkout before retrying. Ending
 the check leaves the promotion in place and MCP access unverified. Independent
-delivery has no access to the held account and requires separate MCP verification.
+delivery runs these checks only with an approved monitoring connection.
+The original store operation stays on hold.
 
 On Linux, install the [persistent owner service](platform/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
 
