@@ -387,7 +387,8 @@ export function composeHoboMcp(options: {
 			try {
 				inherited.get(key)?.check();
 			} catch (error) {
-				invalidateStoreSession(project, family);
+				if (!(error instanceof OwnerStoreOperationUncertainError))
+					invalidateStoreSession(project, family);
 				throw error;
 			}
 			assertGeneration();
@@ -1029,6 +1030,8 @@ export function composeHoboMcp(options: {
 		)
 			return;
 		const check = () => {
+			if (source.hasPendingWrites() && !isWriting(peer))
+				throw new OwnerStoreOperationUncertainError();
 			if (
 				source.locatorRevision() !== revision ||
 				!sessions.status(project, other).established
@@ -1125,6 +1128,19 @@ export function composeHoboMcp(options: {
 		held: () => relay.held(),
 		now,
 	});
+	const ownerProject = canonical(options.projectDir);
+	const storeChange = (key: string) => {
+		if (uncertainWrites.has(key)) return "receipt-missing";
+		if (pendingWrites.has(key)) return "write-pending";
+		try {
+			guardFor(key, ownerProject).assertClear();
+			return undefined;
+		} catch (error) {
+			return error instanceof OwnerStoreOperationUncertainError
+				? "receipt-missing"
+				: "check-unavailable";
+		}
+	};
 	const cli = createComposedHoboCli({
 		ownerAbsent: true,
 		cdAgentId: "mcp-assistant",
@@ -1133,6 +1149,12 @@ export function composeHoboMcp(options: {
 			: undefined),
 		...(options.delegatedCd ? { delegatedCd: options.delegatedCd } : undefined),
 		ownerChannel: owner,
+		ownerStoreCheck(cwd, family) {
+			if (canonical(cwd) !== ownerProject) return "project-unchecked";
+			const key = scopeForProject(family, ownerProject);
+			const source = inherited.get(key)?.source;
+			return storeChange(key) ?? (source ? storeChange(source) : undefined);
+		},
 		ownerSession: {
 			...ownerSession,
 			status: (cwd, family) => ownerSecretsStatus(ownerSession, cwd, family),

@@ -42,7 +42,36 @@ interface StationDoctorReport {
 	remediation?: string;
 }
 
+const storeRecovery = {
+	"receipt-missing": {
+		action: "reconcile-store-operation",
+		summary: "has an unconfirmed change",
+		guidance:
+			"Keep the saved sign-in. Let the original writer finish or reconcile its receipt. Do not repeat the save. A trusted host can offer delivery through independent connections.",
+	},
+	"write-pending": {
+		action: "wait-for-store-operation",
+		summary: "is saving a change",
+		guidance: "Wait for the active operation to finish before checking again.",
+	},
+	"project-unchecked": {
+		action: "check-owner-project",
+		summary: "was not checked for this directory",
+		guidance: "Run doctor in the project directory used to connect the store.",
+	},
+	"check-unavailable": {
+		action: "check-store-guard",
+		summary: "could not verify the last change",
+		guidance:
+			"Check access to the owner's private state directory before retrying diagnostics. Keep the current sign-in.",
+	},
+} as const;
+
 export interface DoctorCommandDeps {
+	readonly ownerStoreCheck?: (
+		cwd: string,
+		family: "ci" | "cd",
+	) => keyof typeof storeRecovery | undefined;
 	readonly doctorHost?: DoctorHost;
 	readonly direct?: { env: NodeJS.ProcessEnv; fetch: typeof fetch };
 	// Explicit environment snapshot for tests or an embedding host. Without one,
@@ -55,8 +84,27 @@ export interface DoctorCommandDeps {
 	readonly toolchain?: (projectDir: string) => ToolchainDoctorSection;
 }
 
-function ownerStoreSummary(family: "CI" | "CD", connected: boolean): string {
-	return `${family} owner store ${connected ? "connected" : "disconnected"}.`;
+function ownerStoreReport(
+	deps: DoctorCommandDeps,
+	cwd: string,
+	family: "ci" | "cd",
+) {
+	const status = deps.ownerStoreCheck?.(cwd, family);
+	const label = `${family.toUpperCase()} owner store`;
+	if (status) {
+		const { action, summary, guidance } = storeRecovery[status];
+		return {
+			session: { established: false },
+			summary: `${label} ${summary}.`,
+			recovery: { status, action },
+			guidance: `${label} ${summary}. ${guidance}`,
+		};
+	}
+	const session = deps.ownerSession?.(cwd, family) ?? { established: false };
+	return {
+		session,
+		summary: `${label} ${session.established ? "connected" : "disconnected"}.`,
+	};
 }
 
 // Turn the deploy-target description into operator-facing remediation lines.
@@ -151,15 +199,20 @@ export function createDoctorCommand(
 				...localHosting.remediation,
 				...remediationFor(target),
 			];
-			const ci = deps.ownerSession?.(cwd, "ci")?.established ?? false;
-			const ownerStoreSession = deps.ownerSession?.(cwd, "cd") ?? {
-				established: false,
-			};
-			const cd = ownerStoreSession.established;
+			const ci = ownerStoreReport(deps, cwd, "ci");
+			const cd = ownerStoreReport(deps, cwd, "cd");
 			const summary = deps.ownerSession
-				? `${hostingSummary} ${ownerStoreSummary("CI", ci)} ${ownerStoreSummary("CD", cd)}`
+				? `${hostingSummary} ${ci.summary} ${cd.summary}`
 				: hostingSummary;
-			if (deps.ownerSession && !ci && !cd)
+			if (ci.guidance) remediation.push(ci.guidance);
+			if (cd.guidance) remediation.push(cd.guidance);
+			if (
+				deps.ownerSession &&
+				!ci.session.established &&
+				!cd.session.established &&
+				!ci.recovery &&
+				!cd.recovery
+			)
 				remediation.push(
 					"Connect the owner's secret store with HoBo MCP's choose_secret_store so verbs can use the credentials it holds.",
 				);
@@ -282,6 +335,7 @@ export function createDoctorCommand(
 						diagnostics: {
 							hosting: localHosting.report.status,
 							toolchain: !!toolchain.remediation.length,
+							storeOperation: !!(ci.recovery || cd.recovery),
 							identity: alchemyAuth.sessionExpired === true,
 							bindings: !!bindingDelivery.remediation.length,
 							messaging: !!messaging.remediation.length,
@@ -328,11 +382,17 @@ export function createDoctorCommand(
 					messaging: messaging.report,
 					toolchain: toolchain.report,
 					alchemyAuth,
-					ownerStoreSession,
+					ownerStoreSession: cd.session,
 					ownerStoreSessions: {
-						ci: { established: ci },
-						cd: { established: cd },
+						ci: { established: ci.session.established },
+						cd: { established: cd.session.established },
 					},
+					...((ci.recovery || cd.recovery) && {
+						ownerStoreRecovery: {
+							...(ci.recovery && { ci: ci.recovery }),
+							...(cd.recovery && { cd: cd.recovery }),
+						},
+					}),
 				},
 			};
 		},

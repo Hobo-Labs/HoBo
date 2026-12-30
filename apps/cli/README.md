@@ -662,9 +662,28 @@ reports the project's CI and CD connections separately under
 `established` boolean. The legacy `ownerStoreSession` still describes CD alone.
 Doctor reports open connections without opening another one. To use the other
 family, call `choose_secret_store` with that family. HoBo tries eligible access
-first. Doctor suggests `choose_secret_store` only when it can check both
-connections and neither is established. When a new sign-in requires private
-input, ordinary MCP forms can confirm choices and approvals. They cannot
+first. With the MCP owner host, doctor checks pending changes before
+checking connections. It suggests `choose_secret_store` only when neither
+connection is open and both checks are clear.
+
+If a check needs attention, `ownerStoreRecovery.ci` or `ownerStoreRecovery.cd`
+gives a status and next action. During recovery, `established: false` means
+access is withheld. Keep the saved sign-in.
+
+| Status | Action | What to do |
+| --- | --- | --- |
+| `write-pending` | `wait-for-store-operation` | Let the current save finish. A shared CI or CD session resumes only after its original checks pass. |
+| `receipt-missing` | `reconcile-store-operation` | Do not repeat the write. Check for the [original receipt or independent delivery](#deliver-when-the-original-receipt-is-unavailable). |
+| `check-unavailable` | `check-store-guard` | Check access to the owner’s private state directory. |
+| `project-unchecked` | `check-owner-project` | Use the same working directory as the owner host’s project. |
+
+The normal guard check can finish local cleanup for a matching completion
+record. It cannot confirm a write without that record. Doctor makes no
+provider request to check a store. An authorized assistant can prioritize
+`check-store-operation` without receiving store names or receipt details.
+
+When a new sign-in requires private input, ordinary MCP forms can confirm
+choices and approvals. They cannot
 collect credentials. Use an existing owner session, HoBo's private device
 handoff or the sealed `capture_secret` MCP App. With URL elicitation and
 MCP Apps available, HoBo can open a provider link before capture. The

@@ -47,6 +47,8 @@ export function codexDoctorHost(
 const catalog = {
 	"protect-profile":
 		"Make profile.json owner-only with hobo doctor --fix, then review credential exposure.",
+	"check-store-operation":
+		"Check the owner store recovery guidance. Keep the saved sign-in and avoid repeating a pending operation.",
 	"check-host": "Review local hosting readiness and the selected runtime.",
 	"check-toolchain": "Review toolchain versions against project pins.",
 	"check-identity": "Review the configured identity session.",
@@ -158,6 +160,7 @@ export async function assistDoctor(input: {
 	diagnostics: {
 		hosting: string;
 		toolchain: boolean;
+		storeOperation?: boolean;
 		identity: boolean;
 		bindings: boolean;
 		messaging: boolean;
@@ -196,6 +199,7 @@ export async function assistDoctor(input: {
 	if (profile && profile.stat.mode & 0o077n) findings.push("protect-profile");
 	if (!["ready", "automatic"].includes(diagnostics.hosting))
 		findings.push("check-host");
+	if (diagnostics.storeOperation) findings.push("check-store-operation");
 	if (diagnostics.toolchain) findings.push("check-toolchain");
 	if (diagnostics.identity) findings.push("check-identity");
 	if (diagnostics.bindings) findings.push("check-bindings");
