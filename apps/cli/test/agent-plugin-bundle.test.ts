@@ -159,6 +159,43 @@ describe("agent plugin bundle", { timeout: 300_000 }, () => {
 				ok: false,
 				code: "HOBO_CI_SECRET_STORE_SESSION_REQUIRED",
 			});
+			child.stdin.write(
+				`${JSON.stringify({
+					jsonrpc: "2.0",
+					id: 4,
+					method: "tools/call",
+					params: {
+						name: "ci",
+						arguments: {
+							cwd: path.join(repository, "apps", "relay"),
+							args: [
+								"deploy",
+								"--ref",
+								"main",
+								"--sha",
+								"1".repeat(40),
+								"--target",
+								"preview",
+								"--provision",
+								"--wait",
+								"--dry-run",
+							],
+						},
+					},
+				})}\n`,
+			);
+			const planned = z
+				.object({
+					type: z.literal("text"),
+					text: z.string(),
+				})
+				.array()
+				.parse((await answerTo(4)).result?.content);
+			expect(JSON.parse(planned[0].text)).toMatchObject({
+				ok: true,
+				status: "dry-run",
+				code: "HOBO_CI_DEPLOY_PLANNED",
+			});
 			child.stdin.end();
 			expect(await closed).toBe(0);
 		} finally {

@@ -113,7 +113,9 @@ async function importYardModule(
 	absolute: string,
 ): Promise<object> {
 	const url = pathToFileURL(absolute).href;
-	if (!/\.m?ts$/u.test(absolute)) return import(url);
+	const typescript = /\.m?ts$/u.test(absolute);
+	const portable = import.meta.url.endsWith("/hobo-mcp.mjs");
+	if (!typescript && !portable) return import(url);
 	const directory = new URL(".", url).href;
 	const platform = pathToFileURL(
 		path.resolve(projectDir, "platform") + path.sep,
@@ -121,8 +123,18 @@ async function importYardModule(
 	const hooks = registerHooks({
 		resolve(specifier, context, next) {
 			if (
-				(!context.parentURL?.startsWith(directory) &&
-					!context.parentURL?.startsWith(platform)) ||
+				!context.parentURL?.startsWith(directory) &&
+				!context.parentURL?.startsWith(platform)
+			)
+				return next(specifier, context);
+			if (
+				portable &&
+				(specifier === "@hobo/yard-vercel" ||
+					specifier === "@hobo-labs/platform-sdk/providers/vercel")
+			)
+				return { url: import.meta.url, shortCircuit: true };
+			if (
+				!typescript ||
 				!specifier.startsWith(".") ||
 				!/\.m?js$/u.test(specifier)
 			)

@@ -21,7 +21,7 @@ import { agentPluginCiActive } from "./check-plugin.ts";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const pluginRoot = path.join(repoRoot, "apps", "agent-plugin");
-const entry = path.join(repoRoot, "apps/cli/src/bin/hobo-mcp.ts");
+const entry = path.join(repoRoot, "apps/cli/src/bin/portable-hobo-mcp.ts");
 const fixturesSource = path.join(repoRoot, "apps/cli/fixtures/deploy");
 const typescriptRoot = path.dirname(
 	createRequire(path.join(repoRoot, "apps/cli/package.json")).resolve(
