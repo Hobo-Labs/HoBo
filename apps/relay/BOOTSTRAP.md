@@ -23,7 +23,21 @@ write. Follow [receipt recovery](../cli/README.md#deliver-when-the-original-rece
 or [independent delivery on a new owner host](../cli/README.md#deliver-through-independent-connections-on-a-new-owner-host).
 Do not sign in again or replay the write to clear the hold.
 
-After the fix is merged to `main`, set the intended revision once and use one `HOBO_HOME` for both commands. The second command is refused unless the first qualified that exact commit in this journal:
+After the fix lands on `main`, use the `ci` tool on the **same MCP server**
+for preview and production. Keep the same absolute relay directory as
+`cwd`. Pass the arguments beginning with `deploy` in `args`, leaving out
+`--cwd apps/relay` when supplying `cwd` separately. For example, the
+preview call uses the following form with the actual commit substituted:
+
+```json
+{"cwd":"/path/to/HoBo/apps/relay","args":["deploy","--ref","main","--sha","<commit>","--target","preview","--provision","--wait"]}
+```
+
+The shell equivalents below show the arguments for each target. A new
+shell does not inherit a live MCP session. Use them directly only in a
+process with its own authorized access. Keep the same revision and
+`HOBO_HOME` for both targets. Production requires a matching preview
+qualification in that journal.
 
 ```sh
 export HOBO_HOME="${HOBO_HOME:-$HOME/.hobo}"

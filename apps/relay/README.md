@@ -466,7 +466,8 @@ In a private owner handoff, call `choose_secret_store` twice with that
 absolute root as `cwd`, once with `family: "cd"` and once with
 `family: "ci"`. Omit `reselect` to reuse eligible access. The
 [`hobo ci deploy` example](BOOTSTRAP.md) uses a different directory,
-`apps/relay`. Run the following Alchemy commands from `apps/relay`:
+`apps/relay`. Alchemy runs in a separate process and needs access to both saved
+sign-ins. Run the following commands from `apps/relay`:
 
 ```sh
 pnpm deploy:alchemy
