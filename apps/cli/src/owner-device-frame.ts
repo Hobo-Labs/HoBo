@@ -198,10 +198,11 @@ function showRecovery(params,allowCheck=false){
   hint.textContent='Keep this tab open. Return here to check your progress.';
   panel.append(hint)
  }
- if(params.ownerApp===true&&(action.alternative==='device'||action.alternative==='signed')){
+ const alternatives=new Map([['device','I enabled Device Flow · Get code'],['signed','Use a signing key'],['recheck','Recheck saved access'],['options','Back to access options']]);
+ if(params.ownerApp===true&&alternatives.has(action.alternative)){
   const choice=document.createElement('button'),ticket=id;
   choice.type='button';choice.className='secondary';
-  choice.textContent=action.alternative==='device'?'I enabled Device Flow · Get code':'Use a signing key';
+  choice.textContent=alternatives.get(action.alternative);
   choice.onclick=()=>{
    if(!choice.isConnected||ticket!==id||!key||stopped||submit.disabled||submit.hidden)return;
    submit.disabled=true;submit.hidden=true;back.hidden=true;

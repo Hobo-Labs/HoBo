@@ -15,7 +15,7 @@ type Prompt = {
 	links: { label: string; href: string }[];
 	autocheck?: boolean;
 	code?: string;
-	alternative?: "device" | "signed";
+	alternative?: "device" | "signed" | "recheck" | "options";
 };
 type PromptOptions = { recovery?: Prompt };
 export type AppForm = (

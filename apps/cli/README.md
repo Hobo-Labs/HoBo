@@ -2022,6 +2022,18 @@ returns an existing entry must also match the requested value. In either
 case, a failed final check stops setup and keeps the sign-in available for
 a recheck. An unconfirmed write still requires its original receipt.
 
+If Vercel refuses a saved credential, **Recheck saved access** reads it
+again from the connected store and checks the same project. Use this after
+restoring permissions. It requests no device code and makes no vault change.
+Choose **Start device approval** only to authorize a replacement.
+
+If a team or project lookup fails after approval, **Recheck and save**
+uses the same approval while the dialog remains open. HoBo verifies the
+store entry, write permission, team and project again before saving.
+If the approval no longer works, **Back to access options** sets it aside
+and checks the store again without requesting another code.
+A missing receipt still puts the operation on hold.
+
 If Bitwarden explicitly refuses to save Vercel access, correct the write
 permissions and choose **Recheck and save**. HoBo keeps the current approval
 and checks that the entry is unchanged, the store allows the write and
