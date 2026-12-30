@@ -47,8 +47,12 @@ of model context. Never forward a token between clients.
 ## Private store workflow
 
 When a step needs an owner store, reuse the owner's selection through
-HoBo's private hand-off. Do not pick a provider because a token is present
-or create another store because this host cannot open the selected one.
+HoBo's private hand-off. For the CI relay, call `choose_secret_store` with
+`family` set to `"ci"` and `cwd` set to the existing `apps/relay` project
+root. For CD, use `"cd"` and the CD project root. Omit `reselect` and
+verify each family separately even when HoBo can reuse the same sign-in.
+Do not pick a provider because a token is present or create another
+store because this host cannot open the selected one.
 
 Store coordinates, project and vault identifiers, connection references, and
 secrets are private to the owner. Never request them in conversation, echo them
@@ -72,8 +76,8 @@ is supported. Treat
 status, tool errors, and a missing tool as stop conditions — report the missing
 secure hand-off and do not collect store identifiers in chat. After the owner
 ceremony, verify the selection itself before any lifecycle or capture step:
-proceed only when a privacy-verified HoBo result for the same `cwd` explicitly
-confirms that the owner's selected store is active in the temporary owner
+proceed only when a privacy-verified HoBo result for the same `cwd` and
+`family` confirms that the selected store is active in the temporary owner
 session. An absent, ambiguous, stale, unknown, or otherwise unverifiable
 selection is a stop condition. Never infer a selection from a completed form,
 a successful tool call, an available token, or later lifecycle output. For
@@ -211,7 +215,7 @@ Verify the private owner channel as described above; a displayed form alone does
    in the temporary owner session and excludes store coordinates from every
    agent-visible response. HoBo's implementation saves the owner's answer in
    their own HoBo settings, establishes the owner store session, and returns
-   only a status and the store's name. On `secure-form-unavailable`, or if
+   only the connection status. On `secure-form-unavailable`, or if
    that privacy cannot be established, report the missing secure hand-off and
    do not collect the choice's fields. A supported
    host shows the owner a picker of **Infisical**,
