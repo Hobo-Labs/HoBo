@@ -16,8 +16,8 @@ import { z } from "zod";
 
 import {
 	bundleHoboMcp,
+	compilerPackages,
 	isInstalledDependency,
-	typescriptPackages,
 } from "./build-plugin.mts";
 
 const DesktopManifest = z.looseObject({ name: z.string() });
@@ -101,8 +101,8 @@ function filesUnder(root: string, prefix: string): ZipEntry[] {
 		}));
 }
 
-export function typescriptEntries(
-	packages: typeof typescriptPackages = typescriptPackages,
+export function compilerEntries(
+	packages: typeof compilerPackages = compilerPackages,
 ): ZipEntry[] {
 	return packages.flatMap(({ name, root }) =>
 		filesUnder(root, path.posix.join("node_modules", name)),
@@ -121,7 +121,7 @@ export async function buildDesktopExtensions(
 		const shared = [
 			{ name: "bin/hobo-mcp.mjs", data: readFileSync(bundle) },
 			...filesUnder(fixturesSource, "fixtures/deploy"),
-			...typescriptEntries(),
+			...compilerEntries(),
 		];
 		mkdirSync(outdir, { recursive: true });
 		const manifests = path.join(extensionRoot, "manifests");
