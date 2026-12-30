@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { createComposedHoboCli } from "../src/cli.js";
 import type { DoctorHost } from "../src/doctor-assistance.js";
+import { createDoctorCommand } from "../src/doctor-command.js";
 import { profilePath, upsertLoginProfile } from "../src/hobo-profile.js";
 
 function fixture() {
@@ -118,6 +119,33 @@ it("keeps ordinary diagnostics local and limits the assistant to finding IDs", a
 		/private-|raw-secret|handle|owner:|user:owner/,
 	);
 	expect(f.mode()).toBe(0o644);
+});
+it("offers the assistant only the finding ID when a store receipt is missing", async () => {
+	const f = fixture();
+	f.state.text = "check-store-operation";
+	const result = await createDoctorCommand({
+		env: {},
+		doctorHost: f.host,
+		ownerSession: () => ({ established: false }),
+		ownerStoreCheck: (_, family) =>
+			family === "ci" ? "receipt-missing" : undefined,
+	}).run({
+		context: { cwd: f.home },
+		flags: { home: f.home, assist: true },
+		args: [],
+		verb: "doctor",
+		emitProgress: () => undefined,
+	});
+	expect(result.data).toMatchObject({
+		assistance: { priority: "check-store-operation" },
+		ownerStoreRecovery: { ci: { status: "receipt-missing" } },
+	});
+	expect(f.run).toHaveBeenCalledTimes(1);
+	const prompt = f.run.mock.calls[0]?.[0].prompt;
+	expect(prompt).toContain("check-store-operation");
+	expect(prompt).not.toMatch(
+		/receipt-missing|reconcile-store-operation|private-|raw-secret|Bitwarden/,
+	);
 });
 it("repairs and verifies only approved permissions, preserving content and skipping inference", async () => {
 	const f = fixture(),

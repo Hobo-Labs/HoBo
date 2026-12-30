@@ -26,6 +26,7 @@ import {
 	OWNER_HANDOFF_SPECS,
 } from "../src/mcp-owner-channel.js";
 import { composeHoboMcp } from "../src/mcp-serve.js";
+import { localOperatorAuth } from "../src/mcp-stdio.js";
 import { STORE_CHOICE_TICKET_NOTIFICATION } from "../src/mcp-store-choice.js";
 import { withRelaySession } from "../src/owner-store-session.js";
 import { ownerWriteGuard } from "../src/owner-write-guard.js";
@@ -33,6 +34,14 @@ import { typescriptLoaderFile } from "../src/typescript-loader-file.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 
 const test = supportsOwnerGuard() ? it : it.skip;
+function diagnose(host: ReturnType<typeof composeHoboMcp>, cwd: string) {
+	return host.server.callTool(
+		"doctor",
+		{ cwd },
+		localOperatorAuth({ HOBO_MCP_TOOLS: "doctor" }),
+	);
+}
+
 let guardState: string;
 beforeEach(async () => {
 	guardState = await mkdtemp(join(tmpdir(), "hobo-owner-guard-state-"));
@@ -1012,6 +1021,17 @@ describe("MCP owner store session", () => {
 			});
 			const writerResult = expect(writer).rejects.toThrow(/session changed/u);
 			await entered;
+			const doctor = await diagnose(mcp, home);
+			expect(doctor.output).toMatchObject({
+				data: {
+					ownerStoreRecovery: {
+						cd: { status: "write-pending", action: "wait-for-store-operation" },
+					},
+				},
+			});
+			expect(JSON.stringify(doctor.output)).not.toMatch(
+				/receipt-missing|choose_secret_store/,
+			);
 			let dispatched = false;
 			const waiter = second.runStoreWrite(async () => {
 				dispatched = true;
@@ -1078,11 +1098,14 @@ describe("MCP owner store session", () => {
 			});
 			if (!selected.opened) throw new Error("Store did not open.");
 			await expect(
-				selected.opened.port.put("SYNTHETIC_SETTING", "fixture"),
+				selected.opened.port.put(
+					"SYNTHETIC_SETTING",
+					"synthetic-write-payload",
+				),
 			).rejects.toThrow("connection lost");
 			expect(await memory.access("SYNTHETIC_SETTING")).toMatchObject({
 				status: "ok",
-				material: "fixture",
+				material: "synthetic-write-payload",
 			});
 			expect(() => settings.onOwnerChoice?.()).toThrow(/uncertain outcome/u);
 			const restarted = composeHoboMcp({
@@ -1093,6 +1116,27 @@ describe("MCP owner store session", () => {
 			try {
 				const prompt = vi.fn(async () => undefined);
 				for (const host of [mcp, restarted]) {
+					const doctor = await diagnose(host, home);
+					expect(doctor.ok).toBe(true);
+					expect(doctor.output).toMatchObject({
+						data: {
+							ownerStoreRecovery: {
+								cd: {
+									status: "receipt-missing",
+									action: "reconcile-store-operation",
+								},
+							},
+						},
+						message: expect.stringContaining(
+							"CD owner store has an unconfirmed change",
+						),
+						remediation: expect.arrayContaining([
+							expect.stringContaining("Do not repeat the save"),
+						]),
+					});
+					expect(JSON.stringify(doctor.output)).not.toMatch(
+						/choose_secret_store|synthetic-sign-in|synthetic-write-payload|SYNTHETIC_SETTING|synthetic-project/,
+					);
 					const result = await host.session.storeChoice?.callTool(
 						"choose_secret_store",
 						{ cwd: home, family: "cd" },
@@ -1108,10 +1152,17 @@ describe("MCP owner store session", () => {
 						},
 					});
 					expect(JSON.stringify(result)).not.toMatch(
-						/synthetic-sign-in|fixture|SYNTHETIC_SETTING|synthetic-project/,
+						/synthetic-sign-in|synthetic-write-payload|SYNTHETIC_SETTING|synthetic-project/,
 					);
 				}
 				expect(prompt).not.toHaveBeenCalled();
+				const otherProject = await diagnose(restarted, guardState);
+				expect(otherProject.output).toMatchObject({
+					data: { ownerStoreRecovery: { cd: { status: "project-unchecked" } } },
+				});
+				expect(JSON.stringify(otherProject.output)).not.toMatch(
+					/receipt-missing|choose_secret_store/,
+				);
 				const afterRestart = restarted.owner.storeSettingsFor?.("cd", home);
 				if (!afterRestart) throw new Error("No restarted owner session.");
 				await expect(afterRestart.read()).rejects.toThrow(/uncertain outcome/u);
@@ -1813,6 +1864,40 @@ describe("owner access across delivery families", () => {
 							BWS_SERVER: "us",
 						});
 					}
+					if (policy === "reuse") {
+						const sourceSettings = mcp.owner.storeSettingsFor?.(
+							source,
+							project,
+						);
+						if (!sourceSettings?.runStoreWrite) throw Error("Missing writer");
+						const started = Promise.withResolvers<void>();
+						const hold = Promise.withResolvers<void>();
+						const writer = sourceSettings.runStoreWrite(async () => {
+							started.resolve();
+							await hold.promise;
+						});
+						await started.promise;
+						try {
+							const report = await diagnose(mcp, project);
+							expect(report.output).toMatchObject({
+								data: {
+									ownerStoreRecovery: {
+										ci: { status: "write-pending" },
+										cd: { status: "write-pending" },
+									},
+								},
+							});
+							expect(mcp.sessions.status(project, target).established).toBe(
+								false,
+							);
+						} finally {
+							hold.resolve();
+							await writer;
+						}
+						expect(mcp.sessions.status(project, target).established).toBe(true);
+						expect(opened).toEqual([source, target]);
+						expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(true);
+					}
 					const sourceVault = mcp.owner.vaultFor?.(source, project);
 					expect(sourceVault?.has("BWS_ACCESS_TOKEN")).toBe(true);
 					if (policy === "split") {
@@ -1839,6 +1924,13 @@ describe("owner access across delivery families", () => {
 						);
 						vi.stubEnv("XDG_STATE_HOME", broken);
 						try {
+							const diagnosis = await diagnose(mcp, project);
+							expect(diagnosis.output).toMatchObject({
+								data: {
+									ownerStoreRecovery: { cd: { status: "check-unavailable" } },
+								},
+							});
+							expect(scoped?.has("BWS_ACCESS_TOKEN")).toBe(true);
 							expect(() => mcp.sessions.invalidate?.(project, source)).toThrow(
 								/cache is unavailable/u,
 							);

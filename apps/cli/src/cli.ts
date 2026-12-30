@@ -119,6 +119,7 @@ export interface ComposedHoboCliOptions {
 	>;
 	readonly relaySessions?: RelayOwnerSessions;
 	readonly doctorHost?: import("./doctor-assistance.js").DoctorHost;
+	readonly ownerStoreCheck?: import("./doctor-command.js").DoctorCommandDeps["ownerStoreCheck"];
 	readonly ciAgentHost?: import("./ci-serve.js").CiAgentHost;
 	readonly trialResourceRemovers?: import("./trial-sweep.js").TrialSweepInput["removers"];
 	readonly hostOwnsTrialStore?: boolean;
@@ -788,6 +789,9 @@ export function createComposedHoboCli(
 					...(options.doctorHost && { doctorHost: options.doctorHost }),
 					...(options.ownerSession && {
 						ownerSession: options.ownerSession.status,
+						...(options.ownerStoreCheck && {
+							ownerStoreCheck: options.ownerStoreCheck,
+						}),
 					}),
 				});
 			}),
