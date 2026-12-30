@@ -1,3 +1,4 @@
+import { StoreOperationUncertainError } from "@hobo/ci-cli";
 import { expect, it, vi } from "vitest";
 import {
 	type ProviderOffer,
@@ -8,6 +9,9 @@ import {
 	type RecoveryProviders,
 	receiptDelivery,
 } from "../src/owner-receipt-fallback.js";
+import { ownerTarget } from "./fixtures/owner-app.js";
+import { readyRelay } from "./fixtures/owner-mcp.js";
+import { relaySettings } from "./fixtures/owner-relay-settings.js";
 
 const revision = "a".repeat(40);
 const yard = { project: "hobo-ci", repository: "Hobo-Labs/HoBo" };
@@ -20,7 +24,7 @@ const binding = {
 	vercelProjectName: yard.project,
 	environment: "production",
 } as const;
-function fixture(mode: string) {
+function fixture(mode: string, monitor = false) {
 	const controller = new AbortController();
 	const write = vi.fn(async () => {
 		throw Error("unexpected write");
@@ -89,14 +93,48 @@ function fixture(mode: string) {
 		});
 	}
 	let isolationChecks = 0;
-	const host: RecoveryProviders = {
+	const settings = relaySettings(ownerTarget.origin);
+	const values = new Map(Object.entries(settings));
+	let isolated = true;
+	const read = vi.fn(async (key: string) => {
+		if (key === "HOBO_CI_ACCOUNT_TOKEN") {
+			if (mode === "monitor disconnected") current = Symbol();
+			if (mode === "monitor overlap") isolated = false;
+			if (mode === "monitor rebound") endpoint = "https://other.example.com";
+			if (mode === "monitor cancelled") controller.abort();
+		}
+		return values.get(key);
+	});
+	const fetch = vi.fn(readyRelay);
+	if (mode === "monitor retry")
+		fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+	const report = vi.fn();
+	const prompts: unknown[] = [];
+	const monitoring: RecoveryProviders["monitoring"] = {
+		accountId: settings.HOBO_CI_BOOTSTRAP_ACCOUNT_ID,
+		installationId: mode === "monitor foreign" ? 91 : 10,
+		sessions: {
+			entries: () => ({
+				...store,
+				async read() {
+					if (mode === "monitor receipt")
+						throw new StoreOperationUncertainError();
+					return store.read();
+				},
+			}),
+			relaySetup: () => ({ read, deposit: write }),
+		},
+	};
+	const base: RecoveryProviders = {
 		isIsolated: async (_target, id) =>
+			isolated &&
 			id === sid &&
 			mode !== "overlap" &&
 			(mode !== "lost-isolation" || ++isolationChecks < 3),
 		projectDir: process.cwd(),
 		discover: vi.fn(async () => offers),
 	};
+	const host = monitor ? { ...base, monitoring } : base;
 	const answers = [...Array(2)].flatMap(() => [
 		"store",
 		"allow",
@@ -112,6 +150,9 @@ function fixture(mode: string) {
 			{ providers: host, binding },
 			revision,
 			async (_method, params) => {
+				prompts.push(params);
+				if ("recovery" in params && !("paused" in params))
+					return { action: mode === "monitor retry" ? "accept" : "cancel" };
 				if ("paused" in params) {
 					pauses.push(params);
 					return { action: "cancel" };
@@ -129,7 +170,7 @@ function fixture(mode: string) {
 				};
 			},
 			controller.signal,
-			vi.fn(),
+			report,
 			async () => {},
 			async (target) => {
 				if (mode === "unverified")
@@ -187,8 +228,15 @@ function fixture(mode: string) {
 					},
 				};
 			},
+			undefined,
+			{ target: async () => ({ origin: ownerTarget.origin, ...yard }), fetch },
 		);
 	return {
+		read,
+		fetch,
+		report,
+		prompts,
+		settings,
 		host,
 		run,
 		write,
@@ -198,10 +246,72 @@ function fixture(mode: string) {
 	};
 }
 it("keeps the original write on hold and uses only independently approved providers for both targets", async () => {
-	const { run, sent, write, stillLive } = fixture("verified");
+	const { run, sent, write, stillLive, fetch, report } = fixture("verified");
 	expect(await run()).toHaveLength(2);
 	expect(sent).toEqual(["preview", "production"]);
 	expect(await stillLive()).toBe(false);
+	expect(fetch).not.toHaveBeenCalled();
+	expect(report).not.toHaveBeenCalledWith(
+		"completed",
+		"HOBO_CI_MCP_READY_STATELESS",
+	);
+	expect(write).not.toHaveBeenCalled();
+});
+it("rechecks authenticated MCP after independent promotion without repeating either deployment", async () => {
+	const {
+		run,
+		sent,
+		write,
+		read,
+		fetch,
+		report,
+		prompts,
+		settings,
+		stillLive,
+	} = fixture("monitor retry", true);
+	expect(await run()).toHaveLength(2);
+	expect(sent).toEqual(["preview", "production"]);
+	expect(await stillLive()).toBe(false);
+	expect(report).toHaveBeenCalledWith("paused", "HOBO_OWNER_MCP_UNVERIFIED");
+	expect(report).toHaveBeenLastCalledWith(
+		"completed",
+		"HOBO_CI_MCP_READY_STATELESS",
+	);
+	expect(
+		fetch.mock.calls.filter(([url]) => String(url).endsWith("/healthz")),
+	).toHaveLength(3);
+	expect(read.mock.calls.map(([key]) => key)).toEqual([
+		"HOBO_CI_PUBLIC_URL",
+		"HOBO_CI_BOOTSTRAP_ACCOUNT_ID",
+		"HOBO_CI_CONTROL_TOKENS_JSON",
+		"HOBO_CI_ACCOUNT_TOKEN",
+	]);
+	expect(JSON.stringify(prompts[0])).toContain("read-only MCP");
+	expect(JSON.stringify([prompts, report.mock.calls])).not.toContain(
+		settings.HOBO_CI_ACCOUNT_TOKEN,
+	);
+	expect(write).not.toHaveBeenCalled();
+});
+it.each([
+	["other-build", "HOBO_OWNER_DELIVERY_UNCERTAIN"],
+	["monitor disconnected", "HOBO_OWNER_SESSION_CHANGED"],
+	["monitor overlap", "HOBO_OWNER_SESSION_CHANGED"],
+	["monitor rebound", "HOBO_OWNER_SESSION_CHANGED"],
+	["monitor foreign", "HOBO_OWNER_MCP_UNVERIFIED"],
+	["monitor receipt", "HOBO_OWNER_STORE_RECEIPT_MISSING"],
+	["monitor cancelled", "HOBO_OWNER_CANCELLED"],
+])("withholds independent MCP verification for %s", async (mode, code) => {
+	const { run, sent, write, fetch, read, report } = fixture(mode, true);
+	await expect(run()).rejects.toMatchObject({ code });
+	expect(sent).toEqual(["preview", "production"]);
+	if (mode === "other-build") expect(read).not.toHaveBeenCalled();
+	expect(
+		fetch.mock.calls.every(([url]) => String(url).endsWith("/healthz")),
+	).toBe(true);
+	expect(report).not.toHaveBeenCalledWith(
+		"completed",
+		"HOBO_CI_MCP_READY_STATELESS",
+	);
 	expect(write).not.toHaveBeenCalled();
 });
 it.each([

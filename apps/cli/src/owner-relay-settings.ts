@@ -367,7 +367,7 @@ export async function recoverRelaySettings(
 }
 
 export async function relayReadCredential(input: {
-	setup: RelaySetupStore;
+	setup: Pick<RelaySetupStore, "read">;
 	origin: string;
 	accountId: string;
 	installationId: number;

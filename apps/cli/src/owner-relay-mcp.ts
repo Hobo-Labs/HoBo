@@ -12,7 +12,7 @@ import { relayReadCredential } from "./owner-relay-settings.js";
 import type { RelaySetupStore } from "./owner-relay-store.js";
 
 type Confirmation = {
-	setup: RelaySetupStore;
+	setup: Pick<RelaySetupStore, "read">;
 	origin: string;
 	revision: string;
 	accountId: string;

@@ -1974,6 +1974,21 @@ A refused preflight offers correction. An uncertain deployment requires
 reconciliation and is never automatically replayed. Without the independent
 host, the original receipt error remains in effect.
 
+To verify authenticated MCP after recovery, the trusted host can include
+`monitoring` on `RecoveryProviders`. Supply the independent Bitwarden
+reader’s `sessions`, the approved relay `accountId` and the verified GitHub
+`installationId`. Keep that registration stable throughout the review.
+HoBo includes the production origin and read-only check in the approval.
+The reader must match the approved store session, binding, project and
+repository. Its relay account must have only `policy:read` for monitoring.
+Keep the account token in the owner store and out of the runtime projection.
+
+After both targets promote the same build, HoBo checks the serving commit,
+MCP status, events and cursor resume. **Recheck MCP** repeats verification
+without dispatching another deployment. A different reader or lost isolation
+ends the check. An unregistered monitor leaves authenticated access explicitly
+unverified. Neither path resolves the old receipt or enrolls a fresh host.
+
 ### Deliver through independent connections on a new owner host
 
 On a new Vercel host, pass the independent `RecoveryProviders` registry
