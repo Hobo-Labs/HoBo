@@ -339,6 +339,55 @@ try {
 		'IF production\' = "sameBuild"',
 		'IF production\' # "failed"',
 	);
+	fallback.mutate(
+		"IgnoreMonitorConsent",
+		"OwnerApproval",
+		'monitor\' # "unapproved"',
+		"TRUE",
+	);
+	fallback.mutate(
+		"ReadWithoutRegistration",
+		"MonitorAdmission",
+		'IF monitor = "readOnly"',
+		"IF TRUE",
+	);
+	fallback.mutate(
+		"ReadAfterSessionChange",
+		"MonitorAdmission",
+		'IF change\' # "none"',
+		'IF change\' # "none" /\\ (phase # "beforeRead" \\/ change\' # "session")',
+	);
+	fallback.mutate(
+		"SkipFinalRecheck",
+		"ReadOnlySuccess",
+		'IF change\' # "none"',
+		'IF change\' # "none" /\\ (phase = "beforeRead" \\/ response # "readyStateless")',
+	);
+	for (const outcome of [
+		"wrongScope",
+		"denied",
+		"streaming",
+		"revisionMismatch",
+		"unavailable",
+	])
+		fallback.mutate(
+			"TrustMonitor_" + outcome,
+			"ReadOnlySuccess",
+			'IF response = "readyStateless"',
+			'IF response \\in {"readyStateless", "' + outcome + '"}',
+		);
+	fallback.mutate(
+		"ImplicitRecheck",
+		"ExplicitRecheck",
+		'IF retry\' = "approved"',
+		"IF TRUE",
+	);
+	fallback.mutate(
+		"RedeployOnRecheck",
+		"NoReplay",
+		'IF retry\' = "approved" THEN "beforeRead"',
+		'IF retry\' = "approved" THEN "check"',
+	);
 	for (const invariant of [
 		"NoIndependentRelease",
 		"NoFreshHostRelease",
@@ -347,6 +396,10 @@ try {
 		"NoPartialRefusal",
 		"NoLateCancellation",
 		"NoLostPreview",
+		"NoUnverifiedDelivery",
+		"NoMonitorRetry",
+		"NoRecoverableCheckout",
+		"NoLateIsolationLoss",
 	])
 		fallback.witness(invariant);
 
