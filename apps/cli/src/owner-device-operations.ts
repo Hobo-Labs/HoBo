@@ -54,6 +54,7 @@ import {
 	type RecoveryReader,
 	receiptDelivery,
 } from "./owner-receipt-fallback.js";
+import { qualifyOwnerRelay } from "./owner-relay-mcp.js";
 import {
 	ownerRelayTarget,
 	recoverRelaySettings,
@@ -360,7 +361,10 @@ export async function runPairedOperations(
 	report: (status: Status, code?: string) => void,
 	check: () => Promise<void>,
 	storePolicy?: DeviceStorePolicy,
-	checks: AppChecks & { target: typeof ownerRelayTarget } = relayChecks,
+	checks: AppChecks & {
+		target: typeof ownerRelayTarget;
+		fetch?: typeof fetch;
+	} = relayChecks,
 ) {
 	if (!/^[0-9a-f]{40}$/.test(revision))
 		throw new OwnerDeviceFailure("HOBO_OWNER_REVISION_INVALID");
@@ -379,7 +383,7 @@ export async function runPairedOperations(
 		type: "boolean",
 		title: "Deploy preview and then production if preview qualifies",
 		description:
-			"If Bitwarden is missing GitHub App or relay credentials, HoBo will ask privately and request approval before saving them.",
+			"HoBo asks before saving missing credentials in Bitwarden. After promotion it uses the relay account to verify MCP status and event reads.",
 	};
 	const rememberStore = {
 		type: "boolean",
@@ -480,12 +484,19 @@ export async function runPairedOperations(
 	}
 	checkOwnerSignal(signal);
 	report("connected");
+	let connected = () =>
+		server.sessions.status(scope.cwd, scope.family).established;
+	let confirm: (() => Promise<void>) | undefined;
 	if (server.sessions.status(scope.cwd, scope.family).store === "Bitwarden") {
 		let rotation = isJsonString(consent.content.rotateGithub)
 			? consent.content.rotateGithub
 			: undefined;
 		const setup = server.sessions.relaySetup?.(scope.cwd);
-		if (!setup) throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+		const session = server.sessions.entries(scope.cwd, scope.family).sessionId;
+		const selected = session?.();
+		if (!setup || !selected || !session)
+			throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+		connected = () => session() === selected;
 		for (;;) {
 			let verifyingVercel = false;
 			checkOwnerSignal(signal);
@@ -512,7 +523,7 @@ export async function runPairedOperations(
 					rotation,
 				);
 				rotation = undefined;
-				await recoverRelaySettings(
+				const accountId = await recoverRelaySettings(
 					setup,
 					request,
 					signal,
@@ -524,6 +535,22 @@ export async function runPairedOperations(
 					if ((await setup.read(name, signal)) !== value)
 						throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 				}
+				confirm = () =>
+					qualifyOwnerRelay(
+						{
+							setup,
+							origin: target.origin,
+							accountId,
+							installationId: verified.installationId,
+							current: connected,
+							check,
+							revision,
+							signal,
+							fetch: checks.fetch ?? globalThis.fetch,
+						},
+						request,
+						report,
+					);
 				break;
 			} catch (error) {
 				checkOwnerSignal(signal);
@@ -553,14 +580,21 @@ export async function runPairedOperations(
 			}
 		}
 	}
-	return deliverPaired(
+	const outcomes = await deliverPaired(
 		request,
 		signal,
 		report,
 		check,
-		() => server.sessions.status(scope.cwd, scope.family).established,
+		connected,
 		relaySender(server, scope, auth, signal, revision),
 	);
+	try {
+		await confirm?.();
+	} catch (error) {
+		report("refused", "HOBO_OWNER_MCP_UNVERIFIED");
+		throw error;
+	}
+	return outcomes;
 }
 
 function relaySender(
@@ -805,7 +839,10 @@ async function runDevice(
 					ephemeralOwner: true,
 				});
 			try {
+				let confirmed = false;
 				const report: Report = (status, code) => {
+					if (status === "completed" && code === "HOBO_CI_MCP_READY_STATELESS")
+						confirmed = true;
 					progress(`HoBo · ${status}${code ? ` · ${code}` : ""}`);
 					options.report?.(status, code);
 				};
@@ -850,10 +887,12 @@ async function runDevice(
 					mode: "form",
 					finished: true,
 					message: fresh
-						? "Preview and production qualified through independent connections. This host remains unenrolled."
+						? "Preview and production passed their deployment checks through independent connections. This host remains unenrolled. Authenticated MCP access is unverified."
 						: fallback
-							? "Preview and production qualified through independent connections. The original store change remains on hold."
-							: "Preview and production qualified. Your store remains connected until you end the session or it expires.",
+							? "Preview and production passed their deployment checks through independent connections. The original store change remains on hold. Authenticated MCP access is unverified."
+							: confirmed
+								? "Production is live. HoBo verified MCP status, event access and cursor resume. Your store remains connected until the session ends."
+								: "Preview and production passed their deployment checks. Authenticated MCP access is unverified. Your store remains connected until the session ends.",
 					requestedSchema: { type: "object", properties: {} },
 				});
 				return outcomes;

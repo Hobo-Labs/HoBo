@@ -3704,6 +3704,20 @@ delivery journal. HoBo does not automatically retry that deployment.
 
 ### Reuse Bitwarden for Vercel relay delivery
 
+After the paired Bitwarden workflow promotes the preview build, HoBo verifies
+the production commit, initializes MCP, checks the GitHub Actions engine,
+reads one event page and resumes from its cursor. It checks the commit again
+before reporting success. The saved relay account token must have only
+`policy:read` for the verified account and include the approved installation.
+HoBo keeps the token on the owner side and sends it only to the production
+relay. Preview never receives it.
+
+If the deployment succeeds but access cannot be confirmed, **Recheck MCP**
+repeats only these reads. The same store session must still be active. Correct
+the reported configuration or restore the checkout before retrying. Ending
+the check leaves the promotion in place and MCP access unverified. Independent
+delivery has no access to the held account and requires separate MCP verification.
+
 On Linux, install the [persistent owner service](platform/owner-host/README.md) to keep the private MCP session and reader together across terminal disconnects. The service restores compatible saved access without prompting and checks the completed production receipt before serving configuration.
 
 A trusted, continuously running owner host can use one CI session for

@@ -38,6 +38,8 @@ const failureMessages = {
 	HOBO_OWNER_POLICY_INVALID: "Invalid device store policy.",
 	HOBO_OWNER_SIGN_IN: "Owner sign-in required.",
 	HOBO_OWNER_SESSION_CLOSED: "Owner session closed.",
+	HOBO_OWNER_MCP_UNVERIFIED:
+		"Production was promoted. Authenticated MCP access is unverified.",
 	HOBO_OWNER_DELIVERY_STOPPED: "Owner operation failed.",
 	HOBO_OWNER_DELIVERY_UNCERTAIN:
 		"Owner operation failed. Check the delivery journal before retrying.",

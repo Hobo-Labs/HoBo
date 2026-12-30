@@ -48,7 +48,7 @@ const prompts = new Map([
 		{
 			title: "Relay account token",
 			description:
-				"Use the HoBo account token authorized to read policy for this installation. Never use a GitHub token.",
+				"Use a HoBo account token with only policy:read for this installation. Never use a GitHub token.",
 			maxLength: 1024,
 		},
 	],
@@ -92,6 +92,7 @@ export async function ownerRelayTarget(cwd: string) {
 async function principal(
 	values: ReadonlyMap<string, string>,
 	installationId: number,
+	mode: "setup" | "monitoring" = "setup",
 ) {
 	const text = values.get(controls);
 	const secret = values.get(token);
@@ -100,7 +101,9 @@ async function principal(
 		const result = await createControlAuthenticator(text)(`Bearer ${secret}`);
 		if (
 			result?.installationIds.includes(installationId) &&
-			result.scopes.includes("policy:read")
+			result.scopes.includes("policy:read") &&
+			(mode === "setup" ||
+				result.scopes.every((scope) => scope === "policy:read"))
 		)
 			return result.accountId;
 	} catch {
@@ -358,4 +361,31 @@ export async function recoverRelaySettings(
 		}
 	}
 	checkOwnerSignal(signal);
+	const accountId = values.get(account);
+	if (!accountId) refuse();
+	return accountId;
+}
+
+export async function relayReadCredential(input: {
+	setup: RelaySetupStore;
+	origin: string;
+	accountId: string;
+	installationId: number;
+	signal: AbortSignal;
+}) {
+	const values = new Map<string, string>();
+	for (const name of [originKey, account, controls, token]) {
+		checkOwnerSignal(input.signal);
+		const value = await input.setup.read(name, input.signal);
+		if (!value) return;
+		values.set(name, value);
+	}
+	if (
+		values.get(originKey) !== input.origin ||
+		values.get(account) !== input.accountId ||
+		(await principal(values, input.installationId, "monitoring")) !==
+			input.accountId
+	)
+		return;
+	return values.get(token);
 }
