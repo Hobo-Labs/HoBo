@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { openSqlite } from "@hobo/core/sqlite";
 import { expect, it, onTestFinished } from "vitest";
 import { createEvidenceJournal } from "../src/evidence-journal.js";
-import { maintainEvidenceJournal } from "../src/relay.js";
+import {
+	createEvidenceScheduler,
+	maintainEvidenceJournal,
+} from "../src/relay.js";
 
 const day = 86400000;
 const connection = { installationId: 1, repository: "acme/app_v1" };
@@ -88,10 +91,38 @@ it("exports bounded metadata and reapplies a tombstone before restored data is a
 	]);
 	expect(report.records?.threads).toEqual([{ number: 9, completed: day }]);
 	expect(JSON.stringify(report)).not.toContain("confidential-thread");
+	const lateDelivery = Buffer.from(
+		JSON.stringify({
+			installation: { id: connection.installationId },
+			repository: { full_name: connection.repository },
+			sender: { id: 2 },
+			pull_request: { number: 9 },
+		}),
+	);
 	for (const file of [path, restored]) {
 		const erase = { ...request, path: file, action: "erase" as const };
 		expect(maintainEvidenceJournal(erase).counts).toEqual(boundary);
 		expect(maintainEvidenceJournal(erase).counts).toEqual(empty);
+		const scheduler = createEvidenceScheduler({
+			journalPath: file,
+			now: () => request.nowMs,
+			read: async () => [],
+			events: { ownActorId: 3, verify: () => true },
+			schedules: {
+				review: {
+					intervalMs: 10000,
+					enabled: (target) => target.installationId === 11,
+					run: async () => {},
+				},
+			},
+		});
+		try {
+			expect(scheduler.receive("pull_request", lateDelivery, "verified")).toBe(
+				false,
+			);
+		} finally {
+			scheduler.close();
+		}
 		expect(maintainEvidenceJournal({ ...request, path: file }).counts).toEqual(
 			empty,
 		);
