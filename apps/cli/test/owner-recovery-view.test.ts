@@ -238,6 +238,40 @@ it("reads a local key without exposing its contents in the document, preserves C
 		win.close();
 	}
 });
+it.each([
+	["recheck", "Recheck saved access", "Start device approval"],
+	["options", "Back to access options", "Recheck and save"],
+])("offers %s only for the owner", (alternative, label, primary) => {
+	const { doc, win, show, submit } = page();
+	try {
+		const action = {
+			alternative,
+			submit: primary,
+			links: [],
+		};
+		const recheck = () =>
+			Array.from(doc.querySelectorAll("button")).find(
+				(b) => b.textContent === label,
+			);
+		show({ recovery: action });
+		expect(recheck()).toBeUndefined();
+		show({ ownerApp: true, recovery: action });
+		expect(submit.textContent).toBe(primary);
+		const answer = vi.fn();
+		doc.addEventListener("result", (e) => {
+			if (e instanceof win.CustomEvent) answer(e.detail);
+		});
+		recheck()?.click();
+		doc.dispatchEvent(new win.Event("inspectAnswer"));
+		expect(answer).toHaveBeenCalledWith({
+			id: 2,
+			action: "accept",
+			content: { ownerAccessMethod: alternative },
+		});
+	} finally {
+		win.close();
+	}
+});
 it("switches methods once without sending partial key input", () => {
 	const { doc, win, show } = page();
 	try {

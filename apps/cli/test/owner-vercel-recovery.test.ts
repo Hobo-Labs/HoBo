@@ -7,6 +7,7 @@ import {
 import { createMemorySecretsPort } from "@hobo/identity-core";
 import { BitwardenError } from "@hobo/secrets-bitwarden";
 import { expect, it, vi } from "vitest";
+import { OwnerDeviceFailure } from "../src/owner-device-failure.js";
 import { createVercelSetupStore } from "../src/owner-relay-store.js";
 import { recoverOwnerVercel } from "../src/owner-vercel-recovery.js";
 
@@ -69,6 +70,135 @@ it("keeps a verified credential without a prompt or write", async () => {
 	expect(request).not.toHaveBeenCalled();
 	expect(api.start).not.toHaveBeenCalled();
 });
+
+it("rechecks refused access from the connected store without another grant or save", async () => {
+	const { port, api, request, run, store } = fixture();
+	await port.put(key, "fixture-current");
+	const save = vi.spyOn(store, "deposit");
+	api.projectAccess.mockResolvedValueOnce(false);
+	request.mockResolvedValueOnce({
+		action: "accept",
+		content: { ownerAccessMethod: "recheck" },
+	});
+	await run();
+	expect(request).toHaveBeenCalledOnce();
+	expect(JSON.stringify(request.mock.calls)).toContain(
+		'"alternative":"recheck"',
+	);
+	expect(api.projectAccess).toHaveBeenCalledTimes(2);
+	expect(api.start).not.toHaveBeenCalled();
+	expect(save).not.toHaveBeenCalled();
+});
+
+it.each(["team", "project"])(
+	"retains the approval across a temporary %s lookup failure",
+	async (phase) => {
+		const { api, request, run, store } = fixture();
+		const save = vi.spyOn(store, "deposit");
+		const writable = vi.spyOn(store, "checkWritable");
+		if (phase === "team")
+			api.team.mockRejectedValueOnce(
+				new VercelDeviceError("HOBO_CD_VERCEL_DEVICE_FAILED", "private-team"),
+			);
+		else
+			api.projectAccess.mockRejectedValueOnce(
+				new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED"),
+			);
+		const accept = { action: "accept", content: {} };
+		request
+			.mockResolvedValueOnce(accept)
+			.mockResolvedValueOnce(accept)
+			.mockImplementationOnce(async () => {
+				expect(save).not.toHaveBeenCalled();
+				expect(api.poll).toHaveBeenCalledOnce();
+				return accept;
+			})
+			.mockResolvedValueOnce(accept)
+			.mockResolvedValue({ action: "cancel", content: {} });
+		await run();
+		expect(api.start).toHaveBeenCalledOnce();
+		expect(api.poll).toHaveBeenCalledOnce();
+		expect(api.team).toHaveBeenCalledTimes(2);
+		expect(writable).toHaveBeenCalledTimes(2);
+		expect(save).toHaveBeenCalledOnce();
+		expect(await store.read(key)).toBe("fixture-current");
+		expect(JSON.stringify(request.mock.calls[2])).toContain(
+			"Check Vercel access",
+		);
+		expect(JSON.stringify(request.mock.calls)).not.toMatch(
+			/private-team|fixture-current|private-code/,
+		);
+	},
+);
+
+it("returns to access options after repeated team failures without replacing the grant", async () => {
+	const { api, request, run, store } = fixture();
+	const save = vi.spyOn(store, "deposit");
+	api.team.mockRejectedValue(
+		new VercelDeviceError("HOBO_CD_VERCEL_DEVICE_FAILED", "private-team"),
+	);
+	const accept = { action: "accept", content: {} };
+	request
+		.mockResolvedValueOnce(accept)
+		.mockResolvedValueOnce(accept)
+		.mockResolvedValueOnce(accept)
+		.mockResolvedValueOnce({
+			action: "accept",
+			content: { ownerAccessMethod: "options" },
+		})
+		.mockResolvedValue({ action: "cancel", content: {} });
+	await expect(run()).rejects.toMatchObject({ code: "HOBO_OWNER_CANCELLED" });
+	expect(JSON.stringify(request.mock.calls[3])).toContain(
+		'"alternative":"options"',
+	);
+	expect(JSON.stringify(request.mock.calls[4])).toContain(
+		"Start device approval",
+	);
+	expect(api.team).toHaveBeenCalledTimes(2);
+	expect(api.start).toHaveBeenCalledOnce();
+	expect(save).not.toHaveBeenCalled();
+});
+
+it.each(["cancel", "changed", "receipt", "denied", "scope"])(
+	"keeps an unverified approval out of Bitwarden on %s",
+	async (mode) => {
+		const { api, request, run, store, port } = fixture();
+		const save = vi.spyOn(store, "deposit");
+		api.projectAccess.mockRejectedValueOnce(
+			new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED"),
+		);
+		const accept = { action: "accept", content: {} };
+		const cancel = { action: "cancel", content: {} };
+		request
+			.mockResolvedValueOnce(accept)
+			.mockResolvedValueOnce(accept)
+			.mockImplementationOnce(async () => {
+				if (mode === "cancel") return cancel;
+				if (mode === "changed") await port.put(key, "fixture-concurrent");
+				if (mode === "receipt")
+					vi.spyOn(store, "read").mockRejectedValueOnce(
+						new OwnerStoreOperationUncertainError(),
+					);
+				if (mode === "denied") api.projectAccess.mockResolvedValueOnce(false);
+				if (mode === "scope")
+					api.projectAccess.mockRejectedValueOnce(
+						new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED"),
+					);
+				return accept;
+			})
+			.mockResolvedValue(cancel);
+		await expect(run()).rejects.toMatchObject({
+			code:
+				mode === "receipt"
+					? "HOBO_OWNER_STORE_RECEIPT_MISSING"
+					: mode === "scope"
+						? "HOBO_OWNER_SCOPE_REFUSED"
+						: "HOBO_OWNER_CANCELLED",
+		});
+		expect(api.start).toHaveBeenCalledOnce();
+		expect(save).not.toHaveBeenCalled();
+	},
+);
 
 it.each([undefined, "", "fixture-stale"])(
 	"saves a verified credential after approval over %s",

@@ -44,8 +44,9 @@ async function projectAccess(token: string, binding: BitwardenBinding) {
 	} catch (error) {
 		if (error instanceof VercelApiError && [401, 403].includes(error.status))
 			return false;
+		throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
 	}
-	throw new OwnerDeviceFailure("HOBO_OWNER_PREFLIGHT_FAILED");
+	throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 }
 
 const provider = {
@@ -55,6 +56,35 @@ const provider = {
 	projectAccess,
 	now: Date.now,
 };
+
+async function verifyApproval(
+	api: typeof provider,
+	token: string,
+	binding: BitwardenBinding,
+	signal: AbortSignal,
+) {
+	try {
+		const team = await api.team(token, binding.vercelTeamId);
+		checkOwnerSignal(signal);
+		if (team !== binding.vercelTeamId) return "refused";
+		return (await api.projectAccess(token, binding)) ? "verified" : "refused";
+	} catch (error) {
+		checkOwnerSignal(signal);
+		if (
+			error instanceof VercelDeviceError &&
+			error.code === "HOBO_CD_VERCEL_TEAM_AMBIGUOUS"
+		)
+			return "refused";
+		if (
+			(error instanceof VercelDeviceError &&
+				error.code === "HOBO_CD_VERCEL_DEVICE_FAILED") ||
+			(error instanceof OwnerDeviceFailure &&
+				error.code === "HOBO_OWNER_PREFLIGHT_FAILED")
+		)
+			return "unverified";
+		throw error;
+	}
+}
 
 export async function recoverOwnerVercel(
 	setup: { binding: BitwardenBinding; store: RelaySetupStore },
@@ -72,6 +102,16 @@ export async function recoverOwnerVercel(
 		throw new OwnerDeviceFailure("HOBO_OWNER_SCOPE_REFUSED");
 	const { store } = setup;
 	const form = ownerAppForm(request, signal);
+	const target = `${binding.vercelTeamSlug} / ${project}`;
+	const prompts = {
+		vercel: `HoBo could not verify access to ${target}. Your Vercel approval is still here. Recheck the team and project before saving it in Bitwarden.`,
+		changed:
+			"The deployment entry changed. HoBo left it untouched. Check the entry in Bitwarden or cancel setup.",
+		unavailable:
+			"HoBo could not confirm Bitwarden and Vercel access. Check the connection before saving again.",
+		refused:
+			"Bitwarden refused the save. Check that HoBo can manage the Vercel entry. Your approval is still here. Recheck access and save again if the entry is unchanged.",
+	};
 	let reason = "Vercel access is missing or was refused.";
 	for (;;) {
 		checkOwnerSignal(signal);
@@ -106,21 +146,23 @@ export async function recoverOwnerVercel(
 			await check();
 			continue;
 		}
-		const target = `${binding.vercelTeamSlug} / ${project}`;
-		await form(
+		const restore = {
+			heading: "Restore Vercel access",
+			submit: "Start device approval",
+			links: [],
+		};
+		const choice = await form(
 			reason +
-				" Approve " +
-				target +
-				" in Vercel. HoBo will check project access before saving the deployment credential in your connected Bitwarden store. This can replace your shared HoBo CD credential.",
+				(previous
+					? " If you restored permissions, recheck saved access without a new code."
+					: "") +
+				` Device approval for ${target} can replace the shared HoBo CD credential in Bitwarden after HoBo verifies project access.`,
 			{},
-			{
-				heading: "Restore Vercel access",
-				submit: "Start device approval",
-				links: [],
-			},
+			previous ? { ...restore, alternative: "recheck" } : restore,
 		);
 		await check();
 		checkOwnerSignal(signal);
+		if (choice.ownerAccessMethod === "recheck") continue;
 		let token: string;
 		try {
 			const grant = await api.start({});
@@ -151,14 +193,6 @@ export async function recoverOwnerVercel(
 				{ signal },
 			));
 			checkOwnerSignal(signal);
-			if (
-				(await api.team(token, binding.vercelTeamId)) !==
-					binding.vercelTeamId ||
-				!(await api.projectAccess(token, binding))
-			) {
-				reason = "The approved account cannot reach this project.";
-				continue;
-			}
 		} catch (error) {
 			checkOwnerSignal(signal);
 			if (!(error instanceof VercelDeviceError)) throw error;
@@ -167,26 +201,45 @@ export async function recoverOwnerVercel(
 					? "The approval code expired."
 					: error.code === "HOBO_CD_VERCEL_DEVICE_DENIED"
 						? "Vercel approval was declined."
-						: "Vercel could not verify team access.";
+						: "Vercel could not complete device approval.";
+			continue;
+		}
+		const approval = await verifyApproval(api, token, binding, signal);
+		checkOwnerSignal(signal);
+		if (approval === "refused") {
+			reason = "The approved account cannot reach this project.";
 			continue;
 		}
 		await check();
 		checkOwnerSignal(signal);
-		let retry: string | undefined;
+		let retry: keyof typeof prompts | undefined =
+			approval === "unverified" ? "vercel" : undefined;
 		let outcome: "saved" | "verify" | "renew" = "verify";
 		for (;;) {
 			if (retry) {
-				await form(
-					retry,
+				const retryChoice = await form(
+					prompts[retry],
 					{},
-					{
-						heading: "Check Bitwarden access",
-						submit: "Recheck and save",
-						links: [],
-					},
+					retry === "vercel"
+						? {
+								heading: "Check Vercel access",
+								alternative: "options",
+								submit: "Recheck and save",
+								links: [],
+							}
+						: {
+								heading: "Check Bitwarden access",
+								submit: "Recheck and save",
+								links: [],
+							},
 				);
 				await check();
 				checkOwnerSignal(signal);
+				if (retryChoice.ownerAccessMethod === "options") {
+					reason = "The unverified approval was set aside.";
+					outcome = "renew";
+					break;
+				}
 				try {
 					const current = await store.read(key, signal);
 					checkOwnerSignal(signal);
@@ -195,18 +248,19 @@ export async function recoverOwnerVercel(
 							? current !== previous
 							: !constantTimeEqual(current, previous)
 					) {
-						retry =
-							"The deployment entry changed. HoBo left it untouched. Check the entry in Bitwarden or cancel setup.";
+						retry = "changed";
 						continue;
 					}
 
 					await store.checkWritable?.(key, signal);
 					checkOwnerSignal(signal);
-					if (
-						(await api.team(token, binding.vercelTeamId)) !==
-							binding.vercelTeamId ||
-						!(await api.projectAccess(token, binding))
-					) {
+					const verified = await verifyApproval(api, token, binding, signal);
+					checkOwnerSignal(signal);
+					if (verified === "unverified") {
+						retry = "vercel";
+						continue;
+					}
+					if (verified === "refused") {
 						reason =
 							"The existing approval no longer grants access to this Vercel project.";
 						outcome = "renew";
@@ -217,8 +271,8 @@ export async function recoverOwnerVercel(
 					preserveStoreReceiptFailure(
 						error instanceof Error ? error : undefined,
 					);
-					retry =
-						"HoBo could not confirm Bitwarden and Vercel access. Check the connection before saving again.";
+					if (error instanceof OwnerDeviceFailure) throw error;
+					retry = "unavailable";
 					continue;
 				}
 				await check();
@@ -241,8 +295,7 @@ export async function recoverOwnerVercel(
 						(!(error instanceof Error) || !bitwardenWriteRefused(error)))
 				)
 					break;
-				retry =
-					"Bitwarden refused the save. Check that HoBo can manage the Vercel entry. Your approval is still here. Recheck access and save again if the entry is unchanged.";
+				retry = "refused";
 			}
 		}
 		checkOwnerSignal(signal);

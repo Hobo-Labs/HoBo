@@ -538,6 +538,26 @@ try {
 	relay.witness("NoRecovery");
 	relay.witness("NoPromptFreeRecovery");
 
+	const vercel = model("VercelAccess");
+	vercel.mutate("TrustRefusal", "StoredReuse", "IF result' = \"valid\"", "IF TRUE");
+	vercel.mutate("ReplaceOnRecheck", "DeviceConsent", "IF choice' = \"replace\"", "IF TRUE");
+	vercel.mutate("ReissueGrant", "SingleGrant", 'THEN "verify" ELSE "stop"', 'THEN "device" ELSE "stop"');
+	vercel.mutate("SaveUnverified", "VerifiedTarget", "IF result' = \"verified\"", "IF TRUE");
+	vercel.mutate("RetryUnasked", "FreshRecheck", "IF directed' /\\", "IF TRUE /\\");
+	for (const failure of ["changedEntry", "lostAuthority", "changedScope"])
+		vercel.mutate(
+			"Ignore" + failure,
+			"FreshRecheck",
+			"guard' = \"current\"",
+			"guard' \\in {\"current\", \"" + failure + "\"}",
+		);
+	vercel.mutate("IgnoreStop", "StopFirst", "/\\ phase' = \"stop\"", "/\\ phase' = phase");
+	vercel.witness("NoStoredRecovery");
+	vercel.witness("NoTeamRetry");
+	vercel.witness("NoProjectRetry");
+	vercel.witness("NoRecoveredGrant");
+	vercel.witness("NoHeldGrant");
+
 	const save = model("VercelSave");
 	save.mutate("SkipOwnership", "OwnershipFirst", "IF writable' THEN", "IF TRUE THEN");
 	save.mutate("SkipTeamCheck", "VerifiedProject", "IF approved' THEN", "IF TRUE THEN");
