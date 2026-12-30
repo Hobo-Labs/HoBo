@@ -129,23 +129,26 @@ export async function receiptDelivery(
 				const session = store.sessionId?.();
 				if (
 					!session ||
-					(monitor && !monitor.matches(plan, session)) ||
 					(pinned &&
 						(pinned.session !== session ||
 							!isDeepStrictEqual(pinned.identity, storeIdentity) ||
 							pinned.repository !== plan.repository))
 				)
 					return;
+				const sameSession = () =>
+					!active.aborted &&
+					store.sessionId?.() === session &&
+					(!monitor || monitor.matches(plan, session));
 				const isolated = async () => {
-					if (active.aborted || store.sessionId?.() !== session) return false;
+					if (!sameSession()) return false;
 					const isolatedSession = await recovery.providers.isIsolated(
 						Object.freeze({ ...plan }),
 						session,
 						active,
 					);
-					if (isolatedSession !== true || active.aborted) return false;
+					if (isolatedSession !== true || !sameSession()) return false;
 					await checkFresh?.();
-					return !active.aborted && store.sessionId?.() === session;
+					return sameSession();
 				};
 				if (!(await isolated())) return;
 				const text = await store.read();
@@ -160,14 +163,11 @@ export async function receiptDelivery(
 				)
 					return;
 				const sameStore = async () =>
-					(await isolated()) &&
-					(await store.read()) === text &&
-					store.sessionId?.() === session &&
-					!active.aborted;
+					(await isolated()) && (await store.read()) === text && sameSession();
 				const current = async () => {
-					if (active.aborted || store.sessionId?.() !== session) return false;
+					if (!sameSession()) return false;
 					await check();
-					return !active.aborted && (await recheck()) && (await sameStore());
+					return sameSession() && (await recheck()) && (await sameStore());
 				};
 				if (!(await current())) return;
 				pinned ??= {
@@ -200,10 +200,7 @@ export async function receiptDelivery(
 					...access,
 					recheck: () => current().catch(() => false),
 					store: {
-						sessionId: () =>
-							!active.aborted && store.sessionId?.() === session
-								? session
-								: undefined,
+						sessionId: () => (sameSession() ? session : undefined),
 						async read() {
 							if (!(await sameStore().catch(() => false)))
 								throw new SecretStoreBindingRefusal(

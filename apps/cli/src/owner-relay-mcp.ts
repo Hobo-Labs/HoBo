@@ -19,6 +19,7 @@ type Confirmation = {
 	installationId: number;
 	current: () => boolean;
 	check: () => Promise<void>;
+	beforeRecheck?: () => Promise<void>;
 	signal: AbortSignal;
 	fetch: typeof fetch;
 };
@@ -128,6 +129,8 @@ export async function qualifyOwnerRelay(
 			report("completed", "HOBO_CI_MCP_READY_STATELESS");
 			return;
 		}
+		await input.beforeRecheck?.();
+		assertCurrent(input);
 		report("paused", "HOBO_OWNER_MCP_UNVERIFIED");
 		const response = await request("elicitation/create", {
 			mode: "form",

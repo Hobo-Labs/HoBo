@@ -103,6 +103,7 @@ export async function recoveryMonitor(
 					accountId,
 					current,
 					signal,
+					beforeRecheck: assertBinding,
 					async check() {
 						await check();
 						await assertBinding();

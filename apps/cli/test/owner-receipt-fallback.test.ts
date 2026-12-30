@@ -106,6 +106,11 @@ function fixture(mode: string, monitor = false) {
 		return values.get(key);
 	});
 	const fetch = vi.fn(readyRelay);
+	if (mode === "monitor response overlap")
+		fetch.mockImplementationOnce(async () => {
+			isolated = false;
+			return new Response(null, { status: 503 });
+		});
 	if (mode === "monitor retry")
 		fetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
 	const report = vi.fn();
@@ -134,7 +139,15 @@ function fixture(mode: string, monitor = false) {
 		projectDir: process.cwd(),
 		discover: vi.fn(async () => offers),
 	};
-	const host = monitor ? { ...base, monitoring } : base;
+	let registration = monitoring;
+	const host = monitor
+		? {
+				...base,
+				get monitoring() {
+					return registration;
+				},
+			}
+		: base;
 	const answers = [...Array(2)].flatMap(() => [
 		"store",
 		"allow",
@@ -203,6 +216,8 @@ function fixture(mode: string, monitor = false) {
 					};
 				accessStillLive = access.recheck;
 				await access.store?.readBitwardenRelay?.();
+				if (mode === "monitor replaced" && target === "production")
+					registration = { ...monitoring };
 				if (mode === "changed") current = Symbol();
 				if (mode === "cancelled") controller.abort();
 				if (!access.recheck || !(await access.recheck()))
@@ -257,6 +272,16 @@ it("keeps the original write on hold and uses only independently approved provid
 	);
 	expect(write).not.toHaveBeenCalled();
 });
+it("stops before dispatch if the reviewed monitor changes before promotion", async () => {
+	const { run, sent, read, fetch, write } = fixture("monitor replaced", true);
+	await expect(run()).rejects.toMatchObject({
+		code: "HOBO_OWNER_DELIVERY_UNCERTAIN",
+	});
+	expect(sent).toEqual(["preview"]);
+	expect(read).not.toHaveBeenCalled();
+	expect(fetch).not.toHaveBeenCalled();
+	expect(write).not.toHaveBeenCalled();
+});
 it("rechecks authenticated MCP after independent promotion without repeating either deployment", async () => {
 	const {
 		run,
@@ -296,6 +321,7 @@ it.each([
 	["other-build", "HOBO_OWNER_DELIVERY_UNCERTAIN"],
 	["monitor disconnected", "HOBO_OWNER_SESSION_CHANGED"],
 	["monitor overlap", "HOBO_OWNER_SESSION_CHANGED"],
+	["monitor response overlap", "HOBO_OWNER_SESSION_CHANGED"],
 	["monitor rebound", "HOBO_OWNER_SESSION_CHANGED"],
 	["monitor foreign", "HOBO_OWNER_MCP_UNVERIFIED"],
 	["monitor receipt", "HOBO_OWNER_STORE_RECEIPT_MISSING"],
