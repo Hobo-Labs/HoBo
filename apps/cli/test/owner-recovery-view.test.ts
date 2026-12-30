@@ -136,6 +136,40 @@ it("keeps one copyable user code separate from trusted destinations", async () =
 		win.close();
 	}
 });
+it("copies only relay settings for this step and never submits them", async () => {
+	const { doc, win, copy, show, submit } = page();
+	const homepage = "https://relay.example.com";
+	const webhook = `${homepage}/ci/github/webhooks`;
+	const appUrls = {
+		homepage,
+		webhook,
+		setup: "https://other.example/setup",
+		callbacks: [`${homepage}/oauth/callback?code=private`],
+	};
+	try {
+		show({ ownerApp: true, recovery: { ...recovery, appUrls } });
+		const buttons = doc.querySelectorAll<HTMLButtonElement>(
+			".hobo-recovery button",
+		);
+		expect(buttons).toHaveLength(2);
+		const button = doc.querySelector<HTMLButtonElement>(
+			'button[aria-label="Copy Webhook URL"]',
+		);
+		expect(button?.type).toBe("button");
+		button?.click();
+		await vi.waitFor(() => expect(copy).toHaveBeenCalledWith(webhook));
+		expect(submit.disabled).toBe(false);
+		expect(
+			doc.querySelectorAll(".hobo-recovery input, .hobo-recovery a"),
+		).toHaveLength(1);
+		show();
+		button?.click();
+		expect(copy).toHaveBeenCalledOnce();
+		expect(doc.body.textContent).not.toContain(webhook);
+	} finally {
+		win.close();
+	}
+});
 it("rechecks once on returning from an explicit external action", () => {
 	const { open, show, leaveAndReturn, submit, win } = page();
 	try {

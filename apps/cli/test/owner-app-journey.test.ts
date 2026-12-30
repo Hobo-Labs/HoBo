@@ -115,6 +115,61 @@ it.each(Array.from({ length: 32 }, (_, index) => index))(
 		expect(j.log).toEqual(["verify"]);
 	},
 );
+it("keeps saved credentials while the owner fixes the registered relay routes", async () => {
+	const j = journey(31);
+	j.checks.verify = vi
+		.fn()
+		.mockResolvedValueOnce({ problem: "configuration" })
+		.mockImplementation(ownerChecks.verify);
+	j.checks.lookup = async () => ({
+		...(await ownerChecks.lookup()),
+		ownerType: "Organization",
+		ownerLogin: "example",
+	});
+	const prompt = vi.fn(j.request);
+	await j.run(undefined, prompt);
+	expect(prompt).toHaveBeenCalledOnce();
+	expect(prompt.mock.calls[0]?.[1].recovery).toMatchObject({
+		autocheck: false,
+		links: [
+			{
+				href: "https://github.com/organizations/example/settings/apps/fixture-app",
+			},
+		],
+		appUrls: {
+			homepage: ownerTarget.origin,
+			webhook: `${ownerTarget.origin}/ci/github/webhooks`,
+			setup: `${ownerTarget.origin}/ci/app-registration/install-callback`,
+			callbacks: [
+				`${ownerTarget.origin}/ci/app-registration/oauth/callback`,
+				`${ownerTarget.origin}/oauth/callback`,
+			],
+		},
+	});
+	expect(j.checks.verify).toHaveBeenCalledTimes(2);
+	expect(j.requested).toEqual([]);
+	expect(j.written).toEqual([]);
+});
+it("keeps a mismatched discovery out of the settings link", async () => {
+	const j = journey(31);
+	j.checks.verify = vi
+		.fn()
+		.mockResolvedValueOnce({ problem: "configuration" })
+		.mockImplementation(ownerChecks.verify);
+	j.checks.lookup = async () => ({
+		...(await ownerChecks.lookup()),
+		appId: "456",
+		ownerType: "Organization",
+		ownerLogin: "other",
+	});
+	const prompt = vi.fn(j.request);
+	await j.run(undefined, prompt);
+	expect(prompt.mock.calls[0]?.[1]).toMatchObject({
+		message: expect.stringContaining("organization’s Developer settings"),
+		recovery: { links: [{ href: "https://github.com/settings/apps" }] },
+	});
+	expect(j.written).toEqual([]);
+});
 it("rechecks hidden and mismatched registrations before offering access", async () => {
 	const j = journey(0);
 	const lookup = vi

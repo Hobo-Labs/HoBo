@@ -30,6 +30,12 @@ input[type=checkbox]{width:1.2rem;height:1.2rem;accent-color:var(--ink);margin:0
 .hobo-recovery small{display:block}
 .hobo-recovery output{letter-spacing:.08em}
 .hobo-recovery .hobo-actions{margin:.25rem 0}
+.hobo-setting{margin-top:.8rem;border-top:1px solid var(--mute);padding-top:.65rem}
+.hobo-setting b{font-size:.95rem}
+.hobo-setting button{width:auto;margin-left:auto;padding:.4rem .75rem;font-size:.9rem;min-height:44px}
+.hobo-setting code{display:block;font-size:.89rem;overflow-wrap:anywhere;user-select:all}
+.hobo-setting [data-copied=true]{color:var(--go)}
+.hobo-setting+small{margin-top:.9rem}
 input[type=file]::file-selector-button{font:inherit;font-weight:650;cursor:pointer;background:var(--cream);border:1px solid var(--ink);border-radius:.25rem;color:inherit;padding:.35rem .55rem}
 button{box-shadow:3px 3px 0 var(--ink);padding:.65rem 1rem;background:var(--ink);color:var(--paper);font-weight:650;cursor:pointer}
 button[type=button]{background:var(--cream);color:var(--ink)}
@@ -151,22 +157,50 @@ function allowedRecoveryLink(href,code){
   ||/^\/organizations\/[a-zA-Z0-9-]{1,39}\/settings\/installations$/u.test(path)
   ||/^\/settings\/connections\/applications\/[a-zA-Z0-9_.-]{1,100}$/u.test(path)&&!['.','..'].includes(path.split('/').pop())
 }
+function copyValue(copy,value,status,kind){
+ copy.type='button';status.setAttribute('role','status');
+ copy.onclick=async()=>{
+  if(!copy.isConnected||!value.isConnected||stopped)return;
+  const text=value.textContent;
+  let copied=false;
+  try{await navigator.clipboard.writeText(text);copied=true}catch{
+   if(!copy.isConnected||!value.isConnected||stopped)return;
+   const selection=window.getSelection();
+   selection?.selectAllChildren(value);
+   if(selection?.toString()===text)try{copied=document.execCommand('copy')}catch{}
+   if(copied)selection?.removeAllRanges()
+  }
+  status.dataset.copied=String(copied);
+  status.textContent=copied?kind+' copied':'Select the '+(kind==='URL'?kind:'code')+' and copy it manually.'
+ }
+}
 function showDeviceCode(panel,code){
  const row=document.createElement('div'),value=document.createElement('output'),copy=document.createElement('button'),status=document.createElement('small');
  row.className='hobo-actions';value.textContent=code;value.setAttribute('aria-label','Device code');
- copy.type='button';copy.textContent='Copy code';status.setAttribute('role','status');
- copy.onclick=async()=>{
-  let copied=false;
-  try{await navigator.clipboard.writeText(code);copied=true}catch{
-   if(!panel.isConnected)return;
-   const selection=window.getSelection();
-   selection?.selectAllChildren(value);
-   try{copied=document.execCommand('copy')}catch{}
-   if(copied)selection?.removeAllRanges()
-  }
-  status.textContent=copied?'Code copied':'Select the code and copy it manually.'
- };
+ copy.textContent='Copy code';copyValue(copy,value,status,'Code');
  row.append(value,copy);panel.append(row,status)
+}
+function showAppUrls(panel,urls){
+ if(typeof urls?.homepage!=='string')return;
+ function parse(href){try{return new URL(href)}catch{return null}}
+ const base=parse(urls.homepage);
+ if(base?.protocol!=='https:'||base.origin!==urls.homepage)return;
+ function setting(label,href){
+  if(typeof href!=='string')return;
+  const url=parse(href);
+  if(url?.origin!==base.origin||url.username||url.password||url.search||url.hash||(url.href!==href&&href!==base.origin))return;
+  const section=document.createElement('div'),row=document.createElement('div'),name=document.createElement('b'),value=document.createElement('code'),copy=document.createElement('button'),status=document.createElement('small');
+  section.className='hobo-setting';row.className='hobo-actions';name.textContent=label;value.textContent=href;
+  copy.textContent='Copy';copy.setAttribute('aria-label','Copy '+label);copyValue(copy,value,status,'URL');
+  row.append(name,copy);section.append(row,value,status);panel.append(section)
+ }
+ setting('Homepage URL',urls.homepage);
+ setting('Webhook URL',urls.webhook);
+ setting('Setup URL',urls.setup);
+ if(Array.isArray(urls.callbacks))urls.callbacks.forEach((url,i)=>setting('Callback URL '+(i+1),url));
+ const note=document.createElement('small');
+ note.textContent='HoBo checks the homepage, webhook, permissions and events. Confirm the setup and callback URLs in GitHub.';
+ panel.append(note)
 }
 function showRecovery(params,allowCheck=false){
  const action=params.recovery;
@@ -198,6 +232,7 @@ function showRecovery(params,allowCheck=false){
   hint.textContent='Keep this tab open. Return here to check your progress.';
   panel.append(hint)
  }
+ if(params.ownerApp===true&&action.appUrls)showAppUrls(panel,action.appUrls);
  const alternatives=new Map([['device','I enabled Device Flow · Get code'],['signed','Use a signing key'],['recheck','Recheck saved access'],['options','Back to access options']]);
  if(params.ownerApp===true&&alternatives.has(action.alternative)){
   const choice=document.createElement('button'),ticket=id;
