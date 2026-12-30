@@ -3411,14 +3411,37 @@ CD read API do:
 The server reads a topology module once. Restart it after you change that
 file. A JSON topology is read again on every scan.
 
-A Camp the journal does not have, or a journal that cannot be opened or does
-not answer in a minute, is reported once on standard error until it works
-again. Meanwhile the tools stay listed and their reads are refused. Each authorization decision of a scan is one line in
-`governance-audit.jsonl` in the HoBo home, readable only by its owner. HoBo
-does not rotate that file.
+A missing Camp or a journal that fails to open or answer within a minute
+produces one warning on standard error until it recovers. The tools stay
+listed and refuse reads in the meantime.
 
-**Roll back.** Restart without `--govern`. Recorded proposals stay in the
-journal.
+**Stop governance observation.** Stop every observer for the Camp and wait
+for each process to exit. For a host started with `--listen`, close its
+standard input to stop it and revoke its bearer. Recorded proposals stay in
+the CD journal. Check them with `hobo cd camp show <yard/camp>`.
+
+Leave the observer stopped unless a separate monitoring profile is approved.
+To restore a previous read-only SRE monitor, use its original project and
+Camp name. For example, if the approved SRE Camp was `prod`, run
+
+```sh
+hobo-mcp --monitor "$PROJECT_DIR" --camp prod
+```
+
+Use an absolute project directory. Removing only `--govern` and its owner
+leaves a value like `--camp deploy/prod`, which the SRE monitor rejects.
+Check that `tools/list` no longer includes any `governance-*` tools.
+
+**Archive scan decisions.** Each scan appends one line per authorization
+decision to `governance-audit.jsonl` in the HoBo home. HoBo does not rotate
+this file. Stop all observers sharing that home and wait for them to exit.
+Record the file's SHA-256 digest and line count. Move it to a unique private
+archive on the same filesystem and keep it owner-only (0600). Check that the
+digest and line count still match. Preserve every line under
+the tenant's audit retention policy. Event IDs and sequence numbers repeat
+across scans. For export, identify each record by archive and line number.
+When authorized to resume, restart with the original `--govern` arguments
+and check that the next scan creates a new file.
 
 Keep monitoring separate from `createAgentOperator`. A trusted host must
 resolve the latest run, actor grant and independent human decision inside
