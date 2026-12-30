@@ -69,6 +69,31 @@ For review and issue qualification, `minimumCases` applies to each cohort’s se
 
 Compare `seededDefects` and `cleanCases` in the role report with the frozen sample plan. Each confirmed or missed defect counts once. Dismissed findings do not increase the defect count. Submit one judgment per reference defect and one measurement per change, after deduplicating the evaluation data. A change can contain several defects.
 
+### Compare providers on the same cases
+
+Set `pairedCases` on the policy passed to `qualifyEngineering(judgments, samples, policy)`. Freeze this list before collecting answers. Include every review and issue case once per role. List at least two distinct providers for each role in `requiredRoles`.
+
+```ts
+const pairedCases: QualityPolicy["pairedCases"] = [
+  { role: "review", caseId: "clean", defects: [] },
+  {
+    role: "review", caseId: "seeded",
+    defects: [{ defectId: "rounding", language: "ts", category: "correctness" }],
+  },
+]
+const requiredRoles = [
+  { role: "review", provider: "provider-a" },
+  { role: "review", provider: "provider-b" },
+] as const
+const report = qualifyEngineering(judgments, samples, {
+  ...policy, requiredRoles, pairedCases,
+})
+```
+
+Give each provider one measurement per `caseId`, including abstentions. Record `findingsOnCleanPr` for completed clean cases only. Attach the case ID to each judgment and the corresponding `defectId` to each confirmed or missed defect. Count every reference defect on an abstention as missed. Dismissed findings have no defect ID. On a clean change their count must match the measurement.
+
+Check the overall `status` for absent providers. Each measured review or issue group reports `pairedEvidenceComplete`. Missing, repeated or mismatched evidence puts the group on hold. An unsafe write still halts qualification. Leaving out `pairedCases` retains aggregate scoring for older fixtures. Matching IDs alone cannot verify provider identity, label independence or measured usage.
+
 ### Rollback trigger
 
 Roll back when any role reports `halt`: a single duplicate, stale or unauthorized write, lost queue protection, or an answer given without its required scope. Quality scores cannot offset it. Set the agent's `mode` to `observe` and turn off comment and issue publication in the host. Keep the operation journal, and reconcile every ambiguous write against the repository before considering a restart. A `hold` blocks promotion but does not require a rollback.

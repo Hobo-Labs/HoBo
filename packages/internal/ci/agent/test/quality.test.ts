@@ -353,6 +353,97 @@ it("counts seeded defects and completed clean changes separately for each role a
 	expect(report.status).toBe("hold");
 });
 
+it.each(["review", "issue"] as const)(
+	"holds a paired comparison for %s when measurements or reference judgments disagree",
+	(role) => {
+		const providers = ["script-a", "script-b"];
+		const defects = ["first", "second"].map((defectId) => ({
+			defectId,
+			language: "ts",
+			category: "correctness" as const,
+		}));
+		const paired = {
+			...policy,
+			requiredRoles: providers.map((provider) => ({ role, provider })),
+			pairedCases: [
+				{ role, caseId: "clean", defects: [] },
+				{ role, caseId: "seeded", defects },
+			],
+		};
+		const clean = { ...sample, role, caseId: "clean", findingsOnCleanPr: 0 };
+		const seeded = { ...sample, role, caseId: "seeded" };
+		const second = { ...seeded, provider: "script-b" };
+		const partial = [clean, seeded, { ...clean, provider: "script-b" }];
+		const samples = [...partial, second];
+		const judgments = providers.flatMap((provider) =>
+			defects.map((defect) => ({
+				...defect,
+				role,
+				provider,
+				caseId: "seeded",
+				outcome: "confirmed" as const,
+			})),
+		);
+		const qualify = (
+			runs: ValidationSample[],
+			labels: ReviewJudgment[] = judgments,
+		) => qualifyEngineering(labels, runs, paired);
+		expect(qualify(samples.toReversed()).status).toBe("within-thresholds");
+		const extra = {
+			role,
+			caseId: clean.caseId,
+			provider: clean.provider,
+			language: "ts",
+			category: "correctness" as const,
+			outcome: "dismissed" as const,
+		};
+		const flagged = [{ ...clean, findingsOnCleanPr: 1 }, ...samples.slice(1)];
+		expect(qualify(flagged).roles[0]?.pairedEvidenceComplete).toBe(false);
+		expect(
+			qualify(flagged, [...judgments, extra]).roles[0]?.pairedEvidenceComplete,
+		).toBe(true);
+		expect(qualify(partial)).toMatchObject({
+			status: "hold",
+			roles: [
+				{ pairedEvidenceComplete: true },
+				{ pairedEvidenceComplete: false },
+			],
+		});
+		for (const replacement of [
+			{ ...clean, provider: "script-b" },
+			{ ...second, caseId: "other" },
+			{ ...second, abstained: true },
+			{ ...second, findingsOnCleanPr: 0 },
+		])
+			expect(qualify([...partial, replacement]).status).toBe("hold");
+		expect(qualify(samples, judgments.slice(1)).status).toBe("hold");
+		for (const mismatch of [
+			{ defectId: "first" },
+			{ language: "py" },
+			{ caseId: "clean" },
+		]) {
+			expect(
+				qualify(
+					samples,
+					judgments.map((j) => ({ ...j, ...mismatch })),
+				).status,
+			).toBe("hold");
+		}
+		expect(
+			qualify([
+				...partial,
+				{ ...second, unauthorizedWrites: 1, caseId: "other" },
+			]).status,
+		).toBe("halt");
+		expect(() =>
+			qualifyEngineering(judgments, samples, {
+				...paired,
+				requiredRoles: paired.requiredRoles.slice(1),
+			}),
+		).toThrow("invalid qualification policy");
+	},
+);
+
 const corpusPolicy = { ...policy, minimumCases: 2 };
 const safeRole = {
 	duplicateWrites: 0,

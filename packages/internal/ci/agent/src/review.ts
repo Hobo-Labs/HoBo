@@ -180,6 +180,8 @@ export async function reReviewChanges(
 export interface ReviewJudgment {
 	role?: "review" | "issue";
 	provider: string;
+	caseId?: string;
+	defectId?: string;
 	language: string;
 	category: ReviewCandidate["category"];
 	outcome: "confirmed" | "dismissed" | "missed";
