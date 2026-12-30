@@ -276,10 +276,13 @@ For a lost worker or journal, follow [worker recovery](agent-recovery.md).
 - An isolated soak and saturation run on the sized release host.
 - More than one host sharing a budget. See the limit below.
 
-## A budget covers one process
+## Keep a budget across restarts
 
 `createAgentBudget` keeps its counters in memory. Two hosts with the same
-ceiling can spend it twice, and a restart starts the count again. Until a
-shared budget exists, run one dispatch host per budget, or divide the ceiling
-between the hosts so that their shares add up to the approved total. Keep the
-provider's own spend limit as the backstop.
+ceiling can spend it twice, and a restart starts the count again.
+For workers on one machine, [open the same durable accounting window](../../packages/internal/runtime/core/README.md#keep-an-allowance-across-local-worker-restarts)
+with `openAgentBudgetWindow`. If a restart cannot reopen that window, pause
+admission and reconcile outstanding reservations. Do not initialize a new
+window on recovery. Across machines use one transactional quota authority
+or divide the ceiling into fixed shares whose sum stays inside the approved
+total. Keep the provider's own spend limit as the backstop.

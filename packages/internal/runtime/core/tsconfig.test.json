@@ -6,6 +6,7 @@
 	},
 	"include": [
 		"bench/agent-load.mts",
+		"test/authoring/agent-budget-window.test.ts",
 		"test/authoring/agent-load.test.ts",
 		"test/sqlite-atomic-queue-store.test.ts",
 		"test/bindle-external-host.test.ts",
