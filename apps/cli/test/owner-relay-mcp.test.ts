@@ -50,8 +50,10 @@ it.each([
 	await expect(run()).rejects.toMatchObject({
 		code: "HOBO_OWNER_MCP_UNVERIFIED",
 	});
-	expect(input.fetch).toHaveBeenCalledOnce();
-	expect(input.fetch.mock.calls[0]?.[0]).toBe(`${input.origin}/healthz`);
+	expect(input.fetch.mock.calls.map(([url]) => String(url))).toEqual([
+		`${input.origin}/healthz`,
+		`${input.origin}/readyz`,
+	]);
 	expect(JSON.stringify(request.mock.calls)).not.toContain(value);
 	expect(input.setup.deposit).not.toHaveBeenCalled();
 });
@@ -62,7 +64,10 @@ it("requires the verified GitHub installation to belong to the account", async (
 	await expect(run()).rejects.toMatchObject({
 		code: "HOBO_OWNER_MCP_UNVERIFIED",
 	});
-	expect(input.fetch).toHaveBeenCalledOnce();
+	expect(input.fetch).toHaveBeenCalledTimes(2);
+	expect(
+		input.fetch.mock.calls.some(([url]) => String(url).endsWith("/mcp")),
+	).toBe(false);
 });
 
 it("rejects a redirect before reading the owner store", async () => {
@@ -80,27 +85,53 @@ it("rejects a redirect before reading the owner store", async () => {
 	expect(input.setup.read).not.toHaveBeenCalled();
 });
 
-it("does not certify an alias that moved while reading MCP events", async () => {
-	const { input, run, report } = fixture();
-	let checked = false;
-	input.fetch.mockImplementation(async (url, options) => {
-		if (String(url).endsWith("/healthz")) {
-			if (checked) return Response.json({ commit: "b".repeat(40) });
-			checked = true;
-		}
-		return readyRelay(url, options);
+it("withholds account access until the production reader is ready", async () => {
+	const { input, request, run } = fixture();
+	input.fetch.mockImplementation(async (url, init) => {
+		if (String(url).endsWith("/readyz")) return Response.json({ ready: false });
+		return readyRelay(url, init);
 	});
 	await expect(run()).rejects.toMatchObject({
 		code: "HOBO_OWNER_MCP_UNVERIFIED",
 	});
-	expect(
-		input.fetch.mock.calls.filter(([url]) => String(url).endsWith("/healthz")),
-	).toHaveLength(2);
-	expect(report.mock.calls).toEqual([
-		["verifying"],
-		["paused", "HOBO_OWNER_MCP_UNVERIFIED"],
+	expect(input.setup.read).not.toHaveBeenCalled();
+	expect(input.fetch.mock.calls.map(([url]) => String(url))).toEqual([
+		`${input.origin}/healthz`,
+		`${input.origin}/readyz`,
 	]);
+	expect(request).toHaveBeenCalledOnce();
 });
+
+it.each(["/readyz", "/mcp"])(
+	"does not certify an alias that moved during %s",
+	async (path) => {
+		const { input, run, report } = fixture();
+		let moved = false;
+		input.fetch.mockImplementation(async (url, options) => {
+			if (String(url).endsWith(path)) moved = true;
+			if (moved && String(url).endsWith("/healthz"))
+				return Response.json({ commit: "b".repeat(40) });
+			return readyRelay(url, options);
+		});
+		await expect(run()).rejects.toMatchObject({
+			code: "HOBO_OWNER_MCP_UNVERIFIED",
+		});
+		expect(
+			input.fetch.mock.calls.filter(([url]) =>
+				String(url).endsWith("/healthz"),
+			),
+		).toHaveLength(path === "/readyz" ? 2 : 3);
+		expect(
+			input.fetch.mock.calls.some(([, init]) =>
+				new Headers(init?.headers).has("authorization"),
+			),
+		).toBe(path === "/mcp");
+		expect(report.mock.calls).toEqual([
+			["verifying"],
+			["paused", "HOBO_OWNER_MCP_UNVERIFIED"],
+		]);
+	},
+);
 
 it("stops when the session changes during MCP initialization", async () => {
 	const { input, run, request } = fixture();
@@ -111,7 +142,7 @@ it("stops when the session changes during MCP initialization", async () => {
 	await expect(run()).rejects.toMatchObject({
 		code: "HOBO_OWNER_SESSION_CHANGED",
 	});
-	expect(input.fetch).toHaveBeenCalledTimes(2);
+	expect(input.fetch).toHaveBeenCalledTimes(4);
 	expect(request).not.toHaveBeenCalled();
 });
 
@@ -156,7 +187,12 @@ it("never sends a bearer with write privileges to the monitoring endpoint", asyn
 	await expect(run()).rejects.toMatchObject({
 		code: "HOBO_OWNER_MCP_UNVERIFIED",
 	});
-	expect(input.fetch).toHaveBeenCalledOnce();
+	expect(input.fetch).toHaveBeenCalledTimes(2);
+	expect(
+		input.fetch.mock.calls.every(
+			([, init]) => !new Headers(init?.headers).has("authorization"),
+		),
+	).toBe(true);
 	expect(request).toHaveBeenCalledWith(
 		"elicitation/create",
 		expect.objectContaining({

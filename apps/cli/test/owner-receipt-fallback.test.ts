@@ -304,7 +304,7 @@ it("rechecks authenticated MCP after independent promotion without repeating eit
 	);
 	expect(
 		fetch.mock.calls.filter(([url]) => String(url).endsWith("/healthz")),
-	).toHaveLength(3);
+	).toHaveLength(4);
 	expect(read.mock.calls.map(([key]) => key)).toEqual([
 		"HOBO_CI_PUBLIC_URL",
 		"HOBO_CI_BOOTSTRAP_ACCOUNT_ID",
@@ -332,7 +332,12 @@ it.each([
 	expect(sent).toEqual(["preview", "production"]);
 	if (mode === "other-build") expect(read).not.toHaveBeenCalled();
 	expect(
-		fetch.mock.calls.every(([url]) => String(url).endsWith("/healthz")),
+		fetch.mock.calls.every(
+			([url, init]) =>
+				(url === `${ownerTarget.origin}/healthz` ||
+					url === `${ownerTarget.origin}/readyz`) &&
+				!new Headers(init?.headers).has("authorization"),
+		),
 	).toBe(true);
 	expect(report).not.toHaveBeenCalledWith(
 		"completed",

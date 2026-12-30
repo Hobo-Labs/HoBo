@@ -1,6 +1,11 @@
 import { checkRelayMcp } from "@hobo/ci-gh-actions";
 import { createBoundedFetchTransport } from "@hobo-labs/core";
-import { commitCheckingProbe, relayOrigin } from "./ci-relay-verify.js";
+import {
+	BITWARDEN_RELAY_STARTUP_MS,
+	commitCheckingProbe,
+	relayOrigin,
+	relayReportsReady,
+} from "./ci-relay-verify.js";
 import { isJsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import {
@@ -44,19 +49,23 @@ async function inspect(input: Confirmation) {
 		createBoundedFetchTransport({ fetchImpl: transport }),
 		{ origin, commit },
 	);
-	const matches = async () =>
-		(
-			await health({
-				method: "GET",
-				url: `${origin}/healthz`,
-				headers: {},
-				timeoutMs: 5000,
-				maxResponseBytes: 16384,
-			})
-		).status === 200;
+	const probe = (path: "/readyz" | "/healthz", timeoutMs: number) =>
+		health({
+			method: "GET",
+			url: origin + path,
+			headers: {},
+			timeoutMs,
+			maxResponseBytes: 16384,
+		});
+	const matches = async () => (await probe("/healthz", 5000)).status === 200;
 	if (!(await matches())) return "revision-mismatch";
+	if (!relayReportsReady(await probe("/readyz", BITWARDEN_RELAY_STARTUP_MS)))
+		return "not-ready";
+	assertCurrent(input);
 	const accountBearer = await relayReadCredential(input);
 	if (!accountBearer) return "invalid-credentials";
+	if (!(await matches())) return "revision-mismatch";
+	assertCurrent(input);
 	const status = await checkRelayMcp({
 		origin,
 		accountBearer,
@@ -71,6 +80,8 @@ function guidance(status: string) {
 	switch (status) {
 		case "revision-mismatch":
 			return "The production endpoint did not confirm the approved commit. Check the active deployment.";
+		case "not-ready":
+			return "The production relay is not ready. Check /readyz and the Bitwarden workload grant before rechecking.";
 		case "invalid-credentials":
 		case "authentication-required":
 		case "forbidden":

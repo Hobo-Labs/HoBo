@@ -1540,11 +1540,19 @@ describe("Bitwarden workload delivery", () => {
 			if (mode === "replaced")
 				for (const item of vercel.state.deployments) item.uid = "dpl_other";
 
+			const readinessTimeouts: number[] = [];
 			const promoted = await deploy(
 				[...PINNED, "--target", "production", "--wait"],
 				{
 					...options,
 					probe: async (request) => {
+						if (mode === "valid" && request.url.endsWith("/readyz")) {
+							readinessTimeouts.push(request.timeoutMs);
+							if (readinessTimeouts.length === 1) {
+								await options.sleep(Math.min(20_000, request.timeoutMs));
+								if (request.timeoutMs <= 20_000) throw Error("reader waking");
+							}
+						}
 						const res = await relayAt(
 							mode === "stale" ? "f".repeat(40) : SHA,
 							mode !== "unhealthy",
@@ -1561,6 +1569,10 @@ describe("Bitwarden workload delivery", () => {
 				expect(promoted.exitCode, JSON.stringify(promoted.envelope)).toBe(0);
 				expect(vercel.state.production).toBe("dpl_staged");
 				expect(grants).toEqual(["stage", "authorize", "complete"]);
+				expect(readinessTimeouts.length).toBeGreaterThanOrEqual(3);
+				expect(readinessTimeouts.slice(1).every((ms) => ms === 5_000)).toBe(
+					true,
+				);
 			} else {
 				expect(promoted.exitCode).not.toBe(0);
 				expect(vercel.state.production).toBe("dpl_live");

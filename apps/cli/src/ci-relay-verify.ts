@@ -278,6 +278,52 @@ function bodyOf(response: TransportResponse) {
 	}
 }
 
+export const BITWARDEN_RELAY_STARTUP_MS = 30_000;
+
+export function relayReportsReady(response: TransportResponse) {
+	const body = bodyOf(response);
+	return response.status === 200 && isJsonObject(body) && body.ready === true;
+}
+
+export function bitwardenRelayProbe(
+	verify: { origin: string; probe: RelayCommitProbe },
+	deadline: number,
+	now: () => number,
+) {
+	const verified = new Set<string>();
+	let starting = true;
+	const transport: HttpTransport = async (request) => {
+		const { pathname } = new URL(request.url);
+		if (
+			request.method !== "GET" ||
+			(pathname !== "/readyz" && pathname !== "/healthz")
+		)
+			throw Error("Unexpected production probe");
+		verified.delete(pathname);
+		const readiness = pathname === "/readyz";
+		const limit =
+			readiness && starting ? BITWARDEN_RELAY_STARTUP_MS : request.timeoutMs;
+		if (readiness) starting = false;
+		const timeoutMs = Math.min(limit, deadline - now());
+		if (timeoutMs <= 0) throw Error("Production verification deadline passed");
+		const result = await verify.probe.transport({
+			method: "GET",
+			url: verify.origin + pathname,
+			headers: {},
+			timeoutMs,
+			maxResponseBytes: request.maxResponseBytes,
+		});
+		if (now() >= deadline)
+			throw Error("Production verification deadline passed");
+		if (result.status !== 200) return result;
+		if (readiness && !relayReportsReady(result))
+			return { ...result, status: 503 };
+		verified.add(pathname);
+		return result;
+	};
+	return { transport, verified: () => verified.size === 2 && now() < deadline };
+}
+
 /** A probe transport and what it found at the production origin. */
 export type RelayCommitProbe = Readonly<{
 	transport: HttpTransport;

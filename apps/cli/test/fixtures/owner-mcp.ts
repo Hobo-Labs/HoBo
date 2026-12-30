@@ -12,6 +12,8 @@ export const readyRelay: typeof fetch = async (url, init) => {
 	const origin = ownerTarget.origin;
 	if (String(url) === `${origin}/healthz` && !authorization)
 		return Response.json({ commit: "a".repeat(40) });
+	if (String(url) === `${origin}/readyz` && !authorization)
+		return Response.json({ ready: true });
 	if (
 		String(url) !== `${origin}/mcp` ||
 		init?.redirect !== "error" ||
