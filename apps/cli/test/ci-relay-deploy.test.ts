@@ -34,7 +34,11 @@ import {
 	ownerStoreEntries,
 	syntheticRelayBinding,
 } from "./support/owner-store-stand-in.js";
-import { fakeVercelBuild, prebuiltVercel } from "./support/prebuilt-vercel.js";
+import {
+	fakeVercelBuild,
+	fixtureCheckout,
+	prebuiltVercel,
+} from "./support/prebuilt-vercel.js";
 import { createRelayProject } from "./support/relay-project.js";
 
 const RELAY_DIR = repoPath(import.meta.url, "apps/relay/");
@@ -173,6 +177,7 @@ async function deploy(
 						: async () => {
 								throw new Error("no build may run");
 							},
+				vercelCheckout: fixtureCheckout,
 				checkoutHead: async () => SHA,
 				...(options.vercelCli !== undefined
 					? { vercelCli: options.vercelCli }

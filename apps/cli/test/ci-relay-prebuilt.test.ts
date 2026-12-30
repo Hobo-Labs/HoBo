@@ -26,6 +26,7 @@ import {
 	vi,
 } from "vitest";
 import { createCiCommand } from "../src/ci-command.js";
+import { fixtureCheckout } from "./support/prebuilt-vercel.js";
 import "../src/ci-relay-deploy.js";
 import { RELAY_DEPLOY_TOKEN_REF } from "../src/ci-relay-deploy-credential.js";
 import {
@@ -210,6 +211,7 @@ async function deploy(
 				...(options.credentialFetch !== undefined
 					? { credentialFetch: options.credentialFetch }
 					: undefined),
+				vercelCheckout: fixtureCheckout,
 				checkoutHead: async () => options.head ?? SHA,
 				hoboHome: options.hoboHome,
 				probeHttp: options.probe ?? relayAt(SHA).http,

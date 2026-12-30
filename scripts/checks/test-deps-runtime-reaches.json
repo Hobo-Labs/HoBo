@@ -245,6 +245,13 @@
 			"why": "copies apps/relay into a temporary Git repository to verify independent delivery on a fresh owner host"
 		},
 		{
+			"from": "apps/cli/test/vercel-prebuilt.test.ts",
+			"needs": [
+				"@hobo/relay#build"
+			],
+			"why": "verifies the owner checkout against a temporary apps/relay tree and stages the pinned source through @hobo/relay/ship"
+		},
+		{
 			"from": "apps/cli/test/cd-listener.test.ts",
 			"needs": [
 				"@hobo/camps#build"

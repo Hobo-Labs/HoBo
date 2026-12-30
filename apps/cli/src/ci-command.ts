@@ -66,6 +66,7 @@ import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
 import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";
+import type { VercelBuildCheckout } from "./vercel-build-checkout.js";
 import type { VercelBuildRunner } from "./vercel-prebuilt.js";
 
 const execute = promisify(execFile);
@@ -514,6 +515,7 @@ export function createCiCommand(
 		/** The Vercel CLI `hobo ci deploy --provision` runs; spawned when absent. */
 		vercelCli?: VercelCliRunner;
 		vercelBuild?: VercelBuildRunner;
+		vercelCheckout?: VercelBuildCheckout;
 		checkoutHead?: (repoRoot: string) => Promise<string>;
 		/** HOBO_HOME for `hobo ci deploy`'s CD journal; the default home when absent. */
 		hoboHome?: string;
@@ -774,6 +776,9 @@ export function createCiCommand(
 						: undefined),
 					...(deps.vercelBuild !== undefined
 						? { runVercelBuild: deps.vercelBuild }
+						: undefined),
+					...(deps.vercelCheckout
+						? { vercelCheckout: deps.vercelCheckout }
 						: undefined),
 					...(deps.checkoutHead !== undefined
 						? { checkoutHead: deps.checkoutHead }

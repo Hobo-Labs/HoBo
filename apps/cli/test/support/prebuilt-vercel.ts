@@ -2,8 +2,13 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import type { VercelFetch } from "@hobo/cloud-vercel/deployment-client";
 import type { JsonObject } from "../../src/json.js";
+import type { VercelBuildCheckout } from "../../src/vercel-build-checkout.js";
 import type { VercelBuildRunner } from "../../src/vercel-prebuilt.js";
-
+export const fixtureCheckout: VercelBuildCheckout = async (cwd) => ({
+	cwd,
+	unchanged: async () => true,
+	close: async () => {},
+});
 type Deployment = {
 	uid: string;
 	url: string;

@@ -20,6 +20,10 @@ import {
 } from "@hobo/cloud-vercel/deployment-client";
 import { isJsonNumber, isJsonObject, parseJsonObject } from "./json.js";
 import { withLocalStateLockQueued } from "./local-state-lock.js";
+import {
+	prepareVercelBuild,
+	type VercelBuildCheckout,
+} from "./vercel-build-checkout.js";
 
 export const VERCEL_PREBUILT_META = Object.freeze({
 	build: "hoboBuild",
@@ -81,6 +85,7 @@ type StageInput = Readonly<{
 	buildId: string;
 	sha: string;
 	emit: (message: string) => void;
+	checkout?: VercelBuildCheckout;
 	removeOutput?: (directory: string) => void;
 	bundle?: Readonly<{ file: string; text: string }>;
 }>;
@@ -185,7 +190,7 @@ export async function stageVercelBuild(
 		};
 	return withLocalStateLockQueued(
 		stageLockPath(input.cwd),
-		() => stageLocked(input, sha),
+		() => stageIsolated(input, sha),
 		{ timeoutMs: PULL_TIMEOUT_MS + BUILD_TIMEOUT_MS + DEPLOY_TIMEOUT_MS },
 	);
 }
@@ -196,6 +201,66 @@ function stageLockPath(cwd: string): string {
 		.digest("hex")
 		.slice(0, 16);
 	return path.join(tmpdir(), `hobo-vercel-stage-${checkout}.sqlite`);
+}
+
+async function stageIsolated(
+	input: StageInput,
+	sha: string,
+): Promise<StagedBuild | VercelPrebuiltFailure> {
+	const mismatch = {
+		ok: false,
+		code: VERCEL_PREBUILT_REFUSAL.checkoutMismatch,
+		message:
+			"Could not verify the pinned build checkout. Check the local commit and initialize its pinned submodules before retrying. Nothing was uploaded.",
+	} as const;
+	let checkout: Awaited<ReturnType<VercelBuildCheckout>>;
+	try {
+		checkout = await (input.checkout ?? prepareVercelBuild)(input.cwd, sha);
+	} catch {
+		return mismatch;
+	}
+	const { cwd, unchanged, close } = checkout;
+	try {
+		let bundle: StageInput["bundle"];
+		if (input.bundle) {
+			const relative = path.relative(input.cwd, input.bundle.file);
+			if (
+				!relative ||
+				path.isAbsolute(relative) ||
+				relative.split(path.sep).includes("..")
+			)
+				return mismatch;
+			const file = path.join(cwd, relative);
+			const dir = path.dirname(file);
+			if (!existsSync(dir) || realpathSync(dir) !== dir || existsSync(file))
+				return mismatch;
+			bundle = { file, text: input.bundle.text };
+		}
+		return await stageLocked(
+			{
+				...input,
+				cwd,
+				...(bundle ? { bundle } : undefined),
+				authorizePublication: async () => {
+					try {
+						if (!(await unchanged())) return mismatch;
+					} catch {
+						return mismatch;
+					}
+					return input.authorizePublication();
+				},
+			},
+			sha,
+		);
+	} finally {
+		try {
+			await close();
+		} catch {
+			input.emit(
+				"Temporary Vercel checkout cleanup failed. Remove the private build directory after verifying the deployment result.",
+			);
+		}
+	}
 }
 
 async function stageLocked(
@@ -217,17 +282,27 @@ async function stageLocked(
 	removeOutput(output);
 	try {
 		if (input.bundle !== undefined)
-			writeFileSync(input.bundle.file, input.bundle.text, { mode: 0o600 });
+			writeFileSync(input.bundle.file, input.bundle.text, {
+				mode: 0o600,
+				flag: "wx",
+			});
 		return await buildAndUpload(input, sha);
 	} finally {
-		if (input.bundle !== undefined) rmSync(input.bundle.file, { force: true });
-		removeOutput(output);
-		if (
-			generated &&
-			existsSync(generated) &&
-			realpathSync(generated) === generated
-		)
-			rmSync(generated, { force: true });
+		try {
+			if (input.bundle !== undefined)
+				rmSync(input.bundle.file, { force: true });
+			removeOutput(output);
+			if (
+				generated &&
+				existsSync(generated) &&
+				realpathSync(generated) === generated
+			)
+				rmSync(generated, { force: true });
+		} catch {
+			input.emit(
+				"Vercel output cleanup failed. HoBo will remove the temporary checkout.",
+			);
+		}
 	}
 }
 
