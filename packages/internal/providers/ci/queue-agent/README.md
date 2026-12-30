@@ -437,8 +437,11 @@ with the App's actor ID and a signature verifier over the original body.
 Call `receive(event, body, signature)` on the scheduler to prioritize a pull
 or request a rescan on the next tick. The verifier must authenticate the raw
 bytes with a trusted webhook secret. Delivery bodies never supply diff
-content or authorization. The scheduler coalesces notifications and ignores
-the App's own events. Without that endpoint the existing workflow ingress
+content or authorization. The scheduler ignores the App's own events and
+records a hint only when at least one evidence role is enabled for that
+installation and repository. Pausing all roles preserves pending hints and
+drops new ones. After resuming, periodic scans pick up open pulls.
+Without that endpoint the existing workflow ingress
 is unchanged and only periodic scans run. A signed check or workflow event pointing to one pull prioritizes that pull.
 Stewardship rotates through two previously observed pulls per page in addition
 to the open list. The SQLite journal retains their numbers across restarts.

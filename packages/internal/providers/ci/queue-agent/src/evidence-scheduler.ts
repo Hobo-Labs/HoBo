@@ -96,10 +96,12 @@ export function createEvidenceScheduler(options: {
 				return false;
 			const payload = notice.parse(JSON.parse(new TextDecoder().decode(body)));
 			if (payload.sender.id === options.events.ownActorId) return false;
-			const key = keyFor({
+			const connection = Object.freeze({
 				installationId: payload.installation.id,
 				repository: payload.repository.full_name,
 			});
+			const key = keyFor(connection);
+			if (!roles.some((role) => permitted(role, connection))) return false;
 			const digest = createHash("sha256").update(body).digest("hex");
 			const associated = (
 				payload.check_run ??
