@@ -37,6 +37,7 @@
 		"test/owner-service-independent.test.ts",
 		"test/ci-relay-prebuilt.test.ts",
 		"test/owner-relay-guard.test.ts",
+		"test/owner-relay-mcp.test.ts",
 		"test/owner-vercel-recovery.test.ts",
 		"test/vercel-git-deploy.test.ts",
 		"test/ci-relay-deploy.test.ts",

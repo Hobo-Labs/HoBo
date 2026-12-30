@@ -15,6 +15,7 @@ import {
 type Server = ReturnType<typeof composeHoboMcp>["server"];
 type Reply = Awaited<ReturnType<Server["callTool"]>>;
 export type Status =
+	| "verifying"
 	| "connected"
 	| "running"
 	| "refused"

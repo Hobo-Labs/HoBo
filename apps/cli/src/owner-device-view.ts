@@ -46,6 +46,11 @@ async function start(){
  pub=enc(await sub.exportKey('raw',client.publicKey));
 }
 function refusal(code){
+ if(code==='HOBO_OWNER_MCP_UNVERIFIED'){
+  end('Production was promoted. HoBo could not confirm authenticated MCP access. Check the running relay before considering another deployment.');
+  $('heading').textContent='Relay access unverified';
+  return
+ }
  const reason={
  HOBO_CI_BITWARDEN_NEEDS_API_KEY:'Bitwarden enrollment did not receive a complete personal API key.',
  HOBO_CI_BITWARDEN_API_KEY_REJECTED:'Bitwarden rejected the key. Check that the account region matches.',
@@ -97,6 +102,11 @@ function render(prompt,stage,deadline){
   return
  }
  if(!prompt){
+ if(stage==='HoBo · verifying'){
+  $('heading').textContent='Verifying relay access';$('scope').hidden=true;
+  $('message').textContent='Production was promoted. HoBo is checking the deployed revision and reading MCP status and events.';
+  return
+ }
  if(stage.startsWith('HoBo · refused · ')){
   const code=stage.split(' · ').pop();
   refusal(code);

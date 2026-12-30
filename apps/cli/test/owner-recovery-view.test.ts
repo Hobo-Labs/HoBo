@@ -17,6 +17,7 @@ function page() {
 		`
  key={};waiting=true;
  document.addEventListener("fixture",event=>render(event.detail,"",Date.now()+60000));
+ document.addEventListener("stage",event=>render(null,event.detail,Date.now()+60000));
  document.addEventListener("complete",()=>end("Completed"));
  document.addEventListener("inspectAnswer",()=>document.dispatchEvent(new CustomEvent("result",{detail:outgoing?.answer})));
  </script>`,
@@ -319,6 +320,47 @@ it("opens only the selected Bitwarden web vault from a phone and hides cloud lin
 		expect(link.hasAttribute("href")).toBe(false);
 		own.click();
 		expect(link.hostname).toBe("vault.bitwarden.eu");
+	} finally {
+		win.close();
+	}
+});
+
+it("distinguishes post-promotion checks from deployment and offers only an MCP recheck", () => {
+	const { win, doc, show, submit } = page();
+	try {
+		doc.dispatchEvent(
+			new win.CustomEvent("stage", { detail: "HoBo · verifying" }),
+		);
+		expect(doc.querySelector("#heading")?.textContent).toBe(
+			"Verifying relay access",
+		);
+		expect(doc.querySelector("#message")?.textContent).toContain(
+			"Production was promoted",
+		);
+		show({
+			message: "Check the production workload grant.",
+			recovery: {
+				heading: "Verify relay access",
+				submit: "Recheck MCP",
+				links: [],
+			},
+		});
+		expect(submit.textContent).toBe("Recheck MCP");
+		doc.dispatchEvent(
+			new win.CustomEvent("stage", {
+				detail: "HoBo · refused · HOBO_OWNER_MCP_UNVERIFIED",
+			}),
+		);
+		expect(doc.querySelector("#heading")?.textContent).toBe(
+			"Relay access unverified",
+		);
+		expect(doc.querySelector("#message")?.textContent).toContain(
+			"Production was promoted",
+		);
+		expect(doc.querySelector("#message")?.textContent).not.toContain(
+			"No deployment started",
+		);
+		expect(doc.querySelector("input[type=password]")).toBeNull();
 	} finally {
 		win.close();
 	}

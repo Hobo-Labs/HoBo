@@ -25,9 +25,16 @@ import {
 	hasDeviceStore,
 	runOwnerDevice,
 } from "../src/owner-device-session.js";
-import { ownerApp, ownerChecks, ownerTarget } from "./fixtures/owner-app.js";
+import {
+	ownerChecks as appChecks,
+	ownerApp,
+	ownerTarget,
+} from "./fixtures/owner-app.js";
+import { readyRelay } from "./fixtures/owner-mcp.js";
 import { relaySettings } from "./fixtures/owner-relay-settings.js";
 import { supportsOwnerGuard } from "./support/owner-guard-support.js";
+
+const ownerChecks = { ...appChecks, fetch: readyRelay };
 
 function client(server: ReturnType<typeof createOwnerDevice>) {
 	const pair = createECDH("prime256v1");
@@ -475,23 +482,51 @@ it.skipIf(!supportsOwnerGuard())(
 			if (!setup) throw new Error("Missing relay setup");
 			const reads = vi.spyOn(setup, "read");
 			const relay = vi.spyOn(mcp.sessions, "relaySetup").mockReturnValue(setup);
+			const trace = vi.fn();
+			let refused = false;
+			const transport = vi.fn<typeof fetch>(async (url, init) => {
+				if (!refused && String(url).endsWith("/mcp")) {
+					refused = true;
+					return new Response(null, { status: 503 });
+				}
+				return readyRelay(url, init);
+			});
 			await runPairedOperations(
 				mcp,
 				scope,
 				approve,
 				signal,
 				revision,
-				vi.fn(),
+				trace,
 				check,
 				undefined,
-				ownerChecks,
+				{ ...ownerChecks, fetch: transport },
 			);
 			relay.mockRestore();
 			expect(reads).toHaveBeenCalled();
 			for (const [, readSignal] of reads.mock.calls)
 				expect(readSignal).toBe(signal);
-			expect(approve).toHaveBeenCalledOnce();
-			expect(check).toHaveBeenCalledTimes(3);
+			expect(refused).toBe(true);
+			expect(approve).toHaveBeenCalledTimes(2);
+			expect(approve).toHaveBeenLastCalledWith(
+				"elicitation/create",
+				expect.objectContaining({
+					recovery: expect.objectContaining({ submit: "Recheck MCP" }),
+				}),
+			);
+			expect(trace).toHaveBeenLastCalledWith(
+				"completed",
+				"HOBO_CI_MCP_READY_STATELESS",
+			);
+			expect(
+				JSON.stringify([approve.mock.calls, trace.mock.calls]),
+			).not.toContain(relaySettings(ownerTarget.origin).HOBO_CI_ACCOUNT_TOKEN);
+			expect(
+				transport.mock.calls.filter(([, init]) =>
+					String(init?.body).includes('"cursor":"next"'),
+				),
+			).toHaveLength(1);
+			expect(check).toHaveBeenCalledTimes(6);
 			expect(calls.mock.calls.map((call) => call[1])).toEqual(
 				["preview", "production"].map((target) => ({
 					cwd,
@@ -526,6 +561,32 @@ it.skipIf(!supportsOwnerGuard())(
 				),
 			).rejects.toThrow();
 			expect(calls).toHaveBeenCalledOnce();
+			calls.mockClear();
+			const entries = mcp.sessions.entries(cwd, "ci");
+			let connection = Symbol();
+			const selected = vi
+				.spyOn(mcp.sessions, "entries")
+				.mockReturnValue({ ...entries, sessionId: () => connection });
+			try {
+				await expect(
+					runPairedOperations(
+						mcp,
+						scope,
+						approve,
+						signal,
+						revision,
+						(status) => {
+							if (status === "completed") connection = Symbol();
+						},
+						check,
+						undefined,
+						ownerChecks,
+					),
+				).rejects.toMatchObject({ code: "HOBO_OWNER_SESSION_CLOSED" });
+				expect(calls).toHaveBeenCalledOnce();
+			} finally {
+				selected.mockRestore();
+			}
 		} finally {
 			await mcp.close();
 			vi.unstubAllEnvs();
