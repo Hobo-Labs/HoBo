@@ -160,11 +160,12 @@ Node execution env keys (`NODE_OPTIONS`, `NODE_TLS_REJECT_UNAUTHORIZED`,
 `NODE_EXTRA_CA_CERTS`, `NODE_PATH`, and related injection keys) are rejected in
 `mcp.json` server `env` maps.
 
-The native `@bitwarden/sdk-napi` binding cannot be carried by a portable
-bundle. Inside a HoBo checkout with installed dependencies it resolves
-through the workspace; elsewhere, Bitwarden store operations report how to
-make the package available, and every pure-JavaScript path (Infisical and
-1Password ceremonies included) keeps working.
+For Bitwarden, install the native `@bitwarden/sdk-napi` package in the
+standalone plugin's `node_modules`. Within a verified HoBo checkout, the
+plugin can also use the installed dependency owned by `apps/ci/cli` or
+resolve it through `apps/cli`. The loader checks the resolved file against
+the trusted root. It rejects packages found only in unrelated parent
+directories. Other stores work without the Bitwarden SDK.
 
 ## Skills
 
