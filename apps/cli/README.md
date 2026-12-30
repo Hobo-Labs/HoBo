@@ -3681,6 +3681,14 @@ approved repository. An App with runner management access requires
 separate confirmation. The OAuth client secret and webhook signing secret
 also need a live OAuth exchange and webhook delivery to prove they work.
 
+If the signed App check reports a configuration problem, **Review GitHub
+App settings** shows the approved relay’s homepage, webhook, setup URL and
+both callback URLs. Copy the values into the corresponding GitHub fields,
+keeping unrelated callbacks. Check the setup and callback URLs in GitHub
+because the signed App check cannot read those fields. Save changes before
+selecting **Recheck App**. Switching tabs keeps the current review open.
+HoBo reuses the selected store and checks the same App again.
+
 The dialog checks relay configuration and policy against the installation.
 It asks before saving changes. New entries use guarded creation. Only the
 signing key, OAuth client secret and webhook secret can be replaced. HoBo

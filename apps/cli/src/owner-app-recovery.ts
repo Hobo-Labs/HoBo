@@ -333,7 +333,26 @@ export async function recoverOwnerApp(
 				correction = pending.delete(signingKey);
 				continue;
 			}
-			const step = appRecoveryStep(problem, actions, target.repository);
+			let settings = actions;
+			if (problem === "configuration" && !hint) {
+				const found = await dependencies
+					.lookup(target.project, signal, target.origin)
+					.catch(() => undefined);
+				checkOwnerSignal(signal);
+				if (
+					found &&
+					!("problem" in found) &&
+					found.appId === entries.get(appId) &&
+					(!entries.has(clientId) || found.clientId === entries.get(clientId))
+				)
+					settings = githubActions(target.project, target.repository, found);
+			}
+			const step = appRecoveryStep(
+				problem,
+				settings,
+				target.repository,
+				target.origin,
+			);
 			const editable = [...pending.keys()].filter((name) => name !== appId);
 			const options = editable.map((name) => ({
 				const: name,

@@ -1,3 +1,4 @@
+import { createGithubAppManifest } from "@hobo/ci-gh-actions";
 import { isJsonObject, type JsonObject } from "./json.js";
 import type { ClientRequest } from "./mcp-store-choice.js";
 import type { OwnerAppAccess } from "./owner-app-access.js";
@@ -15,6 +16,12 @@ type Prompt = {
 	links: { label: string; href: string }[];
 	autocheck?: boolean;
 	code?: string;
+	appUrls?: {
+		homepage: string;
+		webhook: string;
+		setup: string;
+		callbacks: string[];
+	};
 	alternative?: "device" | "signed" | "recheck" | "options";
 };
 type PromptOptions = { recovery?: Prompt };
@@ -115,6 +122,26 @@ export function githubActions(
 	};
 }
 type Actions = ReturnType<typeof githubActions>;
+function reviewedUrls(relayUrl: string): Prompt["appUrls"] {
+	try {
+		const origin = new URL(relayUrl).origin;
+		const manifest = createGithubAppManifest({
+			name: "HoBo CI",
+			relayUrl,
+			manifestCallbackUrl: `${origin}/ci/app-bootstrap/callback`,
+			installationCallbackUrl: `${origin}/ci/app-registration/install-callback`,
+		});
+		if (!manifest.hookAttributes?.url) return;
+		return {
+			homepage: manifest.url,
+			webhook: manifest.hookAttributes.url,
+			setup: manifest.setupUrl,
+			callbacks: manifest.callbackUrls,
+		};
+	} catch {
+		return;
+	}
+}
 type Failure =
 	| "registration"
 	| "visibility"
@@ -125,6 +152,7 @@ export function appRecoveryStep(
 	state: Failure,
 	actions: Actions,
 	target: string,
+	relayOrigin?: string,
 ) {
 	const { manage, install, permissions } = actions;
 	const step = (
@@ -186,14 +214,30 @@ export function appRecoveryStep(
 				"Check installation",
 				true,
 			);
-		case "configuration":
-			return step(
-				"Review GitHub App settings",
-				"Check the App permissions, callback and webhook configuration before continuing.",
-				[manage],
-				"Verify settings",
-				true,
+		case "configuration": {
+			const appUrls = relayOrigin && reviewedUrls(relayOrigin);
+			const message = [
+				appUrls
+					? "In General, compare the URLs below and keep unrelated callbacks. Use JSON and enable SSL verification for webhooks."
+					: "Check the App’s callback and webhook settings.",
+			];
+			if (manage.href === "https://github.com/settings/apps")
+				message.push(
+					"For an organization-owned App, open the organization’s Developer settings.",
+				);
+			message.push(
+				"Under Permissions & events, check access and the Workflow job and Workflow run subscriptions. Save changes before rechecking.",
 			);
+			const review = step(
+				"Review GitHub App settings",
+				message.join(" "),
+				[manage],
+				"Recheck App",
+			);
+			return appUrls
+				? { ...review, recovery: { ...review.recovery, appUrls } }
+				: review;
+		}
 		case "identity":
 			return step(
 				"Check the GitHub App identity",
