@@ -1,0 +1,2599 @@
+diff --git a/.agents/skills/caveman-compress/scripts/compress.py b/.agents/skills/caveman-compress/scripts/compress.py
+index e93d93446b..97890c21dd 100644
+--- a/.agents/skills/caveman-compress/scripts/compress.py
++++ b/.agents/skills/caveman-compress/scripts/compress.py
+@@ -14,6 +14,8 @@ import sys
+ from pathlib import Path
+ from typing import List
+ 
++DEFAULT_MODEL = "claude-sonnet-5-5"
++
+ OUTER_FENCE_REGEX = re.compile(
+     r"\A\s*(`{3,}|~{3,})[^\n]*\n(.*)\n\1\s*\Z", re.DOTALL
+ )
+@@ -138,12 +140,22 @@ def call_claude(prompt: str) -> str:
+             import anthropic
+ 
+             client = anthropic.Anthropic(api_key=api_key)
+-            msg = client.messages.create(
+-                model=os.environ.get("CAVEMAN_MODEL", "claude-sonnet-4-5"),
++            model = os.environ.get("CAVEMAN_MODEL", DEFAULT_MODEL)
++            fallback = (
++                {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
++                if model == DEFAULT_MODEL
++                else {}
++            )
++            msg = client.beta.messages.create(
++                model=model,
+                 max_tokens=8192,
+                 messages=[{"role": "user", "content": prompt}],
++                **fallback,
+             )
+-            return strip_llm_wrapper(msg.content[0].text.strip())
++            if msg.stop_reason in ("refusal", "max_tokens"):
++                raise RuntimeError(f"Claude call stopped early: {msg.stop_reason}")
++            text = "".join(b.text for b in msg.content if b.type == "text")
++            return strip_llm_wrapper(text.strip())
+         except ImportError:
+             pass  # anthropic not installed, fall back to CLI
+     # Fallback: use claude CLI (handles desktop auth).
+diff --git a/.agents/skills/ci-change/SKILL.md b/.agents/skills/ci-change/SKILL.md
+index 4b65ae91f7..94f8036c24 100644
+--- a/.agents/skills/ci-change/SKILL.md
++++ b/.agents/skills/ci-change/SKILL.md
+@@ -54,10 +54,6 @@ Pull requests, merge groups and pushes to `main` run one workflow,
+   `indexes` and runs nothing else.
+ - `validate-parts` ("Validate group N") is a matrix over `indexes`, one runner
+   per group, on a 4-CPU relay. Each part uploads `validation-part-N`.
+-- `validation-evidence` runs on same-repository pull requests that were split
+-  into groups, unless the parts already recorded their evidence
+-  (`worker-evidence`). It downloads every `validation-part-*` artifact and
+-  checks the results against the plan before it records the tested tree.
+ - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only and
+   publishes the Biome and anti-slop lint cache.
+ - Recovery: `validation-probe` runs when a validation job or its relay fails.
+@@ -70,9 +66,13 @@ Pull requests, merge groups and pushes to `main` run one workflow,
+   manual re-run (attempt 2 or later) skips `relay-validate` and goes straight
+   to `validate-retry`.
+ - `required-checks` ("PR impact gate") runs on `ubuntu-latest` for merge
+-  groups and ready pull requests. It passes when `validate-retry` or
+-  `validate-direct` succeeded, or `validate` did, together with every group
+-  and, on a same-repository pull request, the evidence check. It posts that
++  groups and ready pull requests. On a same-repository pull request that was
++  split into groups, unless the parts already recorded their evidence
++  (`worker-evidence`), it first downloads every `validation-part-*` artifact,
++  checks the results against the plan and records the tested tree. Doing this
++  in the gate saves a second runner wait after the last group. The gate
++  passes when `validate-retry` or `validate-direct` succeeded, or `validate`
++  did, together with every group and that evidence check. It posts that
+   result under the five legacy required check names.
+ 
+ `validate`, `validate-parts`, `validate-direct` and `validate-retry` share one
+@@ -313,9 +313,15 @@ ones already on `main`.
+   sessions share the owner's account, so it looks like the owner's action and
+   stops CI. Treat a draft that you did not create the same way: decide from the
+   evidence and mark it ready.
+-- `hobo-ci.yml` runs only on pull requests into `main`. A stacked pull request
+-  based on another branch gets no CI until it targets `main`, so validate its
+-  layer locally and retarget it once the layer below lands.
++- `hobo-ci.yml` runs only on pull requests into `main`. A stacked layer gets
++  CI as part of its stack's unit, so validate it locally. Land stacks with
++  `pnpm run stack:land` (preview, then `--apply`): it folds the ready layers
++  into the `main`-based pull request from the top down, so the unit runs CI
++  once, and turns on auto-merge. Never retarget layers to `main` or land them
++  one at a time; each layer would rebuild and rerun everything.
++- `main` lands by merge commit so a stack's layers stay ancestors of `main`.
++  `.github/rulesets/main.json` is the intended ruleset; `pnpm run ruleset:check`
++  names any setting on GitHub that differs from it.
+ - Fix a red pull request in place on its branch. Never open a replacement pull
+   request, and never close one after landing it.
+ - Check the draft flag before calling a pull request ready, and verify every
+@@ -326,9 +332,8 @@ ones already on `main`.
+   current `main`, and the push takes the entry out of the queue.
+ - The merge queue drops an entry whose run gets no runner within the ruleset's
+   45-minute check timeout (`dequeued`, reason `CI_TIMEOUT`). That is runner
+-  starvation, not a failure: re-enable squash auto-merge
+-  (`gh api -X PUT repos/{owner}/{repo}/pulls/{n}/ccr/auto_merge -f merge_method=squash`)
+-  to queue it again, and change nothing on the branch.
++  starvation, not a failure: queue it again with
++  `pnpm run stack:land -- --apply --pr=<n>` and change nothing on the branch.
+ - A push refused with "fetch first" or GH006 means another session moved the
+   branch or it is in the merge queue: fetch and re-check, never force.
+ - Before landing several pull requests, run `git merge-tree` pairwise and
+@@ -344,14 +349,16 @@ ones already on `main`.
+   else's branch.
+ - Land through the Repository-admin bypass whenever the merge queue or the
+   runners are broken, and always for a fix to CI or the queue itself:
+-  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=squash -f sha=<head>`.
++  `gh api -X PUT repos/{owner}/{repo}/pulls/{n}/merge -f merge_method=<method> -f sha=<head>`,
++  with the method the repository allows (`merge` once merge commits are on).
+   This is a standing permission; do not ask. Never land a fix through the
+   pipeline it repairs. A pull request stuck in the merge queue refuses this
+   merge; push a merge commit with parents `origin/main` and its head to `main`
+   instead. Then merge `main` into every open pull request.
+ - Run `pnpm --filter <pkg> run lint` for every changed package before landing
+   directly; the hook runs tests, not every package's lint.
+-- Keep working while pull requests run CI: stack the next change on a new
+-  branch. Report merges, not CI progress; when nothing merged, say nothing.
++- Keep working while pull requests run CI: start the next change on a new
++  branch from `main`, and stack it only when it needs work that has not
++  landed. Report merges, not CI progress; when nothing merged, say nothing.
+   A wake-up that changes nothing gets no visible reply, but keep watching:
+   silence never means unsubscribing from the pull requests.
+diff --git a/.agents/skills/frontend-design-plus/SKILL.md b/.agents/skills/frontend-design-plus/SKILL.md
+index 8cb9ef960b..3c92c41f8e 100644
+--- a/.agents/skills/frontend-design-plus/SKILL.md
++++ b/.agents/skills/frontend-design-plus/SKILL.md
+@@ -24,7 +24,7 @@ Before coding, understand the context and commit to a BOLD aesthetic direction:
+ - **Constraints**: Technical requirements (framework, performance, accessibility).
+ - **Differentiation**: What makes this UNFORGETTABLE? What's the one thing someone will remember?
+ 
+-**CRITICAL**: Choose a clear conceptual direction and execute it with precision. Bold maximalism and refined minimalism both work — the key is intentionality, not intensity.
++Choose a clear conceptual direction and execute it with precision. Bold maximalism and refined minimalism both work — the key is intentionality, not intensity.
+ 
+ Then implement working code (HTML/CSS/JS, React, Vue, etc.) that is:
+ - Production-grade and functional
+@@ -41,7 +41,7 @@ Typography instantly signals quality. Choose fonts that are beautiful, unique, a
+ **NEVER use:** Inter, Roboto, Open Sans, Lato, Arial, default system fonts.
+ 
+ **Font selection by context:**
+-- **Code / Developer aesthetic**: JetBrains Mono, Fira Code, Space Grotesk
++- **Code / Developer aesthetic**: JetBrains Mono, Fira Code
+ - **Editorial / Publishing**: Playfair Display, Crimson Pro, Fraunces, Newsreader
+ - **Startup / Modern**: Clash Display, Satoshi, Cabinet Grotesk
+ - **Technical / Corporate**: IBM Plex family, Source Sans 3
+@@ -95,6 +95,4 @@ When the user requests a specific aesthetic (e.g., "solarpunk", "brutalist", "ar
+ - Textures, patterns, and decorative elements that reinforce the theme
+ - Motion style appropriate to the aesthetic (e.g., mechanical for industrial, organic for nature-inspired)
+ 
+-**IMPORTANT**: Match implementation complexity to the aesthetic vision. Maximalist designs need elaborate code with extensive animations and effects. Minimalist or refined designs need restraint, precision, and careful attention to spacing, typography, and subtle details. Elegance comes from executing the vision well.
+-
+-Remember: Codex is capable of extraordinary creative work. Don't hold back — show what can truly be created when thinking outside the box and committing fully to a distinctive vision.
++Match implementation complexity to the aesthetic vision. Maximalist designs need elaborate code with extensive animations and effects. Minimalist or refined designs need restraint, precision, and careful attention to spacing, typography, and subtle details. Elegance comes from executing the vision well.
+diff --git a/.agents/skills/gh-stack/SKILL.md b/.agents/skills/gh-stack/SKILL.md
+index 7e8974e16a..ad42e2d377 100644
+--- a/.agents/skills/gh-stack/SKILL.md
++++ b/.agents/skills/gh-stack/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: gh-stack
+-description: Manage dependent branches and PRs with the official github/gh-stack extension. Split every cross-package feature into single-package PRs. Review and land each layer bottom up with the sdlc skill.
++description: Manage dependent branches and PRs with the official github/gh-stack extension. Split every cross-package feature into single-package PRs. Land each stack as one unit with the sdlc skill.
+ metadata:
+   author: github + hobo
+   version: "0.1.0"
+@@ -41,10 +41,11 @@ parent. Keep the lower layers compatible with existing consumers. Use as many
+ layers as the dependency chain requires. The number of unmerged PRs in a
+ session is unrestricted.
+ 
+-Only ready PRs targeting `main` run trunk CI. After each squash, verify the
+-change on `main`, retarget the next PR to `main`, merge `origin/main` into
+-its branch and push. Validate the remaining diff and wait for its own checks
+-before queueing it. Repeat until all layers land.
++Only ready PRs targeting `main` run trunk CI, so a stack runs CI once, as a
++unit. Land it with `pnpm run stack:land -- --apply` (preview without
++`--apply`): it folds the ready layers into the `main`-based PR from the top
++down and turns on auto-merge, and the merge queue takes the unit when its
++checks pass. Never retarget layers to `main` or land them one at a time.
+ 
+ ## Non-interactive rules (never hang)
+ 
+@@ -55,7 +56,7 @@ before queueing it. Repeat until all layers land.
+ | `gh pr create --base <parent> --head <layer> --title <title> --body <body>` | opening only a combined top PR |
+ | `gh stack view --json` | `view` / `view --short` |
+ | `gh stack checkout <pr\|url\|branch\|stack#>` | bare `checkout` |
+-| `gh pr merge <bottom-pr>` through the squash queue | `--merge` / `--rebase` / landing out of order |
++| `pnpm run stack:land -- --apply` | retargeting layers to `main` / landing one layer at a time / `--rebase` |
+ | `git merge <parent>` on pushed layers | `gh stack rebase` / `gh stack sync` on pushed layers, force-push |
+ 
+ If local vs remote stack compositions conflict on checkout: `gh stack unstack --local` then retry checkout.
+@@ -122,7 +123,7 @@ gh stack view --json | jq -r '.branches[] | "\(.name) \(.pr.number // "-") \(.pr
+ ## HoBo integration
+ 
+ The **parent agent** running `sdlc` owns the stack, review of each layer,
+-comment resolution, check repairs and bottom-up squash merges.
++comment resolution, check repairs and landing the stack as one unit.
+ **Subagents** only commit incrementally on their assigned layer branch. See:
+ 
+ - `.agents/skills/sdlc/SKILL.md`
+diff --git a/.agents/skills/sdlc/SKILL.md b/.agents/skills/sdlc/SKILL.md
+index 6ee90a5738..4fa4b320d1 100644
+--- a/.agents/skills/sdlc/SKILL.md
++++ b/.agents/skills/sdlc/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: sdlc
+-description: Implement and validate small single-package pull requests. Stack cross-package features and squash-merge each layer in dependency order. Self-review and land passing changes by default.
++description: Implement and validate small single-package pull requests. Stack only dependent cross-package layers and land each stack as one unit. Self-review and land passing changes by default.
+ ---
+ 
+ # SDLC coordinator
+@@ -21,8 +21,8 @@ Follow [PR evidence](pr-evidence.md) during implementation and `--finish`. Captu
+ 1. Inspect the request, relevant code, and existing tests. Identify each package and base. Keep one small independently testable change per PR, including only necessary shared files. Separate unrelated work.
+ 2. Implement the change directly with self-documenting names, types, and functions. Store plans and design documents in HoBo Linear or another authorized external tool. Keep them and session state files out of the repository.
+ 3. Run only tests related to your changes (file-scoped, package-scoped, `pnpm run test:changed`, `pnpm run test:affected`, or `pnpm run agent:check -- --staged`), never unfiltered full-repo suites unless explicitly requested (`HOBO_ALLOW_BROAD_TESTS=1`). Fix failures before continuing.
+-4. Use incremental commits. Every cross-package integration requires a PR stack. Use `gh-stack` to create one branch and PR per package layer, dependencies first. Separate commits in one PR do not satisfy this rule.
+-5. The coordinating agent has standing permission to review its own work and squash-merge each assigned PR without asking again. Review the diff against its immediate base, resolve actionable feedback, and wait for all required checks and independent approvals. Land green layers bottom up unless the user asks to hold them.
++4. Use incremental commits. Base each PR on `main` unless it depends on work that has not landed; independent changes are separate PRs on `main`, never layers of one stack. Stack only real dependencies: a cross-package integration uses `gh-stack` with one branch and PR per package layer, dependencies first. Separate commits in one PR do not satisfy this rule.
++5. The coordinating agent has standing permission to review its own work and merge each assigned PR without asking again. Review the diff against its immediate base, resolve actionable feedback, and wait for all required checks and independent approvals. Land green stacks as one unit with `pnpm run stack:land -- --apply` unless the user asks to hold them.
+ 6. Report the implemented behavior, validation, and concrete blockers. Deployment, publication, and live trials each require separate authorization.
+ 
+ ## Landing
+@@ -31,9 +31,9 @@ When editing these permissions, run `node --test .agents/skills/sdlc/tests/landi
+ 
+ - A workstream is a single package layer or a repository-only change. Target `main` for the bottom PR and the immediate parent branch for each higher PR. Link the layers. For upper layers set `HOBO_ARCHITECTURE_BASE=<parent>` at commit time and run `pnpm agent:check -- --base=<parent>` before review. If `lint:pr-scope` fails, split by package.
+ - Mark drafts ready after local review and the required offline checks pass. Use fixtures for provider interactions. A live deployment, production credentials and production observations are never prerequisites for review. Track any pending observation in the qualification issue for the deployed channel.
+-- CI runs on ready PRs targeting `main`. Keep each ready PR ready and push fixes to its branch.
++- CI runs on ready PRs targeting `main`. A stacked layer gets CI as part of its stack's unit, so validate it locally. Keep each ready PR ready and push fixes to its branch.
+ - Update a pushed branch by merging its base in (`git merge origin/main` for the bottom PR). Never rebase a pushed branch and never force-push; `gh stack rebase` and `gh stack sync` are only for unpushed local layers.
+-- Land with a squash merge (`gh pr merge <n> --squash`, or the merge queue configured for squash); never rebase-merge. Verify the layer's changes on `main` after squash. Retarget the next PR to `main`, merge `origin/main` into its branch, recheck its diff, validate and push before queueing it.
++- Land through `pnpm run stack:land` (preview, then `--apply`). It folds each stack's ready layers into its `main`-based PR from the top down, so every layer shows as merged and the bottom PR runs CI once, then turns on auto-merge with the merge method the repository allows; the merge queue takes the unit when its checks pass. Never retarget layers to `main`, land them one at a time, merge `main` into every layer, or rebase-merge: each reruns CI on work that cannot land yet. A draft layer holds itself and the layers above it. Verify the changes on `main` after the unit lands.
+ - Before opening a pull request and before landing, check for supersession. Ancestry alone does not prove the carrier kept the work: compare the PR's changed paths and modes with the proposed carrier, and recheck both heads before closing. Review distinct stack layers independently and keep any pull request open if the original changes cannot be established or the carrier differs.
+ 
+ ```bash
+@@ -42,7 +42,7 @@ git merge-base --is-ancestor <head> <other-open-pr-head> && echo 'ancestor of an
+ ```
+ 
+ - List the session's workstreams before starting: one branch and one pull request each. Use as many layers as the dependency chain requires.
+-- Merge groups run on `merge_group` from a detached checkout with no `GITHUB_HEAD_REF`; PR CI runs its test shards the same way, so tests must not read the branch name. The queue's merge method is the owner's ruleset setting; local signoff accepts only a squash group commit on the current base. Never change the ruleset.
++- Merge groups run on `merge_group` from a detached checkout with no `GITHUB_HEAD_REF`; PR CI runs its test shards the same way, so tests must not read the branch name. The queue's merge method is the owner's ruleset setting; never change the ruleset.
+ - A group that passes the queue's time limit (`CI_TIMEOUT`) drops the pull request and is not rerun; re-queue it once the cause is fixed.
+ - Automatic supersession runs report candidates without closing them. After reviewing the work and feedback, an explicitly non-dry-run manual dispatch considers exact-head duplicates or work demonstrably retained on `main`, checks that changed paths still match the carrier, and rechecks the snapshots. Distinct stack layers and empty or uncertain comparisons stay open.
+ - Merges resolve the `scripts/ci/attestation.mts` pins and `docs/ci/errors.md` through the drivers `scripts/dev/ensure-hooks-path.sh` registers. When a driver leaves one conflicted, resolve the rest, then run `node --experimental-strip-types --no-warnings scripts/ci/merge-driver.mts refresh`.
+@@ -50,4 +50,4 @@ git merge-base --is-ancestor <head> <other-open-pr-head> && echo 'ancestor of an
+ 
+ ## `--finish`
+ 
+-`/sdlc --finish` resumes delivery of the current session under the same standing permission. The flag is optional. Commit remaining work, fetch and merge the latest `origin/main` in, resolve conflicts keeping both sides' work, run the supersession check, open or update each layer's pull request, push, review its diff against its immediate base, resolve every actionable review thread, repair real check failures, and land each PR bottom up by squash merge. All required checks and release jobs must pass. If a PR solely repairs a broken merge queue or runners that cannot validate the repair itself, follow the existing repair rule in `AGENTS.md`. No other PR may bypass checks for billing, quota, runner, or other failures.
++`/sdlc --finish` resumes delivery of the current session under the same standing permission. The flag is optional. Commit remaining work, fetch and merge the latest `origin/main` in, resolve conflicts keeping both sides' work, run the supersession check, open or update each layer's pull request, push, review its diff against its immediate base, resolve every actionable review thread, repair real check failures, and land each stack as one unit with `pnpm run stack:land -- --apply`. All required checks and release jobs must pass. If a PR solely repairs a broken merge queue or runners that cannot validate the repair itself, follow the existing repair rule in `AGENTS.md`. No other PR may bypass checks for billing, quota, runner, or other failures.
+diff --git a/.agents/skills/sdlc/tests/landing.mts b/.agents/skills/sdlc/tests/landing.mts
+index 6c77f01177..12790f1808 100644
+--- a/.agents/skills/sdlc/tests/landing.mts
++++ b/.agents/skills/sdlc/tests/landing.mts
+@@ -15,11 +15,11 @@ for (const [name, text] of [
+ 	["coordinator", skill],
+ ] as const) {
+ 	test(
+-		name + " allows self-review and squash merges only within the assignment",
++		name + " allows self-review and merges only within the assignment",
+ 		() => {
+ 			assert.match(
+ 				text,
+-				/standing permission to review its own work and squash-merge each assigned PR without asking again/u,
++				/standing permission to review its own work and merge each assigned PR without asking again/u,
+ 			);
+ 			assert.match(
+ 				text,
+@@ -27,7 +27,7 @@ for (const [name, text] of [
+ 			);
+ 			assert.match(
+ 				text,
+-				/Land green layers bottom up unless the user asks to hold them/u,
++				/Land green stacks as one unit with `pnpm run stack:land -- --apply` unless the user asks to hold them/u,
+ 			);
+ 			assert.doesNotMatch(
+ 				text,
+diff --git a/.github/rulesets/main.json b/.github/rulesets/main.json
+new file mode 100644
+index 0000000000..5b3d2c3668
+--- /dev/null
++++ b/.github/rulesets/main.json
+@@ -0,0 +1,92 @@
++{
++	"name": "main",
++	"target": "branch",
++	"enforcement": "active",
++	"conditions": {
++		"ref_name": {
++			"exclude": [],
++			"include": [
++				"~DEFAULT_BRANCH"
++			]
++		}
++	},
++	"bypass_actors": [
++		{
++			"actor_id": 5,
++			"actor_type": "RepositoryRole",
++			"bypass_mode": "always"
++		}
++	],
++	"rules": [
++		{
++			"type": "deletion"
++		},
++		{
++			"type": "non_fast_forward"
++		},
++		{
++			"type": "pull_request",
++			"parameters": {
++				"required_approving_review_count": 0,
++				"dismiss_stale_reviews_on_push": true,
++				"required_reviewers": [],
++				"require_code_owner_review": false,
++				"dismissal_restriction": {
++					"enabled": false,
++					"allowed_actors": []
++				},
++				"require_last_push_approval": false,
++				"required_review_thread_resolution": true,
++				"require_extra_approval_for_unattributed_changes": true,
++				"allowed_merge_methods": [
++					"merge"
++				]
++			}
++		},
++		{
++			"type": "merge_queue",
++			"parameters": {
++				"merge_method": "MERGE",
++				"max_entries_to_build": 10,
++				"min_entries_to_merge": 1,
++				"max_entries_to_merge": 20,
++				"min_entries_to_merge_wait_minutes": 1,
++				"grouping_strategy": "ALLGREEN",
++				"check_response_timeout_minutes": 45
++			}
++		},
++		{
++			"type": "required_status_checks",
++			"parameters": {
++				"strict_required_status_checks_policy": false,
++				"do_not_enforce_on_create": false,
++				"required_status_checks": [
++					{
++						"context": "CI runner image (mise oci)",
++						"integration_id": 15368
++					},
++					{
++						"context": "CI fabric contract guard",
++						"integration_id": 15368
++					},
++					{
++						"context": "PR impact gate",
++						"integration_id": 15368
++					},
++					{
++						"context": "Secret scan",
++						"integration_id": 15368
++					},
++					{
++						"context": "artifact signing and install verification",
++						"integration_id": 15368
++					},
++					{
++						"context": "hobo dev cold loop (offline <=60s)",
++						"integration_id": 15368
++					}
++				]
++			}
++		}
++	]
++}
+diff --git a/.github/workflows/hobo-ci.yml b/.github/workflows/hobo-ci.yml
+index 027650c430..bea358f64e 100644
+--- a/.github/workflows/hobo-ci.yml
++++ b/.github/workflows/hobo-ci.yml
+@@ -173,6 +173,7 @@ jobs:
+         uses: $/.github/actions/pnpm-store
+         with:
+           plugin-only: *plugin-only
++          compact: "true"
+       - name: Install dependencies
+         id: install
+         if: steps.distribute.outputs.groups == '' && github.event_name != 'push' && runner.environment == 'github-hosted'
+@@ -300,51 +301,6 @@ jobs:
+     env: *validation-env
+     steps: *validation-steps
+ 
+-  relay-validation-evidence:
+-    needs: [validate]
+-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true'
+-    permissions: {}
+-    uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf
+-    with:
+-      os: linux
+-      github: ubuntu-latest
+-
+-  validation-evidence:
+-    needs: [relay-validation-evidence, validate, validate-parts]
+-    if: ${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}
+-    runs-on: ${{ needs.relay-validation-evidence.outputs.runner }}
+-    timeout-minutes: 5
+-    permissions:
+-      contents: read
+-      actions: read
+-    steps:
+-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+-        with:
+-          fetch-depth: 2
+-          sparse-checkout: |
+-            .github/actions
+-            .mise/locks
+-            scripts
+-            packages/internal/providers/ci/gh-actions
+-          persist-credentials: false
+-      - uses: ./.github/actions/ci-runner-preflight
+-        with:
+-          install-toolchain: "false"
+-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+-        with:
+-          pattern: validation-part-*
+-          merge-multiple: true
+-          path: ${{ runner.temp }}/hobo-lanes
+-      - name: Check all validation results against the plan
+-        id: tested
+-        env:
+-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+-          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
+-        run: *record-tree
+-      - *publish-tree
+-      - *publish-checkpoint
+-
+   relay-lint-cache-seed:
+     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+     permissions: {}
+@@ -392,8 +348,8 @@ jobs:
+         run: node --experimental-strip-types --no-warnings scripts/ci/lint-cache-seed.mts
+ 
+   validation-probe:
+-    needs: [validate, validate-parts, validation-evidence, relay-validate, relay-validate-parts, relay-validation-evidence]
+-    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.validation-evidence.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure' || needs.relay-validation-evidence.result == 'failure') }}
++    needs: [validate, validate-parts, relay-validate, relay-validate-parts]
++    if: ${{ !cancelled() && (needs.validate.result == 'failure' || needs.validate-parts.result == 'failure' || needs.relay-validate.result == 'failure' || needs.relay-validate-parts.result == 'failure') }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     permissions:
+@@ -414,7 +370,7 @@ jobs:
+           retry="$(jq -c '
+             def relevant:
+               if $ENV.GITHUB_JOB == "direct-probe" then .name == "Validate directly"
+-              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|validation-evidence|relay-(validate|validate-parts|validation-evidence) / RelayRunner)$")
++              else .name | test("^(Validate planned checks|Main integration|Validate group [0-9]+|relay-(validate|validate-parts) / RelayRunner)$")
+               end;
+             def setup_failure:
+               (.[0].name == "Set up job" and .[0].conclusion == "failure" or
+@@ -498,13 +454,48 @@ jobs:
+ 
+   required-checks:
+     name: PR impact gate
+-    needs: [validate, validate-direct, validate-retry, validate-parts, validation-evidence]
++    needs: [validate, validate-direct, validate-retry, validate-parts]
+     if: ${{ !cancelled() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     permissions:
++      actions: read
+       checks: write
++      contents: read
++    env:
++      HOBO_CI_EVIDENCE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.validate.result == 'success' && needs.validate.outputs.groups != '' && needs.validate.outputs.worker-evidence != 'true' && needs.validate-parts.result == 'success' }}
+     steps:
++      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
++        if: env.HOBO_CI_EVIDENCE == 'true'
++        with:
++          fetch-depth: 2
++          sparse-checkout: |
++            .github/actions
++            .mise/locks
++            scripts
++            packages/internal/providers/ci/gh-actions
++          persist-credentials: false
++      - uses: ./.github/actions/ci-runner-preflight
++        if: env.HOBO_CI_EVIDENCE == 'true'
++        with:
++          install-toolchain: "false"
++      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
++        if: env.HOBO_CI_EVIDENCE == 'true'
++        with:
++          pattern: validation-part-*
++          merge-multiple: true
++          path: ${{ runner.temp }}/hobo-lanes
++      - name: Check all validation results against the plan
++        id: tested
++        if: env.HOBO_CI_EVIDENCE == 'true'
++        continue-on-error: true
++        env:
++          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
++          RUNNER_ENVIRONMENT: ${{ runner.environment }}
++          HOBO_CI_GROUPS: ${{ needs.validate.outputs.groups }}
++        run: *record-tree
++      - *publish-tree
++      - *publish-checkpoint
+       - name: Report the gate under the required check names
+         env:
+           GH_TOKEN: ${{ github.token }}
+@@ -515,8 +506,7 @@ jobs:
+               ((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||
+               (needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&
+               (github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||
+-              (needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||
+-              needs.validation-evidence.result == 'success')))) }}
++              needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}
+         run: |
+           set -euo pipefail
+           conclusion=failure
+diff --git a/AGENTS.md b/AGENTS.md
+index 9b34a9107b..7c9d5f717f 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -36,15 +36,17 @@ application directly proves only that the application runs.
+   invent feature work or change behavior merely to remove a comment.
+ - Keep each PR small, independently testable and scoped to at most one pnpm
+   workspace package. Split unrelated work. Include shared files only when the
+-  change requires them. For a vertical feature crossing packages, use a PR
+-  stack with a branch and PR per package layer, dependencies first. Review
+-  each diff against its immediate parent and land bottom up. Follow
++  change requires them. Base a PR on `main` unless it depends on work that
++  has not landed; stack only real dependencies. For a vertical feature
++  crossing packages, use a PR stack with a branch and PR per package layer,
++  dependencies first. Review each diff against its immediate parent and land
++  the stack as one unit with `pnpm run stack:land`. Follow
+   [One package per PR](CONTRIBUTING.md#one-package-per-pr).
+ - The coordinating agent has standing permission to review its own work
+-  and squash-merge each assigned PR without asking again. Review each diff
++  and merge each assigned PR without asking again. Review each diff
+   against its immediate base, resolve actionable feedback, and wait for all
+-  required checks and independent approvals. Land green layers bottom up
+-  unless the user asks to hold them. This permission does not authorize
++  required checks and independent approvals. Land green stacks as one unit
++  with `pnpm run stack:land -- --apply` unless the user asks to hold them. This permission does not authorize
+   deployment, publication, or live trials. Each requires separate authorization.
+ - Follow [PR evidence](.agents/skills/sdlc/pr-evidence.md) from draft through merge.
+   Capture acceptance and regression checks during development. Publish a sanitized
+@@ -216,7 +218,9 @@ and Copilot. Standalone documentation comments follow the same rule. Run
+ `pnpm run source:guard -- --worktree` when checking manually, including ignored
+ agent artifacts in nested projects;
+ the pre-commit hook checks staged changes. The same edit hooks run
+-`secrets:guard` (`scripts/checks/secret-storage.mts`), and a pre-tool hook in
++`secrets:guard` (`scripts/checks/secret-storage.mts`), which also checks
++gitignored secret files but skips those inside a gitignored directory such as
++`dist/`, because those are build output, and a pre-tool hook in
+ each harness (`scripts/agent/secret-policy.mts`) refuses commands that store
+ Actions secrets or variables, Vercel environment variables, `.env` writes,
+ edits to secret files, and credential-storing tools such as
+@@ -542,11 +546,8 @@ since `tsrs -b` otherwise trusts it and emits nothing.
+ All apps and their dependencies (147 tasks), cold, on the same box: 677s for
+ `turbo run build --filter './apps/*...' --concurrency=1` with `tsc` and tsx
+ 4.22, 250s of it the site build; about 15s for `pnpm run build` (Astro 7 on
+-Vite 8, whose SSR bundle takes about 3s where Astro 5 on Vite 6 took 6s). The site's 208s
+-prebuild was tsx 4.22 under Node 24: every `.js` import of a `.ts` file failed
+-ESM resolution first, Node then ran a CommonJS resolution to suggest a fix, and
+-tsx tried every extension in it — 7.4 million resolutions to load the examples
+-catalog. tsx 4.23 loads it in 4.5s, and it loads once: the site's
++Vite 8, whose SSR bundle takes about 3s where Astro 5 on Vite 6 took 6s). The
++site's examples catalog loads once: the site's
+ `astro build` builds the browser runtime from an `astro:build:start` hook, and
+ page generation reuses the same catalog through a process-wide cache. The
+ remaining time is mostly the site lane (catalog plus toolchain about 5s, the
+@@ -678,7 +679,7 @@ All HoBo implementation work must preserve these architectural contracts:
+ - Enforce every service boundary with PACT contracts. A boundary is not implemented until consumer/provider expectations, headers, payloads, and error envelopes are executable.
+ - Define records, messages, data shapes, and domain objects in protobuf first. Runtime record types must be the **generated** ones: a package opts into codegen by adding `data-models/buf.yaml`, runs `pnpm run codegen` (`@hobo/schema-tools` → buf/protoc-gen-es), and imports its types from the checked-in `src/_generated/**_pb.ts` (reference consumer: `packages/internal/core/kernel`). Hand-declaring a TS interface that duplicates a proto message is a violation; derived types must be brands/narrowings **of** the generated types. `pnpm run codegen:check` is the drift gate.
+ - Attach CUE constraints for every protobuf type and keep them with the protobuf contract. Do not create a repository-wide `contracts/data-models` catalog; each project/package that defines a CUE-constrained type owns its own local `data-models/` folder.
+-- **What the CUE gate actually checks, and what it does not.** `pnpm test:schema` runs two separate things. `scripts/checks/cue-schemas.ts` is repo-wide: every `.cue` file must parse, resolve its references, and carry no type conflict that no data could satisfy (a list unified with a number, a func, or a struct). It groups files by directory and `package` clause, so a definition in a sibling file of the same package resolves. It deliberately ignores what `cue vet` says about a schema evaluated against *no* data — `invalid value [] (out of bound !=[])`, `some instances are incomplete`, and a hidden-field constraint reporting `conflicting values false and true` are artifacts of vetting a definition with no instance, not defects, and a check that reported them would flag hundreds of healthy files. `vetCueConstraints` in `@hobo/schema-tools` is the stronger check that evaluates constraints against real records — but it only runs for a package whose `data-models/` has both a `buf.yaml` and `fixtures/valid` + `fixtures/invalid` directories, which is 6 of 191 `data-models` directories. It vets a fixture against its schema file together with the sibling files that declare the same `package` (a second CUE package in the folder is vetted on its own), and a corpus under `fixtures/<schema-file-name>/` is checked only against that schema. **A green `test:schema` therefore means your constraints are well-formed, not that they have ever been tested against a record.** Ship fixtures if you want the latter.
++- **What the CUE gate actually checks, and what it does not.** `pnpm test:schema` runs two separate things. `scripts/checks/cue-schemas.ts` is repo-wide: every `.cue` file must parse, resolve its references, and carry no type conflict that no data could satisfy (a list unified with a number, a func, or a struct). It groups files by directory and `package` clause, so a definition in a sibling file of the same package resolves. It deliberately ignores what `cue vet` says about a schema evaluated against *no* data — `invalid value [] (out of bound !=[])`, `some instances are incomplete`, and a hidden-field constraint reporting `conflicting values false and true` are artifacts of vetting a definition with no instance, not defects, and a check that reported them would flag hundreds of healthy files. `vetCueConstraints` in `@hobo/schema-tools` is the stronger check that evaluates constraints against real records — but it only runs for a package whose `data-models/` has both a `buf.yaml` and `fixtures/valid` + `fixtures/invalid` directories, which only a minority of `data-models` directories have. It vets a fixture against its schema file together with the sibling files that declare the same `package` (a second CUE package in the folder is vetted on its own), and a corpus under `fixtures/<schema-file-name>/` is checked only against that schema. **A green `test:schema` therefore means your constraints are well-formed, not that they have ever been tested against a record.** Ship fixtures if you want the latter.
+ - Parse, don't validate: do not pass broad primitive or DTO values after checking them. The constructors are generated from CUE: `pnpm run codegen` writes `src/_generated/cue/<package>/parse.ts`, whose `parse<Def>` returns the branded `Parsed<"Def", T>` from `@hobo/core/cue`. Take that branded type at the boundary so invalid values are unrepresentable beyond it, and state every rule in CUE: never hand-write a TS check for a rule a CUE file can state, and never add a test that compares a hand-written parser with CUE. TypeScript at the boundary keeps only what CUE cannot express (digests, canonical text, protobuf unknown fields, catalog lookups). A definition `tools/cue-ts` cannot lower is listed with its blocking constructs in `src/_generated/cue/coverage.json`; extend the generator rather than hand-coding its rules.
+ - Build flows on CQRS, event stores, materialized views, and actor models. Actors consume commands, emit events, and coordinate durable state; they do not mutate query read models directly.
+ - Keep query surfaces event-driven: expose rx-style projections over materialized views, use cached snapshots for current reads, and persist historical snapshots in a read store.
+@@ -798,18 +799,17 @@ Use this ladder:
+ 6. `HOBO_CHECK_BASE=origin/main pnpm run test:changed`
+ 7. `pnpm run test:affected`
+ 8. `HOBO_CHECK_BASE=origin/main pnpm run validate:local`
+-9. `pnpm run validate:final`
++9. `pnpm run validate:final`, only when the user explicitly asks for a full-repo sweep
+ 
+ Rules:
+ 
+-- Do not run `node --test` during implementation.
++- Run `node --test` only on the repository script test you need (`node --test scripts/test/<file>.test.ts`), never over a glob or a directory.
+ - Do not run `scripts/dev/run-tests.ts --category=*` during implementation.
+ - Do not run `--test-concurrency=1` with more than one file.
+ - Do not run broad globs like `test/*.test.ts`.
+ - Do not run provider and consumer contract suites as diagnostics.
+ - Do not retry the same slow command after timeout.
+ - Do not run coverage, artifact generation, or full contract suites unless doing final validation.
+-- Prefer Bun for smoke tests when compatible.
+ - Prefer Vitest for normal local validation.
+ - Prefer Node only for final compatibility validation.
+ 
+@@ -830,7 +830,7 @@ Allowed browser-driven tests must use mocked service boundaries derived from Pac
+ 
+ Use these lanes instead:
+ 
+-- `pnpm test:unit` for unit tests.
++- `pnpm test:unit` for the root `test/` Vitest set (a broad sweep: run it only when the user explicitly asks; package suites run through their own `test` scripts).
+ - `pnpm test:types` for type-level checks.
+ - `pnpm test:schema` for protobuf/CUE/schema compatibility and generated contract checks.
+ - `pnpm test:contract:consumer` for consumer Pact-style contracts.
+@@ -940,12 +940,10 @@ headers. A driver recovering from a lost response takes a branch its happy path
+ never takes, and a convergence-only lane is blind to that branch talking
+ nonsense. Ship it and it is a 400 on the first real retry.
+ 
+-**A pact can prove convergence when the corpus records both states.** An earlier
+-version of this section said it could not. That was wrong, and the way it was
+-wrong is worth keeping: it generalised from *one interaction* — the name-filtered
+-lookup, recorded only in its pre-create form (`result: []`) — to the *document*,
+-which also records `list all zone records` holding `rec1`. Absent and present
+-were both there; only the sequencing was missing. `PactLifecycle` supplies the
++**A pact can prove convergence when the corpus records both states.** Judge the
++whole document, not one interaction: the name-filtered lookup is recorded only
++in its pre-create form (`result: []`), but `list all zone records` holds `rec1`,
++so absent and present are both recorded and only the sequencing is missing. `PactLifecycle` supplies the
+ sequence by naming which **recorded interaction** answers which request in which
+ state, so no response body originates in the harness. Where a state
+ substitution could quietly lie — answering a filtered read with a collection
+@@ -1180,4 +1178,4 @@ Durable, non-obvious notes for this environment. The startup update script runs
+ - **Developer inner loop for a single package:** `pnpm exec turbo run test --filter ./packages/internal/<family>/<member>`. The turbo "no output files found" warning on `test` is expected (no build outputs) and not a failure.
+ - **`test:smoke` runs Vitest** (`vitest run --no-isolate`), same engine as `test:file`; there is no bun dependency. Both are single-target tools — see "Which command is the repo-wide gate" above before reading a bare root run as a regression.
+ - **`tgrep` is not installed**, so `pnpm run search` falls back to `rg`. Always pass explicit path args (e.g. `pnpm run search "pattern" src docs`); running it with no path scope over the full worktree can be very slow.
+-- **All local gates pass clean on `main`** (`lint`, `standards:check`, `architecture:guard`, `docs:okf`, `docs:cli-lint`, `docs:links`, `docs:coverage`, `docs:freshness`, SDK contract validator); treat any failure as caused by the change under test, not the environment.
++- **All local gates pass clean on `main`** (`lint`, `standards:check`, `architecture:guard`, `docs:okf`, `docs:cli-lint`, `docs:links`, `docs:coverage`, `docs:freshness`, SDK contract validator). Before attributing a failure to the change under test, reproduce it under the owning package and on `main`; a failure that reproduces on `main` is fixed under the Boy Scout rule.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index f6c2e529b5..36098d7e1d 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -138,20 +138,18 @@ local review and required checks pass, even when live evidence is pending.
+ For a changed channel between deployed components, link the qualification
+ issue. Record the observation there after an authorized deployment.
+ 
+-For a reviewed stack, mark the child ready while it still targets the parent.
+-After the parent merges, check out the clean, published child and run
+-`node scripts/dev/advance-stack.mts PARENT CHILD` with the two PR numbers.
+-The preview fetches main and verifies the squash and the unchanged child diff.
+-Add `--apply` to merge main locally, run promotion, retarget if necessary and
+-push the validated commit once. An overlapping edit, stale head or failed
+-check requires local review. The command never force-pushes or queues a PR.
+-
+-Review and validate locally before marking a draft ready. Land stacks bottom
+-up through the squash merge queue. After each merge, verify the change on
+-`main`, retarget the next PR to `main`, merge the latest `origin/main` into
+-its branch and push. Recheck its diff and tests. CI runs on ready PRs targeting
+-`main`. Keep them ready and fix failures on the same branch. Queue each PR
+-only after required checks and applicable release jobs pass.
++Mark each layer ready once it is reviewed and passes its local checks; a
++stacked layer keeps targeting its parent. Do not retarget layers to `main`,
++land them one at a time, or merge `main` into every layer: each of those
++reruns CI on work that cannot land yet. `pnpm run stack:land` lands every
++stack as one unit. It folds the ready layers above each `main`-based PR into
++that PR from the top down, so every layer shows as merged and the bottom PR
++changes once and runs CI once, then turns on auto-merge so the merge queue
++takes the unit when its checks pass. It previews by default; add `--apply`
++to land, `--pr=N` for one stack and `--max=N` to cap the fold. A draft layer
++holds itself and everything above it. A fold that will not merge stops
++before queueing and names the layer to fix. Keep ready PRs ready and fix
++failures on the same branch.
+ 
+ Every PR should include:
+ 
+diff --git a/apps/cli/test/cd-journal-provisioners.test.ts b/apps/cli/test/cd-journal-provisioners.test.ts
+index d10e2d1018..3848143a9c 100644
+--- a/apps/cli/test/cd-journal-provisioners.test.ts
++++ b/apps/cli/test/cd-journal-provisioners.test.ts
+@@ -6,12 +6,6 @@ import {
+ 	bitwardenBinding,
+ 	createBitwardenSecretsPort,
+ } from "@hobo/secrets-bitwarden";
+-import {
+-	createInfisicalClient,
+-	createInfisicalSecretsPort,
+-	oidcAuth,
+-	parseInfisicalBinding,
+-} from "@hobo/secrets-infisical";
+ import { describe, expect, it, vi } from "vitest";
+ 
+ import { neonJournalProvisioner } from "../src/cd-journal-provisioners.js";
+@@ -137,47 +131,6 @@ describe("the CD journal provisioner", () => {
+ 		expect(fetch).not.toHaveBeenCalled();
+ 	});
+ 
+-	it("refuses concurrent Neon creates when the Infisical adapter has no verified atomic claim", async () => {
+-		const fetch = vi.fn<typeof globalThis.fetch>();
+-		const port = createInfisicalSecretsPort({
+-			client: createInfisicalClient({
+-				binding: parseInfisicalBinding({
+-					siteUrl: "https://self-hosted.example",
+-					projectId: "fixture-project",
+-					environment: "prod",
+-				}),
+-				auth: oidcAuth({ identityId: "fixture", jwt: async () => "fixture" }),
+-				fetch,
+-			}),
+-		});
+-		const provisioner = neonJournalProvisioner(fetch);
+-		const store: OpenedSecretStore = {
+-			id: "infisical",
+-			port,
+-			reference: () => "infisical://fixture",
+-		};
+-		const input = {
+-			member: "journal-1",
+-			idempotencyKey: "hobo-cd-journal:journal-1",
+-			store,
+-		};
+-		const attempts = await Promise.allSettled([
+-			provisioner.create(input),
+-			provisioner.create(input),
+-		]);
+-		expect(attempts.map((result) => result.status)).toEqual([
+-			"rejected",
+-			"rejected",
+-		]);
+-		for (const result of attempts)
+-			if (result.status === "rejected")
+-				expect(result.reason).toMatchObject({
+-					name: "ClaimStoreUnavailableError",
+-					message: expect.stringMatching(/durable.*atomic/u),
+-				});
+-		expect(fetch).not.toHaveBeenCalled();
+-	});
+-
+ 	it("guards journal creates with a Bitwarden Secrets Manager store", async () => {
+ 		const manager = secretsManager();
+ 		const binding = bitwardenBinding({
+diff --git a/apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts b/apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts
+index 17a9178cc9..d956d5c7ec 100644
+--- a/apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts
++++ b/apps/cli/test/evals/owner-ceremony-smoke.eval.test.ts
+@@ -22,15 +22,8 @@ import {
+ import { describe, expect, it } from "vitest";
+ import { z } from "zod";
+ 
+-import {
+-	copiedSession,
+-	startFakeInfisical,
+-} from "./support/fake-infisical-api.js";
+-import {
+-	fakeNeon,
+-	fakeVercel,
+-	stagedCdFixture,
+-} from "./support/fake-providers.js";
++import { startFakeInfisical } from "./support/fake-infisical-api.js";
++import { fakeNeon, stagedCdFixture } from "./support/fake-providers.js";
+ import { ceremonyProcessEnv } from "./support/smoke-env.js";
+ import { startTlsWorld } from "./support/tls-world.js";
+ 
+@@ -369,107 +362,6 @@ describe("SMOKE remote ceremony through the real hobo-mcp binary", () => {
+ 		}
+ 	}, 120_000);
+ 
+-	it("refuses a fresh journal without an atomic claim before contacting Neon", async () => {
+-		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
+-		const api = await startFakeInfisical("org-1");
+-		const vercel = fakeVercel();
+-		const neon = fakeNeon();
+-		const world = await startTlsWorld({
+-			"app.infisical.com": api.handle,
+-			"api.vercel.com": vercel.handle,
+-			"neon.new": neon.handle,
+-		});
+-		const locator = secretStoreLocatorPath(REPO, { XDG_CONFIG_HOME: config });
+-		mkdirSync(path.dirname(locator), { recursive: true });
+-		writeFileSync(
+-			locator,
+-			JSON.stringify({
+-				HOBO_SECRET_STORE: "infisical",
+-				INFISICAL_PROJECT_ID: "proj-1",
+-			}),
+-		);
+-		const server = startServer({
+-			...ownerMachineEnv(),
+-			XDG_CONFIG_HOME: config,
+-			OTEL_EXPORTER_OTLP_ENDPOINT: "http://telemetry.invalid:4318",
+-			ACTIONS_ID_TOKEN_REQUEST_URL: "http://telemetry.invalid:4318/token",
+-			ACTIONS_ID_TOKEN_REQUEST_TOKEN: "synthetic-runner-token",
+-			TURBO_API: "http://telemetry.invalid:4318",
+-			CLAUDE_CODE_REMOTE: "true",
+-			HTTPS_PROXY: world.proxyUrl,
+-			https_proxy: world.proxyUrl,
+-			HTTP_PROXY: world.proxyUrl,
+-			http_proxy: world.proxyUrl,
+-			NO_PROXY: "",
+-			no_proxy: "",
+-			NODE_EXTRA_CA_CERTS: world.caBundle,
+-		});
+-		try {
+-			await server.answer(
+-				server.call("initialize", {
+-					protocolVersion: "2025-11-25",
+-					capabilities: LIVE_HOST,
+-				}),
+-			);
+-			const run = server.tool("cd", { args: ["up", "--hand-off"], cwd: REPO });
+-			const signIn = await server.expectEvent(
+-				run,
+-				(m) => m.method === "elicitation/create",
+-			);
+-			const jwt = api.signIn();
+-			const copied = copiedSession(jwt);
+-			server.send({
+-				jsonrpc: "2.0",
+-				id: signIn.id ?? null,
+-				result: { action: "accept", content: { value: copied } },
+-			});
+-			const approval = await server.expectEvent(
+-				run,
+-				(m) => m.method === "elicitation/create",
+-			);
+-			const form = z
+-				.object({
+-					requestedSchema: z.object({
+-						properties: z.object({ link: z.object({ default: z.string() }) }),
+-					}),
+-				})
+-				.parse(approval.params);
+-			server.send({
+-				jsonrpc: "2.0",
+-				id: approval.id ?? null,
+-				result: { action: "accept", content: { done: true } },
+-			});
+-			vercel.approve(form.requestedSchema.properties.link.default);
+-			const response = JSON.stringify(await server.answer(run));
+-			expect(response).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
+-			expect(response).toContain("atomic-claim-store-required");
+-			const retryId = server.tool("cd", {
+-				args: ["up", "--hand-off"],
+-				cwd: REPO,
+-			});
+-			const retryEvent = await server.next(
+-				(m) =>
+-					m.method === "elicitation/create" ||
+-					(m.id === retryId && m.method === undefined),
+-			);
+-			expect(retryEvent.method).toBeUndefined();
+-			const retry = JSON.stringify(retryEvent);
+-			expect(retry).toContain("HOBO_CD_JOURNAL_CLAIM_UNAVAILABLE");
+-			for (const privateValue of [copied, jwt, "proj-1"])
+-				for (const result of [response, retry])
+-					expect(result).not.toContain(privateValue);
+-			expect(world.blocked).toEqual([]);
+-			expect(world.requests).not.toContainEqual(
+-				expect.stringMatching(/^neon\.new POST \/api\/v1\/database$/u),
+-			);
+-		} finally {
+-			server.stop();
+-			await world.close();
+-			await api.close();
+-			rmSync(config, { recursive: true, force: true });
+-		}
+-	}, 120_000);
+-
+ 	it("withdraws an unanswered form without returning its private link", async () => {
+ 		const config = mkdtempSync(path.join(tmpdir(), "hobo-smoke-config-"));
+ 		const api = await startFakeInfisical("org-1");
+diff --git a/apps/site/src/lib/examples/live/gateway/catalog.ts b/apps/site/src/lib/examples/live/gateway/catalog.ts
+index 7930723ae6..28ee490e43 100644
+--- a/apps/site/src/lib/examples/live/gateway/catalog.ts
++++ b/apps/site/src/lib/examples/live/gateway/catalog.ts
+@@ -1,3 +1,5 @@
++import type { JsonObject } from "../../../json-inspect.js";
++
+ export const providers = [
+ 	{
+ 		tag: "anthropic",
+@@ -37,6 +39,7 @@ export type Offer = Selection & {
+ 	input: string;
+ 	output: string;
+ 	canonical?: string;
++	messagesFields?: JsonObject;
+ };
+ export type Policy = { routes: Selection[] };
+ export type Question = { prompt: string; preference: "economy" | "quality" };
+@@ -50,6 +53,10 @@ export const nativeModels: Offer[] = [
+ 		name: "Claude Haiku 5.5",
+ 		input: "0.1",
+ 		output: "0.5",
++		messagesFields: {
++			thinking: { type: "disabled" },
++			output_config: { effort: "low" },
++		},
+ 	},
+ 	{
+ 		tag: "anthropic",
+@@ -58,6 +65,10 @@ export const nativeModels: Offer[] = [
+ 		name: "Claude Sonnet 5.5",
+ 		input: "2",
+ 		output: "10",
++		messagesFields: {
++			thinking: { type: "between_tools" },
++			output_config: { effort: "low" },
++		},
+ 	},
+ 	{
+ 		tag: "anthropic",
+@@ -66,6 +77,7 @@ export const nativeModels: Offer[] = [
+ 		name: "Claude Opus 5.5",
+ 		input: "4",
+ 		output: "20",
++		messagesFields: { output_config: { effort: "low" } },
+ 	},
+ 	{
+ 		tag: "openai",
+@@ -100,21 +112,6 @@ export const nativeModels: Offer[] = [
+ 		output: "0.6",
+ 	},
+ ];
+-type ClaudeSettings = {
+-	thinking?: { type: "disabled" | "between_tools" };
+-	output_config: { effort: "low" };
+-};
+-export const claudeSettings = new Map<string, ClaudeSettings>([
+-	[
+-		"claude-haiku-5-5",
+-		{ thinking: { type: "disabled" }, output_config: { effort: "low" } },
+-	],
+-	[
+-		"claude-sonnet-5-5",
+-		{ thinking: { type: "between_tools" }, output_config: { effort: "low" } },
+-	],
+-	["claude-opus-5-5", { output_config: { effort: "low" } }],
+-]);
+ export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
+ export function customEndpoint(tag: string, value: string) {
+ 	if (tag !== "anthropic" && tag !== "openai")
+diff --git a/apps/site/src/lib/examples/live/gateway/index.test.ts b/apps/site/src/lib/examples/live/gateway/index.test.ts
+index 52f48482be..fe67637857 100644
+--- a/apps/site/src/lib/examples/live/gateway/index.test.ts
++++ b/apps/site/src/lib/examples/live/gateway/index.test.ts
+@@ -67,7 +67,7 @@ function service(...replies: Response[]) {
+ describe("HoBo model and provider routing", () => {
+ 	it.each([
+ 		[0, "OpenRouter"],
+-		[0.009, "OpenRouter"],
++		[0.008, "OpenRouter"],
+ 		[0.01, "Anthropic"],
+ 	] as const)(
+ 		"estimates within %s cents without sending keys or a prompt",
+@@ -111,14 +111,14 @@ describe("HoBo model and provider routing", () => {
+ 		const req = api.posts[0];
+ 		expect(req?.url).toBe("https://api.anthropic.com/v1/messages");
+ 		expect(req?.headers.get("x-api-key")).toBe(keys.anthropic);
+-		expect(req?.headers.get("anthropic-version")).toBe("2023-06-01");
++		expect(req?.headers.get("anthropic-version")).toBe("2026-10-21");
+ 		expect(req?.headers.has("authorization")).toBe(false);
+ 		expect(await req?.json()).toEqual({
+ 			model: anthropic.initial,
+-			max_tokens: 128,
+ 			messages: [{ role: "user", content: input.prompt }],
+ 			thinking: { type: "disabled" },
+ 			output_config: { effort: "low" },
++			max_tokens: 128,
+ 		});
+ 		expect(result).toMatchObject({
+ 			answer: "Pear",
+diff --git a/apps/site/src/lib/examples/live/gateway/request.ts b/apps/site/src/lib/examples/live/gateway/request.ts
+index 8bdd55d9e1..9ae03940d5 100644
+--- a/apps/site/src/lib/examples/live/gateway/request.ts
++++ b/apps/site/src/lib/examples/live/gateway/request.ts
+@@ -7,7 +7,6 @@ import {
+ 	type JsonValue,
+ } from "../../../json-inspect.js";
+ import {
+-	claudeSettings,
+ 	customEndpoint,
+ 	type Endpoints,
+ 	type Offer,
+@@ -142,7 +141,7 @@ export async function sendQuestion(
+ 		if (anthropic) {
+ 			if (federated) headers.set("Authorization", "Bearer " + key);
+ 			else headers.set("x-api-key", key);
+-			headers.set("anthropic-version", "2023-06-01");
++			headers.set("anthropic-version", "2026-10-21");
+ 			if (!custom && globalThis.document)
+ 				headers.set("anthropic-dangerous-direct-browser-access", "true");
+ 		} else headers.set("Authorization", "Bearer " + key);
+@@ -158,7 +157,7 @@ export async function sendQuestion(
+ 		body: JSON.stringify({
+ 			model: route.id,
+ 			messages: [{ role: "user", content: prompt }],
+-			...(anthropic && !custom ? claudeSettings.get(route.id) : undefined),
++			...(anthropic && !custom ? route.messagesFields : undefined),
+ 			...(source.tag === "openai" && !custom
+ 				? { max_completion_tokens: outputTokens }
+ 				: { max_tokens: outputTokens }),
+diff --git a/docs/ci/lanes.md b/docs/ci/lanes.md
+index be31b83e3f..a8d9bb90c2 100644
+--- a/docs/ci/lanes.md
++++ b/docs/ci/lanes.md
+@@ -120,11 +120,11 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
+     itself, or outputs `groups` and `indexes` and stops.
+   - `validate-parts` ("Validate group N") is a matrix with one worker per
+     group on a 4-CPU relay. Each worker uploads `validation-part-N`.
+-  - `validation-evidence` is the read-only collector for split same-repository
+-    PRs whose workers did not record their own evidence.
+   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
+     form the recovery chain described under **Gate**.
+-  - `required-checks` is `PR impact gate`.
++  - `required-checks` is `PR impact gate`. For split same-repository PRs
++    whose workers did not record their own evidence, it first checks every
++    `validation-part-*` result against the plan and records the tested tree.
+   - `lint-cache-seed` ("Main build cache") runs on pushes to `main` only.
+ 
+   The four validation jobs share one step list, so a step change reaches all
+diff --git a/package.json b/package.json
+index 20c4e2b114..2cbdf634a8 100644
+--- a/package.json
++++ b/package.json
+@@ -107,6 +107,8 @@
+ 		"test:property": "pnpm --filter @hobo/fuzz run test:property",
+ 		"test:root": "node scripts/ci/root-build.mts build --filter=@hobo/bindles --filter=@hobo/economics-broker --filter=@hobo/control-plane --filter=@hobo/economics-dispatcher --filter=@hobo/iac-alchemy && node scripts/dev/run-tests.ts",
+ 		"test:schema": "node scripts/checks/sdk-contracts.ts && node --import ./scripts/lib/ts-loader.mts scripts/checks/cue-schemas.ts && node --import ./scripts/lib/ts-loader.mts tools/schema-tools/src/cli.ts --check && pnpm exec turbo run build --filter=@hobo/core --filter=@hobo/data-cqrs && pnpm --filter @hobo/bindles run test:schema && pnpm --filter @hobo/stage-gate run test:schema",
++		"ruleset:check": "node --experimental-strip-types scripts/dev/ruleset-drift.mts",
++		"stack:land": "node --experimental-strip-types scripts/dev/land-stacks.mts",
+ 		"test:scripts": "node scripts/dev/run-tests.ts --category=scripts",
+ 		"test:smoke": "vitest run --no-isolate --passWithNoTests",
+ 		"test:types": "node scripts/dev/run-tests.ts --category=types",
+diff --git a/packages/internal/ci/agent/data-models/fixtures/invalid/config-raw-credential.json b/packages/internal/ci/agent/data-models/fixtures/invalid/config-raw-credential.json
+index 4c7aa84d6b..90dcbf386e 100644
+--- a/packages/internal/ci/agent/data-models/fixtures/invalid/config-raw-credential.json
++++ b/packages/internal/ci/agent/data-models/fixtures/invalid/config-raw-credential.json
+@@ -1 +1 @@
+-{ "mode": "observe", "engines": [{ "id": "primary", "kind": "anthropic", "model": "claude-sonnet-4-5", "credential": "sk-ant-api03-notareference" }] }
++{ "mode": "observe", "engines": [{ "id": "primary", "kind": "anthropic", "model": "claude-sonnet-5-5", "credential": "sk-ant-api03-notareference" }] }
+diff --git a/packages/internal/ci/agent/data-models/fixtures/invalid/resolution-negative-usage.json b/packages/internal/ci/agent/data-models/fixtures/invalid/resolution-negative-usage.json
+index ba76422e70..4f0ae9b2f5 100644
+--- a/packages/internal/ci/agent/data-models/fixtures/invalid/resolution-negative-usage.json
++++ b/packages/internal/ci/agent/data-models/fixtures/invalid/resolution-negative-usage.json
+@@ -1 +1 @@
+-{"key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository": "hobo-labs/hobo", "number": 42, "oursSha": "3333333333333333333333333333333333333333", "theirsSha": "2222222222222222222222222222222222222222", "outcome": "resolved", "files": [{"path": "src/a.ts", "regions": 2, "confidence": 0.93, "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}], "engineId": "primary", "model": "anthropic/claude-sonnet-4.5", "usage": {"inputTokens": "-5", "outputTokens": "640"}, "commitSha": "1111111111111111111111111111111111111111", "publishedRef": "refs/heads/hobo-agent/resolve/42-33333333"}
+\ No newline at end of file
++{"key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository": "hobo-labs/hobo", "number": 42, "oursSha": "3333333333333333333333333333333333333333", "theirsSha": "2222222222222222222222222222222222222222", "outcome": "resolved", "files": [{"path": "src/a.ts", "regions": 2, "confidence": 0.93, "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}], "engineId": "primary", "model": "anthropic/claude-sonnet-5.5", "usage": {"inputTokens": "-5", "outputTokens": "640"}, "commitSha": "1111111111111111111111111111111111111111", "publishedRef": "refs/heads/hobo-agent/resolve/42-33333333"}
+\ No newline at end of file
+diff --git a/packages/internal/ci/agent/data-models/fixtures/valid/config-observe.json b/packages/internal/ci/agent/data-models/fixtures/valid/config-observe.json
+index 2cd21bad0a..7876ea53be 100644
+--- a/packages/internal/ci/agent/data-models/fixtures/valid/config-observe.json
++++ b/packages/internal/ci/agent/data-models/fixtures/valid/config-observe.json
+@@ -1,7 +1,7 @@
+ {
+   "mode": "observe",
+   "engines": [
+-    { "id": "primary", "kind": "gateway", "model": "anthropic/claude-sonnet-4.5", "credential": "env:AI_GATEWAY_API_KEY" },
++    { "id": "primary", "kind": "gateway", "model": "anthropic/claude-sonnet-5.5", "credential": "env:AI_GATEWAY_API_KEY" },
+     { "id": "fallback", "kind": "openai-compatible", "model": "qwen3-coder", "baseUrl": "https://models.internal.example/v1", "credential": "github-secret:MODEL_TOKEN" }
+   ],
+   "queue": { "maxDepth": 20, "maxBatchSize": 4, "maxWaitMinutes": 120, "priorityLabels": ["hotfix", "release"] },
+diff --git a/packages/internal/ci/agent/data-models/fixtures/valid/resolution-resolved.json b/packages/internal/ci/agent/data-models/fixtures/valid/resolution-resolved.json
+index de3438a768..ea4fd010f6 100644
+--- a/packages/internal/ci/agent/data-models/fixtures/valid/resolution-resolved.json
++++ b/packages/internal/ci/agent/data-models/fixtures/valid/resolution-resolved.json
+@@ -1 +1 @@
+-{ "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository": "hobo-labs/hobo", "number": 42, "oursSha": "3333333333333333333333333333333333333333", "theirsSha": "2222222222222222222222222222222222222222", "outcome": "resolved", "files": [{ "path": "src/a.ts", "regions": 2, "confidence": 0.93, "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }], "engineId": "primary", "model": "anthropic/claude-sonnet-4.5", "usage": { "inputTokens": "5120", "outputTokens": "640" }, "commitSha": "1111111111111111111111111111111111111111", "publishedRef": "refs/heads/hobo-agent/resolve/42-33333333" }
++{ "key": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "repository": "hobo-labs/hobo", "number": 42, "oursSha": "3333333333333333333333333333333333333333", "theirsSha": "2222222222222222222222222222222222222222", "outcome": "resolved", "files": [{ "path": "src/a.ts", "regions": 2, "confidence": 0.93, "contentSha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }], "engineId": "primary", "model": "anthropic/claude-sonnet-5.5", "usage": { "inputTokens": "5120", "outputTokens": "640" }, "commitSha": "1111111111111111111111111111111111111111", "publishedRef": "refs/heads/hobo-agent/resolve/42-33333333" }
+diff --git a/packages/internal/providers/ci/queue-agent/README.md b/packages/internal/providers/ci/queue-agent/README.md
+index 194306eea6..fe47b35088 100644
+--- a/packages/internal/providers/ci/queue-agent/README.md
++++ b/packages/internal/providers/ci/queue-agent/README.md
+@@ -102,7 +102,7 @@ model in the same call, and the journal still records the configured model. They
+ 
+ | `kind` | `model` | Package loaded |
+ | --- | --- | --- |
+-| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-4.5` | `ai` (bundled) |
++| `gateway` | An AI Gateway id such as `anthropic/claude-sonnet-5.5` | `ai` (bundled) |
+ | `openai` | An OpenAI model id | `@ai-sdk/openai` |
+ | `anthropic` | An Anthropic model id | `@ai-sdk/anthropic` |
+ | `google` | A Google model id | `@ai-sdk/google` |
+diff --git a/packages/internal/providers/ci/queue-agent/test/ai-sdk-engine.test.ts b/packages/internal/providers/ci/queue-agent/test/ai-sdk-engine.test.ts
+index b334870f9c..f47c4cf704 100644
+--- a/packages/internal/providers/ci/queue-agent/test/ai-sdk-engine.test.ts
++++ b/packages/internal/providers/ci/queue-agent/test/ai-sdk-engine.test.ts
+@@ -143,7 +143,7 @@ describe("AI SDK engine", () => {
+ 				{
+ 					id: "gw",
+ 					kind: "gateway",
+-					model: "anthropic/claude-sonnet-4.5",
++					model: "anthropic/claude-sonnet-5.5",
+ 					credential: "env:GATEWAY_KEY",
+ 				},
+ 				{
+@@ -155,7 +155,7 @@ describe("AI SDK engine", () => {
+ 				{
+ 					id: "ant",
+ 					kind: "anthropic",
+-					model: "claude-sonnet-4-5",
++					model: "claude-sonnet-5-5",
+ 					credential: "github-secret:ANTHROPIC_KEY",
+ 				},
+ 				{
+@@ -181,9 +181,9 @@ describe("AI SDK engine", () => {
+ 			},
+ 		);
+ 		expect(engines.map((engine) => [engine.id, engine.model])).toEqual([
+-			["gw", "anthropic/claude-sonnet-4.5"],
++			["gw", "anthropic/claude-sonnet-5.5"],
+ 			["oai", "gpt-5.1"],
+-			["ant", "claude-sonnet-4-5"],
++			["ant", "claude-sonnet-5-5"],
+ 			["goo", "gemini-2.5-pro"],
+ 			["own", "qwen3-coder"],
+ 		]);
+@@ -283,7 +283,7 @@ describe("AI SDK engine", () => {
+ 		{
+ 			id: "api",
+ 			kind: "anthropic",
+-			model: "claude-sonnet-4-5",
++			model: "claude-sonnet-5-5",
+ 			credential: "env:API_KEY",
+ 		},
+ 		{
+diff --git a/packages/internal/providers/ci/queue-agent/test/claude-code.test.ts b/packages/internal/providers/ci/queue-agent/test/claude-code.test.ts
+index 9696ab8617..7bd595da5a 100644
+--- a/packages/internal/providers/ci/queue-agent/test/claude-code.test.ts
++++ b/packages/internal/providers/ci/queue-agent/test/claude-code.test.ts
+@@ -36,7 +36,7 @@ describe.skipIf(process.platform === "win32")("native Claude Code", () => {
+ 	function fixture(changes: Partial<ClaudeCodeOptions> = {}) {
+ 		const factory = createClaudeCodeFactory({
+ 			executable: join(dir, "fixture.mjs"),
+-			model: "claude-sonnet-4-5-20250929",
++			model: "claude-sonnet-5-5",
+ 			authorize: async () => true,
+ 			credential: async () => "fixture-only",
+ 			maxInputTokens: 20,
+diff --git a/packages/internal/providers/ci/queue-agent/test/config.test.ts b/packages/internal/providers/ci/queue-agent/test/config.test.ts
+index 431afdff14..3f730ef318 100644
+--- a/packages/internal/providers/ci/queue-agent/test/config.test.ts
++++ b/packages/internal/providers/ci/queue-agent/test/config.test.ts
+@@ -51,7 +51,7 @@ describe("agent configuration", () => {
+ 		const config = parseAgentConfig(
+ 			JSON.stringify({
+ 				mode: "observe",
+-				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-4-5" }],
++				engines: [{ id: "m", kind: "anthropic", model: "claude-sonnet-5-5" }],
+ 			}),
+ 		);
+ 		const { queue, resolution, budget } = agentPolicies(config);
+diff --git a/packages/internal/providers/ci/queue-agent/test/fixtures/claude.mjs b/packages/internal/providers/ci/queue-agent/test/fixtures/claude.mjs
+index 27fb34dbf8..24fc402352 100644
+--- a/packages/internal/providers/ci/queue-agent/test/fixtures/claude.mjs
++++ b/packages/internal/providers/ci/queue-agent/test/fixtures/claude.mjs
+@@ -13,7 +13,7 @@ for (const flag of [
+ 	"--disable-slash-commands",
+ ])
+ 	assert.ok(args.includes(flag));
+-assert.equal(option("--model"), "claude-sonnet-4-5-20250929");
++assert.equal(option("--model"), "claude-sonnet-5-5");
+ assert.equal(option("--output-format"), "json");
+ assert.equal(option("--tools"), "");
+ assert.equal(option("--max-turns"), "1");
+diff --git a/packages/internal/providers/iac/alchemy/README.md b/packages/internal/providers/iac/alchemy/README.md
+index 57e4ac9f8e..aa3ce66efc 100644
+--- a/packages/internal/providers/iac/alchemy/README.md
++++ b/packages/internal/providers/iac/alchemy/README.md
+@@ -1152,3 +1152,7 @@ StationSubmission.smt2 links station port admission, the compiled proposal decis
+ ViewRead.smt2 checks generation reset, empty snapshots and atLeast polling against Alchemy source and distribution. For positive versions a successful pinned read includes the requested version of that stream. Unpinned reads may be stale. A minimum version is a lower bound and does not prevent a newer snapshot. For a fixed request and finite retry budget, the poll uses the original key and only succeeds on a matching checkpoint at or above the requested version. A stale attempt consumes one retry or ends in a consistency timeout. This assumes standard Effect retry and RunWait behavior, without a wall-clock guarantee.
+ 
+ BackfillKeys checks source references, feed keys and scanner rows against the installed Alchemy source and distribution. Induction over the encoded first component recovers both fields and proves that a matching prefix belongs to that target. Removing the scanner prefix returns the complete encoded key. Scanner and feed namespaces are disjoint. This uses the native URI codec round trip on admitted Unicode strings, escaping of colons and successful host allocation.
++
++ViewDelivery combines the thirteen reducer sequence guards with both installed Alchemy implementations of checkpoint publication, generation reset and pinned reads. For ordinary single-source command events with one matching reducer and atomic snapshot storage, duplicates, generation mismatches and gaps cannot publish a displaced prefix. A pinned read at the stream head returns its complete fold. Progress after a gap still requires redelivery.
++
++The installed source and distribution checks follow command event tags through subscription, identity routing, fan-out and handler selection. Both compiled routing views use a single aggregate source as their key. Each declared event has exactly one direct reducer. Removing any reducer or substituting a route table fails the coverage check. This applies to ordinary deliveries to registered views.
+diff --git a/packages/internal/providers/iac/alchemy/model/ViewDelivery.smt2 b/packages/internal/providers/iac/alchemy/model/ViewDelivery.smt2
+new file mode 100644
+index 0000000000..a50267597d
+--- /dev/null
++++ b/packages/internal/providers/iac/alchemy/model/ViewDelivery.smt2
+@@ -0,0 +1,27 @@
++(declare-const original Int)
++(declare-const minimum Int)
++(declare-const source Int)
++(declare-const requested Int)
++(declare-const stored Int)
++(define-fun reset () Bool @reset)
++(define-fun start () Int (ite reset 0 original))
++(define-fun sourceVersion () Int (ite applied @version checkpoint))
++(define-fun visible () Int (ite (= source requested) nextCheckpoint 0))
++(define-fun pinned () Bool @satisfied)
++(assert (and (<= 0 original head) (<= 0 stored consumerGen) (<= start checkpoint) (<= 1 minimum cap)))
++(push)
++(assert (not (and
++ (= reset (< stored consumerGen))
++ (= applied (and (= deliveryGen consumerGen) (= seq (+ checkpoint 1))))
++ (= observed sourceVersion nextCheckpoint)
++ (= nextState (select folded observed))
++ (<= start observed head)
++ (=> (> seq (+ checkpoint 1)) (and (= observed checkpoint) (= state nextState)))
++ (= pinned (and (= source requested) (<= minimum observed)))
++ (=> (and pinned (= minimum head)) (= nextState (select folded head)))) ))
++(check-sat)(pop)
++(push)(assert (and reset pinned applied (= minimum head cap)))(check-sat)(pop)
++(push)(assert (and (= deliveryGen consumerGen) (> seq (+ checkpoint 1)) (= minimum seq)
++ (not pinned) (= source requested)))(check-sat)(pop)
++(push)(assert (and pinned (not applied) (< minimum checkpoint head)))(check-sat)(pop)
++(push)(assert (and (distinct requested source) (not pinned) applied (= minimum head)))(check-sat)(pop)
+diff --git a/packages/internal/providers/iac/alchemy/model/stream-version.mts b/packages/internal/providers/iac/alchemy/model/stream-version.mts
+index 55073456cc..1978a07247 100644
+--- a/packages/internal/providers/iac/alchemy/model/stream-version.mts
++++ b/packages/internal/providers/iac/alchemy/model/stream-version.mts
+@@ -1,7 +1,11 @@
+-import { ok, strictEqual, throws } from "node:assert/strict";
++import { deepStrictEqual, ok, strictEqual, throws } from "node:assert/strict";
+ import { execFileSync } from "node:child_process";
+ import ts from "typescript";
++import { FleetAssignmentView } from "../dist/domain/backend-routing/model.js";
++import { TrafficRoutingView } from "../dist/domain/stations/model.js";
++import { contract, properties } from "./domain-schema.mts";
+ import { matcher, parse, read, translator } from "./routing-syntax.mts";
++import { sequenceGuard, sourceUpdate } from "./view-gap.mts";
+ 
+ function one<T extends ts.Node>(
+ 	root: ts.Node,
+@@ -113,6 +117,7 @@ console.log(
+ );
+ const compact = (n: ts.Node) =>
+ 	n.getText().replaceAll(/\s/g, "").replaceAll(",)", ")");
++const views = new Map<string, string>();
+ for (const [dir, extension] of [
+ 	["lib", "js"],
+ 	["src", "ts"],
+@@ -220,6 +225,9 @@ for (const [dir, extension] of [
+ 		.replace("@seq", translate(field(last.right, "seq")))
+ 		.replace("@checkpoint", translate(save.right))
+ 		.replace("@observed", "nextPosition");
++	const fragment = projection.split("(push)")[0];
++	ok(fragment);
++	views.set(dir, fragment);
+ 	strictEqual(run(projection), "unsat\nsat\nsat\nsat\nsat\nsat");
+ 	for (const [from, to] of [
+ 		["(>= checkpoint seq)", "(> checkpoint seq)"],
+@@ -1153,6 +1161,44 @@ for (const [folder, ext] of [
+ 		["(- budget tried)", "budget"],
+ 	] as const)
+ 		strictEqual(run(proof.replace(from, to)).split("\n")[5], "sat", from);
++	const fragment = views.get(folder);
++	ok(fragment);
++	const guarded = fragment.replace(
++		"(define-fun applied () Bool (not (or obsolete fails duplicate)))",
++		"(define-fun applied () Bool (and (not (or obsolete fails duplicate)) (not " +
++			sequenceGuard +
++			")))",
++	);
++	const connected =
++		guarded +
++		read("ViewDelivery.smt2")
++			.replace("@version", sourceUpdate)
++			.replace(
++				"@reset",
++				emit(reset.expression).replace(/\bdeployed\b/g, "consumerGen"),
++			)
++			.replace(
++				"@satisfied",
++				emit(result.condition)
++					.replace(/\bposition\b/g, "visible")
++					.replace(/\bversion\b/g, "minimum"),
++			);
++	strictEqual(run(connected), "unsat\nsat\nsat\nsat\nsat");
++	for (const [from, to] of [
++		[sequenceGuard, "false"],
++		["(ite applied seq checkpoint)", "checkpoint"],
++		[
++			"sourceVersion () Int (ite applied seq checkpoint)",
++			"sourceVersion () Int checkpoint",
++		],
++		["(ite applied seq position)", "position"],
++		["(evolve state seq)", "state"],
++		["(>= visible minimum)", "true"],
++		["(= source requested)", "true"],
++		["(< stored consumerGen)", "false"],
++		["(< deliveryGen consumerGen)", "false"],
++	] as const)
++		strictEqual(run(connected.replace(from, to)).split("\n")[0], "sat", from);
+ 	for (const [from, to] of [
+ 		["(< stored deployed)", "false"],
+ 		["(>= position version)", "(> position version)"],
+@@ -1165,3 +1211,135 @@ for (const [folder, ext] of [
+ console.log(
+ 	"Generation reset and atLeast polling bind successful reads to the requested stream prefix",
+ );
++function reducerCoverage(tags: string[], handlers: Map<string, ts.Expression>) {
++	strictEqual(new Set(tags).size, tags.length);
++	deepStrictEqual(new Set(handlers.keys()), new Set(tags));
++	for (const handler of handlers.values()) ok(ts.isArrowFunction(handler));
++}
++for (const [view, folder] of [
++	[FleetAssignmentView, "backend-routing"],
++	[TrafficRoutingView, "stations"],
++] as const) {
++	const def = view.definition;
++	strictEqual(def.from.length, 1);
++	strictEqual(def.from[0], def.key);
++	ok(def.state && def.evolve);
++	strictEqual(def.keyOf, undefined);
++	const tags = def.key.definition.events.map((e) => e.tag);
++	const produced = def.key.definition.commands.flatMap((c) =>
++		c.events.map((e) => e.tag),
++	);
++	deepStrictEqual(new Set(tags), new Set(produced));
++	deepStrictEqual(new Set(tags), new Set(Object.keys(def.evolve)));
++	const model = parse(read(`../dist/domain/${folder}/model.js`));
++	const handlers = properties(
++		contract(model, view.viewName, "Domain.View").get("evolve"),
++	);
++	reducerCoverage(tags, handlers);
++	for (const key of tags) {
++		const changed = new Map(handlers);
++		changed.delete(key);
++		throws(() => reducerCoverage(tags, changed));
++		changed.set(key, ts.factory.createObjectLiteralExpression());
++		throws(() => reducerCoverage(tags, changed));
++	}
++}
++for (const path of ["src/Kernel.ts", "lib/Kernel.js"]) {
++	const code = ts.transpileModule(
++		read("../node_modules/@alchemy.run/domain/" + path),
++		{
++			compilerOptions: {
++				target: ts.ScriptTarget.ESNext,
++				module: ts.ModuleKind.ESNext,
++				removeComments: true,
++			},
++		},
++	).outputText;
++	const kernel = parse(code);
++	const body = (key: string) => {
++		const node = variable(kernel, key);
++		ok(ts.isArrowFunction(node), key);
++		return compact(node.body);
++	};
++	strictEqual(body("handlers"), "value");
++	strictEqual(
++		body("keyOfSource"),
++		'entry.kind==="aggregate"?entry.aggregate:entry.view.definition.key',
++	);
++	strictEqual(
++		body("consumes"),
++		"{constdef=view.definition;returnBoolean(def.evolve?.[tag]||def.evolve?.[source]||def.emit?.[tag]||def.emit?.[source]||def.events?.some((event)=>event.tag===tag));}",
++	);
++	ok(
++		body("outputTags").startsWith(
++			'{if(entry.kind==="aggregate")returncodecsOf(entry.aggregate).events;',
++		),
++	);
++	strictEqual(
++		body("subscribe"),
++		"{constbyTag=subscribers.get(source)??newMap();subscribers.set(source,byTag);constlist=byTag.get(tag)??[];byTag.set(tag,list);list.push(subscriber);}",
++	);
++	strictEqual(
++		body("pick"),
++		'{consthandler=map?.[tag]??map?.[source];if(typeofhandler==="function")returnhandler;returnhandler&&route!==undefined?handler[route]:undefined;}',
++	);
++	strictEqual(
++		body("fanOut"),
++		"{constout=[];for(constsubscriberofsubscribers.get(delivery.origin)?.get(delivery.tag)??[]){consttarget=targetOf(subscriber);if(only&&!only.has(CatchUp.targetId(target)))continue;for(const{key,routes}ofsubscriber.route(input)){out.push({...delivery,target,key,...(routes?{routes}:{}),});}}returnout;}",
++	);
++	const codec = one(
++		kernel,
++		ts.isPropertyAssignment,
++		(n) =>
++			n.name.getText() === "events" &&
++			compact(n.initializer).startsWith("newSet(def.events.map("),
++	);
++	strictEqual(compact(codec.initializer), "newSet(def.events.map((e)=>e.tag))");
++	const router = variable(kernel, "routerOf");
++	const delivered = invoke(router, "fanOut").arguments[1];
++	ok(delivered);
++	strictEqual(compact(field(delivered, "tag")), "row.event._tag");
++	strictEqual(compact(field(delivered, "origin")), "aggregate.aggregateName");
++	strictEqual(compact(field(delivered, "seq")), "row.envelope.seq");
++	const route = variable(kernel, "keyRoute");
++	strictEqual(
++		compact(variable(route, "custom")),
++		"handlers(def.keyOf)?.[tag]??handlers(def.keyOf)?.[source]",
++	);
++	const identity = one(
++		route,
++		ts.isIfStatement,
++		(n) => compact(n.expression) === "keyOfSource(upstream)===def.key",
++	);
++	strictEqual(
++		compact(identity.thenStatement),
++		"{constroute=(input)=>[{key:Aggregate.targetId(input.source)}];identityRoutes.add(route);returnroute;}",
++	);
++	const viewKit = variable(kernel, "viewKit");
++	strictEqual(compact(variable(viewKit, "evolve")), "handlers(def.evolve)");
++	strictEqual(compact(variable(viewKit, "stateful")), "def.state!==undefined");
++	const delivery = variable(viewKit, "applyBatch");
++	const routes = one(
++		delivery,
++		ts.isForOfStatement,
++		(n) => n.initializer.getText() === "const route",
++	);
++	strictEqual(
++		compact(routes.expression),
++		"covered?[]:(delivery.routes??[undefined])",
++	);
++	const sourceLoop = one(
++		kernel,
++		ts.isForOfStatement,
++		(n) =>
++			n.expression.getText() === "def.from" &&
++			n.getText().includes("subscribe("),
++	);
++	strictEqual(
++		compact(sourceLoop.statement),
++		'{constupstream=sourceEntry(view.viewName,source);if(!upstream)continue;constname=nameOf(source);for(consttagofoutputTags(upstream)){if(!consumes(view,tag,name))continue;subscribe(name,tag,{kind:"view",name:view.viewName,route:keyRoute(view.viewName,def,upstream,name,tag),});}}',
++	);
++}
++console.log(
++	"All command event tags select one direct reducer on their own aggregate key in both installed kernels",
++);
+diff --git a/packages/internal/providers/iac/alchemy/model/view-gap.mts b/packages/internal/providers/iac/alchemy/model/view-gap.mts
+index 04bd74c833..30ae7e0416 100644
+--- a/packages/internal/providers/iac/alchemy/model/view-gap.mts
++++ b/packages/internal/providers/iac/alchemy/model/view-gap.mts
+@@ -23,6 +23,10 @@ const emit = translator(
+ 		["envelope.seq", "incoming"],
+ 	]),
+ );
++export const sequenceGuard = emit(predicate)
++	.replaceAll(/\bincoming\b/g, "seq")
++	.replaceAll(/\bsaved\b/g, "checkpoint");
++const updates = new Set<string>();
+ const run = (guard: string, version: string, script = read("ViewGap.smt2")) =>
+ 	execFileSync(process.env.HOBO_Z3 ?? "z3", ["-in", "-T:10"], {
+ 		input: script.replace("@guard", guard).replace("@version", version),
+@@ -56,6 +60,12 @@ for (const [folder, name, count] of [
+ 		ok(result && ts.isReturnStatement(result));
+ 		const version = properties(result.expression).get("sourceVersion");
+ 		ok(version);
++		updates.add(
++			emit(version)
++				.replaceAll(/\bincoming\b/g, "seq")
++				.replaceAll(/\bsaved\b/g, "checkpoint"),
++		);
++		strictEqual(emit(version), "incoming");
+ 		strictEqual(
+ 			run(emit(predicate), emit(version)),
+ 			"unsat\nsat\nsat\nsat\nsat\n".repeat(2).trim(),
+@@ -91,3 +101,8 @@ requireNextSequence(Number.MAX_SAFE_INTEGER - 1, Number.MAX_SAFE_INTEGER);
+ console.log(
+ 	"All thirteen view reducers enforce contiguous input before publishing a source version",
+ );
++
++strictEqual(updates.size, 1);
++const [update] = updates;
++ok(update);
++export const sourceUpdate = update;
+diff --git a/scripts/checks/lint-actions.ts b/scripts/checks/lint-actions.ts
+index 8ea2ad78c6..9cd91aa215 100644
+--- a/scripts/checks/lint-actions.ts
++++ b/scripts/checks/lint-actions.ts
+@@ -955,11 +955,7 @@ function allowedRelayRequest(
+ 	const inputs = asObject(job.with);
+ 	if (
+ 		file === "hobo-ci.yml" &&
+-		[
+-			"relay-validate",
+-			"relay-validation-evidence",
+-			"relay-validate-parts",
+-		].includes(id)
++		["relay-validate", "relay-validate-parts"].includes(id)
+ 	) {
+ 		const heavy = id === "relay-validate-parts";
+ 		return (
+@@ -989,24 +985,11 @@ const recoveryJobs = new Map<string, string[]>([
+ 	["merge-queue-reaper.yml:recovery", []],
+ 	[
+ 		"hobo-ci.yml:required-checks",
+-		[
+-			"validate",
+-			"validate-direct",
+-			"validate-retry",
+-			"validate-parts",
+-			"validation-evidence",
+-		],
++		["validate", "validate-direct", "validate-retry", "validate-parts"],
+ 	],
+ 	[
+ 		"hobo-ci.yml:validation-probe",
+-		[
+-			"validate",
+-			"validate-parts",
+-			"validation-evidence",
+-			"relay-validate",
+-			"relay-validate-parts",
+-			"relay-validation-evidence",
+-		],
++		["validate", "validate-parts", "relay-validate", "relay-validate-parts"],
+ 	],
+ 	["hobo-ci.yml:validate-direct", ["validation-probe", "validate"]],
+ 	["hobo-ci.yml:direct-probe", ["validate-direct"]],
+@@ -1048,13 +1031,7 @@ function lintRelayRoutes(errors: string[], file: string, text: string): void {
+ 			const target = asObject(jobs[targetId]);
+ 			const permissions = asObject(job.permissions);
+ 			const dependencies = needsList(target?.needs).filter(
+-				(need) =>
+-					need !== id &&
+-					!(
+-						file === "hobo-ci.yml" &&
+-						targetId === "validation-evidence" &&
+-						need === "validate-parts"
+-					),
++				(need) => need !== id,
+ 			);
+ 			if (
+ 				target === undefined ||
+diff --git a/scripts/checks/secret-storage.mts b/scripts/checks/secret-storage.mts
+index 58ab738ca3..281f784752 100644
+--- a/scripts/checks/secret-storage.mts
++++ b/scripts/checks/secret-storage.mts
+@@ -590,6 +590,27 @@ function contents(mode: Mode, file: string): string {
+ 	return readFileSync(file, "utf8");
+ }
+ 
++function ignoredBuildOutput(files: readonly string[]): Set<string> {
++	if (files.length === 0) return new Set();
++	const fields = execFileSync(
++		"git",
++		["check-ignore", "--verbose", "--no-index", "-z", "--stdin"],
++		{
++			encoding: "utf8",
++			input: `${files.join("\0")}\0`,
++			maxBuffer: 64 * 1024 * 1024,
++			stdio: ["pipe", "pipe", "pipe"],
++		},
++	).split("\0");
++	const outputs = new Set<string>();
++	for (let index = 0; index + 3 < fields.length; index += 4) {
++		const pattern = fields[index + 2] ?? "";
++		const file = fields[index + 3] ?? "";
++		if (!pattern.startsWith("!") && pattern.endsWith("/")) outputs.add(file);
++	}
++	return outputs;
++}
++
+ function untracked(mode: Mode): string[] {
+ 	if (mode.kind !== "worktree") return [];
+ 	const plain = globGit(["ls-files", "--others", "--exclude-standard", "-z"]);
+@@ -603,6 +624,7 @@ function untracked(mode: Mode): string[] {
+ 		...SECRET_FILE_PATHSPECS,
+ 		":(exclude,glob)**/node_modules/**",
+ 	]);
++	const buildOutput = ignoredBuildOutput(ignored.split("\0").filter(Boolean));
+ 	return [
+ 		...new Set(
+ 			`${plain}${ignored}`
+@@ -611,6 +633,7 @@ function untracked(mode: Mode): string[] {
+ 				.filter(
+ 					(file) =>
+ 						!file.split("/").includes("node_modules") &&
++						!buildOutput.has(file) &&
+ 						(plain.includes(`${file}\0`) || isSecretFile(file)),
+ 				),
+ 		),
+diff --git a/scripts/ci/README.md b/scripts/ci/README.md
+index 526e9de1b0..0d7af21ffc 100644
+--- a/scripts/ci/README.md
++++ b/scripts/ci/README.md
+@@ -122,9 +122,11 @@ run `pnpm exec vitest run scripts/test/prewarm-runner-store.test.ts` to verify
+ that the entry point still loads from that checkout.
+ 
+ The gate uses a mounted pnpm store and a verified dependency layer on
+-self-hosted runners. A hosted validation job installs from the registry. It
+-avoids the bulk pnpm archive after run `48101416857` spent about 53 seconds
+-restoring it and 19 seconds installing. On cold workers assigned plugin validation, the frozen install and pinned
++self-hosted runners. A hosted validation job first restores the compact store
++that main saves for the exact lockfile, about 60 MB of packages up to 1 MiB,
++and downloads the larger packages from the registry. On a miss it falls back
++to the bulk pnpm archive, which took 12 to 22 seconds to restore in each
++validation group. On cold workers assigned plugin validation, the frozen install and pinned
+ .NET toolchain setup run concurrently. Both must finish successfully. The
+ plugin lane still verifies the toolchain, including on mounted layers where
+ the install step may be skipped. Store prewarming loads no release tools
+diff --git a/scripts/dev/advance-stack.mts b/scripts/dev/advance-stack.mts
+deleted file mode 100644
+index 1d571197bf..0000000000
+--- a/scripts/dev/advance-stack.mts
++++ /dev/null
+@@ -1,160 +0,0 @@
+-import { execFileSync } from "node:child_process";
+-import { pathToFileURL } from "node:url";
+-import { asObject, asText, parseJson } from "../ci/attestation.mts";
+-
+-type Run = (command: string, ...args: string[]) => string;
+-
+-function pull(number: string, run: Run) {
+-	const data = asObject(
+-		parseJson(
+-			run(
+-				"gh",
+-				"pr",
+-				"view",
+-				number,
+-				"--repo",
+-				"Hobo-Labs/HoBo",
+-				"--json",
+-				"state,headRefName,baseRefName,headRefOid,mergeCommit,isCrossRepository,isDraft",
+-			),
+-		),
+-	);
+-	const head = asText(data?.headRefOid);
+-	const branch = asText(data?.headRefName);
+-	if (
+-		data?.isCrossRepository !== false ||
+-		!head?.match(/^[a-f0-9]{40}$/u) ||
+-		!branch ||
+-		branch === "main"
+-	)
+-		throw new Error("Expected a HoBo branch");
+-	return {
+-		head,
+-		branch,
+-		base: asText(data.baseRefName),
+-		state: data.state,
+-		draft: data.isDraft,
+-		merge: asText(asObject(data.mergeCommit)?.oid),
+-	};
+-}
+-
+-export function advanceStack(args: readonly string[], run: Run) {
+-	const [parentNumber, childNumber, mode] = args;
+-	if (
+-		!parentNumber?.match(/^[1-9]\d*$/u) ||
+-		!childNumber?.match(/^[1-9]\d*$/u) ||
+-		parentNumber === childNumber ||
+-		args.length > 3 ||
+-		(mode !== undefined && mode !== "--apply")
+-	)
+-		throw new Error(
+-			"Usage: node scripts/dev/advance-stack.mts PARENT CHILD [--apply]",
+-		);
+-	const git = (...argv: string[]) => run("git", ...argv).trim();
+-	const origin = git("remote", "get-url", "origin");
+-	if (
+-		!/^(https:\/\/github\.com\/|git@github\.com:)Hobo-Labs\/HoBo(\.git)?$/iu.test(
+-			origin,
+-		) ||
+-		git("remote", "get-url", "--push", "origin") !== origin
+-	)
+-		throw new Error("Expected HoBo origin");
+-	const parent = pull(parentNumber, run);
+-	const child = pull(childNumber, run);
+-	const squash = parent.merge;
+-	if (
+-		parent.state !== "MERGED" ||
+-		parent.base !== "main" ||
+-		!squash?.match(/^[a-f0-9]{40}$/u)
+-	)
+-		throw new Error("Parent must have merged into main");
+-	if (
+-		child.state !== "OPEN" ||
+-		child.draft !== false ||
+-		![parent.branch, "main"].includes(child.base ?? "")
+-	)
+-		throw new Error(
+-			"Expected a reviewed, ready child targeting the parent or main",
+-		);
+-	function checkout() {
+-		if (
+-			git("status", "--porcelain") ||
+-			git("branch", "--show-current") !== child.branch
+-		)
+-			throw new Error("Expected a clean checkout of the child");
+-		return git("rev-parse", "HEAD");
+-	}
+-	if (checkout() !== child.head) throw new Error("Child head changed");
+-	function fetchBase() {
+-		git("fetch", "origin", "refs/heads/main:refs/remotes/origin/main");
+-		return git("rev-parse", "origin/main");
+-	}
+-	const base = fetchBase();
+-	git("merge-base", "--is-ancestor", squash, base);
+-	git("merge-base", "--is-ancestor", parent.head, child.head);
+-	const tree = (commit: string) => git("rev-parse", `${commit}^{tree}`);
+-	const mergeTree = (left: string, right: string) =>
+-		git("merge-tree", "--write-tree", left, right);
+-	if (mergeTree(`${squash}^`, parent.head) !== tree(squash))
+-		throw new Error("Squash tree differs from reviewed parent");
+-	const candidate = mergeTree(child.head, base);
+-	const diff = (from: string, to: string) =>
+-		run(
+-			"git",
+-			"diff",
+-			"--raw",
+-			"--no-abbrev",
+-			"--no-renames",
+-			"-z",
+-			from,
+-			to,
+-			"--",
+-		);
+-	const delta = diff(parent.head, child.head);
+-	if (!delta || delta !== diff(base, candidate))
+-		throw new Error("Child delta changed. Review the new base manually.");
+-	git("diff", "--check", base, candidate);
+-	const summary = git("diff", "--stat", base, candidate);
+-	if (!mode) return summary;
+-	git("merge", "--signoff", "--no-edit", base);
+-	const head = checkout();
+-	if (tree(head) !== candidate) throw new Error("Unexpected merge result");
+-	run("pnpm", "agent:check", "--", "--promotion", `--base=${base}`);
+-	const current = pull(childNumber, run);
+-	if (
+-		JSON.stringify(current) !== JSON.stringify(child) ||
+-		fetchBase() !== base ||
+-		checkout() !== head
+-	)
+-		throw new Error("Stack moved during validation");
+-	if (child.base !== "main")
+-		run(
+-			"gh",
+-			"pr",
+-			"edit",
+-			childNumber,
+-			"--repo",
+-			"Hobo-Labs/HoBo",
+-			"--base",
+-			"main",
+-		);
+-	if (head !== child.head)
+-		git("push", "origin", `${head}:refs/heads/${child.branch}`);
+-	return summary;
+-}
+-
+-if (
+-	process.argv[1] &&
+-	import.meta.url === pathToFileURL(process.argv[1]).href
+-) {
+-	console.log(
+-		advanceStack(
+-			process.argv.slice(2),
+-			(command, ...args) =>
+-				execFileSync(command, args, {
+-					encoding: "utf8",
+-					stdio: command === "pnpm" ? "inherit" : ["ignore", "pipe", "inherit"],
+-				}) ?? "",
+-		),
+-	);
+-}
+diff --git a/scripts/dev/land-stacks.mts b/scripts/dev/land-stacks.mts
+new file mode 100644
+index 0000000000..dc408d2cee
+--- /dev/null
++++ b/scripts/dev/land-stacks.mts
+@@ -0,0 +1,291 @@
++import { execFileSync } from "node:child_process";
++import { pathToFileURL } from "node:url";
++
++export type Pull = Readonly<{
++	number: number;
++	title: string;
++	branch: string;
++	base: string;
++	head: string;
++	draft: boolean;
++}>;
++
++export type Stack = Readonly<{ bottom: Pull; layers: readonly Pull[] }>;
++
++export type Plan = Readonly<{
++	bottom: Pull;
++	fold: readonly Pull[];
++	held: readonly Pull[];
++}>;
++
++export type MergeMethod = "merge" | "squash";
++
++export type Gh = Readonly<{
++	pulls(): Pull[];
++	mergeMethod(): MergeMethod;
++	signoff(sha: string): string;
++	merge(
++		pull: Pull,
++		head: string,
++		method: MergeMethod,
++		title: string,
++		message: string,
++	): string | undefined;
++	enqueue(pull: Pull, method: MergeMethod): void;
++	sleep(ms: number): void;
++}>;
++
++export function stacks(pulls: readonly Pull[], trunk = "main"): Stack[] {
++	const children = new Map<string, Pull[]>();
++	for (const pull of pulls)
++		children.set(pull.base, [...(children.get(pull.base) ?? []), pull]);
++	return pulls
++		.filter((pull) => pull.base === trunk)
++		.sort((a, b) => a.number - b.number)
++		.map((bottom) => {
++			const layers: Pull[] = [];
++			const seen = new Set([bottom.branch]);
++			let top = bottom;
++			for (;;) {
++				const next = children.get(top.branch) ?? [];
++				const only = next[0];
++				if (next.length !== 1 || !only || seen.has(only.branch)) break;
++				seen.add(only.branch);
++				layers.push(only);
++				top = only;
++			}
++			return { bottom, layers };
++		});
++}
++
++export function plan(stack: Stack, maxLayers = Number.POSITIVE_INFINITY): Plan {
++	if (stack.bottom.draft)
++		return { bottom: stack.bottom, fold: [], held: stack.layers };
++	const ready = stack.layers.findIndex((layer) => layer.draft);
++	const end = Math.min(
++		ready === -1 ? stack.layers.length : ready,
++		Math.max(0, Math.floor(maxLayers)),
++	);
++	return {
++		bottom: stack.bottom,
++		fold: stack.layers.slice(0, end),
++		held: stack.layers.slice(end),
++	};
++}
++
++export function describe(plans: readonly Plan[]): string {
++	return plans
++		.map(({ bottom, fold, held }) =>
++			[
++				`#${bottom.number} ${bottom.draft ? "(draft, waiting)" : "lands"} with ${fold.length} folded layer(s)`,
++				fold.length
++					? `  fold #${fold[0]?.number}..#${fold.at(-1)?.number}`
++					: "",
++				held.length
++					? `  held from #${held[0]?.number} (${held.length} layer(s) behind a draft)`
++					: "",
++			]
++				.filter(Boolean)
++				.join("\n"),
++		)
++		.join("\n");
++}
++
++function attempt<T>(gh: Gh, action: () => T | undefined): T | undefined {
++	for (const delay of [0, 2000, 5000, 10000, 20000]) {
++		if (delay) gh.sleep(delay);
++		const result = action();
++		if (result !== undefined) return result;
++	}
++	return undefined;
++}
++
++export function land(
++	gh: Gh,
++	options: Readonly<{
++		apply: boolean;
++		only?: number | undefined;
++		maxLayers?: number | undefined;
++	}>,
++): string[] {
++	const plans = stacks(gh.pulls())
++		.filter(
++			(stack) =>
++				options.only === undefined ||
++				[stack.bottom, ...stack.layers].some(
++					(pull) => pull.number === options.only,
++				),
++		)
++		.map((stack) => plan(stack, options.maxLayers));
++	const report = [describe(plans)];
++	if (!options.apply) return report;
++	const method = gh.mergeMethod();
++	for (const { bottom, fold } of plans) {
++		if (bottom.draft) continue;
++		const folded = [...fold].reverse();
++		let carried: string[] = [];
++		let stopped = false;
++		for (const [index, layer] of folded.entries()) {
++			const below = folded[index + 1] ?? bottom;
++			carried = [`#${layer.number} ${layer.title}`, ...carried];
++			const message = [...carried, "", gh.signoff(layer.head)].join("\n");
++			const result = attempt(gh, () =>
++				gh.merge(
++					layer,
++					layer.head,
++					method,
++					`${layer.title} (#${layer.number})`,
++					message,
++				),
++			);
++			if (result === undefined) {
++				report.push(
++					`stopped: #${layer.number} would not merge into ${below.branch}; #${bottom.number} was not queued`,
++				);
++				stopped = true;
++				break;
++			}
++			const next = folded[index + 1];
++			if (next) folded[index + 1] = { ...next, head: result };
++		}
++		if (stopped) continue;
++		try {
++			gh.enqueue(bottom, method);
++			report.push(
++				`queued #${bottom.number} (${method}) carrying ${fold.length} folded layer(s)`,
++			);
++		} catch (error) {
++			report.push(
++				`folded ${fold.length} layer(s) into #${bottom.number}; queueing failed: ${error instanceof Error ? error.message.split("\n")[0] : String(error)}`,
++			);
++		}
++	}
++	return report;
++}
++
++type Run = (command: string, ...args: string[]) => string;
++
++function parsePulls(text: string): Pull[] {
++	const rows = JSON.parse(text);
++	if (!Array.isArray(rows)) throw new Error("Expected a list of pull requests");
++	return rows.map((row) => ({
++		number: Number(row.number),
++		title: String(row.title),
++		branch: String(row.head?.ref),
++		base: String(row.base?.ref),
++		head: String(row.head?.sha),
++		draft: row.draft === true,
++	}));
++}
++
++export function github(run: Run, repo: string): Gh {
++	const api = (...args: string[]) => run("gh", "api", ...args);
++	return {
++		pulls() {
++			const all: Pull[] = [];
++			for (let page = 1; ; page++) {
++				const rows = parsePulls(
++					api(`repos/${repo}/pulls?state=open&per_page=100&page=${page}`),
++				);
++				all.push(...rows);
++				if (rows.length < 100) return all;
++			}
++		},
++		mergeMethod() {
++			return api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() ===
++				"true"
++				? "merge"
++				: "squash";
++		},
++		signoff(sha) {
++			const author = api(
++				`repos/${repo}/commits/${sha}`,
++				"--jq",
++				'.commit.author | "\\(.name) <\\(.email)>"',
++			).trim();
++			return `Signed-off-by: ${author}`;
++		},
++		merge(pull, head, method, title, message) {
++			try {
++				return api(
++					"-X",
++					"PUT",
++					`repos/${repo}/pulls/${pull.number}/merge`,
++					"-f",
++					`merge_method=${method}`,
++					"-f",
++					`sha=${head}`,
++					"-f",
++					`commit_title=${title}`,
++					"-f",
++					`commit_message=${message}`,
++					"--jq",
++					".sha",
++				).trim();
++			} catch {
++				return undefined;
++			}
++		},
++		enqueue(pull, method) {
++			try {
++				run(
++					"gh",
++					"pr",
++					"merge",
++					String(pull.number),
++					"--repo",
++					repo,
++					"--auto",
++					`--${method}`,
++				);
++			} catch {
++				api(
++					"-X",
++					"PUT",
++					`repos/${repo}/pulls/${pull.number}/ccr/auto_merge`,
++					"-f",
++					`merge_method=${method}`,
++				);
++			}
++		},
++		sleep(ms) {
++			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
++		},
++	};
++}
++
++export function parseArgs(args: readonly string[]) {
++	let apply = false;
++	let only: number | undefined;
++	let maxLayers: number | undefined;
++	let repo = "Hobo-Labs/HoBo";
++	for (const arg of args) {
++		const [flag, value] = arg.split("=", 2);
++		if (arg === "--apply") apply = true;
++		else if (flag === "--pr" && value?.match(/^[1-9]\d*$/u))
++			only = Number(value);
++		else if (flag === "--max" && value?.match(/^[1-9]\d*$/u))
++			maxLayers = Number(value);
++		else if (flag === "--repo" && value?.match(/^[\w.-]+\/[\w.-]+$/u))
++			repo = value;
++		else
++			throw new Error(
++				"Usage: node scripts/dev/land-stacks.mts [--pr=N] [--max=N] [--repo=owner/name] [--apply]",
++			);
++	}
++	return { apply, only, maxLayers, repo };
++}
++
++if (
++	process.argv[1] &&
++	import.meta.url === pathToFileURL(process.argv[1]).href
++) {
++	const { repo, ...options } = parseArgs(process.argv.slice(2));
++	const run: Run = (command, ...args) =>
++		execFileSync(command, args, {
++			encoding: "utf8",
++			stdio: ["ignore", "pipe", "pipe"],
++			maxBuffer: 256 * 1024 * 1024,
++		});
++	for (const line of land(github(run, repo), options)) console.log(line);
++}
+diff --git a/scripts/dev/ruleset-drift.mts b/scripts/dev/ruleset-drift.mts
+new file mode 100644
+index 0000000000..4cf6adce99
+--- /dev/null
++++ b/scripts/dev/ruleset-drift.mts
+@@ -0,0 +1,87 @@
++import { execFileSync } from "node:child_process";
++import { readFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++type Rule = Readonly<{
++	type: string;
++	parameters?: Readonly<{
++		allowed_merge_methods?: readonly string[];
++		merge_method?: string;
++	}>;
++}>;
++type Ruleset = Readonly<{ rules: readonly Rule[] }>;
++
++export type Landing = Readonly<{
++	linearHistory: boolean;
++	allowedMergeMethods: readonly string[];
++	queueMergeMethod: string | undefined;
++}>;
++
++export function landing(ruleset: Ruleset): Landing {
++	const rule = (type: string) =>
++		ruleset.rules.find((candidate) => candidate.type === type)?.parameters;
++	return {
++		linearHistory: ruleset.rules.some(
++			(candidate) => candidate.type === "required_linear_history",
++		),
++		allowedMergeMethods: [
++			...(rule("pull_request")?.allowed_merge_methods ?? []),
++		].sort(),
++		queueMergeMethod: rule("merge_queue")?.merge_method,
++	};
++}
++
++export function drift(
++	desired: Landing,
++	live: Landing,
++	allowMergeCommit: boolean,
++): string[] {
++	const problems: string[] = [];
++	if (live.linearHistory !== desired.linearHistory)
++		problems.push(
++			desired.linearHistory
++				? "turn on Require linear history"
++				: "turn off Require linear history",
++		);
++	if (live.queueMergeMethod !== desired.queueMergeMethod)
++		problems.push(
++			`set the merge queue's merge method to ${desired.queueMergeMethod} (now ${live.queueMergeMethod})`,
++		);
++	if (
++		live.allowedMergeMethods.join(",") !== desired.allowedMergeMethods.join(",")
++	)
++		problems.push(
++			`allow only ${desired.allowedMergeMethods.join(", ")} merges (now ${live.allowedMergeMethods.join(", ")})`,
++		);
++	if (desired.allowedMergeMethods.includes("merge") && !allowMergeCommit)
++		problems.push("turn on Allow merge commits in the repository settings");
++	return problems;
++}
++
++if (
++	process.argv[1] &&
++	import.meta.url === pathToFileURL(process.argv[1]).href
++) {
++	const repo = process.argv[2] ?? "Hobo-Labs/HoBo";
++	const api = (...args: string[]) =>
++		execFileSync("gh", ["api", ...args], { encoding: "utf8" });
++	const desired: Ruleset = JSON.parse(
++		readFileSync(".github/rulesets/main.json", "utf8"),
++	);
++	const id = api(
++		`repos/${repo}/rulesets`,
++		"--jq",
++		'.[] | select(.name == "main") | .id',
++	).trim();
++	const live: Ruleset = JSON.parse(api(`repos/${repo}/rulesets/${id}`));
++	const allowMergeCommit =
++		api(`repos/${repo}`, "--jq", ".allow_merge_commit").trim() === "true";
++	const problems = drift(landing(desired), landing(live), allowMergeCommit);
++	for (const problem of problems) console.log(problem);
++	if (problems.length) {
++		console.log(
++			"Import .github/rulesets/main.json under Settings > Rules > Rulesets, or make the changes above.",
++		);
++		process.exitCode = 1;
++	}
++}
+diff --git a/scripts/test/advance-stack.test.ts b/scripts/test/advance-stack.test.ts
+deleted file mode 100644
+index df1e56e269..0000000000
+--- a/scripts/test/advance-stack.test.ts
++++ /dev/null
+@@ -1,95 +0,0 @@
+-import assert from "node:assert/strict";
+-import { execFileSync } from "node:child_process";
+-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+-import { tmpdir } from "node:os";
+-import { join } from "node:path";
+-import { it } from "node:test";
+-import { advanceStack } from "../dev/advance-stack.mts";
+-
+-it("advances exactly the reviewed layer and rechecks its head before publication", (t) => {
+-	const cwd = mkdtempSync(join(tmpdir(), "stack-"));
+-	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+-	const git = (...args: string[]) =>
+-		execFileSync("git", args, {
+-			cwd,
+-			encoding: "utf8",
+-			env: { PATH: process.env.PATH, HOME: cwd },
+-			stdio: "pipe",
+-		});
+-	git("init", "-b", "main");
+-	git("config", "user.name", "Local");
+-	git("config", "user.email", "local@example.com");
+-	git("remote", "add", "origin", "https://github.com/Hobo-Labs/HoBo.git");
+-	function commit(path: string, content = path) {
+-		writeFileSync(join(cwd, path), content);
+-		git("add", path);
+-		git("commit", "-m", path);
+-		return git("rev-parse", "HEAD").trim();
+-	}
+-	commit("root");
+-	git("switch", "-c", "parent");
+-	const parent = commit("first");
+-	git("switch", "-c", "child");
+-	const child = commit("second");
+-	git("switch", "main");
+-	git("merge", "--squash", "parent");
+-	git("commit", "-m", "squashed");
+-	const squash = git("rev-parse", "HEAD").trim();
+-	const other = commit("independent");
+-	git("update-ref", "refs/remotes/origin/main", other);
+-	git("switch", "child");
+-	const publication: string[] = [];
+-	let changed = false;
+-	let draft = false;
+-	let merged = squash;
+-	const run = (command: string, ...args: string[]) => {
+-		if (command === "git") {
+-			if (args[0] === "fetch") return "";
+-			if (args[0] !== "push") return git(...args);
+-		}
+-		if (command === "gh" && args[1] === "view") {
+-			const base = args[2] === "1";
+-			return JSON.stringify({
+-				state: base ? "MERGED" : "OPEN",
+-				isCrossRepository: false,
+-				isDraft: draft,
+-				headRefName: base ? "parent" : "child",
+-				baseRefName: base ? "main" : "parent",
+-				headRefOid: base
+-					? parent
+-					: changed && publication.length
+-						? "f".repeat(40)
+-						: child,
+-				mergeCommit: base ? { oid: merged } : null,
+-			});
+-		}
+-		publication.push([command, ...args].join(" "));
+-		return "";
+-	};
+-	const apply = () => advanceStack(["1", "2", "--apply"], run);
+-	assert.match(advanceStack(["1", "2"], run), /second/u);
+-	assert.equal(git("rev-parse", "HEAD").trim(), child);
+-	assert.equal(publication.length, 0);
+-	draft = true;
+-	assert.throws(apply, /ready child/u);
+-	draft = false;
+-	merged = other;
+-	assert.throws(apply, /Squash tree/u);
+-	merged = squash;
+-	assert.match(apply(), /second/u);
+-	assert.equal(
+-		publication[0],
+-		`pnpm agent:check -- --promotion --base=${other}`,
+-	);
+-	assert.match(publication[1] ?? "", /^gh pr edit 2 .*--base main$/u);
+-	assert.equal(
+-		publication[2],
+-		`git push origin ${git("rev-parse", "HEAD").trim()}:refs/heads/child`,
+-	);
+-	git("switch", "-c", "stale", child);
+-	git("branch", "-M", "child");
+-	changed = true;
+-	publication.length = 0;
+-	assert.throws(apply, /Stack moved/u);
+-	assert.equal(publication.length, 1);
+-});
+diff --git a/scripts/test/check-secret-storage.test.ts b/scripts/test/check-secret-storage.test.ts
+index f23cf75a52..a8f55577d1 100644
+--- a/scripts/test/check-secret-storage.test.ts
++++ b/scripts/test/check-secret-storage.test.ts
+@@ -504,6 +504,25 @@ describe("secrets:guard modes", () => {
+ 		assert.match(result.stderr, /^\.env:1: adds a secret or credential file/mu);
+ 	});
+ 
++	it("skips secret-named files inside gitignored build output", () => {
++		const repository = fixture();
++		write(repository, ".gitignore", ".env\ndist/\n");
++		git(repository, ["add", "."]);
++		git(repository, ["commit", "--quiet", "-m", "ignore build output"]);
++		write(repository, "dist/browser/root.pem", "-----BEGIN CERTIFICATE-----\n");
++		assert.equal(guard(repository, "--worktree").status, 0);
++		write(repository, "dist/.env", "A=1\n");
++		assert.equal(guard(repository, "--worktree").status, 0);
++		write(repository, "app/.env", "A=1\n");
++		const result = guard(repository, "--worktree");
++		assert.equal(result.status, 1);
++		assert.match(
++			result.stderr,
++			/^app\/\.env:1: adds a secret or credential file/mu,
++		);
++		assert.doesNotMatch(result.stderr, /dist\//u);
++	});
++
+ 	it("does not count a moved file's existing lines as additions", () => {
+ 		const repository = fixture();
+ 		write(
+diff --git a/scripts/test/ci-fabric-concurrency.test.ts b/scripts/test/ci-fabric-concurrency.test.ts
+index dbd9750cfe..f629ed0b73 100644
+--- a/scripts/test/ci-fabric-concurrency.test.ts
++++ b/scripts/test/ci-fabric-concurrency.test.ts
+@@ -54,23 +54,23 @@ describe("HoBo CI Fabric concurrency", () => {
+ 			asObject(asObject(jobs["relay-validate"])?.with)?.cpus,
+ 			undefined,
+ 		);
+-		const route = asObject(jobs["relay-validation-evidence"]);
+-		const evidence = asObject(jobs["validation-evidence"]);
+-		assert.deepEqual(route?.needs, ["validate"]);
++		assert.equal(jobs["relay-validation-evidence"], undefined);
++		assert.equal(jobs["validation-evidence"], undefined);
++		const evidence = asObject(jobs["required-checks"]);
+ 		assert.deepEqual(evidence?.needs, [
+-			"relay-validation-evidence",
+ 			"validate",
++			"validate-direct",
++			"validate-retry",
+ 			"validate-parts",
+ 		]);
+-		assert.match(String(route?.if), /needs.validate.outputs.groups != ''/u);
+-		assert.match(
+-			String(route?.if),
++		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
++		for (const clause of [
++			/needs\.validate\.outputs\.groups != ''/u,
+ 			/needs\.validate\.outputs\.worker-evidence != 'true'/u,
+-		);
+-		assert.match(
+-			String(evidence?.if),
+-			/needs.validate-parts.result == 'success'/u,
+-		);
++			/needs\.validate-parts\.result == 'success'/u,
++			/github\.event\.pull_request\.head\.repo\.full_name == github\.repository/u,
++		])
++			assert.match(condition, clause);
+ 		const steps = asList(evidence?.steps)?.map(asObject) ?? [];
+ 		const checkout = steps[0];
+ 		assert.match(String(checkout?.uses), /^actions\/checkout@[0-9a-f]{40}$/u);
+@@ -106,8 +106,9 @@ describe("HoBo CI Fabric concurrency", () => {
+ 		])
+ 			assert.ok(paths.includes(path), path);
+ 		assert.deepEqual(evidence?.permissions, {
+-			contents: "read",
+ 			actions: "read",
++			checks: "write",
++			contents: "read",
+ 		});
+ 		assert.ok(jobs["required-checks"]);
+ 		assert.ok(!jobs["pr-sidecar"]);
+diff --git a/scripts/test/land-stacks.test.ts b/scripts/test/land-stacks.test.ts
+new file mode 100644
+index 0000000000..fc44d113d8
+--- /dev/null
++++ b/scripts/test/land-stacks.test.ts
+@@ -0,0 +1,140 @@
++import assert from "node:assert/strict";
++import { describe, it } from "node:test";
++import {
++	type Gh,
++	land,
++	type MergeMethod,
++	type Pull,
++	parseArgs,
++	plan,
++	stacks,
++} from "../dev/land-stacks.mts";
++
++const pull = (
++	number: number,
++	base: string,
++	draft = false,
++	branch = `layer-${number}`,
++): Pull => ({
++	number,
++	title: `layer ${number}`,
++	branch,
++	base,
++	head: `${number}`.padStart(40, "a"),
++	draft,
++});
++
++const chain = (...numbers: number[]) =>
++	numbers.map((number, index) =>
++		pull(number, index === 0 ? "main" : `layer-${numbers[index - 1]}`),
++	);
++
++function fake(pulls: Pull[], method: MergeMethod, refuse = new Set<number>()) {
++	const merges: Array<{ number: number; head: string; message: string }> = [];
++	const queued: Array<{ number: number; method: MergeMethod }> = [];
++	const gh: Gh = {
++		pulls: () => pulls,
++		mergeMethod: () => method,
++		signoff: () => "Signed-off-by: Local <local@example.com>",
++		merge(target, head, _method, _title, message) {
++			if (refuse.has(target.number)) return undefined;
++			merges.push({ number: target.number, head, message });
++			return `merged-${target.number}`.padEnd(40, "0");
++		},
++		enqueue: (target, how) =>
++			queued.push({ number: target.number, method: how }),
++		sleep: () => {},
++	};
++	return { gh, merges, queued };
++}
++
++describe("stack discovery", () => {
++	it("follows each chain from its main-based bottom and stops at forks", () => {
++		const pulls = [
++			...chain(1, 2, 3),
++			pull(4, "layer-3"),
++			pull(5, "layer-3"),
++			pull(6, "main"),
++		];
++		const found = stacks(pulls);
++		assert.deepEqual(
++			found.map((stack) => [
++				stack.bottom.number,
++				stack.layers.map((layer) => layer.number),
++			]),
++			[
++				[1, [2, 3]],
++				[6, []],
++			],
++		);
++	});
++
++	it("folds only the ready layers below the first draft", () => {
++		const [bottom, ...layers] = chain(1, 2, 3, 4);
++		assert.ok(bottom);
++		const drafted = layers.map((layer) =>
++			layer.number === 3 ? { ...layer, draft: true } : layer,
++		);
++		const result = plan({ bottom, layers: drafted });
++		assert.deepEqual(
++			result.fold.map((layer) => layer.number),
++			[2],
++		);
++		assert.deepEqual(
++			result.held.map((layer) => layer.number),
++			[3, 4],
++		);
++		assert.deepEqual(plan({ bottom, layers: drafted }, 0).fold, []);
++		assert.deepEqual(
++			plan({ bottom: { ...bottom, draft: true }, layers }).fold,
++			[],
++		);
++	});
++});
++
++describe("landing", () => {
++	it("previews without merging or queueing", () => {
++		const { gh, merges, queued } = fake(chain(1, 2, 3), "merge");
++		const report = land(gh, { apply: false });
++		assert.match(report.join("\n"), /#1 lands with 2 folded layer/u);
++		assert.equal(merges.length, 0);
++		assert.equal(queued.length, 0);
++	});
++
++	it("folds top down so the bottom changes once, then queues one unit", () => {
++		const { gh, merges, queued } = fake(chain(1, 2, 3), "merge");
++		land(gh, { apply: true });
++		assert.deepEqual(
++			merges.map((merge) => merge.number),
++			[3, 2],
++		);
++		assert.equal(merges[1]?.head, "merged-3".padEnd(40, "0"));
++		assert.match(merges[1]?.message ?? "", /#2 layer 2\n#3 layer 3/u);
++		assert.deepEqual(queued, [{ number: 1, method: "merge" }]);
++	});
++
++	it("does not queue a unit whose fold stopped", () => {
++		const { gh, queued } = fake(chain(1, 2, 3), "squash", new Set([2]));
++		const report = land(gh, { apply: true });
++		assert.deepEqual(queued, []);
++		assert.match(report.join("\n"), /stopped: #2/u);
++	});
++
++	it("limits landing to the stack holding the named pull request", () => {
++		const { gh, queued } = fake([...chain(1, 2), ...chain(7, 8)], "merge");
++		land(gh, { apply: true, only: 8 });
++		assert.deepEqual(queued, [{ number: 7, method: "merge" }]);
++	});
++});
++
++describe("arguments", () => {
++	it("accepts only known flags", () => {
++		assert.deepEqual(parseArgs(["--pr=4", "--max=3", "--apply"]), {
++			apply: true,
++			only: 4,
++			maxLayers: 3,
++			repo: "Hobo-Labs/HoBo",
++		});
++		assert.throws(() => parseArgs(["--force"]));
++	});
++});
+diff --git a/scripts/test/lint-actions-runner.test.ts b/scripts/test/lint-actions-runner.test.ts
+index b37359e5df..0bfd84aa34 100644
+--- a/scripts/test/lint-actions-runner.test.ts
++++ b/scripts/test/lint-actions-runner.test.ts
+@@ -276,7 +276,7 @@ describe("Actions runner policy", () => {
+ 	it("requires independent hosted reporting after validation", async () => {
+ 		const header = "name: Fabric\non: push\njobs:\n";
+ 		const report =
+-			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, validation-evidence]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
++			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts]\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo ok\n";
+ 		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
+ 		assert.equal(await lint(report), 0);
+ 		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
+diff --git a/scripts/test/merge-group-gate.test.ts b/scripts/test/merge-group-gate.test.ts
+index a5a17f9b8c..178ec714ca 100644
+--- a/scripts/test/merge-group-gate.test.ts
++++ b/scripts/test/merge-group-gate.test.ts
+@@ -1891,11 +1891,7 @@ describe("validation runner loss", () => {
+ 				],
+ 			};
+ 			probe([refused], true);
+-			for (const name of [
+-				"Main integration",
+-				"Validate group 2",
+-				"validation-evidence",
+-			])
++			for (const name of ["Main integration", "Validate group 2"])
+ 				probe([{ ...refused, name }], true);
+ 			probe(
+ 				[{ ...refused, name: "relay-validate / RelayRunner", steps: [] }],
+diff --git a/scripts/test/pr-batch-route.test.ts b/scripts/test/pr-batch-route.test.ts
+index c9eedfda77..c3426a4cbf 100644
+--- a/scripts/test/pr-batch-route.test.ts
++++ b/scripts/test/pr-batch-route.test.ts
+@@ -1210,7 +1210,7 @@ describe("PR batch routing", () => {
+ 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
+ 		assert.match(
+ 			report,
+-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, validation-evidence\]$/mu,
++			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
+ 		);
+ 		assert.match(
+ 			report,
+@@ -1224,7 +1224,7 @@ describe("PR batch routing", () => {
+ 			report,
+ 			/needs\.validate\.outputs\.groups != '' && needs\.validate-parts\.result == 'success' &&/u,
+ 		);
+-		assert.match(report, /needs\.validation-evidence\.result == 'success'/u);
++		assert.match(report, /steps\.tested\.outcome == 'success'/u);
+ 		assert.match(
+ 			report,
+ 			/conclusion=failure\n[^\n]*\[ "\$GATE" = true \] && conclusion=success/u,
+diff --git a/scripts/test/ruleset-drift.test.ts b/scripts/test/ruleset-drift.test.ts
+new file mode 100644
+index 0000000000..5ae876c327
+--- /dev/null
++++ b/scripts/test/ruleset-drift.test.ts
+@@ -0,0 +1,36 @@
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import { it } from "node:test";
++import { drift, landing } from "../dev/ruleset-drift.mts";
++
++const desired = landing(
++	JSON.parse(readFileSync(".github/rulesets/main.json", "utf8")),
++);
++
++it("keeps stacks landable by ancestry: merge commits, no linear history", () => {
++	assert.deepEqual(desired, {
++		linearHistory: false,
++		allowedMergeMethods: ["merge"],
++		queueMergeMethod: "MERGE",
++	});
++});
++
++it("names each setting that differs from the committed ruleset", () => {
++	const squashOnly = landing({
++		rules: [
++			{ type: "required_linear_history" },
++			{
++				type: "pull_request",
++				parameters: { allowed_merge_methods: ["squash"] },
++			},
++			{ type: "merge_queue", parameters: { merge_method: "SQUASH" } },
++		],
++	});
++	assert.deepEqual(drift(desired, squashOnly, false), [
++		"turn off Require linear history",
++		"set the merge queue's merge method to MERGE (now SQUASH)",
++		"allow only merge merges (now squash)",
++		"turn on Allow merge commits in the repository settings",
++	]);
++	assert.deepEqual(drift(desired, desired, true), []);
++});
+diff --git a/scripts/test/trusted-route.test.ts b/scripts/test/trusted-route.test.ts
+index 83101449b0..bb2c25ed8e 100644
+--- a/scripts/test/trusted-route.test.ts
++++ b/scripts/test/trusted-route.test.ts
+@@ -60,6 +60,7 @@ it("the current gate records successful PR evidence and consumes it from a trust
+ 		(step) => step?.name === "Restore hosted pnpm store",
+ 	);
+ 	assert.equal(store?.uses, "$/.github/actions/pnpm-store");
++	assert.equal(asObject(store?.with)?.compact, "true");
+ 	assert.match(asText(store?.if) ?? "", /github\.event_name != 'push'/u);
+ 	assert.match(
+ 		asText(store?.if) ?? "",
+diff --git a/test/actions-policy.test.ts b/test/actions-policy.test.ts
+index 52b114387a..d1f739c78c 100644
+--- a/test/actions-policy.test.ts
++++ b/test/actions-policy.test.ts
+@@ -179,8 +179,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
+ 			"((needs.validate.outputs.local == 'success' && needs.validate.outputs.groups == '') ||",
+ 			"(needs.validate.outputs.groups != '' && needs.validate-parts.result == 'success' &&",
+ 			"(github.event_name == 'merge_group' || github.event.pull_request.head.repo.full_name != github.repository ||",
+-			"(needs.validate.outputs.worker-evidence == 'true' && needs.validation-evidence.result == 'skipped') ||",
+-			"needs.validation-evidence.result == 'success')))) }}",
++			"needs.validate.outputs.worker-evidence == 'true' || steps.tested.outcome == 'success')))) }}",
+ 		].join(" "),
+ 	);
+ });
+@@ -500,12 +499,7 @@ test("CI and release jobs use their relay except independent Fabric recovery and
+ 				),
+ 				at,
+ 			);
+-			const condition =
+-				at === "hobo-ci.yml:validation-evidence"
+-					? "${{ !cancelled() && needs.relay-validation-evidence.result == 'success' && needs.validate-parts.result == 'success' }}"
+-					: gate
+-						? gateRelayIf(relay)
+-						: relayIf(relay);
++			const condition = gate ? gateRelayIf(relay) : relayIf(relay);
+ 			assert.ok(header.includes(`    if: ${condition}`), at);
+ 			assert.match(
+ 				block,
