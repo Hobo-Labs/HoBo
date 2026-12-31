@@ -88,6 +88,27 @@ describe("wireContinuousDelivery", () => {
 		}
 	});
 
+	it("routes verification HTTP separately while retaining provider HTTP", () => {
+		const providerHttp: CdComposeInput["http"] = async () => ({
+			status: 200,
+			headers: {},
+			body: "provider",
+		});
+		const verificationHttp: CdComposeInput["http"] = async () => ({
+			status: 404,
+			headers: {},
+			body: "probe",
+		});
+		wireContinuousDelivery(
+			input(log, calls, { http: providerHttp, verificationHttp }),
+		);
+		expect(argsOf(calls, "createHealthSources").http).toBe(verificationHttp);
+		expect(argsOf(calls, "createVerificationEngine").http).toBe(
+			verificationHttp,
+		);
+		expect(argsOf(calls, "createArtifactVerifier").http).toBe(providerHttp);
+	});
+
 	it("exposes every ContinuousDelivery member on the facade", () => {
 		const cd = wireContinuousDelivery(input(log, calls));
 		for (const key of [
@@ -113,11 +134,13 @@ describe("wireContinuousDelivery", () => {
 			"failover",
 			"campPolicy",
 			"posture",
+			"engines",
 		] as const) {
 			expect(cd[key], key).toBeDefined();
 		}
 		expect(cd.deltas).toBe(cd.desired);
 		expect(cd.postureSeries).toBe(cd.posture);
+		expect(cd.engines.names()).toEqual([]);
 	});
 
 	it("closes the pipelines ⇄ promotions and fan-out → promotions cycles with forwarding references", async () => {
@@ -154,6 +177,25 @@ describe("wireContinuousDelivery", () => {
 		expect(argsOf(calls, "createCampInventory").rails).toBe(cd.rails);
 		const verifier = argsOf(calls, "createFreightLedger").artifacts;
 		expect(verifier).not.toBe(cd.artifacts);
+	});
+
+	it("binds agent proofs to the configured service origin", () => {
+		const fleet = {} as never;
+		const agentIssuer = { issuerUrl: "https://cd.example.test" } as never;
+		wireContinuousDelivery(
+			input(log, calls, {
+				publicOrigin: "https://cd.example.test",
+				fleet,
+				agentIssuer,
+			}),
+		);
+		expect(argsOf(calls, "createAgentEnrollment").publicOrigin).toBe(
+			"https://cd.example.test",
+		);
+		expect(argsOf(calls, "createAgentEnrollment").fleet).toBe(fleet);
+		expect(argsOf(calls, "createAgentEnrollment").agentIssuer).toBe(
+			agentIssuer,
+		);
 	});
 
 	it("binds the placed-Camps reader and the fan-out aggregate gate into the promotion service (D20, D21)", async () => {

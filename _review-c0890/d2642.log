@@ -1,0 +1,49 @@
+c0890b98e Merge branch 'main' into sdlc/cd-hosted-executor
+2e7a8152d Keep store-choice tickets off the agent result and sign agent SVIDs.
+52a5927d2 Merge remote-tracking branch 'origin/main' into sdlc/cd-hosted-executor
+c09afcf57 Merge remote-tracking branch 'origin/main' into sdlc/cd-hosted-executor
+5f39df662 Fence terminal owner-store writes with the shared guard.
+9d64a7eb1 Merge remote-tracking branch 'origin/main' into sdlc/cd-hosted-executor
+a5945599f Isolate owner sessions by service family
+5598873e5 Fix owner page session isolation
+0ba10b8ba test(scripts): align ceremony-explorer runtime-reach registry
+7d169b5a0 merge: forward-merge origin/main into sdlc/cd-hosted-executor
+6199511b0 merge: forward-merge origin/main into sdlc/cd-hosted-executor
+59327c995 test(scripts): declare runtime reaches for cd-listener and ceremony evals
+0b6da924c fix(hobo): regenerate error catalog and format owner-guard merge
+ebe2482b8 merge: forward-merge origin/main into sdlc/cd-hosted-executor
+792107591 fix(hobo): align ceremony eval and cd-svid tests with fleet-backed CD up
+9a2510389 fix(cd): align fleet merge with compose tests and owner store locators
+56cffb82e merge: forward-merge origin/main into sdlc/cd-hosted-executor
+b934abd23 Merge origin/main into sdlc/cd-hosted-executor
+d412c2aec Merge origin/main into sdlc/cd-hosted-executor
+cc9c8ebda Merge origin/main into sdlc/cd-hosted-executor
+bc9b003ec merge: bring main into sdlc/cd-hosted-executor
+b53a96671 merge: bring main into sdlc/cd-hosted-executor
+f4b221775 Merge remote-tracking branch 'origin/main' into HEAD
+d342dfd2e fix(ci): stop the integration lane rebuilding every package
+89dd84ede test(hobo): require the ceremony explorer to reach the deployed frontier
+cec8f5abf fix(ci): build integration dependencies before the bounded suite step
+2eabc627d fix(hobo): reconcile the CD relay family with main
+45f018853 merge: bring main into sdlc/cd-hosted-executor
+e25d01162 merge: bring sdlc/cd-hosted-integration (#2677) into sdlc/cd-hosted-executor
+f8244c1f8 Merge commit 'refs/openpr/2670' into HEAD
+3a1268011 merge: bring sdlc/cd-journal-claims (#2597) into sdlc/cd-hosted-executor
+0c19ff28c merge: bring sdlc/cd-release-fence (#2605) into sdlc/cd-hosted-executor
+79498a5e0 Merge commit 'refs/openpr/2687' into HEAD
+adcae1e6b fix(cd): sanitize topology startup failures
+c881b6902 fix(hobo): guard owner store operations durably
+99298da14 feat(cd): inject stable issuer signing handles
+d10cf35c3 feat(cd): serve an authenticated CD runtime
+e67120936 feat(cd): serve an authenticated CD runtime
+2a1244c4b feat(cd): bootstrap a private issuer
+71f9f3d13 fix(cd): surface safe journal recovery actions
+8948fe8bb fix(ci): deliver relay with private owner sessions
+93764c656 fix(cd): fence uncertain relay releases
+934892927 fix(cd): reject invalid saved journal fleets
+3aaea36d0 fix(cd): serialize journal fleet preparation
+eb70fc0a8 Merge remote-tracking branch 'origin/main' into sdlc/hobo-cd-managed-signed
+785ca4557 fix(hobo): protect owner setup across MCP agents
+1e56a5db8 fix(cd): prevent duplicate release reservations
+f48f8103c test(hobo): use managed browser for visual checks
+182ebfb0b fix(cd): deliver relay using owner-scoped sessions
