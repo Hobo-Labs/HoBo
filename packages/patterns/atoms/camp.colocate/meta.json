@@ -11,7 +11,9 @@
 		"required": ["name"],
 		"properties": {
 			"name": { "type": "string", "minLength": 1 },
-			"peerCamp": { "type": "string", "default": "api" }
+			"provider": { "type": "string", "default": "" },
+			"peerCamp": { "type": "string", "default": "api" },
+			"network": { "type": "string", "default": "shared" }
 		}
 	},
 	"files": [{ "path": "src/yard.ts", "from": "body/yard.ts.tpl" }]

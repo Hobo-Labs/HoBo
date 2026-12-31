@@ -13,7 +13,6 @@ import {
 	job,
 	kv,
 	notify,
-	project,
 	queue,
 	schedule,
 	secret,
@@ -56,7 +55,7 @@ const expectedCatalog = [
 	{ factory: "queue", portRef: ["hobo:queue"], verbs: ["enqueue", "dequeue"] },
 	{
 		factory: "topic",
-		portRef: ["hobo:durable-messaging"],
+		portRef: ["wasi:messaging"],
 		verbs: ["publish", "subscribe"],
 	},
 	{
@@ -70,7 +69,6 @@ const expectedCatalog = [
 		verbs: ["read", "write", "query", "admin"],
 	},
 	{ factory: "schedule", portRef: ["hobo:scheduler"], verbs: [] },
-	{ factory: "project", portRef: ["hobo:project"], verbs: [] },
 	{
 		factory: "websocket",
 		portRef: ["wasi:websocket", "hobo:websocket"],
@@ -109,7 +107,6 @@ const factories = {
 	secret,
 	data,
 	schedule,
-	project,
 	websocket,
 	job,
 	web,

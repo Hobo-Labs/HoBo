@@ -1,6 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "rootDir": ".", "noEmit": true },
-  "include": ["src", "api", "deploy"],
-  "exclude": []
+  "include": ["src", "api"]
 }

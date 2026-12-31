@@ -1,13 +1,5 @@
 import { spawn } from "node:child_process";
-import {
-	chmodSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	statSync,
-	writeFileSync,
-} from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,19 +27,6 @@ const FAKE_OPENSESAME = fileURLToPath(
 const PROBE = fileURLToPath(
 	new URL("./fixtures/relaunch-probe.mts", import.meta.url),
 );
-const CAN_TRUST_PATH =
-	process.platform !== "win32" &&
-	[0, process.geteuid?.()].includes(statSync("/").uid);
-const describeTrustedPath = CAN_TRUST_PATH ? describe : describe.skip;
-it.runIf(process.env.GITHUB_ACTIONS === "true" && !CAN_TRUST_PATH)(
-	"the env-file relaunch credential boundary suite has a trusted PATH in GitHub Actions",
-	() => {
-		expect.fail(
-			"The env-file relaunch credential boundary test requires a trusted system PATH in GitHub Actions; refusing to skip it.",
-		);
-	},
-);
-const ENV_FILE_RELAUNCH = "a relaunch started with node --env-file";
 
 function forRun(execArgv: readonly string[], nodeOptions?: string) {
 	return nodeOptionsForRun({
@@ -169,23 +148,10 @@ describe("nodeOptionsForRun", () => {
 	});
 });
 
-describeTrustedPath(ENV_FILE_RELAUNCH, () => {
-	let root = "";
+describe("a relaunch started with node --env-file", () => {
 	let work = "";
-	let binDir = "";
 	beforeEach(() => {
-		root = mkdtempSync(join(tmpdir(), "hobo-relaunch-env-file-"));
-		work = join(root, "work");
-		binDir = join(root, "bin");
-		for (const directory of [work, binDir]) {
-			mkdirSync(directory, { mode: 0o755 });
-			chmodSync(directory, 0o755);
-		}
-		writeFileSync(
-			join(binDir, "node"),
-			`#!/bin/sh\nexec '${process.execPath}' "$@"\n`,
-		);
-		chmodSync(join(binDir, "node"), 0o755);
+		work = mkdtempSync(join(tmpdir(), "hobo-relaunch-env-file-"));
 		writeFileSync(
 			join(work, CREDENTIAL_BINDINGS_FILE),
 			JSON.stringify({
@@ -204,7 +170,7 @@ describeTrustedPath(ENV_FILE_RELAUNCH, () => {
 		);
 	});
 	afterEach(() => {
-		rmSync(root, { recursive: true, force: true });
+		rmSync(work, { recursive: true, force: true });
 	});
 
 	it("gives the command none of the file's variables", async () => {
@@ -236,7 +202,7 @@ describeTrustedPath(ENV_FILE_RELAUNCH, () => {
 				{
 					cwd: work,
 					env: {
-						PATH: `${binDir}:${process.env.PATH ?? ""}`,
+						PATH: process.env.PATH ?? "",
 						HOME: work,
 						TMPDIR: work,
 						NODE_NO_WARNINGS: "1",

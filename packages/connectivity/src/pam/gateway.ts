@@ -5,10 +5,7 @@
  */
 
 import { randomBytes } from "node:crypto";
-import {
-	type ElevatedCapabilityTrust,
-	verifyElevatedAccessCapability,
-} from "../env-isolation/elevated-capability.js";
+import { verifyElevatedAccessCapability } from "../env-isolation/elevated-capability.js";
 import { DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK } from "../env-isolation/policy-pack.js";
 import type { IsolationClass } from "../env-isolation/types.js";
 import { isJsonNumber, isJsonString } from "../json.js";
@@ -46,7 +43,11 @@ export type CreatePrivilegedAccessGatewayOptions = Readonly<{
 	keys?: SessionBrokerKeys;
 	/** Optional remote PAM control plane. */
 	transport?: PamTransportConfig;
-	elevatedTrust?: ElevatedCapabilityTrust;
+	/**
+	 * HMAC secret for verifying elevated access JWTs (same as identity migration).
+	 * Required when verifying production elevated tokens outside tests.
+	 */
+	elevatedHmacSecret?: string;
 	/** Classes that always require elevated capability (default from pack). */
 	capabilityRequiredClasses?: readonly IsolationClass[];
 }>;
@@ -149,11 +150,13 @@ export function createPrivilegedAccessGateway(
 				{ code: "elevated-required" },
 			);
 		}
-		const verified = await verifyElevatedAccessCapability({
+		const verified = verifyElevatedAccessCapability({
 			token: req.elevatedToken,
 			expectedAudience: `${options.isolationClass}-access`,
 			expectedIsolationClass: options.isolationClass,
-			trust: options.elevatedTrust,
+			...(options.elevatedHmacSecret !== undefined
+				? { hmacSecret: options.elevatedHmacSecret }
+				: { hmacSecret: "hobo-local-svid-dev-only" }),
 			now: now(),
 		});
 		if (!verified.ok) {

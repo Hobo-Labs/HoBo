@@ -82,8 +82,8 @@ export interface CloudflareCloudNativeProviderOptions {
 function parseTokenVerifyPayload(payload: JsonValue): string {
 	const remediation =
 		`Re-check the token at ${CLOUDFLARE_TOKEN_VERIFY_URL} (dash.cloudflare.com → ` +
-		"My Profile → API Tokens) and keep an active token in the owner's store as " +
-		`owner://${CLOUDFLARE_API_TOKEN_ENV}.`;
+		"My Profile → API Tokens) and supply an active token via " +
+		`${CLOUDFLARE_API_TOKEN_ENV}.`;
 	if (!isJsonObject(payload) || payload === null) {
 		throw new CloudflareCloudNativeError(
 			"cloudflare token verify returned a malformed payload (not an object)",
@@ -152,42 +152,15 @@ function proxyHandler(endpoint: URL, fetchImpl: typeof fetch): FetchHandler {
 	return async (request: Request): Promise<Response> => {
 		const incoming = new URL(request.url);
 		// The remote endpoint is the origin; the incoming path + query carry over.
-		const target = new URL(endpoint);
-		target.pathname = incoming.pathname;
-		target.search = incoming.search;
-		target.hash = "";
+		const target = new URL(incoming.pathname + incoming.search, endpoint);
 		const init: RequestInit = {
 			method: request.method,
 			headers: request.headers,
-			redirect: "manual",
 		};
 		if (request.method !== "GET" && request.method !== "HEAD") {
 			init.body = await request.arrayBuffer();
 		}
 		const upstream = await fetchImpl(target, init);
-		const location = upstream.headers.get("location");
-		if (
-			upstream.status >= 300 &&
-			upstream.status < 400 &&
-			upstream.status !== 304 &&
-			location !== null
-		) {
-			let bound = false;
-			try {
-				bound = new URL(location, target).origin === target.origin;
-			} catch {
-				bound = false;
-			}
-			if (!bound) {
-				await upstream.body?.cancel().catch(() => undefined);
-				return new Response(
-					"Cloudflare remote endpoint redirected outside its configured origin",
-					{
-						status: 502,
-					},
-				);
-			}
-		}
 		// Relay status + headers + body verbatim — the proxy adds nothing.
 		return new Response(upstream.body, {
 			status: upstream.status,
@@ -253,7 +226,7 @@ export function createCloudflareCloudNativeProvider(
 			if (!response.ok) {
 				throw new CloudflareCloudNativeError(
 					`cloudflare token verify failed (HTTP ${response.status})`,
-					`Check that owner://${CLOUDFLARE_API_TOKEN_ENV} is a valid API token with ` +
+					`Check that ${CLOUDFLARE_API_TOKEN_ENV} is a valid API token with ` +
 						"Workers permissions (dash.cloudflare.com → My Profile → API Tokens).",
 				);
 			}

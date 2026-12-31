@@ -3,10 +3,6 @@
 **Status:** Accepted  
 **Date:** 2026-08-12
 
-> Historical scope: the Code-specific commands, chat integration, and OpenUI
-> starter described below are absent from this tree. The pattern catalog and
-> its library and `hobo new` entry points remain.
-
 ## Context
 
 HoBo had three template surfaces: `hobo new -t todo|api|agent|fullstack`,
@@ -66,18 +62,3 @@ offline-packaged encoder can be measured without changing call sites.
 - One proto+CUE package, receipts, calibrated abstention.
 - Atoms stay until a dedicated delete; adapters must not fork new bodies.
 - Chat create/run/debug from ADR-0152 is unchanged.
-
-## Amendment (2026-11-08: hobo-code leaves main)
-
-At that date `hobo-code` and `@hobo/code` were developed on
-`feature/hobo-code`, not `main`. Decisions 3, 4, 5 and 6 above describe that
-former integration. This tree reaches the catalog through `hobo new` and the
-library API; the OpenUI starter is absent, and apply receipts carry
-`promotionRef: "caller-promotes"`.
-
-## Amendment (2026-11-17: HoBo Code retirement)
-
-The Code commands were retired from the feature branch with `@hobo/code`.
-That branch retains the standalone OpenUI starter under `packages/patterns`;
-the starter is absent on `main`. The catalog, `hobo new`, library API and
-`caller-promotes` receipt remain on `main`.

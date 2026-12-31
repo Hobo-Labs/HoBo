@@ -2,7 +2,6 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { releaseImageCandidateRef } from "../ci/build-release-oci-image.mts";
 import {
 	assertNpmScopeMapAllowlist,
 	loadNpmScopeMap,
@@ -143,7 +142,7 @@ describe("release OCI image contract (live docker)", () => {
 				revision,
 				liveLabelVersion(),
 			);
-			const config = dockerInspectConfig(releaseImageCandidateRef(image.id));
+			const config = dockerInspectConfig(`${image.name}:candidate`);
 			const checks = evaluateImageConfig(expected, config);
 			const failed = checks.filter((check) => !check.ok);
 			expect(
@@ -155,7 +154,7 @@ describe("release OCI image contract (live docker)", () => {
 		it.runIf(selected)(`${image.id} runs its version probe as non-root`, () => {
 			if (!image.versionProbe?.length) return;
 			const run = dockerRunVersion(
-				releaseImageCandidateRef(image.id),
+				`${image.name}:candidate`,
 				image.versionProbe,
 			);
 			expect(run.ok, run.out).toBe(true);

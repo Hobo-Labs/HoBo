@@ -5,26 +5,10 @@ CloudEvents conversion via `toCloudEvent`/`fromCloudEvent`), capability grants a
 enforcement (`parseCapabilityGrant`, `evaluateCapabilityGrants`, `inferCapabilityUsage`),
 the capability-manifest bundle parser, a minimal port container (`createContainer`), and
 the typed **port contracts** other packages implement: `EventStore`, `Queue`, `Streamer`,
-`VirtualClock`, `ComponentHostPort`, `WrpcLinkPort`, `BindingResolverPort`,
-`TrainingEnginePort`, and `EphemeralStatePort` (short-lived TTL/CAS state with
-lock and capped-ring helpers; bindings in `@hobo/kv-redis-compatible` and
-`@hobo/provider-upstash`).
+`VirtualClock`, `ComponentHostPort`, `WrpcLinkPort`, `BindingResolverPort`, and
+`TrainingEnginePort`.
 `TrafficRoutingPort` adds provider-neutral, tenant-scoped multi-backend routing
 intent with explicit `full | partial | none` realization and capability notes.
-
-The asynchronous `DurableMessaging` port exposes finite limits and makes committed, rejected, unknown, and expired outcomes explicit. Implementations live outside core; the accompanying finite-state tests exercise bounded scenarios and do not prove an implementation correct.
-
-`Messaging.ack` and `Messaging.nack` are asynchronous and must be awaited. Live
-adapters report a transport failure or deadline as `MESSAGING_SETTLEMENT_UNKNOWN`:
-the broker may have applied the operation. The adapter refuses another
-settlement for that delivery while its outcome is unknown. This protection is
-local to the adapter instance; the host must reconcile uncertain operations and
-enforce any cross-process lease fencing required by its provider.
-`MESSAGING_SETTLEMENT_COMMITTED` means settlement succeeded but local event
-observation failed; callers must not retry that settlement.
-The bounded `model/MessagingSettlement.tla` checks an abstraction of local
-settlement and lease replacement; it does not prove the implementation or
-provider behavior.
 
 ## Honest scope
 
@@ -35,12 +19,6 @@ Deliberately not here: no port has a production backend in this package — the
 `EventStore`, `Queue`, `Streamer`, and host ports are interfaces plus parse
 helpers; implementations live in runtime/provider packages. No I/O, no network,
 no persistence.
-
-`createTrustedVault` keeps its own copies in buffers, refuses reads after expiry,
-and clears them when the event loop handles the expiry, on explicit removal,
-or at normal process exit. It does not serialize their values.
-Its string inputs and revealed values may have other copies that JavaScript
-cannot reliably erase; it does not guarantee complete memory zeroization.
 
 ### HONEST SCOPE — deployment phases and schema diff
 
@@ -67,58 +45,6 @@ purpose, because calling an unknown conversion safe is how an expand phase
 loses data. Redefining an index in place (same name, different columns or
 uniqueness) yields both an `expand` add and a `contract` drop of that name; the
 differ does not model index renames, so distinct names are expected.
-
-## Data-store vocabulary, catalog records and self-hosting
-
-`ports/data-store-offerings.ts` is the portable data-store vocabulary bound to
-the generic offering resolver. Provider ids come in two grains: the original
-engine-agnostic family ids (`aws-rds`, `gcp-cloudsql`, `azure-sql`) keep
-parsing unchanged, and product ids (`aws-rds-postgres`, `aws-aurora-postgres`,
-`azure-postgres-flexible`, `neon-postgres`, …) name one PostgreSQL product
-each; `DATA_STORE_PROVIDER_FAMILIES` maps a product to the family it refines.
-Offering ids cover topology (`replica.multi-region`, `write.multi-writer`,
-`ha.failover`), logical replication by direction
-(`replicate.logical-publish`, `replicate.logical-subscribe`) and connection
-facts (`pool.transaction`, `auth.password`, `auth.identity-token`,
-`tls.public-ca`).
-
-`ports/data-store-catalog.ts` adds evidence: `parseDataStoreCatalogEntry`
-refuses an asserted claim that names no dated vendor source, `unknown` is the
-only unsourced realization, and `dataStoreProfileOf` derives the resolver
-profile from the claims. `ports/self-hosted-data-store.ts` is the pure
-`assessSelfHostedDataStore`, which reads a provider's declared compute feature
-tokens and Yard profiles and returns `can` / `cannot` / `undetermined` with
-reasons. A provider package can add cited, per-product **host forms**
-(`parseRegisteredHostForm`) about products it already declares; the assessment
-then lists every form, so one provider can show a form that qualifies beside
-one that does not. Core holds no vendor facts; the PostgreSQL catalog built from these
-is in `@hobo/cloud-providers`. See
-[`docs/design/postgres-backend-catalog.md`](../../docs/design/postgres-backend-catalog.md).
-
-## Durable lifecycle gate leases
-
-`ports/durable-lifecycle-gate.ts` (`createDurableLifecycleGate`) runs every
-transition under an `AsyncActorLease` on its `hosting-lifecycle-gate:` stream.
-The gate supplies that lease's fence token when it writes a checkpoint
-snapshot. A store used for protected streams must enforce the live token at
-commit; accepting the option alone is not evidence of enforcement.
-Two lease rules keep a participant from leaking:
-
-- **A failed release never undoes a commit.** After the locked work (for
-  example the `ParticipantStarted` append in `begin()`) has committed, an error
-  from `lease.release()` is swallowed: the lease expires on its own, and
-  `begin()` still returns the participant handle, so `finish()` can remove it
-  and `seal()` can complete. If the work itself fails, that error is the one
-  thrown.
-- **Finish and retire wait out contention.** Supervisor transitions
-  (`initialize`, `drain`, `seal`, `resumeDrain`, `stop`, `open`) give up on a
-  busy lease after about 800ms. `finish()` and `retireParticipant()` back off
-  exponentially (10ms doubling to 500ms) for about 60s, which covers a `stop()`
-  holding the lease through a slow `verifyDrained`. Every call still throws
-  once its budget runs out, and callers retry: `finish()` on a removed
-  participant is a no-op, and a retried `retireParticipant()` that throws
-  should be followed by a `status()` read to see whether the participant has
-  already gone.
 
 ## Commands
 
@@ -166,40 +92,3 @@ refs, and the `EventStore`/`Queue`/`Streamer` port contracts — but hosts no ac
 appends nothing to any event store, and maintains no projection or read store itself.
 Commands, events, actors, and materialized views are owned by the packages that
 implement or consume these ports; this package only guarantees their records parse.
-
-The bounded WHATWG HTTP adapter treats `TransportResponse.body` as UTF-8 text.
-It rejects malformed or truncated UTF-8, preserves an observed leading BOM, and
-cancels a failed response before releasing its reader. This prevents text
-normalization from making different served bytes appear to match an approved
-artifact digest. Binary protocols need an explicit bytes/base64 boundary;
-replacement characters are not a valid binary transport.
-
-## Shared budget policy verification
-
-The shared policy evaluator checks scope, funded windows, measured constraints,
-and projected integer costs for CI and hosting. Strict admission requires a
-native-bound label supplied by the caller; the caller must authenticate that
-evidence. Omitted constraints mean none; an explicit non-array constraints
-value, including `null`, is refused. The
-[verification skill](../../.agents/skills/verify-shared-budget-policy/SKILL.md)
-records generated implementation tests, the bounded state model, the
-unbounded arithmetic obligations, and their assumptions.
-
-Malformed evaluation contexts and measurement collections or records return a
-refusal. Measurement keys, units and optional targets must satisfy the same
-shape rules as policy constraints. This validates the supplied evidence's
-shape; the caller remains responsible for authenticating its source.
-Scope identifiers and metric targets reject unpaired Unicode surrogates so
-protobuf encoding cannot silently change them. Target length is measured in
-Unicode code points, matching the authored CUE contract.
-
-The model's user-facing projection collapses internal checks into the following
-flow. It hides 128 same-label transitions from 256 explored steps.
-
-```mermaid
-stateDiagram-v2
-  [*] --> CheckingPolicy
-  CheckingPolicy --> RequestDenied: scope, window, budget, evidence or metric fails
-  CheckingPolicy --> PolicyAllows: all applicable checks pass
-  CheckingPolicy --> PlanNeedsEvidence: plan requires native evidence before admission
-```

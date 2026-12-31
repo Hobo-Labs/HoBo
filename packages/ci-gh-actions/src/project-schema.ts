@@ -1,14 +1,9 @@
-import { parseBudgetPolicyJson } from "@hobo/core";
 import { z } from "zod";
 import {
 	CI_PROJECT_PROVIDERS_SCHEMA_REF,
 	CiProjectProviderSchema,
 } from "./project-providers.js";
-import { RelayJobsSettingsSchema } from "./relay-answer/ci-file.js";
-import { ChecksBlock } from "./relay-checks/config.js";
 import { RunnerIntegrationsSchema } from "./runner-integrations.js";
-import { RunnerOrderDocumentSchema } from "./runner-order-config.js";
-import { RunnerRoutingSchema } from "./runner-routing.js";
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/);
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/);
@@ -36,11 +31,7 @@ const pool = z
 	.meta({ id: "Pool" });
 const routing = z
 	.object({
-		strategy: z.enum([
-			"lowest-total-incremental-cost",
-			"min-cost",
-			"maximize-credits",
-		]),
+		strategy: z.literal("lowest-total-incremental-cost"),
 		noEligibleProvider: z.literal("queue"),
 		unknownAllocation: z.literal("zero"),
 	})
@@ -56,56 +47,6 @@ const budget = z
 	})
 	.strict()
 	.meta({ id: "Budget" });
-const safeQuantity = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
-// Both Unicode-aware and flagless JSON Schema engines must accept astral characters and exclude C0/C1.
-const controlFree = /^(?:[\u0020-\u007e\u00a0-\uffff]|[^\0-\uffff])*$/u;
-const scopeName = z.string().min(1).max(200).regex(controlFree);
-const commonBudget = z
-	.object({
-		schemaVersion: z.literal("hobo.budget-policy/v1"),
-		tenantId: scopeName,
-		budgetId: scopeName,
-		periodId: scopeName,
-		revision: scopeName,
-		workloads: z
-			.array(z.string().regex(/^[a-z][a-z0-9_.-]{0,79}$/u))
-			.min(1)
-			.max(32)
-			.meta({ uniqueItems: true }),
-		currency: z.literal("USD"),
-		limitMicros: safeQuantity,
-		objective: z.enum(["min-cost", "maximize-credits"]),
-		enforcement: z.enum(["strict", "conservative"]),
-		periodKind: z.enum(["manual", "fixed-window"]),
-		periodStartsAtMs: safeQuantity.optional(),
-		periodEndsAtMs: safeQuantity.optional(),
-		constraints: z
-			.array(
-				z
-					.object({
-						key: z.string().regex(/^[a-z][a-z0-9_-]*(?:\.[a-z][a-z0-9_-]*)+$/u),
-						workload: z.string().regex(/^(?:\*|[a-z][a-z0-9_.-]{0,79})$/u),
-						unit: z.string().regex(/^[A-Za-z][A-Za-z0-9_.:/-]{0,79}$/u),
-						maximum: safeQuantity,
-						target: z.string().max(200).regex(controlFree).optional(),
-					})
-					.strict(),
-			)
-			.max(128)
-			.optional(),
-	})
-	.strict()
-	.superRefine((value, context) => {
-		try {
-			parseBudgetPolicyJson(JSON.stringify(value));
-		} catch {
-			context.addIssue({
-				code: "custom",
-				message: "invalid common budget policy",
-			});
-		}
-	})
-	.meta({ id: "CommonBudgetPolicy" });
 const provider = CiProjectProviderSchema;
 const threshold = z
 	.object({ fraction: z.number().gt(0).max(1), allow: z.array(id) })
@@ -127,7 +68,6 @@ const policy = z
 		pool: z.union([pool, reference("pools")]),
 		routing: z.union([routing, reference("routing")]),
 		budget: z.union([budget, reference("budgets")]),
-		budgetPolicy: commonBudget.optional(),
 		providers: z
 			.array(z.union([provider, reference("providers")]))
 			.min(1)
@@ -145,10 +85,17 @@ const partialPolicy = policy
 	})
 	.partial();
 const jobAdmission = z.enum(["push", "pull"]);
-/** Worker lease journal: a local SQLite file, the only store. */
+/** Worker lease journal. Postgres names the env var holding its URL; never the URL itself. */
 const workerStore = z
-	.object({ kind: z.literal("sqlite") })
-	.strict()
+	.discriminatedUnion("kind", [
+		z.object({ kind: z.literal("sqlite") }).strict(),
+		z
+			.object({
+				kind: z.literal("postgres"),
+				urlEnv: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/),
+			})
+			.strict(),
+	])
 	.meta({ id: "WorkerStore" });
 const ciEngineId = z
 	.string()
@@ -220,50 +167,6 @@ const definitions = z
 	})
 	.strict()
 	.meta({ id: "Definitions" });
-/** An `https` URL and nothing else: the action writes it to `GITHUB_ENV` and sends the token to it. */
-export const TURBO_CACHE_API_PATTERN = /^https:\/\/[A-Za-z0-9._:/-]+$/u;
-export const TurboCacheSchema = z
-	.object({
-		api: z.union([
-			z.literal(""),
-			z.string().max(2048).regex(TURBO_CACHE_API_PATTERN),
-		]),
-	})
-	.strict()
-	.meta({ id: "TurboCache" });
-const absoluteHostPath = z
-	.string()
-	.min(2)
-	.max(1024)
-	.regex(/^\/[^\0]*$/u);
-
-export const BoxMemberSettingsSchema = z
-	.object({
-		authorityUrl: z
-			.string()
-			.max(2048)
-			.regex(
-				/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/-]*)?$/u,
-			),
-		fleet: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u),
-		tenant: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u),
-		region: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u),
-		memberName: z
-			.string()
-			.regex(/^[a-z0-9][a-z0-9_-]{0,62}$/u)
-			.optional(),
-		sandbox: z
-			.object({
-				runtime: absoluteHostPath.optional(),
-				cache: absoluteHostPath.optional(),
-				download: z.boolean().optional(),
-			})
-			.strict()
-			.optional(),
-	})
-	.strict()
-	.meta({ id: "BoxMemberSettings" });
-
 export const CiProjectDocumentSchema = z
 	.object({
 		$schema: z.string().max(2048).optional(),
@@ -285,31 +188,6 @@ export const CiProjectDocumentSchema = z
 			.refine((entries) => Object.keys(entries).length <= 32)
 			.meta({ maxProperties: 32 })
 			.optional(),
-		/**
-		 * The optional CI agent (`@hobo/ci-agent`): merge-queue planning and
-		 * model-backed conflict resolution. This package only carries the block
-		 * and refuses credential values in it; the agent package owns its shape.
-		 */
-		agent: z.record(z.string(), z.json()).optional(),
-		/**
-		 * Committed routing policy (ADR-0181): labels, limits, the
-		 * box's slot split and the variables the relay retires. Read by the
-		 * route job and the box; never by the relay's environment selection.
-		 */
-		runnerRouting: RunnerRoutingSchema.optional(),
-
-		runnerOrder: RunnerOrderDocumentSchema.optional(),
-		fleet: BoxMemberSettingsSchema.optional(),
-		/**
-		 * The shared Turborepo cache (`.github/actions/turbo-cache`). `api` is
-		 * the base URL of a self-hosted cache server
-		 * (`packages/ci-gh-actions/deploy/turbo-cache`); empty uses Vercel's. Not
-		 * a secret: the token stays the `TURBO_TOKEN` secret. Committed, so no
-		 * repository variable carries it (ADR-0181).
-		 */
-		turboCache: TurboCacheSchema.optional(),
-		relayJobs: RelayJobsSettingsSchema.optional(),
-		checks: ChecksBlock.optional(),
 	})
 	.strict();
 
@@ -355,7 +233,6 @@ export function ciProjectJsonSchema() {
 	const { $defs, ...root } = z.toJSONSchema(CiProjectDocumentSchema, {
 		target: "draft-2020-12",
 		reused: "ref",
-		io: "input",
 	});
 	const definitions = {
 		...object.parse($defs ?? {}),
@@ -409,13 +286,6 @@ export function resolveCiProjectReferences(
 		definitions: _definitions,
 		$schema: _schema,
 		integrations: _integrations,
-		agent: _agent,
-		runnerRouting: _runnerRouting,
-		fleet: _fleet,
-		runnerOrder: _runnerOrder,
-		turboCache: _turboCache,
-		relayJobs: _relayJobs,
-		checks: _checks,
 		...document
 	} = input;
 	return expand(z.json().parse(document), 0);

@@ -71,7 +71,7 @@ export function createTagAclPolicyEngine(
 
 			// (2) Environment isolation axis (soft floor always on)
 			if (enforceEnv) {
-				const envVerdict = await evaluateEnvIsolation(
+				const envVerdict = evaluateEnvIsolation(
 					request,
 					options?.envIsolation ?? {},
 				);

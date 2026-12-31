@@ -1,5 +1,5 @@
 /**
- * Realization-result conformance suite.
+ * Realization-result conformance suite (roadmap E20 / 0015 §B deliverable 1).
  *
  * Runs against any producer of `hobo.realization-result/v1` candidates — an
  * IaC adapter lane (`fromIacOutputs`), a provider driver/recipe lane

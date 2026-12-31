@@ -12,7 +12,6 @@ import {
 	CrossEnvGrantStore,
 	createEnvNetworkIsolationRegistry,
 	createTagAclPolicyEngine,
-	createTailscaleOverlay,
 	createTenantIsolationRegistry,
 	DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK,
 	ENV_NETWORK_ISOLATION_POLICY_PACK_ID,
@@ -31,7 +30,6 @@ import {
 	ENV_NETWORK_ISOLATION_REGO_DOCUMENT,
 	evaluateRegoLite,
 } from "../../src/policy/rego-lite.js";
-import { createTestElevatedIssuer } from "../support/elevated-issuer.js";
 
 const tenant = parseTenantId("acme");
 
@@ -97,23 +95,20 @@ describe("Environment Network Isolation conformance", () => {
 			isolationClass: "development",
 			assignedBy: "cp-admin",
 		});
-		const issuer = createTestElevatedIssuer();
-		const elevatedTrust = { issuer: issuer.issuerUrl, verify: issuer.verify };
-		const { token, capability } = await mintElevatedAccessCapability({
+		const { token, capability } = mintElevatedAccessCapability({
 			subject: "user:alice",
 			isolationClass: "production",
 			issuedBy: "cp-admin",
 			ttlSeconds: 600,
 			priorAuthnClass: "development",
 			evidence: { kind: "lower-env-authn", ref: "authn-1" },
-			issuer,
+			allowDefaultSecret: true,
 		});
 
 		const engine = createTagAclPolicyEngine({
 			envIsolation: {
 				membership,
 				elevatedToken: token,
-				elevatedTrust,
 				enforceMembershipIntegrity: true,
 			},
 		});
@@ -122,19 +117,19 @@ describe("Environment Network Isolation conformance", () => {
 		expect(allow.effect).toBe("allow");
 		expect(capability.audience).toBe("production-access");
 
-		const wrong = await verifyElevatedAccessCapability({
+		const wrong = verifyElevatedAccessCapability({
 			token,
 			expectedAudience: "staging-access",
 			expectedIsolationClass: "staging",
-			trust: elevatedTrust,
+			allowDefaultSecret: true,
 		});
 		expect(wrong.ok).toBe(false);
 
-		const expired = await verifyElevatedAccessCapability({
+		const expired = verifyElevatedAccessCapability({
 			token,
 			expectedAudience: "production-access",
 			expectedIsolationClass: "production",
-			trust: elevatedTrust,
+			allowDefaultSecret: true,
 			now: new Date(Date.now() + 3600_000).toISOString(),
 		});
 		expect(expired.ok).toBe(false);
@@ -200,7 +195,7 @@ describe("Environment Network Isolation conformance", () => {
 
 	it("junction env scope: cross-env federation refused", async () => {
 		// Pure federation check via evaluateEnvIsolation
-		const verdict = await evaluateEnvIsolation(
+		const verdict = evaluateEnvIsolation(
 			req("development", "production", {
 				subjectTags: ["role:junction"],
 				resourceTags: [],
@@ -210,16 +205,10 @@ describe("Environment Network Isolation conformance", () => {
 	});
 
 	it("tenant × env composition: harder axis wins", () => {
-		const tenants = createTenantIsolationRegistry({
-			shared: createTailscaleOverlay(),
-			forTenant: () => createTailscaleOverlay(),
-		});
+		const tenants = createTenantIsolationRegistry();
 		tenants.registerTenant(tenantFromSlug("hard-a", "hard-overlay"));
 		tenants.registerTenant(tenantFromSlug("hard-b", "hard-overlay"));
-		const envs = createEnvNetworkIsolationRegistry({
-			shared: createTailscaleOverlay(),
-			forClass: () => createTailscaleOverlay(),
-		});
+		const envs = createEnvNetworkIsolationRegistry();
 		envs.registerClass("development", { tier: "soft" });
 		envs.registerClass("production", { tier: "hard-overlay" });
 

@@ -1,10 +1,10 @@
-import { createMeteringBus, parseRoutingPlan } from "@hobo/core";
-import { describe, expect, it } from "vitest";
 import {
 	createCloudflareTrafficRouting,
 	createInMemoryMeteringSink,
 	createSimpleTrafficRouting,
-} from "../../src/index.js";
+} from "@hobo/connectivity";
+import { createMeteringBus, parseRoutingPlan } from "@hobo/core";
+import { describe, expect, it } from "vitest";
 
 function sharedPlan() {
 	return parseRoutingPlan({

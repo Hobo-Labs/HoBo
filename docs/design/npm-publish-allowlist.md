@@ -7,7 +7,7 @@ tags: [hobo, design, npm, publish, ship]
 
 # npm publish allowlist
 
-Prepares Target B (developer-tooling / local-first npm) **without** performing a live registry publish.
+Ship-remediation WP-D ([`docs/plans/0012-ship-remediation-plan.md`](../plans/0012-ship-remediation-plan.md)). Prepares Target B (developer-tooling / local-first npm) **without** performing a live registry publish.
 
 ## Policy summary
 
@@ -15,7 +15,7 @@ Prepares Target B (developer-tooling / local-first npm) **without** performing a
 |---|---|
 | Trigger | **Manual only** — [`.github/workflows/publish.yml`](../../.github/workflows/publish.yml) is `workflow_dispatch` only. **Never** on `pull_request`. |
 | CI gate | Real publish requires **green** main CI (including artifact-trust when that job is restored). Until runners/secrets are healthy, the workflow dry-runs only. |
-| Secret | Optional **`NPM_TOKEN`** on the protected **`release`** environment. Empty → OIDC trusted publishing on GitHub-hosted **`release-npm`**; non-empty → **`NODE_AUTH_TOKEN`** + **`hobodev`** check. Do not commit tokens. |
+| Secret | `NPM_TOKEN` repository secret. Workflow **fails closed** when absent (no publish path opens). Do not commit tokens. |
 | Prerelease versions | First public line is **`0.1.0-alpha.<n>`** (semver prerelease). Do not jump to `1.0.0` without a separate go/no-go. Workspace packages may still carry `0.0.1` until the first publish bump. |
 | Allowlist freeze | Only packages listed below may leave `private: false` *and* be published. Immature packages stay `"private": true`. |
 | Dual bin | Product CLI binary is **`@hobo/hobo`** (`bin.hobo` + `bin.hobo-mcp`). **`@hobo/cli` is library-only** (no `bin`) to avoid npm bin name collisions. |
@@ -69,8 +69,6 @@ Immature, thin, internal, stub, or synthetic packages remain `"private": true` s
 
 - `@hobo/runtime-browser` — substantial browser/OPFS surface; hold until browser install path is productized
 - `@hobo/runtime-wasm` — wasm host; hold until componentize honesty + host maturity
-- HoBo.CD ([ADR-0182](./adr/01-architecture-core.md#adr-0182), [continuous-delivery.md](./continuous-delivery.md)) — `@hobo/cd`, `@hobo/cd-gitops`, `@hobo/cd-kube-fleet`, `@hobo/resolver-components`, `@hobo/storage-postgres`. Their manifests carry `publishConfig.access: public` so a later allowlist extension is a one-line change, but none is on the first-publish allowlist: hold until the CD live lanes (Vercel, Cloudflare, Prometheus-backed verification, `kind` for `@hobo/cd-kube-fleet`) have run green with credentials, and, for `@hobo/resolver-components`, until componentize emits real component bytes
-- HoBo.CD realizers `@hobo/provider-npm`, `@hobo/provider-oci-registry` and `@hobo/provider-github` — held like the other CD packages and not on the first-publish allowlist; today they are `"private": true` with the rest of `packages/providers/*` and reach users only through `@hobo/hobo`'s hosting catalog. Hold until their credential-gated live lanes ([live-provider-matrix](./live-provider-matrix.md)) have run green
 
 ## Dual-bin resolution
 
@@ -94,5 +92,7 @@ File: [`.github/workflows/publish.yml`](../../.github/workflows/publish.yml).
 
 ## Related
 
+- Ship remediation plan: [`docs/plans/0012-ship-remediation-plan.md`](../plans/0012-ship-remediation-plan.md) (WP-D)
+- Gap review: [`docs/plans/0011-ship-readiness-gap-review.md`](../plans/0011-ship-readiness-gap-review.md)
 - Residual human blockers: [`instances/residual-human-blockers-2026-07-30.md`](./instances/residual-human-blockers-2026-07-30.md) (H-E1b)
 - Package namespaces: [`package-namespaces.md`](./package-namespaces.md)

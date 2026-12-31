@@ -19,7 +19,6 @@ import {
 	ciEnvironmentPolicySha256,
 	parseCiProjectConfig,
 } from "../src/project-config.js";
-import { LeaseStore } from "../src/store.js";
 import {
 	controlHttp,
 	initialConfiguration,
@@ -155,8 +154,7 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 			],
 			{
 				cwd: directory,
-				env: {},
-				accountToken: async () => token,
+				env: { HOBO_CI_ACCOUNT_TOKEN: token },
 				write: () => {},
 			},
 		);
@@ -165,57 +163,53 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		| Awaited<ReturnType<typeof startRelayFromEnvironment>>
 		| undefined;
 	try {
-		const api = new ContractApi();
-		running = await startRelayFromEnvironment(env, { github: api });
+		running = await startRelayFromEnvironment(env);
 		await running.service.checkReadiness();
-		const store = running.store;
+		const api = new ContractApi();
+		running.relay.options.github = api;
+		const store = running.relay.options.store;
 		await apply(false, 50000);
 		expect(
-			await store.reserve(staleAccount, job(), new Date().toISOString()),
+			store.reserve(staleAccount, job(), new Date().toISOString()),
 		).toBeUndefined();
 		await apply(true, 20000);
 		expect(
-			await store.reserve(staleAccount, job(), new Date().toISOString()),
+			store.reserve(staleAccount, job(), new Date().toISOString()),
 		).toBeUndefined();
 		await apply(true, 50000);
 		const alteredInstallation = job();
 		alteredInstallation.installationId = 11;
-		// The store refuses demand that no connection binds, rather than queueing it.
-		await expect(
+		expect(
 			store.reserve(
 				staleAccount,
 				alteredInstallation,
 				new Date().toISOString(),
 			),
-		).rejects.toThrow("connection revoked");
+		).toBeUndefined();
 		const alteredRepository = job();
 		alteredRepository.repository = "other/repository";
-		await expect(
+		expect(
 			store.reserve(staleAccount, alteredRepository, new Date().toISOString()),
-		).rejects.toThrow("connection revoked");
-		const beforeRevocation = await store.configuration();
+		).toBeUndefined();
+		const beforeRevocation = store.configuration();
 		if (!beforeRevocation?.configuration)
 			throw new Error("missing configuration");
 		const removed = clone(ConfigurationSchema, beforeRevocation.configuration);
 		removed.connections = [];
-		const afterRevocation = await store.configure(
+		const afterRevocation = store.configure(
 			removed,
 			beforeRevocation.revision,
 			new Date().toISOString(),
 		);
-		await expect(
+		expect(
 			store.reserve(staleAccount, job(), new Date().toISOString()),
-		).rejects.toThrow("connection revoked");
-		await store.configure(
+		).toBeUndefined();
+		store.configure(
 			beforeRevocation.configuration,
 			afterRevocation.revision,
 			new Date().toISOString(),
 		);
-		const lease = await store.reserve(
-			staleAccount,
-			job(),
-			new Date().toISOString(),
-		);
+		const lease = store.reserve(staleAccount, job(), new Date().toISOString());
 		expect(lease).toBeDefined();
 		if (!lease) throw new Error("expected eligible lease");
 		api.leaseId = lease.id;
@@ -251,50 +245,41 @@ it("applies a pinned repo profile to the real local relay, enforces budget and p
 		});
 		expect(oldV1.status).toBe(410);
 		await apply(false, 50000);
-		// The relay's own tick drains the outbox under the policy now in force.
-		await running.runtime.tick();
+		await running.relay.dispatchPending();
 		expect(api.dispatches).toBe(0);
-		expect((await store.get(lease.id))?.state).toBe("cancelled");
-		const before = await store.configuration();
+		expect(store.get(lease.id)?.state).toBe("cancelled");
+		const before = store.configuration();
 		if (!before?.configuration) throw new Error("missing saved configuration");
-		const saved = before.configuration;
-		await expect(
+		expect(() =>
 			store.configureWithRecord(
-				saved,
+				before.configuration,
 				before.revision,
 				new Date().toISOString(),
 				"ci-policy:account-a",
 				"different-account",
 				"{}",
 			),
-		).rejects.toThrow(/another account/);
-		expect((await store.configuration())?.revision).toBe(before.revision);
+		).toThrow(/another account/);
+		expect(store.configuration()?.revision).toBe(before.revision);
+		store.rebuild();
+		expect(store.configuration()?.revision).toBe(before.revision);
+		expect(store.controlRecord("ci-policy:account-a")).toBeDefined();
 		expect(
-			await store.reserve(staleAccount, job(), new Date().toISOString()),
+			store.reserve(staleAccount, job(), new Date().toISOString()),
 		).toBeUndefined();
 		await running.stop();
 		running = undefined;
-		// With the relay stopped, the read model is rebuilt from the event log of
-		// the same file: the policy revision and the desired-policy record survive.
-		const journal = new LeaseStore(db);
-		try {
-			journal.rebuild();
-			expect(journal.configuration()?.revision).toBe(before.revision);
-			expect(journal.controlRecord("ci-policy:account-a")).toBeDefined();
-		} finally {
-			journal.close();
-		}
-		running = await startRelayFromEnvironment(env, { github: api });
+		running = await startRelayFromEnvironment(env);
 		await running.service.checkReadiness();
 		expect(
-			await running.store.reserve(
+			running.relay.options.store.reserve(
 				staleAccount,
 				job(),
 				new Date().toISOString(),
 			),
 		).toBeUndefined();
 		expect(
-			await running.store.controlRecord("ci-policy:account-a"),
+			running.relay.options.store.controlRecord("ci-policy:account-a"),
 		).toBeDefined();
 	} finally {
 		await running?.stop();

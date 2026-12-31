@@ -1,16 +1,15 @@
 {
 	"params": {
-		"name": "corpus-db"
+		"name": "Corpus"
 	},
 	"expectFiles": [
 		"src/storage.ts"
 	],
 	"expectContains": {
 		"src/storage.ts": [
-			"openStore",
-			"startReplication",
-			"syncReplica",
-			"restoreStore"
+			"openCorpusStore",
+			"Litestream",
+			"JetStream"
 		]
 	}
 }

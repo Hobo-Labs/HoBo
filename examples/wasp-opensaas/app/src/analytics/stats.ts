@@ -4,8 +4,7 @@ import {
   getDailyPageViews,
   getSources,
 } from "./providers/plausibleAnalyticsUtils";
-import { visitorCountFromProvider } from "./visitorCount";
-
+// import { getDailyPageViews, getSources } from './providers/googleAnalyticsUtils';
 import { paymentProcessor } from "../payment/paymentProcessor";
 import { SubscriptionStatus } from "../payment/plans";
 
@@ -35,7 +34,8 @@ export const calculateDailyStatsJob: CalculateDailyStatsJob<
     });
 
     const userCount = await context.entities.User.count({});
-
+    // users can have paid but canceled subscriptions which terminate at the end of the period
+    // we don't want to count those users as current paying users
     const paidUserCount = await context.entities.User.count({
       where: {
         subscriptionStatus: SubscriptionStatus.Active,
@@ -93,11 +93,9 @@ export const calculateDailyStatsJob: CalculateDailyStatsJob<
     const sources = await getSources();
 
     for (const source of sources) {
-      let visitors: number;
-      try {
-        visitors = visitorCountFromProvider(source.visitors);
-      } catch (cause) {
-        throw new Error(`Invalid visitor count for ${source.source}`, { cause });
+      let visitors = source.visitors;
+      if (Object.prototype.toString.call(source.visitors) !== "[object Number]") {
+        visitors = parseInt(source.visitors);
       }
       await context.entities.PageViewSource.upsert({
         where: {
@@ -123,9 +121,7 @@ export const calculateDailyStatsJob: CalculateDailyStatsJob<
     console.error("Error calculating daily stats: ", error);
     await context.entities.Logs.create({
       data: {
-        message: `Error calculating daily stats: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
+        message: `Error calculating daily stats: ${error instanceof Error ? error.message : String(error)}`,
         level: "job-error",
       },
     });

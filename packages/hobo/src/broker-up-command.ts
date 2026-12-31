@@ -23,12 +23,9 @@ import { createServer } from "node:net";
 import {
 	type CommandModule,
 	createUpCommand,
-	externalBoundaryRefusal,
 	loadBindleDefinition,
-	loadProjectManifest,
 	type YardRuntime,
 } from "@hobo/cli";
-import { manifestHostingPolicy } from "@hobo/cloud";
 import {
 	defaultHoboHome,
 	initBareMetalYard,
@@ -51,7 +48,7 @@ import {
 	ensureEmbeddedBroker,
 	resolveBindlePlacement,
 } from "./broker-runtime.js";
-import { resolveBrokerTarget, wantsAnonymousMode } from "./broker-target.js";
+import { resolveBrokerTarget } from "./broker-target.js";
 import {
 	type CredentialPresenter,
 	createCredentialPresenter,
@@ -95,8 +92,6 @@ export interface BrokerAwareUpCommandDeps {
 	readonly runtime?: YardRuntime;
 	/** Product composition keeps the self-hosted process running beyond CLI exit. */
 	readonly persistentLocal?: boolean;
-	/** Starts the persistent local deployment (default: the real worker process). */
-	readonly startLocalDeployment?: typeof startLocalDeployment;
 }
 
 export function createBrokerAwareUpCommand(
@@ -124,9 +119,6 @@ export function createBrokerAwareUpCommand(
 					? flags.home
 					: defaultHoboHome(env);
 
-			// Every lane places into a Yard, and a Yard holds nothing external.
-			const boundary = await externalBoundaryRefusal(projectDir, "up");
-			if (boundary !== undefined) return boundary;
 			try {
 				const target = resolveBrokerTarget({
 					flags: {
@@ -138,81 +130,10 @@ export function createBrokerAwareUpCommand(
 					env,
 					hoboHome,
 				});
-				const financialManifest = await loadProjectManifest(projectDir);
-				const financialRequired = Boolean(
-					deps.runtime?.hostingBudgetRequired ||
-						flags.budgetId ||
-						deps.runtime?.defaultHostingBudgetId ||
-						(financialManifest &&
-							manifestHostingPolicy(financialManifest).required),
-				);
-				if (financialRequired && (target.kind !== "local" || !yardUp))
-					return {
-						ok: false,
-						status: "rejected",
-						code: "HOBO_HOSTING_AUTHORITY_REQUIRED",
-						message:
-							"budgeted hosting requires a configured authoritative hosting runtime; placement and local fallback cannot waive financial admission",
-						data: { command: "up", budgetRequired: true },
-					};
-				const unsupportedMode = () => ({
-					ok: false,
-					status: "rejected",
-					code: "HOBO_DEPLOYMENT_MODE_UNSUPPORTED",
-					message: "This broker placement does not support --mode.",
-					remediation: [
-						"Omit --mode, or use a Yard with desired-state delivery.",
-					],
-					data: { command: "up" },
-				});
-				if (flags.mode && target.kind !== "local") return unsupportedMode();
 
 				// Local zero-config: prefer event-sourced Yard lane when runtime is wired
 				// (preserves claim/inspect). Fall back to broker-runtime placement+serve
 				// when a bindle() source is present without a cloud runtime.
-				// `up --what-if`: the change set, never applied. The Yard lane
-				// computes it from the durable log; the local lane only names what
-				// it would place; a remote broker cannot answer it without placing.
-				if (flags.whatIf) {
-					if (target.kind !== "local")
-						return {
-							ok: false,
-							status: "usage_error",
-							code: "HOBO_USAGE",
-							message:
-								"hobo up --what-if is answered by the local Yard; a remote broker has no side-effect-free preview",
-							remediation: ["Run `hobo plan` against the local Yard instead."],
-							data: { command: "up", whatIf: true },
-						};
-					if (yardUp) {
-						const planned = await yardUp.run(input);
-						if (planned.code !== "HOBO_CLI_STUB") return planned;
-					}
-					if (flags.mode) return unsupportedMode();
-					const definition = await loadBindleDefinition(projectDir);
-					return definition === null
-						? {
-								ok: false,
-								status: "no_bindle",
-								code: "HOBO_UP_NO_BINDLE",
-								message: `hobo up --what-if: no loadable bindle in ${projectDir}`,
-								data: { command: "up", whatIf: true, projectDir },
-							}
-						: {
-								ok: true,
-								status: "ok",
-								code: "HOBO_OK",
-								message: `hobo up --what-if would place bindle ${definition.name} on the local Yard`,
-								data: {
-									command: "up",
-									whatIf: true,
-									mode: "local",
-									projectDir,
-									bindle: definition.name,
-								},
-							};
-				}
-
 				if (target.kind === "local") {
 					// Event-sourced Yard lane when runtime is wired (claim/inspect).
 					if (yardUp) {
@@ -232,7 +153,6 @@ export function createBrokerAwareUpCommand(
 							};
 						}
 					}
-					if (flags.mode) return unsupportedMode();
 
 					const definition = await loadBindleDefinition(projectDir);
 					if (definition === null) {
@@ -256,10 +176,10 @@ export function createBrokerAwareUpCommand(
 						definition,
 						emitProgress,
 						persistent: deps.persistentLocal === true,
-						start: deps.startLocalDeployment ?? startLocalDeployment,
-						ttlSeconds: wantsAnonymousMode(flags)
-							? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
-							: 0,
+						ttlSeconds:
+							flags.anonymous === true || flags.temporary === true
+								? localTtlSeconds(env.HOBO_LOCAL_DEPLOYMENT_TTL_SECONDS)
+								: 0,
 					});
 				}
 
@@ -557,7 +477,6 @@ async function runLocalUp(input: {
 	readonly hoboHome: string;
 	readonly definitionName: string;
 	readonly persistent?: boolean;
-	readonly start: typeof startLocalDeployment;
 	readonly ttlSeconds?: number;
 	readonly definition: NonNullable<
 		Awaited<ReturnType<typeof loadBindleDefinition>>
@@ -602,7 +521,7 @@ async function runLocalUp(input: {
 
 	const port = await freePort();
 	if (input.persistent) {
-		const { receipt, reused } = await input.start({
+		const { receipt, reused } = await startLocalDeployment({
 			projectDir,
 			hoboHome,
 			componentHost: placement.componentHost,

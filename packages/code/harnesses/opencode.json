@@ -1,0 +1,16 @@
+{
+	"id": "opencode",
+	"label": "opencode",
+	"kind": "coding-agent",
+	"binaries": ["opencode"],
+	"configPaths": [".config/opencode"],
+	"command": "opencode",
+	"seat": 35,
+	"runtime": { "adapter": "opencode" },
+	"config": {
+		"format": "note",
+		"path": ".config/opencode",
+		"summary": "set opencode OpenAI-compatible base URL to the Station surface",
+		"after": "base_url={{openaiUrl}}\nenv_key={{envKey}}"
+	}
+}

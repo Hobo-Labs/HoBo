@@ -3,7 +3,6 @@ import {
 	type LogicalActorIdentity,
 	parseLogicalActorIdentity,
 } from "@hobo/core";
-import { OVERLAY_PROVIDERS, type OverlayProvider } from "@hobo/fleet";
 import {
 	cloneAsJson,
 	isJsonObject,
@@ -12,12 +11,7 @@ import {
 	type JsonValue,
 } from "./json.js";
 
-export type CelldOverlay = OverlayProvider;
-export const CELLD_OVERLAYS: readonly CelldOverlay[] = OVERLAY_PROVIDERS;
-
-function isCelldOverlay(value: string): value is CelldOverlay {
-	return CELLD_OVERLAYS.some((provider) => provider === value);
-}
+export type CelldOverlay = "tailscale" | "netbird" | "wireguard";
 
 export class CelldConfigError extends Error {
 	readonly code:
@@ -49,6 +43,8 @@ export interface CelldRuntimeConfig {
 	readonly isolation: "trusted";
 	readonly svidBindingRef: string;
 }
+
+const OVERLAYS = new Set<CelldOverlay>(["tailscale", "netbird", "wireguard"]);
 
 function requiredString(record: JsonObject, key: string): string {
 	const value = record[key];
@@ -83,13 +79,16 @@ export function parseCelldRuntimeConfig(input: JsonValue): CelldRuntimeConfig {
 		);
 	}
 	const overlayRaw = record.overlay;
-	if (!isJsonString(overlayRaw) || !isCelldOverlay(overlayRaw)) {
+	if (
+		!isJsonString(overlayRaw) ||
+		// SAFETY: assertion required at this I/O or test boundary.
+		!OVERLAYS.has(overlayRaw as CelldOverlay)
+	) {
 		throw new CelldConfigError(
 			"OVERLAY_REQUIRED",
-			`overlay must be ${CELLD_OVERLAYS.join("|")}`,
+			"overlay must be tailscale|netbird|wireguard",
 		);
 	}
-	const overlay: CelldOverlay = overlayRaw;
 	const bucketUri = requiredString(record, "bucketUri");
 	if (!/^(s3|gs|r2):\/\//u.test(bucketUri)) {
 		throw new CelldConfigError(
@@ -121,7 +120,8 @@ export function parseCelldRuntimeConfig(input: JsonValue): CelldRuntimeConfig {
 		bucketSecretRef,
 		advertise: requiredString(record, "advertise"),
 		internalListen: requiredString(record, "internalListen"),
-		overlay,
+		// SAFETY: assertion required at this I/O or test boundary.
+		overlay: overlayRaw as CelldOverlay,
 		operatorPortPublic: false,
 		isolation: "trusted",
 		svidBindingRef: svid,

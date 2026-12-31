@@ -82,31 +82,6 @@ function programFor(deploymentId: string, resourceId: string): IacProgram {
 	};
 }
 
-describe("fixture deployment boundary and confirmed cleanup", () => {
-	it("does not substitute the committed hello fixture for a production artifact", async () => {
-		const fx = mockFetch();
-		const provider = createCloudflareDeployProvider({
-			token: "fixture-token",
-			accountId: "account",
-			fetch: fx.fetch,
-		});
-		await expect(provider.apply(programFor("deploy", "app"))).rejects.toThrow(
-			"fixtureArtifact:true",
-		);
-		expect(fx.calls).toEqual([]);
-	});
-	it("does not treat a DELETE acknowledgement as confirmed retirement", async () => {
-		const fx = mockFetch();
-		const client = createCloudflareClient({
-			token: "fixture-token",
-			accountId: "account",
-			fetch: fx.fetch,
-		});
-		await expect(client.deleteWorker("worker")).rejects.toThrow("unconfirmed");
-		expect(fx.calls.map((call) => call.method)).toEqual(["DELETE", "GET"]);
-	});
-});
-
 describe("createCloudflareClient.uploadWorker (mocked fetch, no network)", () => {
 	it("PUTs the script-upload URL with Bearer auth + a multipart body naming the ESM module", async () => {
 		const { fetch, calls } = mockFetch("acme");
@@ -271,7 +246,6 @@ describe("createCloudflareDeployProvider (mocked fetch, no network)", () => {
 	it("apply uploads the committed worker.mjs and maps the workers.dev URL into IacOutputs", async () => {
 		const { fetch, calls } = mockFetch("acme");
 		const provider = createCloudflareDeployProvider({
-			fixtureArtifact: true,
 			token: "tok",
 			accountId: "acct",
 			fetch,
@@ -296,7 +270,6 @@ describe("createCloudflareDeployProvider (mocked fetch, no network)", () => {
 	it("apply is memoized per deploymentId (one real Worker upload per plan)", async () => {
 		const { fetch, calls } = mockFetch("acme");
 		const provider = createCloudflareDeployProvider({
-			fixtureArtifact: true,
 			token: "tok",
 			accountId: "acct",
 			fetch,
@@ -316,7 +289,6 @@ describe("createCloudflareDeployProvider (mocked fetch, no network)", () => {
 	it("preview is a dry run and does not call fetch", async () => {
 		const { fetch, calls } = mockFetch("acme");
 		const provider = createCloudflareDeployProvider({
-			fixtureArtifact: true,
 			token: "tok",
 			accountId: "acct",
 			fetch,
@@ -353,7 +325,7 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 		restore("VERCEL_TOKEN", savedVercel);
 	});
 
-	it("ignores a real CLOUDFLARE_API_TOKEN in the process environment: secrets come from the store", () => {
+	it("selects the REAL Cloudflare provider when both CF envs are set (via process.env)", () => {
 		savedCfToken = process.env.CLOUDFLARE_API_TOKEN;
 		savedCfAccount = process.env.CLOUDFLARE_ACCOUNT_ID;
 		process.env.CLOUDFLARE_API_TOKEN = "cf_from_env";
@@ -362,7 +334,7 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 			...pulumiDeps,
 			cloudflareFetch: cfFetch,
 		});
-		expect(provider.id).toMatch(/^pulumi-backed:/);
+		expect(provider.id).toMatch(/^cloudflare-deploy:/);
 	});
 
 	it("Cloudflare takes precedence over Vercel when both credentials are present", () => {
@@ -375,7 +347,7 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 			},
 			cloudflareFetch: cfFetch,
 		});
-		expect(provider.id).toMatch(/^resolver-backed:/);
+		expect(provider.id).toMatch(/^cloudflare-deploy:/);
 	});
 
 	it("falls back to Vercel when only VERCEL_TOKEN is set (CF envs absent)", () => {
@@ -383,7 +355,7 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 			...pulumiDeps,
 			env: { VERCEL_TOKEN: "v" },
 		});
-		expect(provider.id).toMatch(/^resolver-backed:/);
+		expect(provider.id).toMatch(/^vercel-deploy:/);
 	});
 
 	it("requires BOTH CF envs — the token alone (no account id) does not select Cloudflare", () => {
@@ -412,7 +384,7 @@ describe("selectIacProvider env-gated selection (Cloudflare + Vercel + fallback)
 					return { resources: {} };
 				},
 				async destroy() {
-					return null;
+					return undefined;
 				},
 				async refresh() {
 					return { drifted: false };

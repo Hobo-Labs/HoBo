@@ -17,17 +17,15 @@ export {
 	createDepotClient,
 	DEPOT_API_ERROR,
 	DEPOT_CREDENTIALS_MISSING,
-	DEPOT_PROJECT_TOKEN_REF,
 	DepotApiError,
 	type DepotBuildHandle,
 	type DepotBuildStatus,
 	type DepotClient,
 	type DepotClientOptions,
-	type DepotCredentialResolver,
 	DepotCredentialsMissingError,
 	type DepotFetch,
 	type DepotFetchResponse,
-	ownerDepotTokenProvider,
+	envDepotTokenProvider,
 } from "./depot-client.js";
 export {
 	AUTH_SCHEMA,

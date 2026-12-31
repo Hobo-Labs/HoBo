@@ -10,16 +10,11 @@ import type { CommandModule } from "@hobo/cli";
 import {
 	BreakGlassService,
 	CrossEnvGrantStore,
-	type ElevatedCapabilityIssuer,
 	EnvMembershipService,
 	type IsolationClass,
 	mintElevatedAccessCapability,
 	parseIsolationClass,
 } from "@hobo/connectivity";
-import {
-	createLocalSvidIssuer,
-	LOCAL_SVID_ISSUER,
-} from "./credential-presenter.js";
 import { isJsonString, type JsonObject, type JsonValue } from "./json.js";
 
 export interface AccessCommandDeps {
@@ -27,7 +22,6 @@ export interface AccessCommandDeps {
 	readonly membership?: EnvMembershipService;
 	readonly crossEnv?: CrossEnvGrantStore;
 	readonly breakGlass?: BreakGlassService;
-	readonly elevatedIssuer?: ElevatedCapabilityIssuer;
 	readonly now?: () => string;
 }
 
@@ -63,9 +57,6 @@ export function createAccessCommand(
 			const crossEnv = deps.crossEnv ?? new CrossEnvGrantStore({ tenant, now });
 			const breakGlass =
 				deps.breakGlass ?? new BreakGlassService({ tenant, now });
-			const elevatedIssuer = (): ElevatedCapabilityIssuer =>
-				deps.elevatedIssuer ??
-				createLocalSvidIssuer(env.HOBO_SVID_ISSUER ?? LOCAL_SVID_ISSUER);
 
 			// SAFETY: assertion required at this I/O or test boundary.
 			const sub = (args[0] ?? "status") as string;
@@ -147,14 +138,14 @@ export function createAccessCommand(
 						approver,
 						ttlSeconds: duration,
 					});
-					const minted = await mintElevatedAccessCapability({
+					const minted = mintElevatedAccessCapability({
 						subject,
 						isolationClass: targetClass,
 						issuedBy: approver,
 						ttlSeconds: duration,
 						evidence: { kind: "break-glass", ref: granted.id },
 						priorAuthnClass: "development",
-						issuer: elevatedIssuer(),
+						allowDefaultSecret: true,
 						now: now(),
 					});
 					emitProgress(
@@ -224,7 +215,7 @@ export function createAccessCommand(
 					: undefined),
 			});
 
-			const minted = await mintElevatedAccessCapability({
+			const minted = mintElevatedAccessCapability({
 				subject,
 				isolationClass: targetClass,
 				issuedBy: actor,
@@ -234,7 +225,7 @@ export function createAccessCommand(
 					kind: "lower-env-authn",
 					ref: grant.id,
 				},
-				issuer: elevatedIssuer(),
+				allowDefaultSecret: true,
 				now: now(),
 			});
 

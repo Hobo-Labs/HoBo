@@ -316,12 +316,7 @@ export async function bootstrap(): Promise<void> {
 	}
 }
 const entry = process.argv[1];
-// Not inside a bundled controller release, whose entry is another module.
-if (
-	process.env.HOBO_CI_RELEASE_BUILD !== "1" &&
-	entry &&
-	import.meta.url === pathToFileURL(entry).href
-) {
+if (entry && import.meta.url === pathToFileURL(entry).href) {
 	bootstrap().catch(() => {
 		process.stderr.write("HoBo CI runner bootstrap failed.\n");
 		process.exitCode = 1;

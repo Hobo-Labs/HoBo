@@ -19,7 +19,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
-import { readStdin } from "../lib/read-stdin.mts";
 import { affectedLanes } from "./affected-lanes.mts";
 
 export type JobScope =
@@ -39,7 +38,7 @@ export type Tree = Readonly<{
 	workspaces: readonly Workspace[];
 }>;
 
-export const CI_INPUTS: readonly RegExp[] = [
+const ALWAYS = [
 	/^\.github\//,
 	/^mise\.lock$/,
 	/^\.gitmodules$/,
@@ -47,20 +46,18 @@ export const CI_INPUTS: readonly RegExp[] = [
 	/^tools\/pins\//,
 	/^vitest\.config\.[^/]+$/,
 	/^scripts\/ci\/(job-scope|affected-lanes)\.mts$/,
-	/^scripts\/test\/release-integration-job\.test\.ts$/,
-	/^scripts\/lib\/read-stdin\.mts$/,
 	// The runner image the jobs and the cold dev loop's container run in.
 	/^packages\/ci-gh-actions\/deploy\/ci-runner\//,
 	/^scripts\/(lib\/ci-runner-contract|ci-runner-preflight)\.mts$/,
 ];
-export const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+const CODE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const STATIC_IMPORT =
 	/\b(?:import|export)\s+(?:type\s+)?(?:[^'";]*?\s+from\s+)?["']([^"'\n]+)["']/g;
 const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(["'])([^"'\n]+)\1\s*\))?/g;
 const MODULE_URL =
 	/\bnew\s+URL\(\s*["'](\.[^"'\n]*)["']\s*,\s*import\.meta\.url/g;
 
-export function candidates(base: string): string[] {
+function candidates(base: string): string[] {
 	const stem = base.replace(/\.(?:[cm]?js|jsx)$/, "");
 	if (stem !== base)
 		return [base, `${stem}.ts`, `${stem}.tsx`, `${stem}.mts`, `${stem}.cts`];
@@ -75,19 +72,11 @@ export function candidates(base: string): string[] {
 	];
 }
 
-export function packageName(specifier: string): string {
+function packageName(specifier: string): string {
 	const parts = specifier.split("/");
 	return specifier.startsWith("@")
 		? parts.slice(0, 2).join("/")
 		: (parts[0] ?? "");
-}
-
-export function literalSpecifiers(source: string): string[] {
-	return [
-		...[...source.matchAll(STATIC_IMPORT)].map((match) => match[1]),
-		...[...source.matchAll(MODULE_URL)].map((match) => match[1]),
-		...[...source.matchAll(DYNAMIC_IMPORT)].map((match) => match[2]),
-	].filter((specifier): specifier is string => Boolean(specifier));
 }
 
 /**
@@ -123,9 +112,16 @@ export function reach(
 		if (!CODE.test(file)) continue;
 		const source = tree.read(file);
 		if (source === undefined) return { unscoped: `cannot read ${file}` };
-		if ([...source.matchAll(DYNAMIC_IMPORT)].some((match) => !match[2]))
-			return { unscoped: `computed import() in ${file}` };
-		for (const specifier of literalSpecifiers(source)) {
+		const specifiers: string[] = [];
+		for (const match of source.matchAll(STATIC_IMPORT))
+			if (match[1]) specifiers.push(match[1]);
+		for (const match of source.matchAll(MODULE_URL))
+			if (match[1]) specifiers.push(match[1]);
+		for (const match of source.matchAll(DYNAMIC_IMPORT)) {
+			if (!match[2]) return { unscoped: `computed import() in ${file}` };
+			specifiers.push(match[2]);
+		}
+		for (const specifier of specifiers) {
 			if (specifier.startsWith(".")) {
 				const base = posix.normalize(
 					posix.join(posix.dirname(file), specifier),
@@ -166,7 +162,7 @@ export function jobScope(
 	if (outside.length > 0 && lanes.mode === "all")
 		return { run: true, reason: lanes.reason };
 	const always = changed.find((path) =>
-		CI_INPUTS.some((pattern) => pattern.test(path)),
+		ALWAYS.some((pattern) => pattern.test(path)),
 	);
 	if (always)
 		return { run: true, reason: `CI or pin input changed: ${always}` };
@@ -258,8 +254,14 @@ export function readWorkspaces(): Workspace[] {
 	return workspaces;
 }
 
-export function diskTree(): Tree {
-	return {
+if (import.meta.url === `file://${process.argv[1]}`) {
+	const entries = process.argv.slice(2);
+	if (entries.length === 0) {
+		console.error("usage: job-scope.mts <entry file>... < changed-paths");
+		process.exit(2);
+	}
+	const input = readFileSync(0, "utf8");
+	const tree: Tree = {
 		read: (path) => {
 			try {
 				return readFileSync(path, "utf8");
@@ -276,16 +278,7 @@ export function diskTree(): Tree {
 		},
 		workspaces: readWorkspaces(),
 	};
-}
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-	const entries = process.argv.slice(2);
-	if (entries.length === 0) {
-		console.error("usage: job-scope.mts <entry file>... < changed-paths");
-		process.exit(2);
-	}
-	const input = readStdin();
-	const scope = jobScope(input.split("\n"), entries, diskTree());
+	const scope = jobScope(input.split("\n"), entries, tree);
 	console.error(`job-scope: ${scope.run ? "run" : "skip"} (${scope.reason})`);
 	process.stdout.write(`run=${scope.run}\n`);
 }

@@ -7,42 +7,32 @@ export {
 export {
 	CAN_TRAIL_SCHEMA_VERSION,
 	type CanTrailInput,
-	type CanTrailPolicyVerdict,
 	type CanTrailReason,
 	type CanTrailResult,
 	evaluateCanTrail,
 } from "./can-trail.js";
-export type { DataDualPort, LiveDataDualPort } from "./data-dual-port.js";
 export {
-	type DataHandoverInput,
-	type DataHandoverResult,
-	executeDataHandover,
-	type HandoverEndpoint,
-	type HandoverEngine,
-	type HandoverPhase,
-	type HandoverRole,
-	type HandoverSchema,
-	type HandoverVerdict,
-	inspectDataHandover,
-} from "./data-handover.js";
+	type CreateSqliteDataDualPortOptions,
+	createSqliteDataDualPort,
+	type DataDualPort,
+	FencedTenantError,
+	type SqliteDataDualPort,
+	type SqliteDataDualWrite,
+} from "./data-dual-port.js";
 export {
 	applySchemaStep,
 	createContractAssertedDataDualFixtures,
 	DATA_DUAL_SCHEMA,
-	type DataDualEvidence,
 	type DataDualFixture,
 	type DataDualResult,
 	type DataDualView,
 	evaluateDataDual,
-	evaluateDataDualEvidence,
 	type SchemaApplyResult,
 } from "./data-steps.js";
 export {
 	defineTrail,
 	orderTrailSteps,
-	TRAIL_DATA_PATTERNS,
 	TRAIL_DEFINITION_SCHEMA,
-	type TrailDataPattern,
 	type TrailDefinition,
 	type TrailDefinitionInput,
 	type TrailStep,
@@ -93,9 +83,7 @@ export {
 } from "./identity-trail.js";
 export {
 	type CompatGateEvidence,
-	type DataMigrationJournal,
 	type DataMigrationPlan,
-	type DataMigrationPolicyVerdict,
 	type DataMigrationResult,
 	type DataMigrationStatus,
 	type ExecuteDataMigrationOptions,
@@ -121,19 +109,20 @@ export {
 	type TrailRunnerOptions,
 	type TrailRunResult,
 } from "./runner.js";
-export type {
-	PortResult,
-	SchemaApplyPort,
-	SchemaPhase,
-	SchemaPhaseResult,
-	SchemaSnapshotRef,
+export {
+	type CreateSqliteSchemaApplyPortOptions,
+	createSqliteSchemaApplyPort,
+	type SchemaApplyPort,
+	type SchemaPhase,
+	type SchemaPhaseResult,
+	type SchemaSnapshotRef,
 } from "./schema-apply-port.js";
 export {
-	type CreateTenantMovePortsOptions,
-	createTenantMovePorts,
+	type CreateSqliteTenantMovePortsOptions,
+	createSqliteTenantMovePorts,
+	type SqliteTenantMovePorts,
 	TENANT_MOVE_SCHEMA,
 	type TenantFencePort,
-	type TenantMovePorts,
 	type TenantTransferPort,
 } from "./tenant-move-port.js";
 export {

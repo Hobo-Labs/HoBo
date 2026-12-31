@@ -15,10 +15,6 @@
 		"./replay": {
 			"types": "./dist/replay/index.d.ts",
 			"default": "./dist/replay/index.js"
-		},
-		"./durable-messaging-host": {
-			"types": "./dist/durable-messaging-host.d.ts",
-			"default": "./dist/durable-messaging-host.js"
 		}
 	},
 	"publishConfig": {
@@ -32,7 +28,6 @@
 	},
 	"devDependencies": {
 		"@types/node": "^22.15.3",
-		"fast-check": "^4.3.0",
 		"tsx": "^4.20.3"
 	},
 	"scripts": {

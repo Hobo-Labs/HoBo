@@ -75,61 +75,6 @@ function turboTestSelects(checks: Check[], workspace: string) {
 	);
 }
 
-function isScriptsLane(check: Check) {
-	return (
-		check.command === "pnpm" && check.args.join(" ") === "run test:scripts"
-	);
-}
-
-test("pr_gate_validation leaves workspace and scripts lanes to dedicated jobs; pr_gate_plan runs none", () => {
-	const files = ["packages/ci/src/index.ts", "scripts/example.ts"];
-	const normal = plan(files);
-	const external = plan(files, { workspaceTestsCoveredExternally: true });
-	assert.ok(normal.checks.some(isWorkspaceTurboTest));
-	assert.ok(normal.checks.some(isScriptsLane));
-	assert.ok(!external.checks.some(isWorkspaceTurboTest));
-	assert.ok(!external.checks.some(isScriptsLane));
-	assert.deepEqual(external.workspaces, normal.workspaces);
-	assert.deepEqual(
-		external.checks,
-		normal.checks.filter(
-			(check) => !isWorkspaceTurboTest(check) && !isScriptsLane(check),
-		),
-	);
-});
-
-test("a change to scripts, root tests or .github selects the scripts lane once", () => {
-	for (const file of [
-		"scripts/ci/route-runner.mts",
-		"scripts/test/route-runner.test.ts",
-		"test/actions-policy.test.ts",
-		".github/workflows/hobo-ci.yml",
-		".github/actions/route-runner/action.yml",
-	]) {
-		const { checks } = plan([file]);
-		assert.equal(checks.filter(isScriptsLane).length, 1, file);
-	}
-});
-
-test("the scripts lane is not selected for other paths, a staged commit, or CI", () => {
-	for (const file of [
-		"packages/ci/src/index.ts",
-		"docs/ci/performance.md",
-		"src/draft/technical-proofs/hobo-auth-authoring-surface/src/index.ts",
-		"scriptsx/example.ts",
-		"testing/example.ts",
-	])
-		assert.ok(!plan([file]).checks.some(isScriptsLane), file);
-	assert.ok(
-		!plan(["scripts/example.ts"], { staged: true }).checks.some(isScriptsLane),
-	);
-	assert.ok(
-		!plan(["scripts/example.ts"], {
-			workspaceTestsCoveredExternally: true,
-		}).checks.some(isScriptsLane),
-	);
-});
-
 function narrowVitestCheck(check: Check) {
 	return (
 		check.command === "pnpm" &&
@@ -191,35 +136,6 @@ test("lockfile importer-only changes do not select all-package Turbo", () => {
 	);
 });
 
-test("Open SaaS vitest lane tracks implementation inputs only", () => {
-	const npmLane = (checks: ReturnType<typeof plan>["checks"]) =>
-		checks.some(
-			(check) =>
-				check.command === "npm" &&
-				check.args.join(" ") ===
-					"--prefix examples/wasp-opensaas/app run ci:test:unit",
-		);
-
-	const triggers = [
-		"examples/wasp-opensaas/app/src/analytics/stats.ts",
-		"examples/wasp-opensaas/app/test/color-mode.test.tsx",
-		"examples/wasp-opensaas/app/scripts/ensure-vitest-install.mts",
-		"examples/wasp-opensaas/app/package.json",
-		"examples/wasp-opensaas/app/vitest.config.ts",
-	];
-	for (const file of triggers) {
-		assert.equal(npmLane(plan([file]).checks), true, file);
-	}
-
-	const negatives = [
-		"examples/wasp-opensaas/app/README.md",
-		"examples/wasp-opensaas/app/docs/note.md",
-	];
-	for (const file of negatives) {
-		assert.equal(npmLane(plan([file]).checks), false, file);
-	}
-});
-
 test("--build still selects all-package Turbo", () => {
 	const { checks } = plan(["docs/agent-tooling.md"], { includeBuild: true });
 
@@ -266,24 +182,6 @@ test("staged relevant checks pass staged mode to standards", () => {
 	assert.ok(check);
 	assert.equal(check.args.includes("--staged"), true);
 	assert.equal(check.args.includes("--base=origin/main"), true);
-});
-
-test("all changed scopes select the shared source policy with the correct snapshot", () => {
-	for (const files of [["packages/cli/src/index.ts"], ["docs/usage.md"]]) {
-		const committed = plan(files).checks.find(
-			(check) => check.args[1] === "source:guard",
-		);
-		const staged = plan(files, { staged: true }).checks.find(
-			(check) => check.args[1] === "source:guard",
-		);
-		assert.deepEqual(committed?.args, [
-			"run",
-			"source:guard",
-			"--",
-			"--base=origin/main",
-		]);
-		assert.deepEqual(staged?.args, ["run", "source:guard", "--", "--staged"]);
-	}
 });
 
 test("source changes select the Biome formatting lane", () => {
@@ -631,40 +529,17 @@ test("production package source changes select architecture guard and workspace 
 	assert.equal(turboTestSelects(checks, "packages/core"), true);
 });
 
-test("staged test-only package changes run vitest on package-relative paths", () => {
-	const { checks } = plan(["packages/rift/test/rift.test.ts"], {
+test("staged test-only @hobo/code changes run vitest on package-relative paths", () => {
+	const { checks } = plan(["packages/code/test/hobo-code-signals.test.ts"], {
 		staged: true,
 		workspacePackageExists: () => true,
 	});
 
 	assert.ok(checks.some(narrowVitestCheck));
-	assert.deepEqual(narrowVitestPaths(checks), ["test/rift.test.ts"]);
-	assert.equal(turboTestSelects(checks, "packages/rift"), false);
-});
-
-test("narrow staged workspace tests build their package and dependencies first", () => {
-	const { checks } = plan(["packages/rift/test/rift.test.ts"], {
-		staged: true,
-	});
-	const build = checks.findIndex(
-		(check) =>
-			check.args.slice(0, 4).join(" ") === "exec turbo run build" &&
-			check.args.includes("--filter=./packages/rift"),
-	);
-	const testRun = checks.findIndex(narrowVitestCheck);
-	assert.ok(build >= 0);
-	assert.equal(checks[build]?.serial, true);
-	assert.ok(testRun > build);
-});
-
-test("staged tests preserve package-specific test and pretest commands", () => {
-	for (const workspace of ["packages/cli", "packages/broker"]) {
-		const { checks } = plan([`${workspace}/test/example.test.ts`], {
-			staged: true,
-		});
-		assert.equal(turboTestSelects(checks, workspace), true, workspace);
-		assert.equal(checks.some(narrowVitestCheck), false, workspace);
-	}
+	assert.deepEqual(narrowVitestPaths(checks), [
+		"test/hobo-code-signals.test.ts",
+	]);
+	assert.equal(turboTestSelects(checks, "packages/code"), false);
 });
 
 test("examples package source changes select architecture guard and workspace tests", () => {
@@ -777,33 +652,16 @@ test("the behavior lane builds the proofs' dependencies first, serially", () => 
 	assert.equal(build?.serial, true);
 });
 
-test("the behavior lane also builds what the root step definitions import", () => {
-	// cucumber.yaml loads every features/steps/**/*.ts file on every run, and
-	// those steps import @hobo/conformance and the CD conformance kit from source,
-	// whose own dependencies resolve through dist/.
-	const { checks } = plan(["cucumber.yaml"]);
-	const build = checks.find(
-		(check) =>
-			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
-	);
-	assert.ok(build?.args.includes("--filter=@hobo/conformance^..."));
-	assert.ok(
-		build?.args.includes("--filter=@hobo/example-cd-conformance-kit^..."),
-	);
-	assert.ok(build?.args.includes("--filter=@hobo/fleet-authority..."));
-});
-
 test("pattern-catalog starter Gherkin is fixture data, not the repo behavior lane", () => {
 	const { checks } = plan([
-		"packages/patterns/patterns/starter/cli/todo/project/features/visual.feature",
+		"packages/patterns/patterns/starter/code/openui-astryx-bindle/project/features/visual.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 });
 
 test("OptimizeXP evidence features use their own gate, not the root behavior lane", () => {
 	const { checks } = plan([
-		"packages/cli/.optimizexp/features/new-project/new-project.feature",
+		"packages/code/.optimizexp/features/git-workbench/git-workbench.feature",
 	]);
 	assert.equal(checks.some(isBehaviorLane), false);
 	assert.ok(
@@ -821,58 +679,6 @@ test("unrelated docs edits do not trip the behavior lane", () => {
 	assert.ok(!checks.some(isBehaviorLane));
 });
 
-function isParityScorecardCheck(check: Check) {
-	return (
-		check.command === "pnpm" &&
-		check.args.join(" ") === "run ci:parity-scorecard:check"
-	);
-}
-
-function behaviorBuild(checks: readonly Check[]) {
-	return checks.find(
-		(check) =>
-			check.args.join(" ").startsWith("exec turbo run build") &&
-			check.args.includes("--filter={./src/draft/epic-proofs/*}^..."),
-	);
-}
-
-test("the behavior lane builds what the parity gauntlet's steps import", () => {
-	const build = behaviorBuild(plan(["cucumber.yaml"]).checks);
-	for (const filter of [
-		"--filter=@hobo/hobo^...",
-		"--filter=@hobo/ci-gh-actions^...",
-		"--filter=@hobo/ci-dashboard^...",
-	])
-		assert.ok(build?.args.includes(filter), filter);
-});
-
-test("a stale parity scorecard fails a gate", () => {
-	for (const file of [
-		"docs/ci/parity-scorecard.md",
-		"features/hobo-ci-parity/cases.json",
-		"features/hobo-ci-parity/routing.feature",
-		"scripts/ci/parity-scorecard.mts",
-		"packages/ci/src/runner-order/answer.ts",
-		"packages/ci-gh-actions/src/relay-answer/answerer.ts",
-		"packages/ci-gh-actions/test/support/github-simulator/index.ts",
-		"packages/ci-dashboard/src/views.ts",
-		"packages/hobo/src/ci-route.ts",
-	]) {
-		const { checks } = plan([file]);
-		assert.ok(checks.some(isParityScorecardCheck), file);
-		assert.equal(behaviorBuild(checks)?.serial, true, file);
-	}
-});
-
-test("edits away from the CI packages leave the parity scorecard alone", () => {
-	for (const file of [
-		"docs/design/vision.md",
-		"packages/hobo/src/deploy.ts",
-		"packages/ci/README.md",
-	])
-		assert.equal(plan([file]).checks.some(isParityScorecardCheck), false, file);
-});
-
 function isOptimizexpLane(check: Check) {
 	return (
 		check.command === "pnpm" && check.args.join(" ") === "run optimizexp:check"
@@ -887,7 +693,7 @@ test("global .optimizexp changes select the optimizexp drift lane", () => {
 
 test("project-local persona/feature changes select the optimizexp drift lane", () => {
 	const { checks } = plan([
-		"packages/cli/.optimizexp/features/new-project/README.md",
+		"packages/code/.optimizexp/features/hobo-code-cost-zero/README.md",
 	]);
 	assert.ok(checks.some(isOptimizexpLane));
 });
@@ -969,76 +775,28 @@ test("unrelated changes do not select the anti-slop drift test", () => {
 	}
 });
 
-const isBetterleaksMainScanTest = (check: {
+const isGitleaksMainScanTest = (check: {
 	command: string;
 	args: readonly string[];
 }) =>
 	check.command === "node" &&
 	check.args.join(" ") ===
-		"--import tsx --test scripts/test/betterleaks-main-scan.test.ts";
+		"--import tsx --test scripts/test/gitleaks-main-scan.test.ts";
 
-test("a main-gate betterleaks hang-contract edit selects its regression test", () => {
+test("a main-gate gitleaks hang-contract edit selects its regression test", () => {
 	for (const file of [
-		"scripts/ci/betterleaks-main-scan.mts",
-		"scripts/test/betterleaks-main-scan.test.ts",
+		"scripts/ci/gitleaks-main-scan.mts",
+		"scripts/test/gitleaks-main-scan.test.ts",
 		".github/workflows/hobo-ci.yml",
 	]) {
-		assert.ok(plan([file]).checks.some(isBetterleaksMainScanTest), file);
+		assert.ok(plan([file]).checks.some(isGitleaksMainScanTest), file);
 	}
 });
 
-test("unrelated changes do not select the betterleaks hang-contract test", () => {
+test("unrelated changes do not select the gitleaks hang-contract test", () => {
 	assert.ok(
-		!plan(["packages/core/src/index.ts"]).checks.some(
-			isBetterleaksMainScanTest,
-		),
+		!plan(["packages/core/src/index.ts"]).checks.some(isGitleaksMainScanTest),
 	);
-});
-
-const isReadStdinTest = (check: { command: string; args: readonly string[] }) =>
-	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/read-stdin.test.ts scripts/test/job-scope.test.ts";
-
-test("a changed-path stdin reader edit selects its regression tests", () => {
-	for (const file of [
-		"scripts/lib/read-stdin.mts",
-		"scripts/test/read-stdin.test.ts",
-		"scripts/test/job-scope.test.ts",
-		"scripts/ci/job-scope.mts",
-		"scripts/ci/state-machine-scope.mts",
-		"scripts/ci/dependent-tests.mts",
-		"scripts/ci/impact-classifier.mts",
-	]) {
-		assert.ok(plan([file]).checks.some(isReadStdinTest), file);
-	}
-});
-
-const isStateMachineScopeTest = (check: {
-	command: string;
-	args: readonly string[];
-}) =>
-	check.command === "node" &&
-	check.args.join(" ") ===
-		"--import tsx --test scripts/test/state-machine-scope.test.ts";
-
-test("a state-machine relevance input selects the scope tests", () => {
-	for (const file of [
-		"scripts/ci/state-machine-scope.mts",
-		"scripts/test/state-machine-scope.test.ts",
-		"scripts/ci/job-scope.mts",
-		"scripts/ci/affected-lanes.mts",
-		"scripts/verify-state-machine.sh",
-		".agents/skills/verify-cd-fanout/SKILL.md",
-	])
-		assert.ok(plan([file]).checks.some(isStateMachineScopeTest), file);
-	assert.ok(
-		!plan(["docs/ci/performance.md"]).checks.some(isStateMachineScopeTest),
-	);
-});
-
-test("unrelated changes do not select the stdin reader tests", () => {
-	assert.ok(!plan(["packages/core/src/index.ts"]).checks.some(isReadStdinTest));
 });
 
 const isTsAutocodeSurfaceTest = (check: {
@@ -1151,96 +909,4 @@ test("gate script changes select the optimizexp drift lane", () => {
 test("unrelated changes do not select the optimizexp drift lane", () => {
 	const { checks } = plan(["packages/core/src/index.ts"]);
 	assert.ok(!checks.some(isOptimizexpLane));
-});
-
-test("a change to anything that guards signed local runs runs those guards", () => {
-	const guardTests = [
-		"scripts/test/attestation.test.ts",
-		"scripts/test/verify-attestation.test.ts",
-		"scripts/test/attested-jobs.test.ts",
-		"scripts/test/merge-group-gate.test.ts",
-		"scripts/test/lint-actions-runner.test.ts",
-		"scripts/test/github-pr-target.test.ts",
-		"scripts/test/github-status-permission.test.ts",
-		"scripts/test/github-merge-group.test.ts",
-		"scripts/test/local-merge-group.test.ts",
-	];
-	const runsGuards = (checks: Check[]) => {
-		const tests = checks.find(
-			(check) =>
-				check.command === "node" &&
-				check.args.includes("scripts/test/attestation.test.ts"),
-		);
-		return {
-			tests: guardTests.every((file) => tests?.args.includes(file) === true),
-			nodeTest: tests?.args.slice(0, 3).join(" ") === "--import tsx --test",
-			actionsLint: checks.some(
-				(check) =>
-					check.command === "pnpm" &&
-					check.args.join(" ") === "run actions:lint",
-			),
-		};
-	};
-	// Each of these alone, with nothing else changed: a key-only change, a
-	// workflow-only change, the verifier, the description, the lint.
-	for (const file of [
-		".github/workflows/hobo-ci.yml",
-		".github/workflows/release-hobo.yml",
-		".github/actions/route-runner/action.yml",
-		".github/actions/route-runner/anything-new.sh",
-		"scripts/ci/attested-jobs.json",
-		"scripts/ci/attestation.mts",
-		"scripts/ci/verify-attestation.mts",
-		"scripts/lint-actions.ts",
-		".hobo/ci-attestors.json",
-		"scripts/ci/local-attest.mts",
-		"scripts/ci/github-target.mts",
-		"scripts/ci/github-pr-target.mts",
-		"scripts/ci/github-status-permission.mts",
-		"scripts/ci/github-merge-group.mts",
-		"scripts/test/github-status-permission.test.ts",
-		"scripts/test/github-merge-group.test.ts",
-		"scripts/test/local-merge-group.test.ts",
-		"scripts/test/merge-group-gate.test.ts",
-	]) {
-		for (const overrides of [
-			{},
-			{ staged: true },
-			{ workspaceTestsCoveredExternally: true },
-		])
-			assert.deepEqual(
-				runsGuards(plan([file], overrides).checks),
-				{ tests: true, nodeTest: true, actionsLint: true },
-				`${file} ${JSON.stringify(overrides)}`,
-			);
-	}
-	// And not for a change that touches none of it.
-	for (const file of [
-		"docs/design/index.md",
-		"packages/core/src/index.ts",
-		".github/workflows/pricing-ci.yml",
-		".hobo/ci.json",
-		"scripts/ci/affected-lanes.mts",
-	])
-		assert.deepEqual(
-			runsGuards(plan([file]).checks),
-			{ tests: false, nodeTest: false, actionsLint: false },
-			file,
-		);
-});
-
-test("UI discovery manifest changes select the visual-token gate", () => {
-	for (const file of [
-		"packages/connect-ui/package.json",
-		"packages/mcp/package.json",
-		"packages/runtimes/runtime-local/package.json",
-		"examples/custom-ui/package.json",
-		"apps/web/package.json",
-	]) {
-		const { checks } = plan([file]);
-		assert.ok(
-			checks.some((check) => check.args.join(" ") === "run design:lint"),
-			file,
-		);
-	}
 });

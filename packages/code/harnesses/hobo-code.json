@@ -1,0 +1,10 @@
+{
+	"id": "hobo-code",
+	"label": "Hobo Bo",
+	"kind": "harness",
+	"host": true,
+	"binaries": ["hobo-code"],
+	"configPaths": [".hobo"],
+	"command": "hobo-code",
+	"runtime": { "adapter": "skip" }
+}

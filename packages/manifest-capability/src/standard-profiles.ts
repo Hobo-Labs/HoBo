@@ -41,10 +41,10 @@ function profile(seed: ProfileSeed): CapabilityProfileDescriptor {
 		displayName: seed.displayName,
 		description: seed.description,
 		refines: seed.refines ?? [],
-		...(seed.requires !== undefined ? { requires: seed.requires } : undefined),
+		...(seed.requires !== undefined ? { requires: seed.requires } : {}),
 		...(seed.conflictsWith !== undefined
 			? { conflictsWith: seed.conflictsWith }
-			: undefined),
+			: {}),
 		requirementSchemaRef: `hobo.capability-requirement/${slug}`,
 		conformanceSuiteRef: `conformance.${seed.id}`,
 		features: seed.features ?? [],
@@ -66,13 +66,6 @@ const integer = (key: string, description: string) =>
 
 /** web */
 const WEB: readonly CapabilityProfileDescriptor[] = [
-	profile({
-		id: "web.project/v1",
-		primitive: "web",
-		displayName: "Provider web project",
-		description:
-			"An account-scoped provider project that owns web deployment configuration; it does not itself serve an artifact.",
-	}),
 	profile({
 		id: "web.static/v1",
 		primitive: "web",
@@ -156,17 +149,6 @@ const SERVICE: readonly CapabilityProfileDescriptor[] = [
 		description:
 			"Time-triggered execution. Never inferred from the ability to run a worker — it requires explicit product evidence and conformance.",
 		refines: ["service.worker/v1"],
-		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
-	}),
-	profile({
-		// The `schedule` slot's profile (core's capability.schedule.cron). Its
-		// primitive is `service`: a schedule invokes compute (a Worker, or the
-		// consumer of the queue it sends to); the primitive set stays closed.
-		id: "schedule.cron/v1",
-		primitive: "service",
-		displayName: "Cron schedule",
-		description:
-			"A five-field cron cadence that runs its target at least once per tick: a Cron Trigger on a Worker, or a scheduled message on a queue.",
 		features: [bool("cronExpressions", "Accepts cron-syntax schedules.")],
 	}),
 	profile({
@@ -280,36 +262,6 @@ const DATA: readonly CapabilityProfileDescriptor[] = [
 		description: "Schemaless or schema-flexible document persistence.",
 		refines: ["data.nosql/v1"],
 		features: [bool("secondaryIndexes", "Supports secondary indexes.")],
-	}),
-	profile({
-		id: "data.mongodb/v1",
-		primitive: "data",
-		displayName: "MongoDB",
-		description:
-			"The MongoDB wire protocol and document model: BSON documents addressed by `_id`, the CRUD and aggregation command surface, and — on a replica set — multi-document transactions and change streams. The engine-level node `@hobo/data-mongodb` implements (ADR-0177). A document store that merely looks similar does not satisfy it.",
-		refines: ["data.document/v1"],
-		features: [
-			bool(
-				"changeStreams",
-				"Change streams are available (requires a replica set or sharded cluster).",
-			),
-			bool(
-				"multiDocumentTransactions",
-				"Multi-document ACID transactions are available.",
-			),
-		],
-		guarantees: [
-			bool(
-				"mongodbWireProtocol",
-				"Speaks the MongoDB wire protocol to unmodified drivers.",
-			),
-		],
-		sourceRefs: [
-			{
-				url: "https://www.mongodb.com/docs/manual/changeStreams/",
-				checkedAt: CHECKED,
-			},
-		],
 	}),
 	profile({
 		id: "data.graph/v1",

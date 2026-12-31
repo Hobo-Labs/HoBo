@@ -46,7 +46,6 @@ function makeCapability(classKey: InitialCapabilityPort): Capability {
 		estimateCost(_req: PortRequest): CostSignal {
 			return {
 				currency: "USD",
-				pricingStatus: "estimate",
 				sku: fact.sku,
 				unit: fact.unit,
 				marginalPrice: fact.marginalPrice,

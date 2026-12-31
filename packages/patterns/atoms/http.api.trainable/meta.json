@@ -2,7 +2,7 @@
 	"id": "http.api.trainable",
 	"tier": 1,
 	"kind": "http",
-	"description": "Trainable HTTP greeting with a working baseline.",
+	"description": "Greeting handler as a trainable hole — first pass is syntax, not logic.",
 	"tags": ["http", "api", "trainable", "use training"],
 	"queries": ["use training greeting", "trainable hello", "trainable api"],
 	"requires": [],

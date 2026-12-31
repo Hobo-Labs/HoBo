@@ -4,7 +4,7 @@
 
 A developer or agent should be able to describe an app once, then let HoBo place it on a provider, mix of providers, or self-hosted yard without rewriting app code. The design uses **WIT/WASM Component Model interfaces** as the portable membrane, provider adapters as the integration boundary, and an event-sourced control plane as the operating model.
 
-> **Current state:** `@hobo/*` is **not on npm** — do not run `npx hobo` (that name is a different package). Clone this repo, `pnpm install`, and use the composed `@hobo/hobo` binary after a workspace build (`pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`). Active design + executable contract/proof repository with a production `packages/` workspace (**144** package manifests under `packages/` with HoBo.CD; ~400k non-test TypeScript lines under `packages/*/src` excluding generated clients: core, wit, bindles, runtime, runtimes/*, dispatcher, trails, stations, storage-sqlite, storage-postgres, cd, cd-gitops, cd-kube-fleet, resolver-components, broker, connectivity, componentize, conformance, cli, hobo, code, cloud, replay, identity, mcp, contracts, policy, data, events, camps, yards, junctions, control-api, control-yard, management, iac/*, providers/* (incl. provider-convex), connectors/*, adapters/*, schema-tools, stage-gate, ci-guard, contract-harness, training-pipeline). All **42** canonical `hobo` CLI verbs (`packages/cli/src/shell/verbs.ts`) dispatch against the local lane; the product binary is **`@hobo/hobo`** (composition root), while **`@hobo/cli`** provides the shell and command factories. Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `packages/hobo/src/compose.ts`); live Vercel/Cloudflare and `HOBO_PULUMI_LIVE=1` are credential- or engine-gated. `@hobo/componentize` ships a **real jco/`componentize-js` lane** (`createRealComponentize`, opt-in via `HOBO_COMPONENTIZE_REAL=1`, fail-closed when the toolchain is absent) with the **synthetic contract bytes** (`buildWasmContractBytes`) as the offline default floor. Hierarchical DNS-valid naming, optional local named endpoints, overlay/DNS/policy/metering foundations live in `@hobo/connectivity` ([ADR-0130](./docs/design/adr/07-portability-extensibility.md#adr-0130)). **Pre-release:** packages are **not published to npm**. Ship targets A/B/C: [`docs/design/launch-ship-targets.md`](./docs/design/launch-ship-targets.md), [ADR-0140](./docs/design/adr/07-portability-extensibility.md#adr-0140).
+> **Current state:** `@hobo/*` is **not on npm** — do not run `npx hobo` (that name is a different package). Clone this repo, `pnpm install`, and use the composed `@hobo/hobo` binary after a workspace build (`pnpm exec turbo run build --filter @hobo/adapter-hono --filter @hobo/hobo`). Active design + executable contract/proof repository with a production `packages/` workspace (**127** package manifests under `packages/`; ~249k non-test TypeScript lines under `packages/*/src` excluding generated clients: core, wit, bindles, runtime, runtimes/*, dispatcher, trails, stations, storage-sqlite, broker, connectivity, componentize, conformance, cli, hobo, code, cloud, replay, identity, mcp, contracts, policy, data, events, camps, yards, junctions, control-api, control-yard, management, iac/*, providers/* (incl. provider-convex), connectors/*, adapters/*, schema-tools, stage-gate, ci-guard, contract-harness, training-pipeline). All **42** canonical `hobo` CLI verbs (`packages/cli/src/shell/verbs.ts`) dispatch against the local lane; the product binary is **`@hobo/hobo`** (composition root), while **`@hobo/cli`** provides the shell and command factories. Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in `packages/hobo/src/compose.ts`); live Vercel/Cloudflare and `HOBO_PULUMI_LIVE=1` are credential- or engine-gated. `@hobo/componentize` ships a **real jco/`componentize-js` lane** (`createRealComponentize`, opt-in via `HOBO_COMPONENTIZE_REAL=1`, fail-closed when the toolchain is absent) with the **synthetic contract bytes** (`buildWasmContractBytes`) as the offline default floor. Hierarchical DNS-valid naming, optional local named endpoints, overlay/DNS/policy/metering foundations live in `@hobo/connectivity` ([ADR-0130](./docs/design/adr/07-portability-extensibility.md#adr-0130)). **Pre-release:** packages are **not published to npm**. Ship targets A/B/C: [`docs/design/launch-ship-targets.md`](./docs/design/launch-ship-targets.md), [ADR-0140](./docs/design/adr/07-portability-extensibility.md#adr-0140); gap review [`docs/plans/0011-ship-readiness-gap-review.md`](./docs/plans/0011-ship-readiness-gap-review.md); remediation [`docs/plans/0012-ship-remediation-plan.md`](./docs/plans/0012-ship-remediation-plan.md).
 
 **Website:** the landing page, developer docs, and agent docs live at **<https://tyler-r-kendrick.github.io/HoBo/>** — source in [`site/`](./site/README.md), published by pushing the built `site/dist/` to the `gh-pages` branch (no Actions dependency; see the site README for the publish commands).
 
@@ -22,44 +22,6 @@ The [Vercel package](./packages/ci-vercel/README.md) also runs Vercel CI-tagged
 Turbo checks locally with `pnpm ci:local`; keep hosted CI disabled to avoid
 Vercel CI compute charges.
 
-The AWS and Vercel provider tests also have vendor-emulator coverage. The
-[AWS lane](./packages/providers/provider-aws/README.md#aws-emulator-lane)
-is opt-in and starts AWS Emulator locally; the
-[Vercel lane](./packages/providers/provider-vercel/README.md#local-vercel-api-emulation)
-uses Vercel Labs' API emulator in-process. Each documents the scenarios and
-service limitations it covers.
-
-## HoBo.CD
-
-[HoBo.CD](./packages/cd/README.md) is the delivery sibling of HoBo.CI
-([design](./docs/design/continuous-delivery.md), [ADR-0182](./docs/design/adr/01-architecture-core.md#adr-0182)).
-CI builds artifacts and can be any CI; CD moves immutable **Freight** through a
-pipeline graph of Camps under policy and makes each Camp converge by **pull**.
-
-- **Ingress from any toolset:** Freight sources poll OCI registries, Git hosts
-  (smart-HTTP, no Git binary), package registries and HTTP indexes; any CI can
-  push through OIDC trusted publishing or an in-toto/SLSA attestation.
-  Webhooks only nudge a poll.
-- **Lineage, windows and gates:** Freight reaches an environment only after
-  qualifying upstream, every promotion is a Delta through the Gatekeeper, and
-  change windows hold promotions and stage advances.
-- **Every platform:** fenced per-Camp reconcilers (`conductor`, outbound-only
-  `agent`, or a GitOps `publisher` for Argo CD and Flux) converge through
-  HoBo's resolvers or out-of-tree `hobo:resolver` WASM components.
-- **Verified and reversible:** progressive exposure lowered onto each Camp's
-  real traffic capability, deterministic verification that fails on no data,
-  and rollback as a Delta.
-- **Fleets and policy:** deterministic Placement over Rail-bound Camp sets,
-  group-by-group fan-out under a failure budget, governed failover, Rails
-  delivered INFORM → ENFORCE, and continuous posture with OSCAL results.
-
-Operate it with `hobo deploy`, `hobo serve cd` and `hobo incident`
-(`packages/hobo/CD.md`); runbooks are in [`docs/runbooks/cd/`](./docs/runbooks/cd/index.md).
-SQLite is the default journal; more than one `hobo serve cd` replica needs
-PostgreSQL 16+ (`@hobo/storage-postgres`). HoBo dogfoods it: HoBo CI's hosted
-relay, runner controllers and self-hosted runner fleets are to be delivered by
-HoBo.CD, starting from the Freight sources `@hobo/cd/compose` already declares.
-
 ## Why HoBo exists
 
 Modern app teams still choose between two bad defaults:
@@ -75,17 +37,6 @@ HoBo's goal is a third path: **cloud portability without hiding the cloud**.
 - Keep humans and AI agents on the same authenticated, auditable control surface.
 
 ## Core ideas
-
-Core cloud hosting budget decisions and movement follow the
-[budgeted hosting transition contract](./docs/design/hosting-budget-transitions.md):
-effects and resilience are explicit, bounded commitments are reserved before activation,
-unknown provider outcomes retain their holds, and recovery/retirement require observations.
-The [provider production walkthrough](./docs/design/hosting-provider-production.md)
-records native execution support, enforceable operating bounds, credential custody,
-and actual anonymous acceptance separately from modeled provider tests.
-The [shared budget policy](./docs/design/shared-budget-policy.md) applies the same
-authored controls and financial authority to CI, with explicit routing objectives,
-required workload metrics and durable attempt/usage handling.
 
 | Idea | Meaning |
 |---|---|
@@ -110,13 +61,15 @@ Canonical terminology lives in [`docs/design/glossary.md`](./docs/design/glossar
 
 | Path | What it is |
 |---|---|
-| [`packages/`](./packages/) | The production TypeScript workspace — 144 package manifests (core/runtime/control-plane/providers/iac/runtimes/connectors/adapters); authoritative package ownership in [`docs/design/package-namespaces.md`](./docs/design/package-namespaces.md). |
+| [`packages/`](./packages/) | The production TypeScript workspace — 127 package manifests (core/runtime/control-plane/providers/iac/runtimes/connectors/adapters); authoritative package ownership in [`docs/design/package-namespaces.md`](./docs/design/package-namespaces.md). |
 | [`examples/`](./examples/README.md) | Runnable examples (hello-bindle, multi-cloud-shop, ci-runner-balancing, durable-agent, self-host-yard, try-site). |
 | [`scripts/`](./scripts/) | Repo gates and tooling (architecture guard, standards/docs checks, staging cutover demo, codegen). |
 | [`docs/`](./docs/index.md) | OKF bundle root for HoBo docs; `index.md` files provide directory listings and concept docs carry OKF frontmatter. |
 | [`docs/design/`](./docs/design/index.md) | Current design suite: capability docs, ADRs, CLI spec, traceability, glossary, event-family catalog. |
 | [`src/draft/`](./src/draft/) | Executable draft taxonomy: `technical-proofs/`, `exp-proofs/`, `epic-proofs/`, and `projects/`. These are draft fixtures, not a production product. |
 | [`docs/design/proofs/`](./docs/design/proofs/) | Human-readable proof records linked to `src/draft/<kind>/<slug>` packages. |
+| [`docs/implementation-plan.md`](./docs/implementation-plan.md) | Durable mirror of the Linear backlog structure. Linear remains live status source. |
+| [`docs/plans/`](./docs/plans/index.md) | Audit/review logs and improvement plans from the `/improve` tooling. |
 | [`GAPS.md`](./GAPS.md) | Long-running intent-alignment gap review register (Nomad × Aspire × Nitric × FinOps × agent-native); findings append per iteration. |
 | [`docs/competitors/`](./docs/competitors/index.md) | Competitive analysis and positioning notes. |
 | [`docs/standards/`](./docs/standards/index.md), [`docs/technologies/`](./docs/technologies/index.md), [`docs/patterns/`](./docs/patterns/index.md) | Reference material used by design decisions. |
@@ -136,7 +89,7 @@ Canonical terminology lives in [`docs/design/glossary.md`](./docs/design/glossar
 
 ### If you are implementing a slice
 
-1. Start from the relevant Linear issue.
+1. Start from the relevant Linear issue or [`docs/implementation-plan.md`](./docs/implementation-plan.md).
 2. Read the matching design doc in [`docs/design/`](./docs/design/index.md).
 3. Check the corresponding proof note under [`docs/design/proofs/`](./docs/design/proofs/).
 4. Apply the implementation architecture rules in [`AGENTS.md`](./AGENTS.md): PACT service boundaries, protobuf definitions with CUE constraints, parse-don't-validate derived types, and event-driven CQRS/actors/materialized views.
@@ -147,7 +100,7 @@ Canonical terminology lives in [`docs/design/glossary.md`](./docs/design/glossar
 
 - ADR index: [`docs/design/adr/index.md`](./docs/design/adr/index.md)
 - Traceability gate: [`docs/design/traceability.md`](./docs/design/traceability.md)
-- CLI verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md); lifecycle semantics: [`docs/design/cli-spec.md`](./docs/design/cli-spec.md)
+- CLI surface: [`docs/design/cli-spec.md`](./docs/design/cli-spec.md)
 - SDK contracts: [`docs/design/sdk-contracts.md`](./docs/design/sdk-contracts.md)
 - Package namespaces: [`docs/design/package-namespaces.md`](./docs/design/package-namespaces.md)
 - Influence lineage & credits: [`docs/design/lineage.md`](./docs/design/lineage.md)
@@ -156,7 +109,7 @@ Canonical terminology lives in [`docs/design/glossary.md`](./docs/design/glossar
 
 ### Requirements
 
-- Node.js ≥ 22 locally (`node:sqlite`); CI uses Node 24. The root `package.json` `engines.node` is `>=22`. HoBo CI's isolated private HTTP transport supports Node 22.15+ within Node 22, 23.10+ within Node 23, or Node 24.x to inspect effective TLS trust. `pnpm run setup` and the `pins:*` scripts run TypeScript with `--experimental-strip-types`, which needs Node ≥ 22.6 (22.22 prints no warning; older 22.x releases may print an ExperimentalWarning).
+- Node.js ≥ 22 locally (`node:sqlite`); CI uses Node 24. `package.json` `engines.node` is `>=22`. `pnpm run setup` and the `pins:*` scripts run TypeScript with `--experimental-strip-types`, which needs Node ≥ 22.6 (22.22 prints no warning; older 22.x releases may print an ExperimentalWarning).
 - pnpm through Corepack, using the checked-in `pnpm-lock.yaml`.
 - Clone the git tree with submodules (`git clone --recurse-submodules …`; three packages of `external/ts-autocode`, `grounding`, `training` and `rewrite`, are workspace members). A GitHub zip without that submodule is incomplete, and `pnpm install` silently skips the missing packages until a build fails. A clone made without them is completed by `pnpm run pins:fetch` (a shallow fetch of exactly the pinned commit; add `-- --reference <local clone>` to download nothing that clone has), and `pnpm run setup` does the same before it installs. `pnpm run pins:status` says offline whether the checkout still matches its pin.
 - Run the CLI as `pnpm hobo <verb> …` — the root script builds `@hobo/hobo` + `@hobo/adapter-hono` on first use. Fastest first success: `pnpm hobo dev --cwd examples/hello-bindle` serves a live local URL.
@@ -186,9 +139,7 @@ Lint workflow/package-manager wiring before pushing CI changes:
 pnpm run actions:lint
 ```
 
-General hosted GitHub Actions CI uses the **HoBo CI Fabric** on self-hosted `hobo` runners (see [`.github/workflows/hobo-ci.yml`](./.github/workflows/hobo-ci.yml)). Release pipelines ([`release-hobo.yml`](./.github/workflows/release-hobo.yml), [`release-ts-autocode.yml`](./.github/workflows/release-ts-autocode.yml)) and the manual [HoBo runner acceptance workflow](./.github/workflows/hobo-ci-acceptance.yml) are registered in `scripts/lint-actions.ts`. Run `pnpm run actions:lint` before changing workflow YAML; it enforces SHA-pinned third-party actions, `runs-on: hobo` on active fabric workflows, and composite action pinning under `.github/actions/**`. Policy tests call the exported `lintActionsRepository()` in-process (not a subprocess per fixture) and set `HOBO_LINT_ACTIONS_SKIP_REMOTE_PIN_VERIFY=1` so fixture trees are not slowed by per-invocation remote pin checks under CI contention.
-
-The `actions lock` workflow verifies `.github/workflows/actions.lock` and uploads a patch when it needs updating. Its regeneration preserves full-SHA action pins; apply the patch and run `pnpm run actions:lint` before committing it. When adding a pinned action, verify its upstream commit and add the pin to `scripts/action-pin-allowlist.json` for offline checks.
+General hosted GitHub Actions CI uses the **HoBo CI Fabric** on self-hosted `hobo` runners (see [`.github/workflows/hobo-ci.yml`](./.github/workflows/hobo-ci.yml)). Release pipelines ([`release-hobo.yml`](./.github/workflows/release-hobo.yml), [`release-code.yml`](./.github/workflows/release-code.yml), [`release-ts-autocode.yml`](./.github/workflows/release-ts-autocode.yml)) and the manual [HoBo runner acceptance workflow](./.github/workflows/hobo-ci-acceptance.yml) are registered in `scripts/lint-actions.ts`. Run `pnpm run actions:lint` before changing workflow YAML; it enforces SHA-pinned third-party actions, `runs-on: hobo` on active fabric workflows, and composite action pinning under `.github/actions/**`.
 
 For a local release-quality verification pass, use `pnpm run verify:full`. The opt-in `pnpm run verify:extended` adds coverage, mutation, property, and fuzz testing.
 
@@ -224,8 +175,6 @@ The repo pre-commit hook is installed for you: the root `prepare` script points 
 ```sh
 npm run prepare-hooks
 ```
-
-The same setup registers two git merge drivers that `.gitattributes` names, so a merge of parallel branches never conflicts on derived values: `hobo-attestation-pins` merges `scripts/ci/attestation.mts` and rewrites `SHADOW_WORKFLOW_BLOB` and `SHADOW_PLAN_BLOB` to the blobs of the merged `.github/workflows/hobo-ci.yml` and `scripts/ci/attested-jobs.json`, and `hobo-error-catalog` regenerates `docs/ci/errors.md` from the merged sources. The pins stay committed security values; the driver only keeps them correct. When the workflow, the plan or a catalog source conflicts itself, the driver leaves its file conflicted; after resolving the rest, `node --experimental-strip-types --no-warnings scripts/ci/merge-driver.mts refresh` rewrites both from the working tree.
 
 `.githooks/pre-commit` then runs, through `scripts/run-script.mts`, the generated-files guard (`generated:guard`) and the staged impact-routed gate (`check:relevant:staged`), which selects the relevant subset of the architecture guard, tests, technical standards, docs linters, and docs freshness for the staged diff before each commit. The root-script gates need Node and installed dependencies but no package manager. A change under a workspace package selects the turbo package-test lane, which runs package scripts through pnpm, and a few root scripts (such as `install:check`) call pnpm themselves; without pnpm those gates fail and the commit is refused. `npm run architecture:guard:staged` runs before the heavier test suite so missing PACT/protobuf/CUE/parse/event evidence is caught locally instead of burning CI.
 
@@ -269,16 +218,17 @@ Important rules for agents and humans:
 
 ## Status summary
 
-- **Product implementation:** **144** package manifests under `packages/` (~400k non-test TypeScript LOC under `packages/*/src`, excluding generated clients). All **42** canonical `hobo` CLI verbs are registered in `@hobo/cli` and composed by `@hobo/hobo` against the local lane. Default IaC is an **in-memory Pulumi stand-in** (not live cloud apply); see `HONEST SCOPE` in `packages/hobo/src/compose.ts`. Live-cloud lanes are credential- or engine-gated (`VERCEL_TOKEN`, Cloudflare tokens, `HOBO_PULUMI_LIVE=1`).
+- **Product implementation:** **127** package manifests under `packages/` (~249k non-test TypeScript LOC under `packages/*/src`, excluding generated clients). All **42** canonical `hobo` CLI verbs are registered in `@hobo/cli` and composed by `@hobo/hobo` against the local lane. Default IaC is an **in-memory Pulumi stand-in** (not live cloud apply); see `HONEST SCOPE` in `packages/hobo/src/compose.ts`. Live-cloud lanes are credential- or engine-gated (`VERCEL_TOKEN`, Cloudflare tokens, `HOBO_PULUMI_LIVE=1`).
 - **Pre-release / distribution:** `@hobo/*` packages are **not published to npm** (workspace `0.0.1`). Prefer installing from this monorepo until a publish allowlist and CI-proven release path land.
 - **Componentize honesty:** `@hobo/componentize` has two lanes — the offline default builds **synthetic wasm contract bytes** (`buildWasmContractBytes`), and `HOBO_COMPONENTIZE_REAL=1` drives the **real jco/`componentize-js` pipeline** (toolchain-gated, fail-closed, real component-model binaries validated for wasm magic + component layer).
 - **Migration & upgrade engine:** live executors ship in `@hobo/trails` (upgrade preflight evidence, expand→backfill→contract over a real SQLite store, pooled→siloed zero-loss tenant move, CDC data-dual ports) with the `migration.*` event family pinned in `@hobo/events`' append-only golden-replay corpus + upcaster-totality gate. See [`docs/design/upgrade-migration-engine.md`](./docs/design/upgrade-migration-engine.md).
 - **Budget-driven routing:** `@hobo/dispatcher` (ADR-0071 deterministic credit/budget selection) + `@hobo/broker` budget signals + the `@hobo/stations` closed routing control loop and progressive cutover saga; rehearse the zero-downtime swap with `pnpm run staging:cutover` (loopback lane green with archived evidence; Vercel/Cloudflare lanes credential-gated fail-closed — [`docs/design/live-provider-matrix.md`](./docs/design/live-provider-matrix.md)).
 - **Design suite:** active and canonical under [`docs/design/`](./docs/design/index.md); influence credits in [`docs/design/lineage.md`](./docs/design/lineage.md).
-- **Ship targets:** OSS public vs local-first npm vs hosted beta/GA are distinguished in [`docs/design/launch-ship-targets.md`](./docs/design/launch-ship-targets.md) and [ADR-0140](./docs/design/adr/07-portability-extensibility.md#adr-0140). Known limitations: [`docs/design/known-limitations-register.md`](./docs/design/known-limitations-register.md).
+- **Ship targets:** OSS public vs local-first npm vs hosted beta/GA are distinguished in [`docs/design/launch-ship-targets.md`](./docs/design/launch-ship-targets.md) and [ADR-0140](./docs/design/adr/07-portability-extensibility.md#adr-0140). Readiness findings: [`docs/plans/0011-ship-readiness-gap-review.md`](./docs/plans/0011-ship-readiness-gap-review.md); remediation work packages: [`docs/plans/0012-ship-remediation-plan.md`](./docs/plans/0012-ship-remediation-plan.md). Known limitations: [`docs/design/known-limitations-register.md`](./docs/design/known-limitations-register.md).
+- **Backlog mirror:** [`docs/implementation-plan.md`](./docs/implementation-plan.md); Linear is live operational source.
 - **Executable proof material:** `src/draft/<kind>/<slug>` packages and repo validation scripts.
-- **Primary command surface:** product `hobo` binary from [`packages/hobo/`](./packages/hobo/) (`@hobo/hobo`); shell/factories in [`packages/cli/`](./packages/cli/) (`@hobo/cli`). Verbs: [`docs/cli-verbs.md`](./docs/cli-verbs.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
-- **Behavior suite:** epic proofs carry executable Gherkin — `pnpm run test:behavior` runs the offline cucumber lane (feature files under `src/draft/`, plus shipped core acceptance). Live Cloudflare provisioning is explicit: `pnpm run test:behavior -- --profile live-cloudflare`; it requires the local site, Playwright Chromium, network access and authorization to provision a public temporary worker.
+- **Primary command surface:** product `hobo` binary from [`packages/hobo/`](./packages/hobo/) (`@hobo/hobo`); shell/factories in [`packages/cli/`](./packages/cli/) (`@hobo/cli`). Spec: [`docs/design/cli-spec.md`](./docs/design/cli-spec.md). The same verb surface is served over MCP stdio by the `hobo-mcp` binary (`@hobo/hobo`), with verb/tool parity enforced by contract test.
+- **Behavior suite:** epic proofs carry executable Gherkin — `pnpm run test:behavior` runs the cucumber lane (feature files under `src/draft/`).
 
 ## License
 

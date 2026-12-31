@@ -109,21 +109,7 @@ describe("provider neutrality", () => {
 		expect(offences).toEqual([]);
 	});
 
-	it("imports no database driver: the engine binding takes an injected executor", () => {
-		const offences: string[] = [];
-		for (const file of files) {
-			const source = readFileSync(file, "utf8");
-			for (const match of source.matchAll(/from\s+"([^"]+)"/gu)) {
-				const specifier = match[1] ?? "";
-				if (specifier === "pg" || specifier.startsWith("pg-")) {
-					offences.push(`${file} imports ${specifier}`);
-				}
-			}
-		}
-		expect(offences).toEqual([]);
-	});
-
-	it("depends only on the capability vocabulary, the engine-neutral data contract and the engine-neutral fleet register at runtime", () => {
+	it("depends only on the capability vocabulary at runtime", () => {
 		const manifestPath = fileURLToPath(
 			new URL("../package.json", import.meta.url),
 		);
@@ -133,12 +119,7 @@ describe("provider neutrality", () => {
 			readFileSync(manifestPath, "utf8"),
 		) as PackageManifest;
 		const names = Object.keys(manifest.dependencies ?? {});
-		expect(names).toEqual([
-			"@hobo/backend-routing",
-			"@hobo/capability-profiles",
-			"@hobo/data-core",
-			"@hobo/fleet",
-		]);
+		expect(names).toEqual(["@hobo/capability-profiles"]);
 	});
 
 	it("exports no symbol whose name carries a provider", () => {

@@ -47,20 +47,18 @@ export {
 };
 
 // public-contract: reserved zone for in-mesh hops between components.
-export const INTERNAL_ROUTER_HOST = "hobo.internal";
+export const INTERNAL_MESH_HOST = "hobo.internal";
 
-export function internalRouterHost(bindleName: string): string {
+export function internalMeshHost(bindleName: string): string {
 	const label = sanitizeDnsLabel(bindleName);
 	return label.length > 0
-		? `${label}.${INTERNAL_ROUTER_HOST}`
-		: INTERNAL_ROUTER_HOST;
+		? `${label}.${INTERNAL_MESH_HOST}`
+		: INTERNAL_MESH_HOST;
 }
 
-export function isInternalRouterHostname(hostname: string): boolean {
+export function isInternalMeshHostname(hostname: string): boolean {
 	const host = hostname.toLowerCase();
-	return (
-		host === INTERNAL_ROUTER_HOST || host.endsWith(`.${INTERNAL_ROUTER_HOST}`)
-	);
+	return host === INTERNAL_MESH_HOST || host.endsWith(`.${INTERNAL_MESH_HOST}`);
 }
 
 /**
@@ -138,12 +136,12 @@ export function serviceDiscoveryKey(
 	return `services__${resourceName}__${endpointName}__${index}`;
 }
 
-export function internalRouterBase(
+export function internalMeshBase(
 	bindleName: string,
 	resourceName: string,
 ): string {
 	const resource = sanitizeDnsLabel(resourceName);
-	return `http://${internalRouterHost(bindleName)}/${resource}`;
+	return `http://${internalMeshHost(bindleName)}/${resource}`;
 }
 
 /**
@@ -178,7 +176,7 @@ export function collectBindleEnvInjections(definition: BindleDefinition) {
  * `x-hobo-env-*` / `x-hobo-bindle-env` headers so isolated-wasm sandboxes receive
  * camp config through the Camp mesh (not baked into .wasm artifacts).
  */
-export function installInternalRouter(
+export function installInternalMesh(
 	privateHandlers: ReadonlyMap<string, FetchHandler>,
 	options: {
 		readonly bindleEnv?: Readonly<Record<string, string>>;
@@ -189,7 +187,7 @@ export function installInternalRouter(
 	const bindleEnv = options.bindleEnv ?? {};
 	const expectedHost =
 		options.bindleName !== undefined
-			? internalRouterHost(options.bindleName)
+			? internalMeshHost(options.bindleName)
 			: undefined;
 	const meshFetch: typeof fetch = async (input, init) => {
 		const raw = isJsonString(input)
@@ -204,14 +202,14 @@ export function installInternalRouter(
 			// SAFETY: assertion required at this I/O or test boundary.
 			return previous(input as RequestInfo, init);
 		}
-		if (!isInternalRouterHostname(url.hostname)) {
+		if (!isInternalMeshHostname(url.hostname)) {
 			// SAFETY: assertion required at this I/O or test boundary.
 			return previous(input as RequestInfo, init);
 		}
 		if (
 			expectedHost !== undefined &&
 			url.hostname !== expectedHost &&
-			url.hostname !== INTERNAL_ROUTER_HOST
+			url.hostname !== INTERNAL_MESH_HOST
 		) {
 			// SAFETY: assertion required at this I/O or test boundary.
 			return previous(input as RequestInfo, init);
@@ -389,7 +387,7 @@ export async function serveProjectOnBareMetalYard(options: {
 	for (const entry of privateEntries) {
 		privateHandlers.set(entry.name, entry.handler);
 	}
-	const uninstallMesh = installInternalRouter(privateHandlers, {
+	const uninstallMesh = installInternalMesh(privateHandlers, {
 		bindleName: definition.name,
 	});
 
@@ -397,7 +395,7 @@ export async function serveProjectOnBareMetalYard(options: {
 	const serviceDiscovery: Record<string, string> = {};
 
 	for (const entry of privateEntries) {
-		const url = internalRouterBase(definition.name, entry.name);
+		const url = internalMeshBase(definition.name, entry.name);
 		const key = serviceDiscoveryKey(entry.name);
 		endpoints.push({
 			resourceName: entry.name,

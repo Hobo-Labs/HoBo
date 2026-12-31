@@ -10,7 +10,6 @@ import {
 	renderEnvIsolationTailscaleAcl,
 	verifySessionToken,
 } from "../../src/index.js";
-import { createTestElevatedIssuer } from "../support/elevated-issuer.js";
 
 describe("PAM gateway complete secretless broker", () => {
 	it("native gateway mints, verifies, renews, ends sessions with yard audit drain", async () => {
@@ -44,10 +43,9 @@ describe("PAM gateway complete secretless broker", () => {
 	});
 
 	it("production rejects dummy elevated tokens", async () => {
-		const issuer = createTestElevatedIssuer();
 		const gw = createTeleportPamGateway({
 			isolationClass: "production",
-			elevatedTrust: { issuer: issuer.issuerUrl, verify: issuer.verify },
+			elevatedHmacSecret: "hobo-local-svid-dev-only",
 		});
 		await gw.start({
 			stationId: "sp",
@@ -63,12 +61,12 @@ describe("PAM gateway complete secretless broker", () => {
 				elevatedToken: "dummy-elevated",
 			}),
 		).rejects.toBeTruthy();
-		const elev = await mintElevatedAccessCapability({
+		const elev = mintElevatedAccessCapability({
 			subject: "u",
 			isolationClass: "production",
 			issuedBy: "cp",
 			evidence: { kind: "break-glass", ref: "bg1" },
-			issuer,
+			allowDefaultSecret: true,
 		});
 		const ok = await gw.brokerSession({
 			subject: "u",

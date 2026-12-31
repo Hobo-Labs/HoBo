@@ -56,10 +56,7 @@ function root(source?: string): string {
 const read = (dir: string) =>
 	readFileSync(join(dir, "src", "bindle.ts"), "utf8");
 
-function plan(
-	dir: string,
-	overrides: Partial<Parameters<typeof planPatternApplication>[0]> = {},
-) {
+function plan(dir: string, overrides: Record<string, unknown> = {}) {
 	runCounter += 1;
 	return planPatternApplication({
 		catalog,
@@ -68,13 +65,10 @@ function plan(
 		targetPath: "src/bindle.ts",
 		isolationRunId: `plan-${runCounter}`,
 		...overrides,
-	});
+	} as never);
 }
 
-function apply(
-	dir: string,
-	overrides: Partial<Parameters<typeof applyPatternPlan>[0]> = {},
-) {
+function apply(dir: string, overrides: Record<string, unknown> = {}) {
 	runCounter += 1;
 	return applyPatternPlan({
 		catalog,
@@ -84,7 +78,7 @@ function apply(
 		isolationRunId: `apply-${runCounter}`,
 		params: { resourceName: "shop" },
 		...overrides,
-	});
+	} as never);
 }
 
 describe("planPatternApplication", () => {
@@ -279,8 +273,7 @@ export default bindle("demo", (b) => {
 			expect.unreachable("a malformed target must be refused");
 		} catch (error) {
 			expect(error).toBeInstanceOf(PatternParseError);
-			if (!(error instanceof Error)) throw error;
-			expect(error.message.length).toBeGreaterThan(
+			expect((error as Error).message.length).toBeGreaterThan(
 				"target has source syntax errors: ".length,
 			);
 		}
@@ -410,7 +403,7 @@ describe("the receipt an apply returns", () => {
 		// with a change and no way to land it.
 		const receipt = apply(root(PLAIN));
 		expect(receipt.promotionRequired).toBe(true);
-		expect(receipt.promotionRef).toBe("caller-promotes");
+		expect(receipt.promotionRef).toBe("hobo-code promote");
 	});
 
 	it("records that no model was called", () => {
@@ -431,7 +424,7 @@ describe("the receipt an apply returns", () => {
 			targetPath: "src/bindle.ts",
 			isolationRunId: "run-fixed",
 			params: { resourceName: "shop" },
-		});
+		} as never);
 		expect(receipt.isolationRunId).toBe("run-fixed");
 	});
 });

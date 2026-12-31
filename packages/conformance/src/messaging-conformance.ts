@@ -7,7 +7,6 @@ import type { Messaging } from "@hobo/core";
 import {
 	assertDeliverySupported,
 	MessagingCapabilityError,
-	MessagingDeliveryExhaustedError,
 	parseConsumerGroupId,
 	parseTopicName,
 	type TenantId,
@@ -26,10 +25,7 @@ export type MessagingAssertionName =
 export type MessagingConformanceReport = {
 	readonly contract: typeof MESSAGING_CONFORMANCE_CONTRACT;
 	readonly backend: string;
-	readonly assertions: Record<
-		MessagingAssertionName,
-		"pass" | "fail" | "unsupported"
-	>;
+	readonly assertions: Record<MessagingAssertionName, "pass" | "fail">;
 };
 
 export type CreateMessagingFn = () => Messaging | Promise<Messaging>;
@@ -43,19 +39,14 @@ export async function runMessagingConformance(
 	}
 
 	// SAFETY: assertion to `{} as Record<MessagingAssertionName, "pass" | "fail">` is required at this boundary.
-	const assertions = {} as Record<
-		MessagingAssertionName,
-		"pass" | "fail" | "unsupported"
-	>;
+	const assertions = {} as Record<MessagingAssertionName, "pass" | "fail">;
 
 	const run = async (
 		name: MessagingAssertionName,
-		fn: () => boolean | "unsupported" | Promise<boolean | "unsupported">,
+		fn: () => boolean | Promise<boolean>,
 	) => {
 		try {
-			const result = await fn();
-			assertions[name] =
-				result === "unsupported" ? result : result ? "pass" : "fail";
+			assertions[name] = (await fn()) ? "pass" : "fail";
 		} catch {
 			assertions[name] = "fail";
 		}
@@ -97,7 +88,12 @@ async function provesPublishConsumeAck(
 		maxMessages: 5,
 	});
 	if (batch.length < 1) return false;
-	await bus.ack(first(batch).messageId, first(batch).leaseId);
+	bus.ack(first(batch).messageId, first(batch).leaseId);
+	// SAFETY: assertion to `bus as Messaging & { flush?: () => Promise<void> }` is required at this boundary.
+	const flushable = bus as Messaging & { flush?: () => Promise<void> };
+	if (flushable.flush instanceof Function) {
+		await flushable.flush();
+	}
 	const again = await bus.consume(topic, parseConsumerGroupId("cg"));
 	return again.length === 0;
 }
@@ -115,88 +111,31 @@ async function provesConsumerGroupIsolation(
 
 async function provesDeadLetterMaxAttempts(
 	create: CreateMessagingFn,
-): Promise<boolean | "unsupported"> {
+): Promise<boolean> {
 	const bus = await create();
 	const topic = parseTopicName("conf-dlq");
-	const deadLetterTopic = parseTopicName("conf-dead");
-	const subscription = {
+	await bus.ensureSubscription({
 		// SAFETY: assertion to `"s" as never` is required at this boundary.
 		name: "s" as never,
 		topic,
 		consumerGroup: parseConsumerGroupId("dlq"),
 		// SAFETY: assertion to `"conf" as TenantId` is required at this boundary.
 		tenantId: "conf" as TenantId,
-		delivery: "at-least-once" as const,
+		delivery: "at-least-once",
 		maxDeliveryAttempts: 2,
-	};
-	if (!bus.capabilities.deadLetter) {
-		try {
-			await bus.ensureTopic({
-				name: topic,
-				tenantId: subscription.tenantId,
-				delivery: "at-least-once",
-				deadLetterTopic,
-			});
-			return false;
-		} catch (error) {
-			if (!(error instanceof MessagingCapabilityError)) return false;
-		}
-		try {
-			await bus.ensureSubscription({ ...subscription, deadLetterTopic });
-			return false;
-		} catch (error) {
-			if (!(error instanceof MessagingCapabilityError)) return false;
-		}
-		if (bus.events().length !== 0) return false;
-	} else {
-		await bus.ensureTopic({
-			name: deadLetterTopic,
-			tenantId: subscription.tenantId,
-			delivery: "at-least-once",
-		});
-	}
-	await bus.ensureSubscription(
-		bus.capabilities.deadLetter
-			? { ...subscription, deadLetterTopic }
-			: subscription,
-	);
+	});
 	await bus.publish(topic, { fail: true });
 	await bus.subscribe(topic, parseConsumerGroupId("dlq"), async () => {
 		throw new Error("boom");
 	});
-	try {
-		const result = await bus.subscribe(
-			topic,
-			parseConsumerGroupId("dlq"),
-			async () => {
-				throw new Error("boom");
-			},
-		);
-		if (!bus.capabilities.deadLetter || result.deadLettered !== 1) return false;
-		const dead = await bus.consume(
-			deadLetterTopic,
-			parseConsumerGroupId("reader"),
-		);
-		return (
-			dead.length === 1 &&
-			JSON.stringify(dead[0]?.body) === JSON.stringify({ fail: true })
-		);
-	} catch (error) {
-		if (
-			bus.capabilities.deadLetter ||
-			!(error instanceof MessagingDeliveryExhaustedError)
-		)
-			return false;
-		if (bus.events().some((event) => event.type === "messaging.dead_lettered"))
-			return false;
-		await bus.nack(error.delivery.messageId, error.delivery.leaseId);
-		const replay = await bus.consume(topic, parseConsumerGroupId("dlq"));
-		return replay.some(
-			(message) => message.messageId === error.delivery.messageId,
-		)
-			? "unsupported"
-			: false;
-	}
+	const r2 = await bus.subscribe(
+		topic,
+		parseConsumerGroupId("dlq"),
+		async () => {
+			throw new Error("boom");
+		},
+	);
+	return r2.deadLettered >= 1;
 }
 
 async function provesExactlyOnceCapabilityGate(

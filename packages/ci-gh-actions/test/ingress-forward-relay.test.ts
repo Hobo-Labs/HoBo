@@ -1,10 +1,9 @@
 import { createServer } from "node:http";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { createHostedRelayRuntime } from "../src/hosted-runtime.js";
-import { createRelayHandler } from "../src/http-handler.js";
 import { signIngressForward } from "../src/ingress-forward.js";
-import { createNodeRelayHandler } from "../src/node-http.js";
+import { Relay } from "../src/relay.js";
+import { createRelayRequestHandler } from "../src/server.js";
 import { harness, SECRET } from "./fixtures.js";
 
 const ListenAddress = z.object({
@@ -19,34 +18,15 @@ function listenPort(
 	return ListenAddress.parse(address).port;
 }
 
-/** The relay behind its HTTP handler and Node adapter, as a host serves it. */
-function relayServer(ingressForwardSecret?: string) {
-	const h = harness();
-	const runtime = createHostedRelayRuntime({
-		store: h.ledger,
-		github: h.api,
-		identity: h.relay.options.identity,
-		webhookSecret: SECRET,
-		control: async () => undefined,
-		now: () => h.clock.now,
-	});
-	const server = createServer(
-		createNodeRelayHandler({
-			origin: "https://relay.example",
-			handle: createRelayHandler({
-				application: runtime,
-				webhookSecret: SECRET,
-				ingressForwardSecret,
-			}),
-		}),
-	);
-	return { h, server };
-}
-
 describe("relay ingress forward intake", () => {
 	it("accepts x-hobo-ingress-forward without github signature", async () => {
 		const ingressSecret = "ingress-forward-secret-32-characters!!";
-		const { h, server } = relayServer(ingressSecret);
+		const base = harness();
+		const relay = new Relay({
+			...base.relay.options,
+			ingressForwardSecret: ingressSecret,
+		});
+		const server = createServer(createRelayRequestHandler(relay));
 		await new Promise<void>((resolve) =>
 			server.listen(0, "127.0.0.1", resolve),
 		);
@@ -67,16 +47,11 @@ describe("relay ingress forward intake", () => {
 				headers: {
 					"content-type": "application/json",
 					"x-github-event": "workflow_job",
-					// The ingress passes GitHub's delivery id through with the body.
-					"x-github-delivery": "forwarded-delivery-1",
 					"x-hobo-ingress-forward": forward,
 				},
 				body,
 			});
 			expect(response.status).toBe(202);
-			// The forward authenticated the bytes; the repository has no connection.
-			expect(await response.json()).toEqual({ status: "ignored" });
-			expect(await h.ledger.hasWebhook("forwarded-delivery-1")).toBe(true);
 		} finally {
 			await new Promise<void>((resolve, reject) =>
 				server.close((error) => (error ? reject(error) : resolve())),
@@ -85,7 +60,8 @@ describe("relay ingress forward intake", () => {
 	});
 
 	it("still requires github signature without ingress forward header", async () => {
-		const { server } = relayServer();
+		const { relay } = harness();
+		const server = createServer(createRelayRequestHandler(relay));
 		await new Promise<void>((resolve) =>
 			server.listen(0, "127.0.0.1", resolve),
 		);

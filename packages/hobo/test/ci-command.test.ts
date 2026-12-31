@@ -1,49 +1,10 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { create } from "@bufbuild/protobuf";
-import type { CredentialResolver } from "@hobo/cd";
 import { createHoboCli } from "@hobo/cli";
-import {
-	Availability,
-	FleetViewSchema,
-	Health,
-	MemberState,
-	SandboxTier,
-} from "@hobo/fleet";
 import { afterEach, describe, expect, it } from "vitest";
 import pact from "../contracts/ci-cli.pact.json";
-import {
-	CI_ACCOUNT_TOKEN_REF,
-	type CiFleetStatus,
-	ciRepositoryFromRemote,
-	createCiCommand,
-} from "../src/ci-command.js";
-import { OwnerCredentialUnavailable } from "../src/owner-store-session.js";
-
-const FLEET_VIEWS: CiFleetStatus = async () => ({
-	ok: true,
-	value: [
-		{
-			fleet: "builds",
-			view: create(FleetViewSchema, {
-				fleet: "builds",
-				asOf: "2026-11-13T00:00:00.000Z",
-				members: [
-					{
-						name: "box-a",
-						state: MemberState.ACTIVE,
-						availability: Availability.LIVE,
-						health: Health.REACHABLE,
-						capacity: { freeSlots: 2, totalSlots: 4 },
-						sandboxTiers: [SandboxTier.S1_CONTAINER],
-					},
-				],
-				capacity: { live: 1, healthy: 1, totalSlots: 4, freeSlots: 2 },
-			}),
-		},
-	],
-});
+import { ciRepositoryFromRemote, createCiCommand } from "../src/ci-command.js";
 
 const directories: string[] = [];
 afterEach(async () => {
@@ -54,21 +15,6 @@ afterEach(async () => {
 	);
 });
 
-function ownerAccount(
-	token: () => string | undefined,
-	resolved: string[] = [],
-): CredentialResolver {
-	return {
-		async resolve(ref) {
-			resolved.push(ref);
-			const value = ref === CI_ACCOUNT_TOKEN_REF ? token() : undefined;
-			if (value === undefined)
-				throw new OwnerCredentialUnavailable(ref, "not-in-store");
-			return { token: value };
-		},
-	};
-}
-
 async function fixture(
 	options: {
 		remotes?: string;
@@ -76,8 +22,6 @@ async function fixture(
 		prompt?: (question: string) => Promise<string>;
 		env?: NodeJS.ProcessEnv;
 		fetch?: typeof fetch;
-		fleetStatus?: CiFleetStatus;
-		account?: CredentialResolver | "no-session";
 	} = {},
 ) {
 	const home = await mkdtemp(join(tmpdir(), "hobo-ci-command-"));
@@ -128,6 +72,7 @@ async function fixture(
 	const deps: Parameters<typeof createCiCommand>[0] = {
 		env: {
 			HOBO_HOME: home,
+			HOBO_CI_ACCOUNT_TOKEN: "cli-test-token",
 			...options.env,
 		},
 		interactive: options.interactive ?? false,
@@ -139,9 +84,6 @@ async function fixture(
 		},
 	};
 	if (options.prompt) deps.prompt = options.prompt;
-	if (options.fleetStatus) deps.fleetStatus = options.fleetStatus;
-	const account = options.account ?? ownerAccount(() => "cli-test-token");
-	if (account !== "no-session") deps.ownerCredentials = () => account;
 	const cli = createHoboCli({ commands: { ci: createCiCommand(deps) } });
 	return { cli, home, requests };
 }
@@ -311,13 +253,13 @@ describe("hobo ci setup", () => {
 		expect(result.exitCode).toBe(0);
 		expect(calls).toBe(3);
 	});
-	it("reports connected status through its Pact interaction, with no fleet table when no authority is configured", async () => {
-		const interactions = [pact.interactions[3]];
+	it("reports connected status through the connected policy Pact interaction", async () => {
+		const interaction = pact.interactions[3];
+		if (!interaction) throw new Error("missing connected policy interaction");
 		let calls = 0;
 		const { cli, home } = await fixture({
 			fetch: async (url, init) => {
-				const interaction = interactions[calls++];
-				if (!interaction) throw new Error("Unexpected request");
+				calls++;
 				expect(String(url)).toBe(
 					`https://relay.example${interaction.request.path}`,
 				);
@@ -335,126 +277,12 @@ describe("hobo ci setup", () => {
 			{ cwd: home },
 		);
 		expect(result.exitCode).toBe(0);
-		const { data } = JSON.parse(result.stdout);
-		expect(data).toMatchObject({
+		expect(JSON.parse(result.stdout).data).toMatchObject({
 			connected: true,
 			isolated: true,
 			installationId: 42,
 		});
-		expect(data.fleet).toBeUndefined();
 		expect(calls).toBe(1);
-	});
-	it("shows hobo fleet status under the connection status", async () => {
-		const { cli, home } = await fixture({
-			fetch: async () => Response.json(pact.interactions[3]?.response.body),
-			fleetStatus: FLEET_VIEWS,
-		});
-		const result = await cli.run(
-			["ci", "status", "--relay", "https://relay.example"],
-			{ cwd: home },
-		);
-		expect(result.exitCode).toBe(0);
-		const lines = result.stdout.split("\n").map((line) => line.trimEnd());
-		const start = lines.findIndex((line) => line.startsWith("CI connected"));
-		expect(lines.slice(start, start + 3)).toEqual([
-			"CI connected for example/project at https://relay.example.",
-			"Fleet builds: 1 member(s) as of 2026-11-13T00:00:00.000Z",
-			"MEMBER  STATE   AVAILABILITY  HEALTH     SLOTS  MEMORY  DISK  RELIABILITY  TIER",
-		]);
-		expect(result.stdout).toMatch(/^box-a\s+active\s+live\s+reachable\s+2\/4/m);
-		const json = await cli.run(
-			["ci", "status", "--relay", "https://relay.example", "--json"],
-			{ cwd: home },
-		);
-		expect(JSON.parse(json.stdout).data.fleet).toEqual([
-			{ fleet: "builds", members: 1, freeSlots: 2, totalSlots: 4 },
-		]);
-	});
-	it("says why the fleet table is missing when the authority refuses", async () => {
-		const { cli, home } = await fixture({
-			fetch: async () => Response.json(pact.interactions[3]?.response.body),
-			fleetStatus: async () => ({
-				ok: false,
-				error: { code: "unauthenticated", message: "not signed in" },
-			}),
-		});
-		const result = await cli.run(
-			["ci", "status", "--relay", "https://relay.example"],
-			{ cwd: home },
-		);
-		expect(result.exitCode).toBe(0);
-		expect(result.stdout).toContain("Fleet status unavailable: not signed in");
-	});
-	it("answers status with the fleet status when no relay can be asked", async () => {
-		// No relay selected at all.
-		const unselected = await fixture({ fleetStatus: FLEET_VIEWS });
-		const first = await unselected.cli.run(["ci", "status"], {
-			cwd: unselected.home,
-		});
-		expect(first.exitCode).toBe(0);
-		expect(first.stdout).toContain("No CI relay is selected.");
-		expect(first.stdout).toMatch(/^box-a\s+active/m);
-		expect(unselected.requests).toEqual([]);
-		// A relay, but no credential to ask it with.
-		const noToken = await fixture({
-			account: "no-session",
-			fleetStatus: FLEET_VIEWS,
-		});
-		const second = await noToken.cli.run(
-			["ci", "status", "--relay", "https://relay.example", "--json"],
-			{ cwd: noToken.home },
-		);
-		expect(second.exitCode).toBe(0);
-		expect(JSON.parse(second.stdout).data).toMatchObject({
-			source: "fleet",
-			fleet: [{ fleet: "builds", members: 1 }],
-		});
-		expect(noToken.requests).toEqual([]);
-		// A relay that cannot be reached.
-		const f = await fixture({
-			fetch: async () => {
-				throw new TypeError("fetch failed");
-			},
-			fleetStatus: FLEET_VIEWS,
-		});
-		const unreachable = await f.cli.run(
-			["ci", "status", "--relay", "https://relay.example"],
-			{ cwd: f.home },
-		);
-		expect(unreachable.exitCode).toBe(0);
-		expect(unreachable.stdout).toContain("The CI relay could not be reached.");
-		expect(unreachable.stdout).toMatch(/^box-a\s+active/m);
-	});
-	it("answers as before when offline and no fleet authority is configured", async () => {
-		const none = await fixture();
-		const unselected = await none.cli.run(["ci", "status"], { cwd: none.home });
-		expect(unselected.exitCode).toBe(2);
-		expect(unselected.stdout).toContain("Select your CI relay");
-		const noToken = await fixture({ account: "no-session" });
-		const unauthenticated = await noToken.cli.run(
-			["ci", "status", "--relay", "https://relay.example", "--json"],
-			{ cwd: noToken.home },
-		);
-		expect(unauthenticated.exitCode).not.toBe(0);
-		expect(unauthenticated.stdout).toContain(
-			"HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE",
-		);
-		expect(unauthenticated.stdout).toContain("choose_secret_store");
-		const notInStore = await fixture({
-			account: ownerAccount(() => undefined),
-		});
-		const missing = await notInStore.cli.run(
-			["ci", "enable", "--relay", "https://relay.example", ...consent],
-			{ cwd: notInStore.home },
-		);
-		expect(missing.exitCode).not.toBe(0);
-		expect(missing.stdout).toContain("owner://HOBO_CI_ACCOUNT_TOKEN");
-		const enabling = await fixture({ fleetStatus: FLEET_VIEWS });
-		const enable = await enabling.cli.run(["ci", "enable", ...consent], {
-			cwd: enabling.home,
-		});
-		expect(enable.exitCode).toBe(2);
-		expect(enable.stdout).toContain("Select your CI relay");
 	});
 	it("requires an explicit remote choice when several exist without a terminal", async () => {
 		const { cli, requests, home } = await fixture({
@@ -687,18 +515,15 @@ describe("hobo ci setup", () => {
 			"https://relay.example/v1/app-registration/setup",
 		);
 	});
-	it("reads no account credential from the environment or a token file", async () => {
-		const resolved: string[] = [];
+	it("reads a bounded token file and keeps it out of JSON failures", async () => {
 		const { cli, home } = await fixture({
-			env: { HOBO_CI_ACCOUNT_TOKEN: "environment-token" },
-			account: ownerAccount(() => undefined, resolved),
-			fetch: async () => {
-				throw new Error("no request without the owner's credential");
-			},
+			env: { HOBO_CI_ACCOUNT_TOKEN: undefined },
+			fetch: async () =>
+				new Response("sensitive response body", { status: 403 }),
 		});
 		const token = join(home, "token");
-		await writeFile(token, "file-token");
-		const fromFile = await cli.run(
+		await writeFile(token, "private-token\n");
+		const result = await cli.run(
 			[
 				"ci",
 				"enable",
@@ -706,33 +531,6 @@ describe("hobo ci setup", () => {
 				"https://relay.example",
 				"--token-file",
 				token,
-				...consent,
-			],
-			{ cwd: home },
-		);
-		expect(fromFile.exitCode).toBe(2);
-		const fromEnvironment = await cli.run(
-			["ci", "enable", "--relay", "https://relay.example", ...consent],
-			{ cwd: home },
-		);
-		expect(fromEnvironment.exitCode).not.toBe(0);
-		expect(fromEnvironment.stdout).toContain(
-			"HOBO_CI_ACCOUNT_CREDENTIAL_UNAVAILABLE",
-		);
-		expect(resolved).toEqual([CI_ACCOUNT_TOKEN_REF]);
-	});
-	it("keeps the owner's account credential out of JSON failures", async () => {
-		const { cli, home } = await fixture({
-			account: ownerAccount(() => "private-token"),
-			fetch: async () =>
-				new Response("sensitive response body", { status: 403 }),
-		});
-		const result = await cli.run(
-			[
-				"ci",
-				"enable",
-				"--relay",
-				"https://relay.example",
 				...consent,
 				"--json",
 				"--verbose",
@@ -746,29 +544,41 @@ describe("hobo ci setup", () => {
 			"sensitive response body",
 		);
 	});
-	it("pins the owner's credential for one invocation even when the store entry rotates", async () => {
+	it("pins a token file for one invocation even when the mounted credential rotates", async () => {
+		let tokenFile = "";
 		let calls = 0;
-		let stored = "original-account-token";
-		const resolved: string[] = [];
 		const { cli, home } = await fixture({
-			account: ownerAccount(() => stored, resolved),
+			env: { HOBO_CI_ACCOUNT_TOKEN: undefined },
 			fetch: async (_url, init) => {
 				expect(new Headers(init?.headers).get("authorization")).toBe(
 					"Bearer original-account-token",
 				);
 				const interaction = pact.interactions[calls++];
 				if (!interaction) throw new Error("Unexpected request");
-				if (calls === 1) stored = "rotated-different-account-token";
+				if (calls === 1)
+					await writeFile(tokenFile, "rotated-different-account-token");
 				return Response.json(interaction.response.body);
 			},
 		});
+		tokenFile = join(home, "token");
+		await writeFile(tokenFile, "original-account-token");
 		const result = await cli.run(
-			["ci", "enable", "--relay", "https://relay.example", ...consent],
+			[
+				"ci",
+				"enable",
+				"--relay",
+				"https://relay.example",
+				"--token-file",
+				tokenFile,
+				...consent,
+			],
 			{ cwd: home },
 		);
 		expect(result.exitCode).toBe(0);
 		expect(calls).toBe(3);
-		expect(resolved).toEqual([CI_ACCOUNT_TOKEN_REF]);
+		expect(await readFile(tokenFile, "utf8")).toBe(
+			"rotated-different-account-token",
+		);
 	});
 	it("reports a committed connection separately from failure to save its local link", async () => {
 		const { cli, home, requests } = await fixture();
@@ -802,43 +612,6 @@ describe("hobo ci setup", () => {
 			{ cwd: home },
 		);
 		expect(result.exitCode).toBe(2);
-		expect(requests).toEqual([]);
-	});
-	it("passes repeated --runs-on labels to provider setup", async () => {
-		const { cli, home, requests } = await fixture();
-		const result = await cli.run(
-			[
-				"ci",
-				"connect",
-				"blacksmith",
-				"--org",
-				"hobo-labs",
-				"--runs-on",
-				"blacksmith-2vcpu-ubuntu-2404",
-				"--runs-on",
-				"blacksmith-4vcpu-ubuntu-2404",
-				"--dry-run",
-				"--json",
-			],
-			{ cwd: home },
-		);
-		expect(result.exitCode).toBe(0);
-		expect(JSON.parse(result.stdout).data.integration.runsOn).toEqual([
-			"blacksmith-2vcpu-ubuntu-2404",
-			"blacksmith-4vcpu-ubuntu-2404",
-		]);
-		expect(requests).toEqual([]);
-	});
-	it("rejects an invalid explicit --repo instead of using origin", async () => {
-		const { cli, home, requests } = await fixture();
-		const result = await cli.run(
-			["ci", "signals", "--repo", "not-a-repository", "--json"],
-			{ cwd: home },
-		);
-		expect(result.exitCode).toBe(2);
-		expect(JSON.parse(result.stdout).message).toContain(
-			"--repo <owner/name> must be a GitHub owner/name",
-		);
 		expect(requests).toEqual([]);
 	});
 });

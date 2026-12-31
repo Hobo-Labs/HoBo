@@ -31,6 +31,7 @@ This catalog is the canonical event-family inventory for design docs. Add a fami
 | `compat.*` | `compat.GatePassed`, `compat.GateFailed` |
 | `config.*` | `config.Resolved` |
 | `conformance.*` | `conformance.RunStarted`, `conformance.CaseChecked`, `conformance.RunCompleted` — replayable port-suite verification in `packages/conformance` |
+| `code.*` | `code.HarnessEnabled`, `code.EvidenceCaptured`, `code.DispatchStarted`, `code.DispatchCompleted` (OpenFeature keys `code.harness.enabled`, `code.evidence.visual`, `code.monetization.surface`, `code.isolation.rift`, `code.distributed` are flag keys; durable facts use past-tense `code.*` events when emitted) |
 | `connector.*` | `connector.Registered`, `connector.Disabled` |
 | `contract.*` | `contract.Observed`, `contract.Verified`, `contract.EffectDeclared`, `contract.EffectInvoked` |
 | `cost.*` | `cost.AnomalyDetected`, `cost.AnomalyResolved`, `cost.ForecastUpdated`, `cost.RecommendationIssued` |
@@ -69,14 +70,14 @@ This catalog is the canonical event-family inventory for design docs. Add a fami
 | `livefix.*` | `livefix.Proposed`, `livefix.Applied` |
 | `match.*` | `match.Decided` |
 | `meter.*` | `meter.UsageRecorded` |
-| `migration.*` | `migration.Planned`, `migration.SnapshotTaken`, `migration.PhaseIntended`, `migration.PhaseApplied`, `migration.Verified`, `migration.FenceRequested`, `migration.FenceRaised`, `migration.CutOver`, `migration.RollbackDecided`, `migration.RolledBack`, `migration.Failed`, `migration.Exported`, `migration.Imported`, `migration.Held`, `migration.Resumed`, `migration.Completed` — bodies pinned in `packages/events/src/upcaster-corpus.ts` (`MIGRATION_EVENT_CONTRACTS`), each v1 unless listed. **v2, each with an upcaster from v1:** `migration.Planned` (v1 is pinned to what the v1 executors wrote — `phases` as a list, optional `pattern`, `decisionDigest`, `custodyDigest`, `source`, `target`, `dataset`; v2 adds optional `realization` and `profile`; the upcaster keeps everything the plan said, above all the pattern a resume is checked against, and names an in-place plan `in-place-evolve`), `migration.PhaseApplied` (v1 is pinned to what was written — optional `statements`, optional `checkpoint`, which for the cutover phase carried the fence token; v2 withdraws that token, the upcaster replacing it with `fenceTokenDigest`, and adds optional `recovered` for an in-place phase its probe found already in effect), `migration.CutOver` (`fenceToken` withdrawn — it is a write-authority credential — and replaced by `fenceTokenDigest`; `fencedFrom` added; the upcaster digests a v1 token and drops it), `migration.RolledBack` (`snapshotRef` no longer required; optional `lossless`, `erasuresReplayed` added). **Added at v1 ([ADR-0177](./adr/03-data-plane.md#adr-0177)):** the three write-ahead facts — `migration.FenceRequested` (`migrationId`, `side`, `phase`, `requestedAt`), journaled before a fence is raised; `migration.PhaseIntended` (`migrationId`, `phase`, `statements`, `intendedAt`; optional `retry`), journaled before an in-place phase runs its statements; `migration.RollbackDecided` (`migrationId`, `lossless`, `decidedAt`; optional `erasuresFrom`, `count`, `digest`, `targetFenced`, `policyFindings`), journaled before write authority is handed back — and `migration.FenceRaised` (`migrationId`, `side`, `phase`, `fenceTokenDigest`, `raisedAt`), journaled after a raise so a later run can prove a standing fence is its own. **Optional fields added at v1:** `migration.Verified` (`count`, `digest`, `compared`), `migration.Held` (`compensated`, `before`, `failedPhase`), `migration.RollbackDecided` (`targetFenced`, `policyFindings`). `packages/events/test/migration-fact-contracts.test.ts` holds every fact the `@hobo/data-core` executors emit to these contracts, and `@hobo/data-core` lifts an older journal to these bodies on load (`liftMigrationFacts`) |
+| `migration.*` | `migration.Planned`, `migration.SnapshotTaken`, `migration.PhaseApplied`, `migration.Verified`, `migration.CutOver`, `migration.RolledBack`, `migration.Failed`, `migration.Exported`, `migration.Imported` |
 | `model.*` | `model.Registered`, `model.Promoted` |
 | `notification.*` | `notification.Requested`, `notification.Delivered` |
 | `pam.*` | `pam.SessionStarted`, `pam.SessionRenewed`, `pam.SessionEnded`, `pam.SessionDenied`, `pam.GatewayStarted`, `pam.GatewayStopped` |
 | `pack.*` | `pack.Imported` |
 | `pipeline.*` | `pipeline.Triggered`, `pipeline.Completed` |
 | `policy.*` | `policy.Decided`, `policy.ObligationCreated`, `policy.ObligationSatisfied`, `policy.WaiverRequested`, `policy.WaiverApproved`, `policy.WaiverExpired`, `policy.WaiverRevoked` |
-| `pricing.*` | `pricing.RateCardPublished`, `pricing.ProviderAgreementObserved`, `pricing.GrantObserved`, `pricing.CommitmentObserved`, `pricing.QuoteCreated`, `pricing.ReservationCreated`, `pricing.ReservationConfirmed`, `pricing.ReservationReleased`, `pricing.ReservationExpired`, `pricing.ActualChargeObserved`, `pricing.ReconciliationRecorded`, `pricing.CatalogRegistered` |
+| `pricing.*` | `pricing.RateCardPublished`, `pricing.ProviderAgreementObserved`, `pricing.GrantObserved`, `pricing.CommitmentObserved`, `pricing.QuoteCreated`, `pricing.ReservationCreated`, `pricing.ReservationConfirmed`, `pricing.ReservationReleased`, `pricing.ReservationExpired`, `pricing.ActualChargeObserved`, `pricing.ReconciliationRecorded` |
 | `projection.*` | `projection.Declared`, `projection.Lagged` |
 | `provider.*` | `provider.Registered`, `provider.Approved`, `provider.Deprecated` |
 | `messaging.*` | `messaging.topic.created`, `messaging.subscription.created`, `messaging.dead_lettered`, `messaging.delivery.permanent_failure` (+ 6 more lowercase literals in `@hobo/core` ports/messaging.ts — naming diverges from `aggregate.PastTenseFact`; rename tracked in GAPS.md REM) |
@@ -86,7 +87,7 @@ This catalog is the canonical event-family inventory for design docs. Add a fami
 | `resource.*` | `resource.Provisioned`, `resource.DriftDetected` |
 | `resilience.*` | `resilience.Attempt`, `resilience.Terminal` |
 | `resourcedef.*` | `resourcedef.Registered`, `resourcedef.Updated` (design-only: no emitter ships yet — emission from the registry write path is tracked in GAPS.md) |
-| `rollout.*` | `rollout.Started`, `rollout.Stepped`, `rollout.Promoted`, `rollout.RolledBack`, `rollout.Failed` (OpenDelivery port, `@hobo/identity`); `@hobo/cd` rollout ledger: `rollout.Lowered`, `rollout.EvidenceObserved`, `rollout.RampStarted`, `rollout.ShiftRequested`, `rollout.Shifted`, `rollout.TrafficObserved`, `rollout.StageVerified`, `rollout.StageApprovalRequested`, `rollout.Held`, `rollout.Released`, `rollout.Advanced`, `rollout.RollbackStarted`, `rollout.RollbackDeltaOpened`, `rollout.Finished`, `rollout.EngineCommanded` (`packages/cd/src/rollout/journal.ts`) |
+| `rollout.*` | `rollout.Started`, `rollout.Stepped`, `rollout.Promoted`, `rollout.RolledBack`, `rollout.Failed` |
 | `run.*` | `run.Started`, `run.StepCompleted` |
 | `runbook.*` | `runbook.Defined`, `runbook.Triggered`, `runbook.Diagnosed`, `runbook.FixBlocked`, `runbook.RemediationStarted`, `runbook.RemediationCompleted`, `runbook.StepCompleted`, `runbook.Completed`, `runbook.Failed` |
 | `sdk.*` | `sdk.ExecutionFact` — provider generation and runner execution receipts; Protobuf/CUE payloads in `packages/sdk/data-models/sdk.*` |
@@ -112,43 +113,3 @@ This catalog is the canonical event-family inventory for design docs. Add a fami
 | `training.*` | `training.RunStarted`, `training.Promoted` |
 | `user.*` | `user.Authenticated` |
 | `ws.*` | `ws.Connected`, `ws.Subscribed` |
-
-## HoBo.CD families (`CD_EVENTS`)
-
-Every event name in `CD_EVENTS` (`packages/cd/src/events.ts`, frozen by plan
-0024 Appendix A) is listed here with the `@hobo/cd` module that appends it.
-Stream ids come from `CD_STREAMS` in the same file: desired state on
-`cd-camp-<campId>`, observations on `cd-camp-status-<campId>`, inventory on
-`cd-camp-inventory-<campId>`, compliance on `cd-compliance-<campId>`, and one
-stream per Freight, source, publisher, artifact, pipeline, window, promotion,
-verification, reconciler, Camp set, placement, fan-out and failover. Bodies are
-the protobuf messages in `packages/cd/data-models/cd.proto`. Some families
-(`camp.*`, `delta.*`, `deployment.*`, `env.*`, `pipeline.*`, `policy.*`,
-`rollout.*`, `set.*`) already appear above for other packages; the CD names
-extend them. Design: [continuous-delivery.md](./continuous-delivery.md),
-[ADR-0182](./adr/01-architecture-core.md#adr-0182).
-
-| Family | `CD_EVENTS` names | Appended by (`packages/cd/src/`) |
-|---|---|---|
-| `freight.*` | `freight.Recorded`, `freight.Yanked`, `freight.Qualified`, `freight.Approved`, `freight.Retired` | `freight/` |
-| `source.*` | `source.Defined`, `source.ArtifactDiscovered` | `sources/` |
-| `publisher.*` | `publisher.Trusted` | `ingest/` |
-| `artifact.*` | `artifact.Stored`, `artifact.Deleted` | `artifacts/` |
-| `set.*` | `set.Created` | `sets/` (and `freight/` for a recorded Set) |
-| `delta.*` | `delta.Opened`, `delta.Updated`, `delta.Applied`, `delta.Rejected` | `sets/` |
-| `pipeline.*` | `pipeline.Applied`, `pipeline.FreightAvailable` | `pipelines/` |
-| `window.*` | `window.Defined`, `window.Overridden` | `windows/` |
-| `env.*` | `env.PromoteRequested`, `env.Promoted`, `env.PromoteRolledBack`, `env.PromoteRejected`, `env.PromoteSuperseded`, `env.Cloned`, `env.Expired` | `promotion/` |
-| `verification.*` | `verification.Started`, `verification.Completed` | `verification/` |
-| `rollout.*` | `rollout.Lowered`, `rollout.EvidenceObserved` | `rollout/` (`Lowered`), `verification/` (`EvidenceObserved`) |
-| `reconciler.*` | `reconciler.Enrolled`, `reconciler.Revoked`, `reconciler.EnrollmentRequested`, `reconciler.KeyApproved`, `reconciler.Accepted` | `agent/` (enrollment) |
-| `deployment.*` | `deployment.ReconcileStarted`, `deployment.StatusObserved`, `deployment.Converged`, `deployment.ReconcileBlocked` | `reconcile/` (Camp status stream) |
-| `camp.*` | `camp.StatusChanged`, `camp.Tainted`, `camp.Untainted`, `camp.ManagementChanged`, `camp.Departed` | `inventory/` (`Departed`: `fanout/`) |
-| `campset.*` | `campset.Defined` | `inventory/` |
-| `placement.*` | `placement.Defined`, `placement.ScoresReported`, `placement.Decided` | `placement/` |
-| `fanout.*` | `fanout.Started`, `fanout.Progressed`, `fanout.Halted`, `fanout.Resumed`, `fanout.Completed`, `fanout.RolledBack` | `fanout/` |
-| `failover.*` | `failover.Proposed`, `failover.Started`, `failover.Progressed`, `failover.Completed`, `failover.Refused` | `failover/` |
-| `rebalance.*` | `rebalance.Requested` | `failover/` |
-| `policy.*` | `policy.BindingChanged`, `policy.ShadowDecided` | `posture/` |
-| `compliance.*` | `compliance.Observed`, `compliance.Changed` | `posture/` |
-| `posture.*` | `posture.RemediationProposed` | `posture/` |

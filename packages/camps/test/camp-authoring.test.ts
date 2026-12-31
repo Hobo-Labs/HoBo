@@ -321,19 +321,17 @@ describe("attachCampToYard", () => {
 		).toThrow(TypeError);
 	});
 
-	it("moves an attached Camp to a different provider Yard", () => {
+	it("refuses to re-attach to a different provider", () => {
+		// Silently re-deriving would let one Camp object mean two providers.
 		const attached = attachCampToYard(camp("prod"), {
 			yardId: "y1",
 			providerId: "aws",
 		});
 		expect(
-			attachCampToYard(attached, { yardId: "y2", providerId: "gcp" }),
-		).toMatchObject({
-			id: "y2/prod",
-			logicalId: "y1/y1/prod",
-			derivedProviderId: "gcp",
-			enclosingYardId: "y2",
-		});
+			codeOf(() =>
+				attachCampToYard(attached, { yardId: "y2", providerId: "gcp" }),
+			),
+		).toBe(CAMP_MIGRATION_CODE);
 	});
 
 	it("permits re-attaching to the same provider", () => {

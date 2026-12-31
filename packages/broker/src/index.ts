@@ -32,11 +32,6 @@ export {
 	parseConnectorConfig,
 } from "./connector-registry.js";
 export {
-	DELIVERY_SUBMITTED_SCHEMA,
-	deliverySubmittedBody,
-	upcastDeliverySubmitted,
-} from "./delivery.js";
-export {
 	approveEnvironmentFact,
 	type BrokerEnvironment,
 	foldBrokerEnvironments,
@@ -94,32 +89,26 @@ export {
 	type OpaGatePlaneOptions,
 } from "./opa.js";
 export {
+	type ArgoCdDeliveryPlaneOptions,
 	type BillingPlane,
+	createArgoCdDeliveryPlane,
 	createBillingPlane,
 	createDeliveryPlane,
 	createGatekeeperGatePlane,
-	createReconcilerDeliveryPlane,
-	DELIVERY_FAILURES,
-	type DeliveryFailureCode,
 	type DeliveryPlane,
-	type DeliveryPromotionReason,
-	type DeliveryPromotionRequest,
-	type DeliveryPromotionResult,
 	DeliverySubmissionError,
 	type DeliveryTicket,
 	type FetchLike,
 	type GateDecision,
 	type GatePlane,
 	type GatePlaneOptions,
-	type ReconcilerDeliveryPlaneOptions,
+	renderArgoApplication,
 	toPolicyDecisionRequest,
 } from "./planes.js";
 export {
 	BrokerParseError,
-	deliveryRouteLabel,
 	type EffectivePlacementPolicy,
 	effectivePlacementPolicy,
-	normalizeDeliveryPolicy,
 	parseBillingPolicy,
 	parseBrokerPolicySet,
 	parseBrokerRequest,
@@ -160,22 +149,15 @@ export {
 	CONNECTOR_KINDS,
 	type ConnectorConfig,
 	type ConnectorKind,
+	DELIVERY_ENGINES,
+	type DeliveryEngine,
 	type DeliveryPolicy,
-	type DeliveryPublisher,
-	type DeliveryRouteLabel,
-	LEGACY_ARGO_PUBLISHER,
-	LEGACY_DELIVERY_ENGINES,
-	type LegacyDeliveryEngine,
-	type LegacyDeliveryPolicy,
-	type NeutralDeliveryPolicy,
 	PLACEMENT_OBJECTIVES,
 	type PlacementDecision,
 	type PlacementObjective,
 	type PlacementPolicy,
 	type PolicyHash,
-	RECONCILER_MODES,
 	REJECTION_PLANES,
-	type ReconcilerModeName,
 	type RejectionPlane,
 	type RejectionReason,
 	type ResolutionReceipt,
@@ -250,15 +232,3 @@ export {
 
 // public-contract: the package identity consumers assert in boundary contracts.
 export const HOBO_BROKER_PACKAGE = "@hobo/broker";
-export * from "./budget-authority.js";
-export * from "./budget-fence-settlement.js";
-export { createFleetBudgetAdmissionAuthority } from "./budget-fleet.js";
-export { createOperationalFleetBudgetAdmissionAuthority } from "./budget-fleet-operational.js";
-export {
-	type AsyncBudgetAdmissionAuthority,
-	createPostgresBudgetAdmissionAuthority,
-} from "./budget-postgres.js";
-export { createSqliteBudgetAdmissionAuthority } from "./budget-sqlite.js";
-export * from "./iac-financial-services.js";
-export * from "./iac-target.js";
-export * from "./iac-unpriced.js";

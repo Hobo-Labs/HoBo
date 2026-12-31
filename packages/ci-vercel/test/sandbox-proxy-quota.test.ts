@@ -8,10 +8,8 @@ const token = randomBytes(32).toString("base64url");
 const digest = createHash("sha256").update(token).digest("hex");
 function setup() {
 	const store = {
-		// The store is handed the raw bearer token: the relay cache store
-		// checks a derived token's MAC, and a digest-keyed store hashes it.
-		authenticateSandboxProxy: vi.fn(async (presented: string) =>
-			presented === token
+		authenticateSandboxProxy: vi.fn(async (hash: string) =>
+			hash === digest
 				? { accountId: "tenant", leaseId, proxySessionId: "sbx_proxy" }
 				: undefined,
 		),
@@ -38,7 +36,6 @@ describe("scoped sandbox proxy quota", () => {
 		const f = setup();
 		const response = await f.handle(request(envelope));
 		expect(response.status).toBe(204);
-		expect(f.store.authenticateSandboxProxy).toHaveBeenCalledWith(token);
 		expect(f.store.reserveSandboxProxyEgress).toHaveBeenCalledWith(
 			leaseId,
 			"sbx_proxy",

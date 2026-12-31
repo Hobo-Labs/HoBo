@@ -11,7 +11,6 @@ import {
 	parseCiProjectConfig,
 	selectCiEnvironment,
 } from "./project-config.js";
-import { parseRunnerRouting, type RunnerRouting } from "./runner-routing.js";
 
 // public-contract: default committed CI project path at repository root.
 export const DEFAULT_CI_PROJECT_PATH = ".hobo/ci.json";
@@ -105,21 +104,6 @@ export interface ResolvedCiRelayRoute {
 	readonly admission: CiJobAdmission;
 	readonly configRef: string;
 	readonly isForkPullRequest: boolean;
-}
-
-/**
- * The committed `runnerRouting` block of `.hobo/ci.json` (ADR-0181, "Routing list"), or
- * nothing when the file has none or it is not a policy. Never throws.
- */
-export function parseCiRunnerRouting(json: string): RunnerRouting | undefined {
-	try {
-		const document = JsonObjectSchema.safeParse(JSON.parse(json));
-		return document.success
-			? parseRunnerRouting(document.data.runnerRouting)
-			: undefined;
-	} catch {
-		return undefined;
-	}
 }
 
 export function parseCiProjectSelection(
@@ -243,7 +227,8 @@ function ruleMatches(
 	const ref =
 		context.headRef ??
 		(context.headBranch ? `refs/heads/${context.headBranch}` : undefined);
-	if (match.refPrefix && !ref?.startsWith(match.refPrefix)) return false;
+	if (match.refPrefix && (!ref || !ref.startsWith(match.refPrefix)))
+		return false;
 	if (match.branch) {
 		const branch = ref?.startsWith("refs/heads/")
 			? ref.slice("refs/heads/".length)

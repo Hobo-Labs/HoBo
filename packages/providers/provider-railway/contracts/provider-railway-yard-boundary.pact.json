@@ -124,8 +124,7 @@
 					"currency": "USD",
 					"sku": "railway:redis",
 					"unit": "request",
-					"marginalPrice": "0",
-					"pricingStatus": "unknown"
+					"marginalPrice": "0"
 				}
 			}
 		},

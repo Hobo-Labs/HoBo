@@ -1,12 +1,18 @@
-import {
-	PRIVATE_KEY_PATTERN,
-	type RedactionPattern,
-	redactionPattern,
-	redactMatches,
-	SIGNED_JWT_PATTERN,
-} from "@hobo/provider-redaction";
 import { z } from "zod";
 
+/**
+ * Third-party GitHub Actions runner providers HoBo CI can route jobs to.
+ *
+ * The config only ever holds references. Each provider is limited to the auth
+ * methods it really supports (checked against the provider docs listed below):
+ * - `github-app`: the provider's GitHub App is installed on the org; the app
+ *   mints short-lived per-job runner tokens. No credential ever exists in the repo.
+ * - `oidc`: the workflow exchanges its GitHub OIDC token (`id-token: write`) for a
+ *   short-lived provider token through a trust relationship. Nothing is stored.
+ * - `device`: an interactive browser/device ceremony run by the provider CLI.
+ * - `secret-ref`: last-resort fallback. The config names where a secret lives
+ *   (`github-secret:NAME` or `env:NAME`); the value itself is never accepted.
+ */
 export const RUNNER_INTEGRATION_PROVIDERS = [
 	"blacksmith",
 	"depot",
@@ -93,28 +99,17 @@ export const RUNNER_PROVIDER_PROFILES = {
 } satisfies Readonly<Record<RunnerIntegrationProvider, RunnerProviderProfile>>;
 
 /** Shapes that are credentials, never references. Never echo the match. */
-export const SECRET_PATTERNS: readonly RegExp[] = [
-	// A private key first, the shared form: searched after the JWT shape, which
-	// starts where a run starts, its BEGIN line was read as part of a token. It
-	// runs from BEGIN to its own END line and the rest of that line's run, so
-	// text glued to a key goes with it.
-	PRIVATE_KEY_PATTERN,
+const SECRET_PATTERNS: readonly RegExp[] = [
 	/\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
 	/\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
 	/\bdepot_(?:project|org|user)_[A-Za-z0-9]{16,}\b/g,
 	/\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
 	/\bxox[abposr]-[A-Za-z0-9-]{10,}\b/g,
 	/\bAKIA[0-9A-Z]{16}\b/g,
-	// A signed JWT and nothing after it, the shared linear form: `\beyJ…`
-	// started again at every `eyJ` in a run and read to its end, quadratic in a
-	// hostile text. The bounded form keeps an unsigned token from counting and
-	// the rest of a JSON body from being swallowed with the signature.
-	SIGNED_JWT_PATTERN,
+	/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
 	/\b(?:boat|bsm|jog)_[A-Za-z0-9]{20,}\b/g,
 ];
-
-const SECRET_SPANS: readonly RedactionPattern[] =
-	SECRET_PATTERNS.map(redactionPattern);
 
 function entropy(value: string): number {
 	const counts = new Map<string, number>();
@@ -127,8 +122,7 @@ function entropy(value: string): number {
 	return bits;
 }
 
-export const OPAQUE_RUN = /[A-Za-z0-9+_=-]{32,}/g;
-const OPAQUE_SPAN = redactionPattern(OPAQUE_RUN);
+const OPAQUE_RUN = /[A-Za-z0-9+_=-]{32,}/g;
 const DIGEST = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 function opaqueCredential(run: string): boolean {
 	return (
@@ -157,23 +151,14 @@ export function redactSecrets(
 	let out = text;
 	for (const secret of known)
 		if (secret.length >= 8) out = out.split(secret).join("[REDACTED]");
-	// Every shape over the same text: replaced in turn, a private key's END
-	// line took the BEGIN line glued after it, and the next key was not found.
-	// The opaque-run rule too: run after the shapes, it saw a run they had cut
-	// short, and the part before a JWT had lost its digit. It is run again
-	// after them, for a run that only qualifies once a shape is gone.
-	out = redactMatches(
-		out,
-		[...SECRET_SPANS, OPAQUE_SPAN],
-		"[REDACTED]",
-		(match, pattern) => pattern !== OPAQUE_SPAN || opaqueCredential(match),
-	);
+	for (const pattern of SECRET_PATTERNS)
+		out = out.replace(pattern, "[REDACTED]");
 	return out.replace(OPAQUE_RUN, (run) =>
 		opaqueCredential(run) ? "[REDACTED]" : run,
 	);
 }
 
-export const SECRET_REFERENCE = /^owner:\/\/[A-Z][A-Z0-9_]{0,63}$/;
+export const SECRET_REFERENCE = /^(?:github-secret|env):[A-Z][A-Z0-9_]{0,63}$/;
 
 export const RunnerIntegrationSchema = z
 	.object({
@@ -315,7 +300,7 @@ export function buildRunnerIntegration(
 	for (const [key, entry] of flagged)
 		if (entry !== undefined && looksLikeSecret(entry))
 			throw new Error(
-				`--${key} looks like a raw credential. Pass a reference such as owner://NAME; never a secret value.`,
+				`--${key} looks like a raw credential. Pass a reference such as github-secret:NAME; never a secret value.`,
 			);
 	const method = options.auth ?? profile.authMethods[0];
 	if (!method) throw new Error("provider has no auth method");
@@ -323,7 +308,7 @@ export function buildRunnerIntegration(
 	if (method === "secret-ref")
 		auth.secretRef =
 			options.secretRef ??
-			`owner://${profile.fallbackSecret ?? "PROVIDER_TOKEN"}`;
+			`github-secret:${profile.fallbackSecret ?? "PROVIDER_TOKEN"}`;
 	if (options.projectId) auth.projectId = options.projectId;
 	const entry: RunnerIntegration = {
 		id: options.id ?? provider,

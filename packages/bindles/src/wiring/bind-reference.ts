@@ -27,16 +27,9 @@ export { BindReferenceError } from "./errors.js";
 
 export function data(
 	name: string,
-	options: {
-		paradigm?: string;
-		allow?: readonly string[];
-		/** Platform traits the planner reads (a schedule's `cadence`). */
-		annotations?: JsonObject;
-	} = {},
+	options: { paradigm?: string } = {},
 ): ResourceHandle {
 	assertResourceName(name, "data.name");
-	const paradigm = options.paradigm ?? "relational";
-	const allow = options.allow ? [...new Set(options.allow)].sort() : undefined;
 
 	return {
 		kind: "resource",
@@ -45,20 +38,12 @@ export function data(
 		port: "hobo:data",
 		clientType: "DataClient",
 		manifest() {
-			let resource: ManifestResource = {
+			return {
 				type: "data.v1",
 				port: "hobo:data",
-				paradigm,
+				paradigm: options.paradigm ?? "relational",
+				connectionString: `{${name}.connectionString}`,
 			};
-			if (paradigm !== "project")
-				resource = {
-					...resource,
-					connectionString: `{${name}.connectionString}`,
-				};
-			if (allow?.length) resource = { ...resource, allow: [...allow] };
-			if (options.annotations !== undefined)
-				resource = { ...resource, annotations: { ...options.annotations } };
-			return resource;
 		},
 	};
 }

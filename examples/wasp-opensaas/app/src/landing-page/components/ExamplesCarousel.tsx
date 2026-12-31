@@ -58,9 +58,12 @@ export function ExamplesCarousel({ examples }: { examples: ExampleApp[] }) {
     scrollTimeoutRef.current = setTimeout(() => {
       if (scrollContainerRef.current) {
         const scrollContainer = scrollContainerRef.current;
-        const targetCard = scrollContainer.children.item(currentExample);
+        // SAFETY: assertion to `scrollContainer.children[currentExample] as | HTMLElement | undefined` is required at this boundary.
+        const targetCard = scrollContainer.children[currentExample] as
+          | HTMLElement
+          | undefined;
 
-        if (targetCard instanceof HTMLElement) {
+        if (targetCard) {
           const containerRect = scrollContainer.getBoundingClientRect();
           const cardRect = targetCard.getBoundingClientRect();
           const scrollLeft =

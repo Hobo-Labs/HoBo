@@ -42,7 +42,6 @@ export interface RegistrableCapability {
 		marginalPrice: string;
 		sku: string;
 		unit: string;
-		pricingStatus?: "unknown" | "estimate" | "verified-zero";
 	};
 }
 
@@ -73,19 +72,13 @@ void _coreCloudProviderIsRegistrable;
 // equivalence mappings are its default Resource Definitions, one per capability).
 export interface ResourceDefinition {
 	id: string;
-	productId?: string;
 	providerId: string;
 	port: string;
 	features: string[];
 	regions: string[];
 	specificity: number;
 	priority: number;
-	cost: {
-		sku: string;
-		unit: string;
-		marginalPrice: string;
-		pricingStatus?: "unknown" | "estimate" | "verified-zero";
-	};
+	cost: { sku: string; unit: string; marginalPrice: string };
 	// Live capability negotiation delegated to the provider Capability.satisfies.
 	satisfies(req: { port: string; features?: string[] }): CapabilityVerdict;
 }
@@ -118,30 +111,13 @@ function normalizeVerdict(raw: {
 	return { kind: "none" };
 }
 
-function parsePricingStatus(
-	value: JsonValue | undefined,
-): ResourceDefinition["cost"]["pricingStatus"] {
-	if (value === undefined) return undefined;
-	if (value === "unknown" || value === "estimate" || value === "verified-zero")
-		return value;
-	return "unknown";
-}
-
 function catalogHashOf(definitions: ResourceDefinition[]): string {
 	const summary = definitions
 		.map((d) => ({
 			id: d.id,
-			productId: d.productId,
-			providerId: d.providerId,
 			port: d.port,
 			features: [...d.features].sort(),
-			regions: [...d.regions].sort(),
-			specificity: d.specificity,
-			priority: d.priority,
-			sku: d.cost.sku,
-			unit: d.cost.unit,
 			marginalPrice: d.cost.marginalPrice,
-			pricingStatus: d.cost.pricingStatus,
 		}))
 		.sort((a, b) => a.id.localeCompare(b.id));
 	const digest = createHash("sha256")
@@ -179,10 +155,6 @@ export function definitionsFor(
 
 		return {
 			id: `${provider.id}:${capability.port}`,
-			...(isJsonString(manifestEntry?.productId) &&
-			manifestEntry.productId.length > 0
-				? { productId: manifestEntry.productId }
-				: undefined),
 			providerId: provider.id,
 			port: capability.port,
 			features,
@@ -199,11 +171,6 @@ export function definitionsFor(
 				marginalPrice:
 					// SAFETY: `(costFact?.marginalPrice as string) ?? estimate.marginalPrice,` is required at this I/O or test boundary.
 					(costFact?.marginalPrice as string) ?? estimate.marginalPrice,
-				pricingStatus: parsePricingStatus(
-					costFact?.pricingStatus ??
-						estimate.pricingStatus ??
-						manifest.cost.pricingStatus,
-				),
 			},
 			satisfies: (req) => normalizeVerdict(capability.satisfies(req)),
 		};
@@ -228,7 +195,6 @@ export function createRegistryFromProviders(
 export function registerProviderFact(provider: RegistrableProvider) {
 	const definitions = definitionsFor(provider).map((d) => ({
 		id: d.id,
-		...(d.productId ? { productId: d.productId } : undefined),
 		providerId: d.providerId,
 		port: d.port,
 		features: d.features,
@@ -276,16 +242,24 @@ function negotiateFromEntry(
 
 // Parse a `provider.Registered` fact body into ResourceDefinitions
 // (parse-don't-validate: malformed entries are dropped, never half-trusted).
-export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
+// `unknown`: the argument is an event payload typed `data?: unknown` by the
+// stream it is read from, and this function is the parse boundary that decides
+// what it is. A `JsonValue` parameter would put a claim in front of the check
+// whose whole job is to establish it.
+export function parseRegisteredDefinitions(
+	data: unknown,
+): ResourceDefinition[] {
 	if (data === null || !isJsonObject(data)) return [];
-	const body = data;
+	// SAFETY: `const body = data as { providerId?: JsonValue; definitions?: unknown };` is required at this I/O or test boundary.
+	const body = data as { providerId?: JsonValue; definitions?: unknown };
 	if (!isJsonString(body.providerId) || body.providerId.length === 0) return [];
 	if (!Array.isArray(body.definitions)) return [];
 
 	const parsed: ResourceDefinition[] = [];
 	for (const raw of body.definitions) {
 		if (raw === null || !isJsonObject(raw)) continue;
-		const rec = raw;
+		// SAFETY: `const rec = raw as JsonObject;` is required at this I/O or test boundary.
+		const rec = raw as JsonObject;
 		if (!isJsonString(rec.port) || rec.port.length === 0) continue;
 		const features = Array.isArray(rec.features)
 			? rec.features.filter((f): f is string => isJsonString(f))
@@ -293,11 +267,9 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 		const regions = Array.isArray(rec.regions)
 			? rec.regions.filter((r): r is string => isJsonString(r))
 			: [];
-		const cost = isJsonObject(rec.cost) ? rec.cost : {};
+		// SAFETY: `const cost = (rec.cost ?? {}) as JsonObject;` is required at this I/O or test boundary.
+		const cost = (rec.cost ?? {}) as JsonObject;
 		parsed.push({
-			...(isJsonString(rec.productId) && rec.productId.length > 0
-				? { productId: rec.productId }
-				: undefined),
 			id:
 				isJsonString(rec.id) && rec.id.length > 0
 					? rec.id
@@ -316,7 +288,6 @@ export function parseRegisteredDefinitions<T>(data: T): ResourceDefinition[] {
 				marginalPrice: isJsonString(cost.marginalPrice)
 					? cost.marginalPrice
 					: "0",
-				pricingStatus: parsePricingStatus(cost.pricingStatus),
 			},
 			satisfies: negotiateFromEntry(rec.port, features),
 		});

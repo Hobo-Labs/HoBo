@@ -25,47 +25,30 @@ package data_models
 	quota_limit:    int & >=0
 	budget_usd:     number & >=0
 	spend_cap_usd:  number & >=0
-	budget_unlimited: bool | *false
-	spend_cap_unlimited: bool | *false
 	// Cross-field invariant: consumed quota never exceeds the limit.
 	quota_used: <=quota_limit
 }
 
-#DeliveryPublisher: {
-	target:      "argo-cd" | "flux"
-	repository?: string & !=""
-}
-
-// Neutral delivery policy (ADR-0182 D14). `engine`, `gitops_repo` and
-// `destination_namespace` are deprecated wire fields: accepted, mapped on
-// parse, never read for routing.
 #DeliveryPolicy: {
-	reconciler_mode?: "conductor" | "agent" | "publisher"
-	engine?:          "argo" | "in-proc"
-	sync_mode:        "auto" | "manual" | *"manual"
-	prune:            bool | *false
-	// Dependent constraint: a publisher is named exactly in publisher mode.
-	if reconciler_mode == "publisher" {
-		publisher: #DeliveryPublisher
+	engine:    "argo" | "in-proc"
+	sync_mode: "auto" | "manual"
+	prune:     bool | *false
+	// Dependent constraint: the Argo engine needs a GitOps repo and namespace.
+	if engine == "argo" {
+		gitops_repo:           string & !=""
+		destination_namespace: string & !=""
 	}
-	if reconciler_mode == "conductor" || reconciler_mode == "agent" {
-		publisher?: _|_
-	}
-	publisher?:             #DeliveryPublisher
 	gitops_repo?:           string
 	destination_namespace?: string
 }
 
-#ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "agent37" | "custom"
+#ConnectorKind: "github-app" | "pulumi" | "azure" | "vercel" | "cloudflare" | "custom"
 
 #ConnectorConfig: {
 	id:           string & !=""
 	kind:         #ConnectorKind
 	display_name: string & !=""
 	settings: {[string]: string}
-	if kind == "agent37" {
-		settings: workspaceId: string & !=""
-	}
 	// A reference into the token broker / secret store, never a raw secret.
 	credential_ref?: string
 	enabled:         bool | *true

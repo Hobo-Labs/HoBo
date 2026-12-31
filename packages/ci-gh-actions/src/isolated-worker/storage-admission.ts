@@ -1,26 +1,39 @@
-import { basename } from "node:path";
+import {
+	chown,
+	lstat,
+	mkdir,
+	readdir,
+	rm,
+	stat,
+	statfs,
+} from "node:fs/promises";
+import { basename, join } from "node:path";
 import { selectWorkerImagesForDeletion, type WorkerImage } from "./image-gc.js";
-import {
-	DEPS_BUILD_ADMISSION_ID,
-	type WorkerStorageReserve,
-} from "./storage-job-classes.js";
-import {
-	createNodeWorkerStorageFileSystem,
-	type WorkerFileSystemStats,
-	type WorkerStorageFileSystem,
-	type WorkerWorkDirectoryRemoval,
-} from "./worker-storage-fs.js";
-
-export {
-	createNodeWorkerStorageFileSystem,
-	type WorkerFileSystemStats,
-	type WorkerStorageFileSystem,
-	type WorkerWorkDirectoryRemoval,
-};
 
 const SOFT_LIMIT = 0.85;
 const HARD_LIMIT = 0.95;
-const INODE_GRANT_GRACE_MS = 15_000;
+const INODE_GRANT_GRACE_MS = 60_000;
+const JOB_DIRECTORY = /^hobo-[0-9a-f-]{36}$/u;
+
+export type WorkerFileSystemStats = Readonly<{
+	blocks: number;
+	bfree: number;
+	files: number;
+	ffree: number;
+}>;
+
+export type WorkerWorkDirectoryRemoval = Readonly<{
+	bytes: number;
+	entries: number;
+}>;
+
+export type WorkerStorageFileSystem = Readonly<{
+	statfs(path: string): Promise<WorkerFileSystemStats>;
+	device(path: string): Promise<number>;
+	jobDirectories(root: string): Promise<readonly string[]>;
+	prepareJobDirectory(path: string): Promise<void>;
+	removeJobDirectory(path: string): Promise<WorkerWorkDirectoryRemoval>;
+}>;
 
 export type WorkerStorageDockerDriver = Readonly<{
 	dataRoot(): Promise<string>;
@@ -59,12 +72,74 @@ export type WorkerStorageLog = (
 	event:
 		| "hobo_ci_inode_pressure"
 		| "hobo_ci_inode_reserve_wait"
-		| "hobo_ci_disk_reserve_wait"
 		| "hobo_ci_pnpm_store_prune"
 		| "hobo_ci_storage_admission_wait"
 		| "hobo_ci_storage_prune_failed",
 	fields: Readonly<Record<string, string | number | boolean>>,
 ) => void;
+
+export function createNodeWorkerStorageFileSystem(
+	operations: Readonly<{
+		chown: typeof chown;
+		mkdir: typeof mkdir;
+	}> = { chown, mkdir },
+): WorkerStorageFileSystem {
+	return {
+		async statfs(path) {
+			const stats = await statfs(path);
+			return {
+				blocks: stats.blocks,
+				bfree: stats.bfree,
+				files: stats.files,
+				ffree: stats.ffree,
+			};
+		},
+		async device(path) {
+			return (await stat(path)).dev;
+		},
+		async jobDirectories(root) {
+			const entries = await readdir(root, { withFileTypes: true });
+			return entries
+				.filter(
+					(entry) => entry.isDirectory() && JOB_DIRECTORY.test(entry.name),
+				)
+				.map((entry) => join(root, entry.name));
+		},
+		async prepareJobDirectory(path) {
+			if (!JOB_DIRECTORY.test(basename(path)))
+				throw new Error("invalid worker job directory");
+			await operations.mkdir(path, { recursive: true, mode: 0o755 });
+			const repository = join(path, "HoBo");
+			const checkout = join(repository, "HoBo");
+			await operations.mkdir(checkout, { recursive: true, mode: 0o755 });
+			await operations.chown(repository, 1000, 1000);
+			await operations.chown(checkout, 1000, 1000);
+			await operations.chown(path, 1000, 1000);
+		},
+		async removeJobDirectory(path) {
+			if (!JOB_DIRECTORY.test(basename(path)))
+				throw new Error("invalid worker job directory");
+			const measure = async (
+				entryPath: string,
+			): Promise<WorkerWorkDirectoryRemoval> => {
+				const metadata = await lstat(entryPath);
+				if (!metadata.isDirectory())
+					return { bytes: metadata.size, entries: 1 };
+				let bytes = 0;
+				let entries = 1;
+				for (const entry of await readdir(entryPath)) {
+					const child = await measure(join(entryPath, entry));
+					bytes += child.bytes;
+					entries += child.entries;
+				}
+				return { bytes, entries };
+			};
+			const removed = await measure(path);
+			await rm(path, { recursive: true, force: false });
+			return removed;
+		},
+	};
+}
 
 type Pressure = Readonly<{
 	root: string;
@@ -98,62 +173,18 @@ function percent(value: number): number {
 }
 
 type StorageSample = Pressure &
-	Readonly<{
-		device: number;
-		ffree: number;
-		bfree: number;
-		bsize: number;
-		reserveInodes: number;
-		reserveBytes: number;
-		index: number;
-	}>;
+	Readonly<{ device: number; ffree: number; reserve: number; index: number }>;
 
-type DeviceReserve = Readonly<{
-	device: number;
-	index: number;
-	root: string;
-	inodes: number;
-	bytes: number;
-}>;
-
-type StorageGrant = Readonly<{
+type InodeGrant = Readonly<{
 	grantedAtMs: number;
 	ffree: readonly number[];
-	bfree: readonly number[];
-	perDevice: readonly DeviceReserve[];
 }>;
 
-/** Shared-root stores: one device pool gets the max slice, not the sum of paths. */
-export function deviceReservesForSamples(
-	samples: readonly StorageSample[],
-): readonly DeviceReserve[] {
-	const groups = new Map<number, StorageSample[]>();
-	for (const entry of samples) {
-		const group = groups.get(entry.device) ?? [];
-		group.push(entry);
-		groups.set(entry.device, group);
-	}
-	const reserves: DeviceReserve[] = [];
-	for (const group of groups.values()) {
-		const first = group[0];
-		if (!first) continue;
-		reserves.push({
-			device: first.device,
-			index: first.index,
-			root: first.root,
-			inodes: Math.max(0, ...group.map((entry) => entry.reserveInodes)),
-			bytes: Math.max(0, ...group.map((entry) => entry.reserveBytes)),
-		});
-	}
-	return reserves;
-}
-
-type StorageReserveWait = Readonly<{
-	kind: "inode" | "disk";
+type InodeReserveWait = Readonly<{
 	root: string;
-	free: number;
-	outstanding: number;
-	required: number;
+	freeInodes: number;
+	outstandingInodes: number;
+	requiredInodes: number;
 	activeGrants: number;
 }>;
 
@@ -162,17 +193,12 @@ export function createWorkerStorageAdmission(options: {
 	workRoot: string;
 	fs: WorkerStorageFileSystem;
 	docker: WorkerStorageDockerDriver;
-	activeLeases: () => Promise<readonly WorkerStorageLease[]>;
 	pnpmStore?: WorkerStoragePnpmStore;
 	pnpmStoreIdle?: () => Promise<boolean>;
 	builderCacheCap?: string;
 	softLimit?: number;
 	hardLimit?: number;
 	jobInodes?: Readonly<{ workRoot: number; dockerDataRoot: number }>;
-	defaultJobReserve?: WorkerStorageReserve;
-	admitMaintainIntervalMs?: number;
-	scheduleRetiredSweep?: () => void;
-	drainRetiredSweep?: () => Promise<void>;
 	now?: () => number;
 	log?: WorkerStorageLog;
 }) {
@@ -180,150 +206,96 @@ export function createWorkerStorageAdmission(options: {
 	const hardLimit = options.hardLimit ?? HARD_LIMIT;
 	if (!(softLimit > 0) || !(hardLimit > softLimit) || !(hardLimit < 1))
 		throw new Error("invalid worker storage thresholds");
-	const defaultJobReserve = options.defaultJobReserve ?? {
-		workRoot: options.jobInodes?.workRoot ?? 200_000,
-		dockerDataRoot: options.jobInodes?.dockerDataRoot ?? 170_000,
-		workRootBytes: 8 * 1024 * 1024 * 1024,
-		dockerDataRootBytes: 6 * 1024 * 1024 * 1024,
+	const jobInodes = options.jobInodes ?? {
+		workRoot: 200_000,
+		dockerDataRoot: 170_000,
 	};
-	for (const reserve of [
-		defaultJobReserve.workRoot,
-		defaultJobReserve.dockerDataRoot,
-		defaultJobReserve.workRootBytes,
-		defaultJobReserve.dockerDataRootBytes,
-	])
+	for (const reserve of [jobInodes.workRoot, jobInodes.dockerDataRoot])
 		if (!Number.isSafeInteger(reserve) || reserve < 0)
-			throw new Error("invalid worker job storage reservation");
+			throw new Error("invalid worker job inode reservation");
+	const reservations = [
+		{ root: options.dockerDataRoot, reserve: jobInodes.dockerDataRoot },
+		{ root: options.workRoot, reserve: jobInodes.workRoot },
+	];
 	const now = options.now ?? Date.now;
-	const admitMaintainIntervalMs = options.admitMaintainIntervalMs ?? 60_000;
-	const grants = new Map<string, StorageGrant>();
-	let lastAdmitMaintainMs: number | undefined;
+	const grants = new Map<string, InodeGrant>();
 	let hardEpisode = false;
 	let reserveEpisode = false;
 	let unavailable = false;
 	let pnpmPruneInFlight = false;
 	let pnpmPruneWaitLogged = false;
 
-	function reservationsFor(jobReserve: WorkerStorageReserve): readonly {
-		root: string;
-		reserveInodes: number;
-		reserveBytes: number;
-		index: number;
-	}[] {
-		return [
-			{
-				root: options.dockerDataRoot,
-				reserveInodes: jobReserve.dockerDataRoot,
-				reserveBytes: jobReserve.dockerDataRootBytes,
-				index: 0,
-			},
-			{
-				root: options.workRoot,
-				reserveInodes: jobReserve.workRoot,
-				reserveBytes: jobReserve.workRootBytes,
-				index: 1,
-			},
-		];
-	}
-
-	async function sample(
-		jobReserve: WorkerStorageReserve,
-	): Promise<StorageSample[]> {
+	async function sample(): Promise<StorageSample[]> {
 		return Promise.all(
-			reservationsFor(jobReserve).map(async (reservation) => {
+			reservations.map(async (reservation, index) => {
 				const [stats, device] = await Promise.all([
 					options.fs.statfs(reservation.root),
 					options.fs.device(reservation.root),
 				]);
-				const bsize = stats.bsize > 0 ? stats.bsize : 4096;
 				return {
 					...pressure(reservation.root, stats),
 					device,
 					ffree: stats.ffree,
-					bfree: stats.bfree,
-					bsize,
-					reserveInodes: reservation.reserveInodes,
-					reserveBytes: reservation.reserveBytes,
-					index: reservation.index,
+					reserve: reservation.reserve,
+					index,
 				};
 			}),
 		);
 	}
 
 	function reconcile(activeLeases: readonly WorkerStorageLease[]) {
-		const activeHolders = new Set([
-			...activeLeases.map((lease) => lease.id),
-			...activeLeases.map((lease) => lease.jobId),
-		]);
+		const activeJobs = new Set(activeLeases.map((lease) => lease.jobId));
 		const nowMs = now();
-		for (const [holder, grant] of grants) {
-			// The deps image build holds no lease; its grant lives until released.
-			if (holder === DEPS_BUILD_ADMISSION_ID) continue;
+		for (const [jobId, grant] of grants)
 			if (
-				!activeHolders.has(holder) &&
+				!activeJobs.has(jobId) &&
 				nowMs - grant.grantedAtMs > INODE_GRANT_GRACE_MS
 			)
-				grants.delete(holder);
-		}
+				grants.delete(jobId);
 	}
 
 	function reserveShortage(samples: readonly StorageSample[]) {
-		const newReserves = deviceReservesForSamples(samples);
-		let oldest: StorageGrant | undefined;
+		const groups = new Map<number, StorageSample[]>();
+		for (const entry of samples) {
+			const group = groups.get(entry.device) ?? [];
+			group.push(entry);
+			groups.set(entry.device, group);
+		}
+		let oldest: InodeGrant | undefined;
 		for (const grant of grants.values())
 			if (!oldest || grant.grantedAtMs < oldest.grantedAtMs) oldest = grant;
-		for (const required of newReserves) {
-			let committedInodes = 0;
-			let committedBytes = 0;
-			for (const grant of grants.values()) {
-				for (const slice of grant.perDevice) {
-					if (slice.device !== required.device) continue;
-					committedInodes += slice.inodes;
-					committedBytes += slice.bytes;
-				}
-			}
-			const sample = samples.find((entry) => entry.device === required.device);
-			if (!sample) continue;
-			const baselineInodes = oldest?.ffree[sample.index] ?? sample.ffree;
-			const inodeConsumption = Math.max(0, baselineInodes - sample.ffree);
-			const netReservedInodes = Math.max(0, committedInodes - inodeConsumption);
-			const headroomInodes = sample.ffree - netReservedInodes;
-			if (required.inodes > 0 && headroomInodes < required.inodes)
-				return {
-					kind: "inode",
-					root: required.root,
-					free: sample.ffree,
-					outstanding: netReservedInodes,
-					required: required.inodes,
-					activeGrants: grants.size,
-				} satisfies StorageReserveWait;
-			const freeBytes = sample.bfree * sample.bsize;
-			const baselineBlocks = oldest?.bfree[sample.index] ?? sample.bfree;
-			const byteConsumption = Math.max(
+		for (const group of groups.values()) {
+			const first = group[0];
+			if (!first) continue;
+			const requiredInodes = group.reduce(
+				(total, entry) => total + entry.reserve,
 				0,
-				(baselineBlocks - sample.bfree) * sample.bsize,
 			);
-			const netReservedBytes = Math.max(0, committedBytes - byteConsumption);
-			const headroomBytes = freeBytes - netReservedBytes;
-			if (required.bytes > 0 && headroomBytes < required.bytes)
+			const baseline = oldest?.ffree[first.index] ?? first.ffree;
+			// Consumption since the oldest grant belongs to all grants; freed inodes only increase conservatism.
+			const outstandingInodes = Math.max(
+				0,
+				requiredInodes * grants.size - (baseline - first.ffree),
+			);
+			if (
+				requiredInodes > 0 &&
+				first.ffree - outstandingInodes < requiredInodes
+			)
 				return {
-					kind: "disk",
-					root: required.root,
-					free: freeBytes,
-					outstanding: netReservedBytes,
-					required: required.bytes,
+					root: first.root,
+					freeInodes: first.ffree,
+					outstandingInodes,
+					requiredInodes,
 					activeGrants: grants.size,
-				} satisfies StorageReserveWait;
+				} satisfies InodeReserveWait;
 		}
 		return undefined;
 	}
 
-	function grant(holder: string, samples: readonly StorageSample[]) {
-		grants.set(holder, {
+	function grant(jobId: string, samples: readonly StorageSample[]) {
+		grants.set(jobId, {
 			grantedAtMs: now(),
 			ffree: samples.map((entry) => entry.ffree),
-			bfree: samples.map((entry) => entry.bfree),
-			perDevice: deviceReservesForSamples(samples),
 		});
 		reserveEpisode = false;
 		return true;
@@ -340,12 +312,13 @@ export function createWorkerStorageAdmission(options: {
 		}
 	}
 
-	async function sweepRetiredDirectories() {
-		options.scheduleRetiredSweep?.();
-		await options.drainRetiredSweep?.();
-	}
-
-	async function reap() {
+	async function reap(activeLeases: readonly WorkerStorageLease[]) {
+		const liveNames = new Set(
+			activeLeases.flatMap((lease) => [
+				`hobo-${lease.id}`,
+				...(lease.sandboxName ? [lease.sandboxName] : []),
+			]),
+		);
 		let directories: readonly string[];
 		try {
 			directories = await options.fs.jobDirectories(options.workRoot);
@@ -356,29 +329,12 @@ export function createWorkerStorageAdmission(options: {
 			});
 			return;
 		}
-		let activeLeases: readonly WorkerStorageLease[];
-		try {
-			activeLeases = await options.activeLeases();
-		} catch (error) {
-			options.log?.("hobo_ci_storage_prune_failed", {
-				operation: "read-leases",
-				message: error instanceof Error ? error.message : "unknown",
-			});
-			return;
-		}
-		const liveNames = new Set(
-			activeLeases.flatMap((lease) => [
-				`hobo-${lease.id}`,
-				...(lease.sandboxName ? [lease.sandboxName] : []),
-			]),
-		);
 		for (const directory of directories) {
 			const name = basename(directory);
 			if (liveNames.has(name)) continue;
 			try {
 				if (await options.docker.containerExists(name)) continue;
-				const retired = await options.fs.retireJobDirectory(directory);
-				if (retired) options.scheduleRetiredSweep?.();
+				await options.fs.removeJobDirectory(directory);
 			} catch (error) {
 				options.log?.("hobo_ci_storage_prune_failed", {
 					operation: "remove-work-dir",
@@ -392,7 +348,6 @@ export function createWorkerStorageAdmission(options: {
 		activeLeases: readonly WorkerStorageLease[],
 		maintenance: Readonly<{ pnpmStore?: boolean }> = {},
 	) {
-		await sweepRetiredDirectories();
 		await attempt("builder", () =>
 			options.docker.pruneBuilder(options.builderCacheCap ?? "4GB"),
 		);
@@ -432,25 +387,18 @@ export function createWorkerStorageAdmission(options: {
 				pnpmPruneWaitLogged = false;
 			}
 		}
-		await reap();
+		await reap(activeLeases);
 	}
 
 	return {
 		reap,
 		maintain,
-		release(holder: string) {
-			grants.delete(holder);
-		},
-		bindGrant(pendingHolder: string, leaseHolder: string) {
-			const existing = grants.get(pendingHolder);
-			if (!existing) return;
-			grants.delete(pendingHolder);
-			grants.set(leaseHolder, existing);
+		release(jobId: string) {
+			grants.delete(jobId);
 		},
 		async admit(
 			activeLeases: readonly WorkerStorageLease[],
 			jobId: string,
-			jobReserve: WorkerStorageReserve = defaultJobReserve,
 		): Promise<boolean> {
 			if (pnpmPruneInFlight) {
 				if (!pnpmPruneWaitLogged)
@@ -463,7 +411,7 @@ export function createWorkerStorageAdmission(options: {
 			reconcile(activeLeases);
 			let before: StorageSample[];
 			try {
-				before = await sample(jobReserve);
+				before = await sample();
 				unavailable = false;
 			} catch (error) {
 				if (!unavailable) {
@@ -481,18 +429,10 @@ export function createWorkerStorageAdmission(options: {
 				hardEpisode = false;
 				return grant(jobId, before);
 			}
-			const nowMs = now();
-			await sweepRetiredDirectories();
-			if (
-				lastAdmitMaintainMs === undefined ||
-				nowMs - lastAdmitMaintainMs >= admitMaintainIntervalMs
-			) {
-				lastAdmitMaintainMs = nowMs;
-				await maintain(activeLeases);
-			}
+			await maintain(activeLeases);
 			let after: StorageSample[];
 			try {
-				after = await sample(jobReserve);
+				after = await sample();
 			} catch (error) {
 				options.log?.("hobo_ci_storage_admission_wait", {
 					message: error instanceof Error ? error.message : "unknown",
@@ -519,38 +459,10 @@ export function createWorkerStorageAdmission(options: {
 					hardLimitPercent: percent(hardLimit),
 				});
 			}
-			let shortage = reserveShortage(after);
+			const shortage = reserveShortage(after);
 			if (shortage) {
-				await sweepRetiredDirectories();
-				try {
-					after = await sample(jobReserve);
-				} catch (error) {
-					options.log?.("hobo_ci_storage_admission_wait", {
-						message: error instanceof Error ? error.message : "unknown",
-					});
-					return false;
-				}
-				shortage = reserveShortage(after);
-			}
-			if (shortage) {
-				if (!reserveEpisode) {
-					if (shortage.kind === "inode")
-						options.log?.("hobo_ci_inode_reserve_wait", {
-							root: shortage.root,
-							freeInodes: shortage.free,
-							outstandingInodes: shortage.outstanding,
-							requiredInodes: shortage.required,
-							activeGrants: shortage.activeGrants,
-						});
-					else
-						options.log?.("hobo_ci_disk_reserve_wait", {
-							root: shortage.root,
-							freeBytes: shortage.free,
-							outstandingBytes: shortage.outstanding,
-							requiredBytes: shortage.required,
-							activeGrants: shortage.activeGrants,
-						});
-				}
+				if (!reserveEpisode)
+					options.log?.("hobo_ci_inode_reserve_wait", shortage);
 				reserveEpisode = true;
 				return false;
 			}
@@ -571,13 +483,3 @@ export function createWorkerStorageAdmission(options: {
 export type WorkerStorageAdmission = ReturnType<
 	typeof createWorkerStorageAdmission
 >;
-
-/** Drop inode headroom reserved for a lease and its pre-reserve job holder. */
-export function releaseWorkerStorageGrants(
-	admission: WorkerStorageAdmission | undefined,
-	lease: Readonly<{ id: string; jobId: number }>,
-): void {
-	if (!admission) return;
-	admission.release(lease.id);
-	admission.release(String(lease.jobId));
-}

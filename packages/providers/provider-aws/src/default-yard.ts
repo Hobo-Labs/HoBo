@@ -32,7 +32,7 @@
  * This package registers no Resource Definitions for the `aws.*` product ids,
  * so a deploy attempted against this Yard fails closed at resolution
  * (`YARD_BINDING_PRODUCT_UNKNOWN`) until definitions land. It does now ship
- * SigV4-signed resolvers for 8 of the 19 ids
+ * SigV4-signed resolvers, but for 7 of the 19 ids only
  * (`AWS_RESOLVED_PRODUCT_IDS`), and those are proven against an injected fake
  * transport — no live AWS call has been made from this repo.
  */
@@ -49,8 +49,6 @@ import {
 	cloudfrontSite,
 	dynamodb,
 	dynamodbDocument,
-	ebsVolume,
-	ec2Instance,
 	ecs,
 	eks,
 	elasticacheRedis,
@@ -110,7 +108,7 @@ export const AWS_DEFAULT_BINDINGS: AwsSlotCatalog = Object.freeze({
 		cloudfrontSite(),
 	]),
 	api: Object.freeze([apiGateway()]),
-	service: Object.freeze([ec2Instance(), lambda(), ecs.task()]),
+	service: Object.freeze([lambda(), ecs.task()]),
 	data: Object.freeze([
 		rds.postgres(),
 		rds.mysql(),
@@ -118,7 +116,7 @@ export const AWS_DEFAULT_BINDINGS: AwsSlotCatalog = Object.freeze({
 		dynamodbDocument(),
 	]),
 	kv: Object.freeze([dynamodb(), elasticacheRedis()]),
-	bucket: Object.freeze([ebsVolume(), s3()]),
+	bucket: Object.freeze([s3()]),
 	queue: Object.freeze([sqs(), sqsFifo()]),
 	topic: Object.freeze([sns()]),
 	secretRef: Object.freeze([secretsManager(), ssmParameterStore()]),

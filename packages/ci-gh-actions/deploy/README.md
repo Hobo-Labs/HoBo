@@ -103,16 +103,14 @@ non-secret settings:
 |---|---|---|
 | `HOBO_CI_WORKER_MEMORY_BUDGET_MB` | host/cgroup total minus reserve | Sum available to active, reserved and warm containers; explicit values cannot exceed this ceiling |
 | `HOBO_CI_WORKER_MEMORY_RESERVE_MB` | `2048`, minimum `2048` | Host, daemon, Docker and page-cache headroom subtracted from the budget ceiling |
-| `HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB` | `3072` | Exact-name guard/lint/contract job hard limits |
-| `HOBO_CI_WORKER_MEMORY_LIGHT_RESERVE_MB` | `1024` | Unmeasured light reservation; integer 512 through the light class limit |
-| `HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB` | `4096` | Unlisted jobs and the pre-warmed container hard limit |
-| `HOBO_CI_WORKER_MEMORY_STANDARD_RESERVE_MB` | `2048` | Unmeasured standard reservation; integer 512 through the standard class limit |
-| `HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB` | `HOBO_CI_WORKER_MEMORY_MB` or `6144` | Turbo build/test and image job hard limits; OOM/rollback reservation |
-| `HOBO_CI_WORKER_MEMORY_HEAVY_RESERVE_MB` | `4096` | Unmeasured heavy and trunk reservation; integer 512 through the heavy class limit |
+| `HOBO_CI_WORKER_MEMORY_CLASS_LIGHT_MB` | `3072` | Exact-name guard/lint/contract jobs |
+| `HOBO_CI_WORKER_MEMORY_CLASS_STANDARD_MB` | `4096` | Unlisted jobs and the pre-warmed container |
+| `HOBO_CI_WORKER_MEMORY_CLASS_HEAVY_MB` | `HOBO_CI_WORKER_MEMORY_MB` or `6144` | Turbo build/test and image jobs; trunk reservation |
 | `HOBO_CI_WORKER_MEMORY_MB` | unset | Backward-compatible heavy-class override; the startup check still applies |
-| `HOBO_CI_WORKER_MEMORY_LEARN` | `1` | `0` disables unmeasured and learned reservations, restoring full class admission |
 | `HOBO_CI_WORKER_MEMORY_HOL_MS` | `60000` | Time smaller same-rank jobs may backfill behind a non-fitting head job |
-| `HOBO_CI_JOB_POLL_MS` | `2000` | GitHub list-poll interval; minimum 2000, maximum 300000; every list uses its cached ETag and unchanged 304 responses do not consume primary rate limit |
+| `HOBO_CI_JOB_POLL_MS` | `5000` | GitHub list-poll interval; minimum 5000, maximum 300000; every list uses its cached ETag and unchanged 304 responses do not consume primary rate limit |
+| `HOBO_CI_WORKER_MERGE_GROUP_LEASES` | `1` | Maximum distinct merge groups with active leases, grouped by `head_sha`; zero and invalid values are rejected |
+| `HOBO_CI_WORKER_PR_CAP_WITH_TRUNK` | `1` | Maximum new non-trunk leases while a trunk lease is active; strict integer 0–8; zero pauses them; uncapped when trunk is idle |
 | `HOBO_CI_WORKER_WORK_ROOT` | `${XDG_STATE_HOME:-~/.local/state}/hobo-ci/work` | Host per-job work mounts, teardown and pressure checks; same filesystem as pnpm store |
 | `HOBO_CI_WORKER_WORKDIR_INODES` | `200000` | Host-workdir inode growth reserved per job; digits only, `0` disables this root's reservation |
 | `HOBO_CI_WORKER_CONTAINER_INODES` | `170000` | Docker-writable-layer inode growth reserved per job; digits only, `0` disables this root's reservation |
@@ -120,51 +118,18 @@ non-secret settings:
 | `HOBO_CI_PNPM_STORE_PRUNE_INTERVAL_MS` | `21600000` | Minimum interval between idle-only store prunes; integer at least 60000, persisted across failures and restarts |
 | `HOBO_CI_WORKER_GC_MS` | `300000` | Scheduled image/builder/store/dead-workdir GC interval; minimum 60000, capped at 300000 |
 | `HOBO_CI_WORKER_BUILDER_CACHE_CAP` | `4GB` | Hard BuildKit cache cap with no age exemption; `HOBO_CI_WORKER_BUILDER_KEEP_STORAGE` remains a deprecated alias |
-| `HOBO_CI_DEPS_BUILD_INODE_HEADROOM` | `400000` | Free inodes required on Docker's data root before a deps rebuild; digits only; sub-threshold runs LRU-evict unused `hobo-ci-deps:*` images via `scripts/ci-runner-image-gc.mts` after builder prune |
+| `HOBO_CI_DEPS_BUILD_INODE_HEADROOM` | `400000` | Free inodes required on Docker's data root before a deps rebuild; digits only |
 | `HOBO_CI_DEPS_BUILD_BYTE_HEADROOM` | `8589934592` | Free bytes required on Docker's data root before a deps rebuild; digits only |
-| `HOBO_CI_DEPS_BUILD_TELEMETRY_PATH` | `$HOBO_HOME/ci/deps-build-telemetry.json` | Rolling peak inode/byte consumption recorded after successful deps builds |
-| `HOBO_RELEASE_BUILDER_CACHE_CAP` | `2GB` | `docker builder prune --keep-storage` cap after release OCI builds on shared boxes |
-| `HOBO_CI_DEPS_BUILD_WAIT_MS` | `300000` | Maximum wait in `scripts/ci/wait-deps-build-window.mts` for other job containers before a publisher or PR miss build (both callers also set it explicitly, inside 20-minute jobs); the script leaves its own job container out of the count and does not wait on Docker headroom, which `build-deps.sh` enforces after pruning ([finding 153](../../../docs/ci/findings/0153-deps-build-window-release-image-gc-and-leaner-release-contexts.md)) |
-| `HOBO_CI_DEPS_BUILD_WAIT_UNKNOWN_SELF_MS` | `120000` | How long that script waits on job containers when it runs in a container it cannot identify as its own; it then proceeds and logs why; digits only |
-| `HOBO_CI_DEPS_BUILD_WAIT_POLL_MS` | `10000` | Poll interval for the deps build window script; digits only |
-
-The box's routing settings are not environment variables. The slot split (`slots`, `trunkSlots`,
-`trunkLend`), `prCapWithTrunk`, `mergeGroupLeases`, `capacityVolatilityMb`, `trunkHeadroomFleetDeferMs` and
-`jobAdmission` are committed in the `runnerRouting.box` block of `.hobo/ci.json`, which the daemon reads
-from its own checkout once at start ([ADR-0181](../../../docs/design/adr/routing-slips.md#adr-0181), decision 4).
-`HOBO_CI_WORKER_SLOTS`, `HOBO_CI_WORKER_TRUNK_SLOTS`, `HOBO_CI_WORKER_TRUNK_LEND`,
-`HOBO_CI_WORKER_PR_CAP_WITH_TRUNK`, `HOBO_CI_WORKER_MERGE_GROUP_LEASES`, `HOBO_CI_FLEET_CAPACITY_VOLATILITY_MB`,
-`HOBO_CI_TRUNK_HEADROOM_FLEET_DEFER_MS`, `HOBO_CI_JOB_ADMISSION`, `HOBO_CI_FLEET_ROUTES` and every
-`HOBO_CI_FLEET_VERDICT_*` setting are no longer read; the daemon logs `hobo_ci_routing_environment_ignored`
-once at start with the names (never the values) of any still set. The box's own isolated offer takes
-`runnerRouting.box.slots` as its `concurrency`, whatever `HOBO_CI_CONFIG` says. See
-[the runner queue guide](../../ci/RUNNER-QUEUE.md) for the table.
 
 One `hobo_ci_job_pickup` log per lease records job/run identity, workflow event, runner label, admission,
 container-start and registration timestamps, and their millisecond deltas. Polled job creation time and total
 pickup delay are included when known. The metadata comes from existing GitHub reads; no additional API calls
 are made.
 
-The class size remains the container's `--memory` and `--memory-swap` hard limit and its
-`HOBO_CI_JOB_MEMORY_MB` environment variable. Unmeasured jobs reserve 1024 MiB light, 2048 MiB standard,
-or 4096 MiB heavy. After three measured peaks for a job name, the last 20 peaks in
-`${HOBO_CI_WORKER_WORK_ROOT}/memory-peaks.json` produce `ceil256(max(peak) × 1.25 + 256)` clamped to
-1024 MiB through the class size. An OOM forces the class reservation for seven days. The unmeasured idle
-trunk reservation is 4096 MiB before it learns from **Main full gate**. Warm-container matching still uses
-the class limit.
-
-Each job and warm admission samples `/proc/meminfo` once and requires the reservation to leave the
-configured host reserve after subtracting it from `MemAvailable`. Missing host data uses the budget-only
-check. A live-host block logs `reason=host-available` with `availableMb`. With a 13954 MiB budget and the
-unmeasured trunk reservation, the PR share is about 9858 MiB: up to nine light, four standard, or two heavy
-unmeasured PR reservations fit before slot and live-host limits.
-
-Settlement reads the running container's cgroup peak before stopping it and logs
-`hobo_ci_container_memory_peak` with `jobId`, `jobName`, `memoryClass`, `limitMb`, `reservedMb`, and
-`peakMb`. Missing or corrupt history starts empty. Admission wait/admit logs include `classMb` and
-`learned`. Setting `HOBO_CI_WORKER_MEMORY_LEARN=0` rolls admission back to class sizes without lowering
-container hard limits. On the 15989 MiB box with a 2048 MiB reserve, the admission budget is
-**13941 MiB**.
+The admitted request becomes the container's `--memory` and `--memory-swap` value and its
+`HOBO_CI_JOB_MEMORY_MB` environment variable. On the 15989 MiB box with a 2048 MiB reserve, the admission
+budget is **13941 MiB**. Heavy + standard + light = **13312 MiB** fits three slots; two heavy jobs leave
+**1653 MiB**, so a third light job waits; three heavy jobs need **18432 MiB** and never fit together.
 
 Rank-0 trunk containers also receive `--cpu-shares 8192` and request `--blkio-weight 800`; other ranks use
 512 and 200. These fixed 16:1 CPU and 4:1 IO preferences need no environment setting. The first weighted
@@ -172,14 +137,13 @@ create/update probes block-IO support once per daemon process. An unsupported en
 `hobo_ci_blkio_weight_unsupported` once and retries with CPU-only weighting, so IO support never gates
 admission. Warm spares start at PR weight and are updated to their lease's weights on assignment. The
 trunk-active PR cap leaves running PRs untouched and preserves strict trunk-first ordering. All of these
-scheduling changes require a box daemon restart before their effect is observable.
+scheduling changes require a box daemon redeploy before their effect is observable.
 
 At startup and before every admission or drain check, the worker reconciles its lease journal against the strictly
 parsed `hobo.ci/isolated=1` Docker inventory. Running containers are never reaped; exited/dead containers settle;
 missing containers release after a two-minute reservation grace, or immediately during drain. Unleased worker
 containers are removed. A Docker listing failure releases nothing. Watch `hobo_ci_lease_orphan_released`,
-`hobo_ci_container_orphan_removed`, `hobo_ci_container_timeout_enforced`
-(enforces `hobo.ci/timeout-ms` on idle isolated containers), `hobo_ci_memory_without_containers` and
+`hobo_ci_container_orphan_removed`, `hobo_ci_memory_without_containers` and
 `hobo_ci_lease_reconciliation_failed` when diagnosing stale admission memory. Optional drain mode waits only for live
 containers, up to the configured 30-minute bound; the default handoff mode exits without that wait. See [the runner queue guide](../../ci/RUNNER-QUEUE.md) for the full state rules
 and event fields.
@@ -204,14 +168,8 @@ This keeps `(workers + 1) × heap + 768 <= limit`, including the turbo/Vitest pa
 | `standard` | 4096 MiB | 1664 MiB | 1 |
 | `heavy` | 6144 MiB | 1344 MiB | 3 |
 
-Each job bind-mounts its host work directory. After pass, failure, cancellation, crash or timeout, teardown
-atomically renames it into the work root's `.retired` directory and triggers a single-flight background sweeper;
-recursive deletion no longer blocks lease reconciliation or admission. Startup reaps only directories with no
-active lease or container and retires them through the same path. Startup and scheduled GC trigger the sweeper,
-drain-mode shutdown awaits it, and handoff mode leaves it for the successor. Watch `hobo_ci_work_dir_retired`,
-`hobo_ci_work_dir_removed` and `hobo_ci_work_dir_remove_failed`. Ticks over five seconds also log
-`hobo_ci_isolated_worker_tick_slow` with delivery, worker/lease reconciliation and dispatch timings.
-Orphan-job GitHub recovery (`reconcileOrphanJobs`) runs off the dispatch tick (same interval as job poll) so long force-cancel/rerun chains do not hold the worker slot while live runners finish uploading logs.
+Each job bind-mounts its host work directory and teardown deletes it, including `node_modules`, after pass,
+failure, cancellation, crash or timeout. Startup reaps only directories with no active lease or container.
 All jobs install from the shared `/pnpm-store` with `npm_config_package_import_method=hardlink`; cross-filesystem
 store/work-root configurations fail startup. Jobs and admission-pressure maintenance never prune the store. Only
 scheduled GC requests pnpm pruning, and only with no active leases and no running container mounting the store;
@@ -223,13 +181,11 @@ once with `message=pnpm store prune in progress`; other non-rate-limited outcome
 Scheduled GC runs at least every five minutes for fetch intermediates, old deps images (two newest plus `local`
 and in-use images retained), old worker images (current and previous content keys plus `local` and in-use images
 retained), dangling images and builder cache. BuildKit has a hard 4 GB default cap with no age exemption. Byte or
-inode usage above **85%** triggers non-pnpm GC before admission, at most once per 60 seconds; every admission
-decision still takes a fresh sample. Usage still above **95%** blocks admission and logs `hobo_ci_inode_pressure`
-once per episode. A dispatch pass stops storage admission after its first refusal because pressure is host-wide.
-A refused trunk-label job blocks lower ranks and logs `hobo_ci_trunk_wait` with `reason: "storage"`.
-Admission additionally reserves **200000** workdir and **170000** container inodes per granted job, summed when
-both roots share a device and reduced by observed consumption. Insufficient reserved headroom uses the same
-rate-limited GC/recheck, then logs `hobo_ci_inode_reserve_wait` once per episode while the job waits.
+inode usage above **85%** triggers non-pnpm GC before admission. Usage still above **95%** blocks admission and
+logs `hobo_ci_inode_pressure` once per episode. Admission additionally reserves **200000** workdir and **170000**
+container inodes per job, summed when both roots share a device and reduced by observed consumption. Insufficient
+reserved headroom triggers one non-pnpm GC/recheck, then logs `hobo_ci_inode_reserve_wait` once per episode while
+the job waits.
 See [the runner queue guide](../../ci/RUNNER-QUEUE.md) for operations and admission logs.
 
 For a release, publish the tested image to your registry and replace
@@ -316,7 +272,7 @@ kubectl get pods -l app=hobo-ci
 The Service is `ClusterIP` on port 8787. Configure your cluster's existing TLS
 Ingress or Gateway to route the public origin to that Service, using its managed
 certificate. There is no NodePort or plaintext public LoadBalancer in this
-manifest. `/healthz` checks process liveness; `/readyz` reports partition readiness
+manifest. `/healthz` checks process liveness; `/readyz` includes recovery/readiness
 and becomes unavailable while draining. Recreate updates deliberately incur a
 brief availability gap. Kubernetes secrets, ingress/certificate provisioning,
 registry access and storage lifecycle remain operator-managed infrastructure.
@@ -336,11 +292,6 @@ update the pinned recipe digest but do not rebuild the image unless the layout
 version is deliberately bumped. Node and pnpm mise entries are covered by the
 toolchain version, and `scripts/ci/deps-layer.mts` is staged into the deps
 context so mount verify can run `link`. It is not hashed into the key.
-
-The same checkout is where the daemon reads `runnerRouting` (`.hobo/ci.json`) and its own commit
-(`git rev-parse HEAD`). The commit is the `commit` field of the `hobo_ci_isolated_worker_started` record and
-the `relay.commit` of every routing slip the box writes, so the version a box runs can be read from its log
-or from `refs/hobo/routing-slip`. A checkout whose commit cannot be read writes no slip.
 
 The install stage moves every repo-relative `node_modules` under `/opt/hobo-deps` and splits its `node_modules/.pnpm` into 64 stable entry-name hash buckets under `/opt/hobo-deps-buckets`. `scripts/ci/deps-layer-buckets.mts` owns the assignment and generates the Dockerfile's `COPY --link` section into `/opt/hobo-deps`; `--check` and `scripts/test/deps-layer-buckets.test.ts` reject drift. A residual layer holds workspace links and pnpm metadata, with no `.git` and no checkout path. A final root step chowns `/opt/hobo-deps`, its `node_modules` and `.pnpm` to uid 1000 so `--link` cannot leave them root-owned. Ownership and timestamps are normalized, and `build-deps.sh` opts into timestamp rewriting only when supported, so unchanged bucket layers are reused across deps keys.
 
@@ -367,7 +318,7 @@ or built candidate is tagged `hobo-ci-deps:local` only after the real mounted-jo
 contract passes, then passed to keep-2 GC. `HOBO_CI_DEPS_IMAGE=` disables both
 selection and this ensure loop.
 
-GHCR publication is deliberately outside HoBo CI. `ci-deps-publish.yml` starts after a successful main fabric run (or manually), recomputes the key at that run's commit, and skips unless the keyed local image or a matching `:local` is present. It also skips an existing remote manifest. Only a genuine miss is tagged and pushed, with a five-minute workflow budget and a 240-second command timeout. A stalled registry therefore fails or cancels only the publisher; it cannot make the fabric run red. When the publisher must rebuild, `build-deps.sh` runs `scripts/ci/ensure-ci-worker-image.mts` if the checkout's computed `hobo-ci-worker:<version>` is missing in the job's Docker context (GHCR pull or bounded `build.sh` with a cached Playwright zip), instead of failing immediately when `:local` lacks a versioned tag. Release trains refuse `build.sh` when the GHCR worker is missing (see finding 91); the runner base installs headless-shell from `HOBO_CI_PLAYWRIGHT_CACHE` / staged `playwright-cache`, not unbounded CDN retries inside the Dockerfile.
+GHCR publication is deliberately outside HoBo CI. `ci-deps-publish.yml` starts after a successful main fabric run (or manually), recomputes the key at that run's commit, and skips unless the keyed local image or a matching `:local` is present. It also skips an existing remote manifest. Only a genuine miss is tagged and pushed, with a five-minute workflow budget and a 240-second command timeout. A stalled registry therefore fails or cancels only the publisher; it cannot make the fabric run red.
 
 Look for `hobo_ci_deps_image_ensure_started` with the selected key before local,
 registry, or build work, then `hobo_ci_deps_image_ensure` with
@@ -394,94 +345,6 @@ For immediate recovery from an unwritable promoted image, stop the daemon, run
 `docker rmi hobo-ci-deps:local`, and restart it. Alternatively set
 `HOBO_CI_DEPS_IMAGE=` (empty) and restart to disable selection and the ensure
 loop. Redeploy the fixed daemon and rebuild the image before re-enabling it.
-
-## Runner hosts as HoBo CD Camps
-
-The runner hosts themselves (this box worker, mesh nodes, local runners) are
-declared in [`runner-fleet/hosts.json`](runner-fleet/hosts.json) and delivered by
-HoBo CD: [`runner-fleet/hobo.delivery.ts`](runner-fleet/hobo.delivery.ts) is the
-delivery module, and [`runner-fleet/hobo-cd-agent.service`](runner-fleet/hobo-cd-agent.service)
-runs `hobo deploy agent run` beside the worker daemon. Enrollment, the rollout
-policy and what is still refused are in [`runner-fleet/README.md`](runner-fleet/README.md).
-
-## Shared Turbo cache server
-
-`turbo-cache/compose.yml` runs the open-source Turborepo remote cache server
-(`ducktors/turborepo-remote-cache`, pinned by digest) with a local volume, so
-every box job, ARC pod and GitHub-hosted runner can replay what another already
-built. It is separate from the relay and optional; nothing uses it until
-`.hobo/ci.json` names the server's URL in `turboCache.api` (committed
-configuration, read by `.github/actions/turbo-cache` from the checkout; no
-repository variable carries it), and the workflows find the variable
-`TURBO_TEAM` (any slug) and the secret `TURBO_TOKEN` (the token below). Agents
-never create that variable or secret
-([AGENTS.md](../../../AGENTS.md#repository-rules-for-every-agent)).
-
-```sh
-docker compose --env-file /abs/path/to/turbo-cache.env \
-  -f packages/ci-gh-actions/deploy/turbo-cache/compose.yml up -d
-```
-
-The env file sets `HOBO_CI_TURBO_CACHE_TOKEN`, and optionally
-`HOBO_CI_TURBO_CACHE_BIND` (default `127.0.0.1`), `HOBO_CI_TURBO_CACHE_PORT`
-(default `3000`) and `HOBO_CI_TURBO_CACHE_VOLUME`. Keep it outside the checkout.
-To serve ARC pods or another box, bind the private address they reach this host
-on; do not expose it publicly without TLS in front. Fork pull requests receive
-no token, so they neither read nor write the cache.
-
-## ARC runner node caches
-
-An ARC runner pod (`hobo-trunk-runner-*`, `hobo-runner-*`) starts with an empty
-pnpm store and an empty Docker engine, so every job downloaded every package
-and image again over the node's slow link ([finding 160](../../../docs/ci/findings/0160-arc-pods-installed-from-a-cold-store-every-job.md)).
-`hobo ci fleet caches` gives the scale sets node-local caches that outlive the
-pod:
-
-```sh
-hobo ci fleet caches --plan
-hobo ci fleet caches --apply --prewarm "$(git rev-parse origin/main)"
-hobo ci fleet caches --status
-```
-
-An agent runs the same verb through HoBo MCP: the `ci` tool with
-`args: ["fleet", "caches", "--apply", "--prewarm", "<sha>"]` and the project
-directory as `cwd`. Nobody runs kubectl against the cluster for this.
-
-It reads the `hostinger-arc` kubernetes pool in `.hobo/ci.json` for the
-namespace (`arc-runners`) and, by default, acts on every
-`AutoscalingRunnerSet` there (`hobo-trunk` and `hobo-runner`; `--scale-set`
-narrows it, `--namespace` overrides it). It reaches the cluster's API server
-with the kubeconfig the owner keeps in their store as
-`HOSTINGER_ARC_KUBECONFIG` (the pool's `connectionRef`, upper-cased, with
-`_KUBECONFIG`), resolved through the owner's store session; without it the
-verb refuses with `HOBO_CI_FLEET_CREDENTIAL_UNAVAILABLE` before any network
-call. The kubeconfig must carry the server, `certificate-authority-data` and
-a `token` or inline client certificate data; file paths, exec plugins and
-skipped TLS verification are refused. The identity needs `get`, `list` and
-`patch` on `autoscalingrunnersets.actions.github.com` and `create` and `list`
-on `jobs.batch` in that namespace, and nothing else.
-
-`--plan` (the default) prints the idempotent JSON patch that mounts `/var/lib/hobo-ci/pnpm-store` at `/pnpm-store` and
-`/var/lib/hobo-ci/images` at `/var/cache/hobo-ci/images` (hostPath,
-`DirectoryOrCreate`, owned by UID 1000 through the `hobo-cache-owner` init
-container), and sets `HOBO_CI_PNPM_STORE_DIR` and `HOBO_CI_IMAGE_CACHE_DIR` on
-the runner container; `--apply` sends it, guarded by the object's
-`resourceVersion`, and changes nothing on a scale set that already has the
-caches. `--prewarm <sha>` also creates a Job (`<scale set>-store-prewarm-<sha
-prefix>`) that runs `pnpm fetch --frozen-lockfile` for the whole workspace's
-lockfile at that commit into the node store, so the first job on the node is
-warm too; a second run for the same commit finds the Job already there.
-`--status` reports, for each scale set, whether the caches are mounted and
-whether its newest prewarm Job succeeded, failed or is still running;
-`--json` carries the record as `data.fleetCaches`. Run `--apply` again after
-a `helm upgrade` of a scale set, which replaces the pod template.
-
-Inside the pod, `scripts/ci/pnpm-install.mts` installs into the store named by
-`HOBO_CI_PNPM_STORE_DIR` when it is writable, `.github/actions/turbo-cache`
-keeps the Turbo local cache in `hobo-turbo-cache` inside it, and
-`scripts/ci/data-live-servers.mts up` loads the digest-pinned PostgreSQL and
-MongoDB images from `HOBO_CI_IMAGE_CACHE_DIR` (`<digest>.tar`), saving them
-there after the first pull.
 
 ## Backup, restore and stop
 
@@ -531,6 +394,6 @@ re-admitting side effects.
 `docker compose stop` and Kubernetes termination send SIGTERM. The relay first
 withdraws readiness, drains in-flight requests/work, closes SQLite and releases
 its process lock. Both manifests allow 90 seconds before forced termination.
-After a forced kill, the worker tick marks a launch that was in flight uncertain
-once it is two minutes old rather than blindly retrying it. A healthy readiness response is service evidence; it does
+After a forced kill, restart recovery preserves uncertain launches rather than
+blindly retrying them. A healthy readiness response is service evidence; it does
 not certify vendor runner availability or final invoices.

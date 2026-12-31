@@ -68,15 +68,11 @@ function assertArgvValue(value: string, what: string): string {
 	return value;
 }
 
-/**
- * Credential shapes refused in a command line; exported so a test can sweep
- * each for linear growth.
- */
-export const ARGV_CREDENTIAL_PATTERNS: readonly RegExp[] = [
-	/postgres(?:ql)?:\/\//i,
-	/prisma\+postgres:\/\//i,
-	/(?:^|[=\s])(?:--)?password[=\s]/i,
-	/\bapi_key=/i,
+const ARGV_CREDENTIAL_PATTERNS: readonly RegExp[] = [
+	/postgres(?:ql)?:\/\//iu,
+	/prisma\+postgres:\/\//iu,
+	/(?:^|[=\s])(?:--)?password[=\s]/iu,
+	/\bapi_key=/iu,
 	/\/\/[^/\s:@]+:[^/\s:@]+@/u,
 ];
 

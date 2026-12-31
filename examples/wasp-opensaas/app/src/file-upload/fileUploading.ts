@@ -53,5 +53,6 @@ export function validateFile(file: File): FileWithValidType {
 }
 
 function isFileWithAllowedFileType(file: File): file is FileWithValidType {
-  return ALLOWED_FILE_TYPES.some((allowedType) => allowedType === file.type);
+  // SAFETY: assertion to `file.type as AllowedFileTypes` is required at this boundary.
+  return ALLOWED_FILE_TYPES.includes(file.type as AllowedFileTypes);
 }

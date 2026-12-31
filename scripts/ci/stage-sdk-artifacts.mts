@@ -12,10 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { releaseSemverFromEnv } from "../lib/release-version.mts";
-import { turboConcurrencyArg } from "../lib/turbo-concurrency.ts";
 import { applyScopeToManifest, loadNpmScopeMap } from "./npm-publish-scope.mts";
-
-const root = join(import.meta.dirname, "..", "..");
 
 export const SDK_PACKAGES = [
 	"@hobo/core",
@@ -30,41 +27,14 @@ export const SDK_PACKAGES = [
 	"@hobo/cli",
 ] as const;
 
-/** Turbo argv for the SDK allowlist build (honors `HOBO_TURBO_CONCURRENCY`). */
-export function releaseSdkTurboBuildArgv(
-	env: NodeJS.ProcessEnv = process.env,
-): string[] {
-	const filters = SDK_PACKAGES.map((pkg) => `--filter=${pkg}`);
-	return [
-		"exec",
-		"turbo",
-		"run",
-		"build",
-		turboConcurrencyArg(env),
-		...filters,
-	];
-}
-
-/** Turbo-build every allowlisted SDK package before `npm pack` staging. */
-export function buildReleaseSdkPackages(
-	env: NodeJS.ProcessEnv = process.env,
-): void {
-	const result = spawnSync("pnpm", releaseSdkTurboBuildArgv(env), {
-		cwd: root,
-		stdio: "inherit",
-		env: process.env,
-	});
-	if (result.status !== 0) {
-		throw new Error("turbo build failed for SDK allowlist before npm pack");
-	}
-}
-
 export type SdkArtifactManifest = {
 	version: string;
 	packages: { workspace: string; public: string; file: string }[];
 };
 
 type NpmPackLine = { filename: string };
+
+const root = join(import.meta.dirname, "..", "..");
 
 type WorkspaceManifest = { name: string };
 
@@ -114,7 +84,6 @@ function findPackageDir(name: string): string {
 }
 
 export function stageSdkArtifactsDir(outDir: string): SdkArtifactManifest {
-	buildReleaseSdkPackages();
 	mkdirSync(outDir, { recursive: true });
 	const map = loadNpmScopeMap();
 	const semver = releaseSemverFromEnv();

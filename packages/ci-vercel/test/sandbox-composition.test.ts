@@ -9,41 +9,10 @@ import {
 	route,
 	SandboxPricingSchema,
 } from "@hobo/ci";
+import { PostgresCiStore } from "@hobo/ci/postgres";
+import pg from "pg";
 import { describe, expect, it, vi } from "vitest";
-import {
-	createSandboxComposition,
-	parseSandboxProvider,
-	type SandboxCompositionStore,
-} from "../src/sandbox-composition.js";
-
-/** A store that answers only what a test sets; anything else is a failure. */
-function stubStore(
-	overrides: Partial<SandboxCompositionStore> = {},
-): SandboxCompositionStore {
-	const unreachable = async () => {
-		throw new Error("unexpected store operation");
-	};
-	return {
-		configuration: unreachable,
-		policySnapshot: unreachable,
-		all: unreachable,
-		activeLeases: unreachable,
-		accountLeases: unreachable,
-		pendingJobs: unreachable,
-		observe: unreachable,
-		queue: unreachable,
-		reserve: unreachable,
-		cancelAndRequeue: unreachable,
-		settleObserved: unreachable,
-		get: unreachable,
-		transition: unreachable,
-		configureSandboxProxy: unreachable,
-		configureSandboxEgress: unreachable,
-		settleSandboxObserved: unreachable,
-		sandboxProxyUsage: unreachable,
-		...overrides,
-	};
-}
+import { createSandboxComposition } from "../src/sandbox-composition.js";
 
 describe("Sandbox billing team binding", () => {
 	it.each([
@@ -128,24 +97,26 @@ describe("Sandbox billing team binding", () => {
 			reservedPaidMicros: quote.paidMicros,
 			sandboxReservedAllowance: quote.sandboxReservedAllowance,
 		});
-		const transition = vi.fn(async () => undefined);
-		const cancelAndRequeue = vi.fn(async () => undefined);
-		const store = stubStore({
-			get: async () => lease,
-			policySnapshot: async () => ({
-				state: create(ConfigurationStateSchema, {
-					revision: 1,
-					configuration: create(ConfigurationSchema, {
-						accounts: [account],
-						connections: [connection],
-					}),
+		const pool = new pg.Pool();
+		const store = new PostgresCiStore(pool);
+		vi.spyOn(store, "get").mockResolvedValue(lease);
+		vi.spyOn(store, "policySnapshot").mockResolvedValue({
+			state: create(ConfigurationStateSchema, {
+				revision: 1,
+				configuration: create(ConfigurationSchema, {
+					accounts: [account],
+					connections: [connection],
 				}),
-				policies: [],
 			}),
-			accountLeases: async () => [],
-			transition,
-			cancelAndRequeue,
+			policies: [],
 		});
+		vi.spyOn(store, "accountLeases").mockResolvedValue([]);
+		const transition = vi
+			.spyOn(store, "transition")
+			.mockResolvedValue(undefined);
+		const cancelAndRequeue = vi
+			.spyOn(store, "cancelAndRequeue")
+			.mockResolvedValue(undefined);
 		const composition = createSandboxComposition({
 			env: {
 				HOBO_CI_SANDBOX_ENABLED: "1",
@@ -169,6 +140,7 @@ describe("Sandbox billing team binding", () => {
 		await composition.host.launch(lease.id);
 		expect(transition).toHaveBeenCalledTimes(accepted ? 1 : 0);
 		expect(cancelAndRequeue).toHaveBeenCalledTimes(accepted ? 0 : 1);
+		await pool.end();
 	});
 	it.each([
 		{ domains: ["https://secret.example/token"] },
@@ -176,6 +148,7 @@ describe("Sandbox billing team binding", () => {
 		{ domains: ["github.com", "github.com"] },
 		{ domains: Array.from({ length: 101 }, (_, i) => `host${i}.example.com`) },
 	])("never reports invalid Sandbox domains %#", async ({ domains }) => {
+		const pool = new pg.Pool();
 		const sandbox = createSandboxComposition({
 			env: {
 				HOBO_CI_SANDBOX_ENABLED: "1",
@@ -185,7 +158,7 @@ describe("Sandbox billing team binding", () => {
 				HOBO_CI_SANDBOX_DOMAINS_JSON: JSON.stringify(domains),
 			},
 			publicOrigin: "https://ci.example.com",
-			store: stubStore(),
+			store: new PostgresCiStore(pool),
 			github: {
 				request: async () => {
 					throw new Error("unexpected call");
@@ -193,84 +166,6 @@ describe("Sandbox billing team binding", () => {
 			},
 		});
 		expect(() => sandbox?.allowedDomains()).toThrow();
-	});
-});
-
-describe("Agent37 sandbox composition", () => {
-	const github = {
-		request: async () => {
-			throw new Error("unexpected GitHub call");
-		},
-	};
-
-	it("defaults an unset provider to Vercel and accepts exact provider names", () => {
-		expect(parseSandboxProvider({})).toBe("vercel");
-		expect(parseSandboxProvider({ HOBO_CI_SANDBOX_PROVIDER: "" })).toBe(
-			"vercel",
-		);
-		expect(parseSandboxProvider({ HOBO_CI_SANDBOX_PROVIDER: "vercel" })).toBe(
-			"vercel",
-		);
-		expect(parseSandboxProvider({ HOBO_CI_SANDBOX_PROVIDER: "agent37" })).toBe(
-			"agent37",
-		);
-	});
-
-	it("returns before parsing provider, domains, or Agent37 options when disabled", () => {
-		expect(
-			createSandboxComposition({
-				env: {
-					HOBO_CI_SANDBOX_PROVIDER: "agent37-invalid",
-					HOBO_CI_SANDBOX_DOMAINS_JSON: "not-json",
-				},
-				publicOrigin: "https://ci.example.com",
-				store: stubStore(),
-				github,
-			}),
-		).toBeUndefined();
-	});
-
-	it("checks enablement before provider parsing", () => {
-		expect(() =>
-			createSandboxComposition({
-				env: {
-					HOBO_CI_SANDBOX_ENABLED: "yes",
-					HOBO_CI_SANDBOX_PROVIDER: "agent37-invalid",
-				},
-				publicOrigin: "https://ci.example.com",
-				store: stubStore(),
-				github,
-			}),
-		).toThrow(/invalid sandbox enablement/);
-	});
-
-	it("rejects an unknown provider only after sandbox enablement", () => {
-		expect(() =>
-			createSandboxComposition({
-				env: {
-					HOBO_CI_SANDBOX_ENABLED: "1",
-					HOBO_CI_SANDBOX_PROVIDER: "Agent37",
-					HOBO_CI_SANDBOX_DOMAINS_JSON: '["github.com"]',
-				},
-				publicOrigin: "https://ci.example.com",
-				store: stubStore(),
-				github,
-			}),
-		).toThrow(/invalid sandbox provider/);
-	});
-
-	it("fails closed when the enabled Agent37 driver has no client options", () => {
-		expect(() =>
-			createSandboxComposition({
-				env: {
-					HOBO_CI_SANDBOX_ENABLED: "1",
-					HOBO_CI_SANDBOX_PROVIDER: "agent37",
-					HOBO_CI_SANDBOX_DOMAINS_JSON: '["github.com"]',
-				},
-				publicOrigin: "https://ci.example.com",
-				store: stubStore(),
-				github,
-			}),
-		).toThrow(/driver unavailable/);
+		await pool.end();
 	});
 });

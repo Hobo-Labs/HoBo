@@ -7,7 +7,6 @@ import {
 	readdirSync,
 	readFileSync,
 	rmSync,
-	statSync,
 	writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -19,21 +18,14 @@ import { CREDENTIAL_BINDINGS_FILE } from "../src/credentials-opensesame.js";
 import { isJsonObject, isJsonString, parseJsonValue } from "../src/json.js";
 
 // The composed `hobo` binary itself under HOBO_CREDENTIALS=opensesame (ADR-0170),
+// started as a person starts it from source (`node --import tsx src/bin/hobo.ts`),
 // with @hobo/adapter-opensesame's stand-in found on PATH as `opensesame`. The
 // stand-in's knobs reach it from its wrapper, because the adapter passes
 // OpenSesame only its allowlist and the bin's fixed passEnv.
-//
-// The cases run the built bins (`dist`, which turbo builds before `test`), as
-// an installed `hobo` runs. Only the case about relaunching with a TypeScript
-// loader starts it from source (`node --import tsx src/bin/hobo.ts`): from
-// source every child compiles the whole CLI again.
 
-const HOBO_SOURCE_BIN = fileURLToPath(
-	new URL("../src/bin/hobo.ts", import.meta.url),
-);
-const HOBO_BIN = fileURLToPath(new URL("../dist/bin/hobo.js", import.meta.url));
+const HOBO_BIN = fileURLToPath(new URL("../src/bin/hobo.ts", import.meta.url));
 const HOBO_MCP_BIN = fileURLToPath(
-	new URL("../dist/bin/hobo-mcp.js", import.meta.url),
+	new URL("../src/bin/hobo-mcp.ts", import.meta.url),
 );
 const FAKE_OPENSESAME = fileURLToPath(
 	new URL(
@@ -42,25 +34,9 @@ const FAKE_OPENSESAME = fileURLToPath(
 	),
 );
 const TSX_LOADER = createRequire(import.meta.url).resolve("tsx");
-// Each relaunch composes the whole CLI twice (the parent, then the command):
-// tens of seconds on a loaded machine.
+// Each relaunch composes the whole CLI twice (the parent, then the command)
+// from source: tens of seconds on a loaded machine.
 const RUN_TIMEOUT_MS = 180_000;
-const CAN_TRUST_PATH =
-	process.platform === "win32" ||
-	[0, process.geteuid?.()].includes(statSync("/").uid);
-const describeTrustedPath = CAN_TRUST_PATH
-	? describe.concurrent
-	: describe.skip;
-it.runIf(process.env.GITHUB_ACTIONS === "true" && !CAN_TRUST_PATH)(
-	"OpenSesame credential boundary suites have a trusted PATH in GitHub Actions",
-	({ expect }) => {
-		expect.fail(
-			"OpenSesame credential boundary tests require a trusted system PATH in GitHub Actions; refusing to skip them.",
-		);
-	},
-);
-const COMPOSED_HOBO_OPENSESAME =
-	"the composed hobo binary under HOBO_CREDENTIALS=opensesame";
 
 const BINDINGS = {
 	bindings: [
@@ -88,7 +64,7 @@ interface Dirs {
 
 /**
  * Directories of the test's own, so the cases (each a process composing the
- * whole CLI, mostly waiting on it) run concurrently.
+ * whole CLI from source, mostly waiting on it) run concurrently.
  */
 function dirsFor({ onTestFinished }: TestContext): Dirs {
 	const root = mkdtempSync(join(tmpdir(), "hobo-bin-opensesame-"));
@@ -114,11 +90,6 @@ function dirsFor({ onTestFinished }: TestContext): Dirs {
 
 function standIn({ root, binDir }: Dirs, scenario: string): string {
 	const record = join(root, "opensesame-record.json");
-	writeFileSync(
-		join(binDir, "node"),
-		`#!/bin/sh\nexec '${process.execPath}' "$@"\n`,
-	);
-	chmodSync(join(binDir, "node"), 0o755);
 	writeFileSync(
 		join(binDir, "opensesame"),
 		`#!/bin/sh\nFAKE_OPENSESAME_SCENARIO='${scenario}' FAKE_OPENSESAME_RECORD='${record}' exec '${process.execPath}' --no-warnings '${FAKE_OPENSESAME}' "$@"\n`,
@@ -173,11 +144,6 @@ function leftYards({ scratch }: Dirs): string[] {
 	return readdirSync(scratch).filter((name) => name.startsWith("hobo-yard-"));
 }
 
-/** The TypeScript loader a source bin needs; a built bin needs none. */
-function loaderFor(bin: string): string[] {
-	return bin.endsWith(".ts") ? ["--import", TSX_LOADER] : [];
-}
-
 function runBin(
 	{ root, work, binDir, scratch }: Dirs,
 	input: BinInput,
@@ -188,7 +154,8 @@ function runBin(
 			process.execPath,
 			[
 				...(input.nodeArgs ?? []),
-				...loaderFor(bin),
+				"--import",
+				TSX_LOADER,
 				bin,
 				...(input.args ?? []),
 			],
@@ -226,7 +193,7 @@ function runBin(
 	});
 }
 
-describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
+describe.concurrent("the composed hobo binary under HOBO_CREDENTIALS=opensesame", () => {
 	it(
 		"relaunches itself under OpenSesame with its TypeScript loader and not its --env-file, reads the bindings from --cwd, and exits as the command did",
 		async (context) => {
@@ -242,7 +209,6 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 			);
 			// Started where there are no bindings: they are read from --cwd (C-7).
 			const run = await runBin(dirs, {
-				bin: HOBO_SOURCE_BIN,
 				nodeArgs: [`--env-file=${envFile}`],
 				args: ["--cwd", dirs.work, "recipes"],
 				env: { HOBO_CREDENTIALS: "opensesame" },
@@ -261,7 +227,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 				process.execPath,
 				"--import",
 				TSX_LOADER,
-				HOBO_SOURCE_BIN,
+				HOBO_BIN,
 				"--cwd",
 				dirs.work,
 				"recipes",
@@ -296,32 +262,7 @@ describeTrustedPath(COMPOSED_HOBO_OPENSESAME, () => {
 	);
 });
 
-describe("the composed hobo binary's owner keys", () => {
-	it(
-		"renders help without opening the owner store for a retained Pulumi workspace",
-		async (context) => {
-			const { expect } = context;
-			const dirs = dirsFor(context);
-			const run = await runBin(dirs, {
-				bin: HOBO_SOURCE_BIN,
-				args: ["ci", "--help"],
-				env: {
-					HOBO_PULUMI_LIVE: "1",
-					HOBO_PULUMI_WORKDIR: join(dirs.root, "retained"),
-					HOBO_SECRET_STORE: "unavailable-fixture",
-				},
-				record: join(dirs.root, "unused-record.json"),
-				cwd: dirs.elsewhere,
-			});
-			expect(run.status).toBe(0);
-			expect(run.stderr).not.toContain("HOBO_OWNER_STORE_UNAVAILABLE");
-			expect(run.stdout).toMatch(/ci/iu);
-		},
-		RUN_TIMEOUT_MS,
-	);
-});
-
-describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
+describe.concurrent("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 	it(
 		"relaunches under OpenSesame, given the store passphrase, and serves MCP through it",
 		async (context) => {
@@ -339,8 +280,12 @@ describeTrustedPath("hobo-mcp under HOBO_CREDENTIALS=opensesame", () => {
 			});
 			expect(run.stderr).not.toMatch(/^hobo: /mu);
 			expect(run.status).toBe(0);
-			// The same invocation: the built bin, with no loader to carry over.
-			expect(run.command).toEqual([process.execPath, HOBO_MCP_BIN]);
+			expect(run.command).toEqual([
+				process.execPath,
+				"--import",
+				TSX_LOADER,
+				HOBO_MCP_BIN,
+			]);
 			expect(run.childMarker).toBe("1");
 			// The composed process removed its event store on the way out.
 			expect(leftYards(dirs)).toEqual([]);
@@ -417,18 +362,22 @@ function signalBin(
 	signal: NodeJS.Signals,
 ): Promise<{ code: number | null; signal: NodeJS.Signals | null }> {
 	return new Promise((resolve, reject) => {
-		const child = spawn(process.execPath, [...loaderFor(bin), bin, ...args], {
-			cwd: elsewhere,
-			env: {
-				PATH: process.env.PATH ?? "",
-				HOME: root,
-				HOBO_HOME: join(root, ".hobo"),
-				TMPDIR: scratch,
-				NODE_NO_WARNINGS: "1",
+		const child = spawn(
+			process.execPath,
+			["--import", TSX_LOADER, bin, ...args],
+			{
+				cwd: elsewhere,
+				env: {
+					PATH: process.env.PATH ?? "",
+					HOME: root,
+					HOBO_HOME: join(root, ".hobo"),
+					TMPDIR: scratch,
+					NODE_NO_WARNINGS: "1",
+				},
+				// stdin stays open: hobo-mcp serves it until it ends.
+				stdio: ["pipe", "ignore", "pipe"],
 			},
-			// stdin stays open: hobo-mcp serves it until it ends.
-			stdio: ["pipe", "ignore", "pipe"],
-		});
+		);
 		const err: string[] = [];
 		let sent = false;
 		const poll = setInterval(() => {

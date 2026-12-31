@@ -1,18 +1,15 @@
 #!/usr/bin/env node
-import { spawnSync } from "node:child_process";
 /**
  * Resolve a digest-pinned hobo-ci-worker image for release OCI builds.
- * Prefers ghcr.io/hobo-ci-worker:${ciRunnerImageVersion}; avoids build.sh on release.
+ * Prefers ghcr.io/hobo-ci-worker:${ciRunnerImageVersion}; falls back to build.sh.
  */
-import { appendFileSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { ciRunnerImageVersion } from "../lib/ci-runner-contract.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
-export type RunResult = Readonly<{ status: number | null }>;
-
-export function run(cmd: string, args: string[], allowFail = false): number {
+function run(cmd: string, args: string[], allowFail = false): number {
 	const result = spawnSync(cmd, args, {
 		cwd: root,
 		env: process.env,
@@ -24,7 +21,7 @@ export function run(cmd: string, args: string[], allowFail = false): number {
 	return result.status ?? 1;
 }
 
-export function dockerImagePresent(ref: string): boolean {
+function dockerInspect(ref: string): boolean {
 	return (
 		spawnSync("docker", ["image", "inspect", ref], {
 			cwd: root,
@@ -33,509 +30,44 @@ export function dockerImagePresent(ref: string): boolean {
 	);
 }
 
-type PullRequestEvent = Readonly<{
-	pull_request?: Readonly<{
-		number?: number;
-		head?: Readonly<{ repo?: Readonly<{ full_name?: string }> }>;
-		base?: Readonly<{ repo?: Readonly<{ full_name?: string }> }>;
-	}>;
-}>;
-
-function pullRequestEvent(): PullRequestEvent | null {
-	if (process.env.GITHUB_EVENT_NAME !== "pull_request") return null;
-	const path = process.env.GITHUB_EVENT_PATH;
-	if (!path) return null;
-	try {
-		const payload: PullRequestEvent | null = JSON.parse(
-			readFileSync(path, "utf8"),
-		);
-		return payload;
-	} catch {
-		return null;
-	}
-}
-
-export function sameRepositoryPullRequest(): boolean {
-	const pullRequest = pullRequestEvent()?.pull_request;
-	const head = pullRequest?.head?.repo?.full_name;
-	const base = pullRequest?.base?.repo?.full_name;
-	return Boolean(head && base && head === base);
-}
-
-export function sameRepositoryPullRequestNumber(): number | null {
-	if (!sameRepositoryPullRequest()) return null;
-	const number = pullRequestEvent()?.pull_request?.number;
-	return number !== undefined && Number.isSafeInteger(number) && number > 0
-		? number
-		: null;
-}
-
-export function pullRequestWorkerTag(
-	repo: string,
-	pullRequest: number,
-	version: string,
-): string {
-	return `ghcr.io/${repo.toLowerCase()}/hobo-ci-worker:pr-${pullRequest}-${version}`;
-}
-
-export function releaseWorkerEnsurePath(): boolean {
-	if (process.env.HOBO_RELEASE_VERSION?.trim()) return true;
-	const ref = process.env.GITHUB_REF ?? "";
-	return ref.startsWith("refs/tags/");
-}
-
-function ghcrAuthToken(): string {
-	return (
-		process.env.GITHUB_TOKEN?.trim() || process.env.GHCR_TOKEN?.trim() || ""
-	);
-}
-
-export function dockerLoginGhcr(actor: string, token: string): boolean {
-	if (!token) return false;
-	const login = spawnSync(
-		"docker",
-		["login", "ghcr.io", "-u", actor, "--password-stdin"],
-		{ input: token, stdio: ["pipe", "inherit", "inherit"] },
-	);
-	return login.status === 0;
-}
-
-export function remoteWorkerTag(repo: string, version: string): string {
-	return `ghcr.io/${repo.toLowerCase()}/hobo-ci-worker:${version}`;
-}
-
-export const DEFAULT_WORKER_PULL_BUDGET_SEC = 540;
-
-export function workerPullBudgetSec(
-	raw: string | undefined = process.env.HOBO_CI_WORKER_PULL_BUDGET_SEC,
-): number {
-	if (!raw || !/^\d+$/u.test(raw.trim())) {
-		return DEFAULT_WORKER_PULL_BUDGET_SEC;
-	}
-	const parsed = Number(raw.trim());
-	return Number.isSafeInteger(parsed) && parsed > 0
-		? parsed
-		: DEFAULT_WORKER_PULL_BUDGET_SEC;
-}
-
-export function validatedWorkerDigestRef(
-	repo: string,
-	ref: string | undefined,
-): string | null {
-	if (!ref) return null;
-	const prefix = `ghcr.io/${repo.toLowerCase()}/hobo-ci-worker@`;
-	if (!ref.startsWith(prefix)) return null;
-	return /^sha256:[a-f0-9]{64}$/u.test(ref.slice(prefix.length)) ? ref : null;
-}
-
-export function selectWorkerRepoDigest(
-	repo: string,
-	repoDigests: readonly string[],
-): string {
-	const matches = repoDigests
-		.map((entry) => validatedWorkerDigestRef(repo, entry.trim()))
-		.filter((ref): ref is string => ref !== null);
-	const image = `ghcr.io/${repo.toLowerCase()}/hobo-ci-worker`;
-	const [match] = matches;
-	if (matches.length === 1 && match !== undefined) return match;
-	if (matches.length === 0) {
-		throw new Error(
-			`local worker digest unavailable for ${image}; no matching RepoDigests entry`,
-		);
-	}
-	throw new Error(
-		`local worker digest ambiguous for ${image}; found ${matches.length} matching RepoDigests entries`,
-	);
-}
-
-export function resolveWorkerRemoteRef(
-	repo: string,
-	version: string,
-	env: NodeJS.ProcessEnv = process.env,
-): string {
-	const suppliedImageRef = env.HOBO_CI_WORKER_IMAGE_REF;
-	if (suppliedImageRef === undefined) return remoteWorkerTag(repo, version);
-	const validatedDigestRef = validatedWorkerDigestRef(repo, suppliedImageRef);
-	if (!validatedDigestRef) {
-		throw new Error(
-			`HOBO_CI_WORKER_IMAGE_REF must be ghcr.io/${repo.toLowerCase()}/hobo-ci-worker@sha256:<64 lowercase hex>; refusing to fall back to the mutable version tag`,
-		);
-	}
-	return validatedDigestRef;
-}
-
-export function pullWorkerFromGhcr(
-	remote: string,
-	options?: Readonly<{
-		attempts?: number;
-		budgetSec?: number;
-		now?: () => number;
-		random?: () => number;
-	}>,
-): boolean {
-	const attempts = Math.max(1, Math.floor(options?.attempts ?? 4));
-	const budgetSec = options?.budgetSec ?? workerPullBudgetSec();
-	const now = options?.now ?? Date.now;
-	const random = options?.random ?? Math.random;
-	const deadline = now() + budgetSec * 1000;
-	for (let i = 1; i <= attempts; i++) {
-		const remainingMs = deadline - now();
-		if (remainingMs <= 0) break;
-		const result = spawnSync(
-			"timeout",
-			[String(Math.ceil(remainingMs / 1000)), "docker", "pull", remote],
-			{
-				cwd: root,
-				stdio: "inherit",
-			},
-		);
-		if (result.status === 0) return true;
-		if (i < attempts) {
-			const backoffCap = Math.min(30, 5 * 2 ** (i - 1));
-			const backoff = Math.floor(random() * (backoffCap + 1));
-			const remainingBeforeSleep = deadline - now();
-			const sleepSec = Math.min(
-				backoff,
-				Math.floor(remainingBeforeSleep / 1000),
-			);
-			if (sleepSec > 0) {
-				console.log(
-					`GHCR pull attempt ${i}/${attempts} failed; retrying in ${sleepSec}s`,
-				);
-				spawnSync("sleep", [String(sleepSec)], { stdio: "ignore" });
-			}
-		}
-	}
-	return false;
-}
-
-function workerManifestReachable(remote: string, token: string): boolean {
-	if (!token) return false;
-	// GHCR's registry API refuses the raw GITHUB_TOKEN as a bearer, so a curl probe
-	// read "absent" for a tag `docker pull` fetched two seconds later (run
-	// 43043419831). Ask the Docker CLI, which holds the login made just before.
-	const result = spawnSync(
-		"timeout",
-		["45", "docker", "manifest", "inspect", remote],
-		{ stdio: "ignore" },
-	);
-	return result.status === 0;
-}
-
-export function ghcrWorkerManifestReachable(
-	repo: string,
-	version: string,
-	token: string,
-): boolean {
-	return workerManifestReachable(remoteWorkerTag(repo, version), token);
-}
-
-const WORKER_PUBLISH_PROBE_BUDGET_SEC = 120;
-
-export function ghcrWorkerPullable(
-	repo: string,
-	version: string,
-	token: string,
-): boolean {
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
-	if (!dockerLoginGhcr(actor, token)) return false;
-	const remote = remoteWorkerTag(repo, version);
-	if (!workerManifestReachable(remote, token)) return false;
-	return pullWorkerFromGhcr(remote, {
-		attempts: 1,
-		budgetSec: WORKER_PUBLISH_PROBE_BUDGET_SEC,
-	});
-}
-
-export function digestFromVerboseManifest(stdout: string): string | null {
-	const digests = new Set<string>();
-	for (const match of stdout.matchAll(
-		/"Descriptor"\s*:\s*\{[^}]*"digest"\s*:\s*"(sha256:[a-f0-9]{64})"/gu,
-	)) {
-		if (match[1]) digests.add(match[1]);
-	}
-	const [digest] = digests.size === 1 ? [...digests] : [];
-	return digest ?? null;
-}
-
-export function resolveWorkerDigestRef(repo: string, version: string): string {
-	const token = ghcrAuthToken();
-	if (!repo || !token) {
-		throw new Error(
-			"resolving the GHCR worker digest requires repository and token",
-		);
-	}
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
-	if (!dockerLoginGhcr(actor, token)) {
-		throw new Error("GHCR login failed while resolving the worker digest");
-	}
-	const remote = remoteWorkerTag(repo, version);
-	const inspected = spawnSync(
-		"timeout",
-		["60", "docker", "manifest", "inspect", "-v", remote],
-		{ cwd: root, encoding: "utf8", stdio: ["inherit", "pipe", "inherit"] },
-	);
-	if (inspected.status !== 0) {
-		throw new Error(
-			`GHCR manifest absent or unreadable for ${remote} (inspect status ${inspected.status ?? "unknown"})`,
-		);
-	}
-	const digest = digestFromVerboseManifest(inspected.stdout);
-	if (!digest) {
-		throw new Error(
-			`GHCR manifest digest unavailable for ${remote}; expected one verbose Descriptor digest`,
-		);
-	}
-	return `${remote.slice(0, remote.lastIndexOf(":"))}@${digest}`;
-}
-
-export function resolveWorkerDigestRefFromPulledImage(
-	repo: string,
-	version: string,
-): string {
-	const remote = remoteWorkerTag(repo, version);
-	const inspected = spawnSync(
-		"docker",
-		["image", "inspect", remote, "--format", "{{json .RepoDigests}}"],
-		{ cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] },
-	);
-	if (inspected.status !== 0) {
-		throw new Error(
-			`local worker inspect failed for ${remote} (status ${inspected.status ?? "unknown"})`,
-		);
-	}
-	let repoDigests: unknown;
-	try {
-		repoDigests = JSON.parse(inspected.stdout.trim() || "[]");
-	} catch {
-		throw new Error(
-			`local worker inspect returned invalid RepoDigests JSON for ${remote}`,
-		);
-	}
-	if (!Array.isArray(repoDigests)) {
-		throw new Error(
-			`local worker inspect returned non-array RepoDigests for ${remote}`,
-		);
-	}
-	return selectWorkerRepoDigest(repo, repoDigests);
-}
-
-function workerDigestWaitSleepSec(
-	attempt: number,
-	remainingSec: number,
-	random: () => number,
-): number {
-	if (remainingSec <= 0) return 0;
-	const backoffCap = Math.min(60, 5 * 2 ** Math.min(attempt - 1, 4));
-	return Math.min(Math.floor(random() * (backoffCap + 1)) + 5, remainingSec);
-}
-
-export function resolveWorkerDigestRefWhenPullable(
-	repo: string,
-	version: string,
-	options?: Readonly<{
-		budgetSec?: number;
-		now?: () => number;
-		random?: () => number;
-	}>,
-): string {
-	const token = ghcrAuthToken();
-	if (!repo || !token) {
-		throw new Error(
-			"resolving the GHCR worker digest requires repository and token",
-		);
-	}
-	const budgetSec = options?.budgetSec ?? workerPullBudgetSec();
-	const now = options?.now ?? Date.now;
-	const random = options?.random ?? Math.random;
-	const deadline = now() + budgetSec * 1000;
-	let lastError = "worker image not yet pullable";
-	let attempt = 0;
-	while (now() < deadline) {
-		attempt += 1;
-		if (ghcrWorkerPullable(repo, version, token)) {
-			try {
-				const imageRef = resolveWorkerDigestRefFromPulledImage(repo, version);
-				if (
-					pullWorkerFromGhcr(imageRef, {
-						attempts: 1,
-						budgetSec: WORKER_PUBLISH_PROBE_BUDGET_SEC,
-						now,
-						random,
-					})
-				) {
-					return imageRef;
-				}
-				lastError = `GHCR pull failed for digest-pinned ref ${imageRef}`;
-			} catch (error) {
-				lastError = error instanceof Error ? error.message : String(error);
-			}
-		} else {
-			lastError = `${remoteWorkerTag(repo, version)} not pullable yet`;
-		}
-		const remainingSec = Math.floor((deadline - now()) / 1000);
-		if (remainingSec <= 0) break;
-		const sleepFor = workerDigestWaitSleepSec(attempt, remainingSec, random);
-		console.log(
-			`worker image wait attempt ${attempt}: ${lastError}; retrying in ${sleepFor}s`,
-		);
-		spawnSync("sleep", [String(sleepFor)], { stdio: "ignore" });
-	}
-	throw new Error(
-		`timed out after ${budgetSec}s waiting for pullable worker image ${version}: ${lastError}`,
-	);
-}
-
-export function materializeCiWorkerImageOnly(): string | null {
+export function ensureCiWorkerImage(): string {
 	const version = ciRunnerImageVersion(root);
 	const candidate = `hobo-ci-worker:${version}`;
-	if (dockerImagePresent(candidate)) {
+	if (dockerInspect(candidate)) {
 		run("docker", ["tag", candidate, "hobo-ci-worker:local"]);
 		console.log(`using pinned worker ${candidate}`);
 		return candidate;
 	}
 
-	const repo = process.env.GITHUB_REPOSITORY?.trim();
+	const repo = process.env.GITHUB_REPOSITORY?.toLowerCase();
 	const event = process.env.GITHUB_EVENT_NAME ?? "";
-	const token = ghcrAuthToken();
-	const actor = process.env.GITHUB_ACTOR?.trim() || "github-actions";
+	const token = process.env.GITHUB_TOKEN?.trim() ?? "";
 	const mayPullFromGhcr =
 		Boolean(repo) &&
 		Boolean(token) &&
-		(event !== "pull_request" || sameRepositoryPullRequest()) &&
+		event !== "pull_request" &&
 		process.env.HOBO_CI_SKIP_GHCR_PULL !== "1";
-
-	if (mayPullFromGhcr && repo) {
-		const sources = [resolveWorkerRemoteRef(repo, version)];
-		const pullRequest = sameRepositoryPullRequestNumber();
-		if (
-			pullRequest !== null &&
-			process.env.HOBO_CI_WORKER_IMAGE_REF === undefined
-		)
-			sources.push(pullRequestWorkerTag(repo, pullRequest, version));
-		dockerLoginGhcr(actor, token);
-		for (const remote of sources) {
-			if (!workerManifestReachable(remote, token)) {
-				console.log(`GHCR manifest absent for ${remote}`);
-				continue;
-			}
-			console.log(`GHCR manifest present for ${remote}`);
-			if (pullWorkerFromGhcr(remote)) {
-				run("docker", ["tag", remote, candidate]);
-				run("docker", ["tag", remote, "hobo-ci-worker:local"]);
-				console.log(`pulled worker ${remote}`);
-				return candidate;
-			}
-			console.error(`GHCR pull failed for ${remote}`);
+	if (mayPullFromGhcr) {
+		const remote = `ghcr.io/${repo}/hobo-ci-worker:${version}`;
+		if (run("docker", ["pull", remote], true) === 0) {
+			run("docker", ["tag", remote, candidate]);
+			run("docker", ["tag", remote, "hobo-ci-worker:local"]);
+			console.log(`pulled worker ${remote}`);
+			return candidate;
 		}
 	}
-	return null;
-}
 
-export function ensureCiWorkerImage(): string {
-	const materialized = materializeCiWorkerImageOnly();
-	if (materialized) {
-		return materialized;
-	}
-
-	const version = ciRunnerImageVersion(root);
-	const candidate = `hobo-ci-worker:${version}`;
-
-	if (releaseWorkerEnsurePath()) {
-		throw new Error(
-			`release path requires published ghcr.io worker ${version}; refusing build.sh (avoids playwright CDN rebuild)`,
-		);
-	}
-
-	const buildBudgetSec = Number(
-		process.env.HOBO_CI_WORKER_BUILD_BUDGET_SEC ?? "600",
-	);
-	const build = spawnSync(
-		"timeout",
-		[
-			String(buildBudgetSec),
-			"bash",
-			"packages/ci-gh-actions/deploy/ci-runner/build.sh",
-		],
-		{ cwd: root, env: process.env, stdio: "inherit" },
-	);
-	if (build.status !== 0) {
-		throw new Error(
-			`packages/ci-gh-actions/deploy/ci-runner/build.sh failed or timed out (${build.status})`,
-		);
-	}
-	if (
-		!dockerImagePresent(candidate) &&
-		!dockerImagePresent("hobo-ci-worker:local")
-	) {
+	run("bash", ["packages/ci-gh-actions/deploy/ci-runner/build.sh"]);
+	if (!dockerInspect(candidate) && !dockerInspect("hobo-ci-worker:local")) {
 		throw new Error("worker image build did not produce hobo-ci-worker:local");
 	}
-	if (dockerImagePresent(candidate)) {
+	if (dockerInspect(candidate)) {
 		run("docker", ["tag", candidate, "hobo-ci-worker:local"]);
 	}
 	return candidate;
 }
 
-/** Where this tree's worker image is present. */
-export interface CiWorkerImagePresence {
-	readonly version: string;
-	readonly host: boolean;
-	/** False when GHCR said no, and also when the check could not run (no token, login failed). */
-	readonly ghcr: boolean;
-}
-
-/**
- * Whether this tree's worker image (by content key) is on this host and in GHCR.
- * The publisher in ci-deps-publish.yml asks this after every green main run,
- * because a main push whose CI run was dropped never built or published the
- * image its commits needed (finding 113).
- */
-export function ciWorkerImagePublished(): CiWorkerImagePresence {
-	const version = ciRunnerImageVersion(root);
-	const host = dockerImagePresent(`hobo-ci-worker:${version}`);
-	const repo = process.env.GITHUB_REPOSITORY?.trim() ?? "";
-	const token = ghcrAuthToken();
-	let ghcr = false;
-	if (repo && token) {
-		ghcr = ghcrWorkerPullable(repo, version, token);
-	}
-	return { version, host, ghcr };
-}
-
 function main(): void {
-	if (process.argv.includes("--resolve-digest")) {
-		const repo = process.env.GITHUB_REPOSITORY?.trim() ?? "";
-		const version = ciRunnerImageVersion(root);
-		const imageRef = resolveWorkerDigestRefWhenPullable(repo, version);
-		console.log(imageRef);
-		const out = process.env.GITHUB_OUTPUT;
-		if (out) {
-			appendFileSync(out, `image_ref=${imageRef}\nversion=${version}\n`);
-		}
-		return;
-	}
-	if (process.argv.includes("--published-status")) {
-		const status = ciWorkerImagePublished();
-		console.log(
-			`worker ${status.version}: host=${status.host} ghcr=${status.ghcr}`,
-		);
-		const out = process.env.GITHUB_OUTPUT;
-		if (out) {
-			appendFileSync(
-				out,
-				`version=${status.version}\nneeded=${status.host && status.ghcr ? "false" : "true"}\nghcr=${status.ghcr}\n`,
-			);
-		}
-		return;
-	}
-	if (process.argv.includes("--materialize-only")) {
-		const image = materializeCiWorkerImageOnly();
-		if (!image) {
-			process.exit(2);
-		}
-		console.log(image);
-		return;
-	}
 	const image = ensureCiWorkerImage();
 	console.log(image);
 }

@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
-import { readFile, stat } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import {
 	basename,
 	dirname,
@@ -45,6 +45,7 @@ interface RunPort {
 	): AppHttpResponse | Response | Promise<AppHttpResponse | Response>;
 }
 
+/** Runtime import boundary; each callable is checked before it is invoked. */
 export interface AppHttpModule {
 	readonly api?: RunPort;
 	readonly fetch?: AppFetchHandler;
@@ -112,6 +113,7 @@ function runHandler(port: RunPort): AppFetchHandler {
 	};
 }
 
+/** Reuse the Bindle DSL and its real entrypoint factories for application HTTP surfaces. */
 export function httpDefinitionFromModule(
 	name: string,
 	module: AppHttpModule,
@@ -141,6 +143,7 @@ async function importApp(file: string): Promise<AppHttpModule> {
 	return (await import(pathToFileURL(file).href)) as AppHttpModule;
 }
 
+/** Authored workspace metadata, rather than generated input paths, grants external read authority. */
 async function workspaceRoot(project: string): Promise<string> {
 	for (
 		let directory = realpathSync(project);
@@ -208,38 +211,13 @@ async function sourceSnapshot(project: string): Promise<{
 				);
 			files.push({
 				path,
+				// External compiler inputs are read only for digest verification, never executed from this path.
 				file: externalFile ?? projectFile(project, path),
 				expected,
 			});
 		}
 	}
 	return { files, rawBytes: manifest.sourceDigestEncoding === "raw" };
-}
-
-export async function recordedAppInputsMatch(
-	project: string,
-): Promise<boolean> {
-	let snapshot: Awaited<ReturnType<typeof sourceSnapshot>>;
-	try {
-		snapshot = await sourceSnapshot(project);
-	} catch {
-		return false;
-	}
-	if (snapshot.files.length === 0) return false;
-	for (const { file, expected } of snapshot.files) {
-		let bytes: Buffer;
-		try {
-			if (!(await stat(file)).isFile()) return false;
-			bytes = await readFile(file);
-		} catch {
-			return false;
-		}
-		const actual = snapshot.rawBytes
-			? sha256Bytes(bytes)
-			: digest(bytes.toString("utf8"));
-		if (actual !== expected) return false;
-	}
-	return true;
 }
 
 async function packagedModule(
@@ -291,6 +269,7 @@ async function packagedModule(
 	return selected;
 }
 
+/** Load the declared executable application source, or its verified build when source is unavailable. */
 export async function loadTypeScriptHttpDefinition(
 	project: string,
 ): Promise<BindleDefinition | null> {

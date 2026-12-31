@@ -31,11 +31,7 @@ export type UsageEventType =
 	| "messaging.publish"
 	| "messaging.consume"
 	| "messaging.actor.activate"
-	| "messaging.dapr.sidecar_lifetime"
-	| "fleet.member.active"
-	| "fleet.work.sandbox"
-	| "fleet.transport.relay"
-	| "fleet.transport.direct";
+	| "messaging.dapr.sidecar_lifetime";
 
 export interface UsageEvent {
 	readonly tenantId: TenantId;

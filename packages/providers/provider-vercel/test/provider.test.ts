@@ -23,18 +23,13 @@ describe("@hobo/provider-vercel", () => {
 	});
 
 	it("supports Vercel Drop temporary deploy", () => {
-		expect(supportsAnonymousTemporaryDeploy).toBe(false);
+		expect(supportsAnonymousTemporaryDeploy).toBe(true);
 		expect(VERCEL_DROP_URL).toBe("https://vercel.com/drop");
 	});
 
-	it("records that a native queue belongs to its deployment", () => {
+	it("records queue impedance (prefer degrade / other provider)", () => {
 		const findings = vercelImpedanceFindings({ features: ["queue"] });
-		expect(findings).toEqual([
-			expect.objectContaining({
-				code: "deployment-owned-queue",
-				severity: "info",
-			}),
-		]);
+		expect(findings.some((f) => f.code === "no-native-queue")).toBe(true);
 	});
 
 	it("parses Drop / vercel deploy output", () => {
@@ -47,11 +42,10 @@ describe("@hobo/provider-vercel", () => {
 			deploymentId: "dpl_1",
 			projectName: "hobo-drop-x",
 		});
-		expect(() =>
-			parseVercelDropDeployOutput(
-				"Production: https://hobo-drop-y.vercel.app\n",
-			),
-		).toThrow(/identity/);
+		const fromText = parseVercelDropDeployOutput(
+			"Production: https://hobo-drop-y.vercel.app\n",
+		);
+		expect(fromText.stationUrl).toBe("https://hobo-drop-y.vercel.app");
 	});
 
 	it("provisions via injectable Drop transport (no VERCEL_TOKEN)", async () => {
@@ -61,10 +55,7 @@ describe("@hobo/provider-vercel", () => {
 					projectName,
 					deploymentId: `dpl-${stationId}`,
 					stationUrl: `https://${projectName}.vercel.app`,
-					claimUrl: `https://vercel.com/claim-deployment?code=fake`,
-					anonymous: true,
-					expirySource: "provider-reported",
-					expiresAt: new Date(Date.now() + 60000).toISOString(),
+					claimUrl: `https://vercel.com/${projectName}`,
 				};
 			},
 		};

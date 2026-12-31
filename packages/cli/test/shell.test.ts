@@ -24,8 +24,6 @@ const canonicalVerbNames = [
 	"feature",
 	"deploy",
 	"ci",
-	"cd",
-	"fleet",
 	"incident",
 	"claim",
 	"recipes",
@@ -100,9 +98,7 @@ Canonical verbs:
   access      identity      Request elevated/cross-env access or break-glass (short-lived capability; audited)
   feature     delivery      OpenFeature flags / canary / experiment status (list|eval|set|kill)
   deploy      delivery      Attested continuous delivery status/logs/rollback (secret-free)
-  ci          delivery      Connect a repository and inspect CI runs (connect/list/inspect); up/down/plan/status converge the CI project
-  cd          delivery      Converge the CD project (up/down/plan/status) and its provider connections; other subcommands are hobo deploy
-  fleet       control plane Enroll devices and run fleet work (login/enroll/run/status/member/fleet/connect/submit/audit/ops)
+  ci          delivery      Connect a repository and inspect CI runs (connect/list/inspect)
   incident    delivery      CD failure disposition: A2H handoff or sandboxed self-heal
   claim       identity      Bind an anonymous deployment to an account
   recipes     read-only     List and inspect deployment recipes and their claim terms
@@ -195,6 +191,7 @@ describe("HoBo CLI shell", () => {
 			"forge",
 			"train",
 			"crew",
+			"fleet",
 		]) {
 			expect(result.stdout).not.toMatch(new RegExp(`^  ${retired}\\s`, "m"));
 		}

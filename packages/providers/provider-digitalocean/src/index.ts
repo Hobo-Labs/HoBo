@@ -12,7 +12,6 @@ export {
 	INITIAL_CAPABILITY_PORTS,
 	type InitialCapabilityPort,
 } from "./equivalence.js";
-export { DIGITALOCEAN_HOST_FORMS } from "./host-forms.js";
 export {
 	assertLocalIacProgram,
 	DIGITALOCEAN_IAC_PROVIDER,

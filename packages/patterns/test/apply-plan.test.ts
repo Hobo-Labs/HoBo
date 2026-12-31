@@ -52,9 +52,7 @@ function root(withFile = true) {
 	return dir;
 }
 
-const plan = (
-	overrides: Partial<Parameters<typeof planPatternApplication>[0]> = {},
-) =>
+const plan = (overrides: Record<string, unknown> = {}) =>
 	planPatternApplication({
 		catalog,
 		patternId: PATTERN_ID,
@@ -62,7 +60,7 @@ const plan = (
 		targetPath: "src/bindle.ts",
 		isolationRunId: "run-1",
 		...overrides,
-	});
+	} as never);
 
 describe("planPatternApplication", () => {
 	it("plans an application against an existing file", () => {
@@ -178,9 +176,7 @@ describe("the path guard", () => {
 });
 
 describe("applyPatternPlan receipts", () => {
-	function apply(
-		overrides: Partial<Parameters<typeof applyPatternPlan>[0]> = {},
-	) {
+	function apply(overrides: Record<string, unknown> = {}) {
 		return applyPatternPlan({
 			catalog,
 			patternId: PATTERN_ID,
@@ -189,7 +185,7 @@ describe("applyPatternPlan receipts", () => {
 			isolationRunId: "run-1",
 			params: { resourceName: "shop" },
 			...overrides,
-		});
+		} as never);
 	}
 
 	it("reports zero model calls", () => {
@@ -203,7 +199,7 @@ describe("applyPatternPlan receipts", () => {
 	it("always requires promotion and names the command", () => {
 		const receipt = apply();
 		expect(receipt.promotionRequired).toBe(true);
-		expect(receipt.promotionRef).toBe("caller-promotes");
+		expect(receipt.promotionRef).toBe("hobo-code promote");
 	});
 
 	it("reports the files it changed", () => {
@@ -229,7 +225,7 @@ describe("applyPatternPlan receipts", () => {
 			targetPath: "src/bindle.ts",
 			isolationRunId: "run-1",
 			params: { resourceName: "shop" },
-		});
+		} as never);
 		const second = applyPatternPlan({
 			catalog,
 			patternId: PATTERN_ID,
@@ -237,7 +233,7 @@ describe("applyPatternPlan receipts", () => {
 			targetPath: "src/bindle.ts",
 			isolationRunId: "run-2",
 			params: { resourceName: "shop" },
-		});
+		} as never);
 		expect(second.idempotent).toBe(true);
 		expect(second.reasonCode).toBe("idempotent");
 		expect(second.changedFiles).toEqual([]);

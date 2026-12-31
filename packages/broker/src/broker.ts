@@ -1,5 +1,4 @@
 import type { ConnectorRegistry } from "./connector-registry.js";
-import { deliverySubmittedBody } from "./delivery.js";
 import type { BrokerEnvironment } from "./environments.js";
 import { BROKER_EVENTS, type BrokerEvent, brokerEvent } from "./events.js";
 import {
@@ -313,8 +312,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 			const billing = billingPlane.authorize({
 				spendEstimateUsd: request.spendEstimateUsd,
 				billing: policies.billing,
-				requestId: request.requestId,
-				requestDigest: JSON.stringify(request),
 			});
 			if (!billing.ok) {
 				return reject(request, billing.reasons, events);
@@ -343,7 +340,6 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 				}
 			}
 			if (placementReasons.length > 0) {
-				billingPlane.release?.(request.requestId, true);
 				return reject(request, placementReasons, events);
 			}
 
@@ -395,14 +391,12 @@ export function createBroker(deps: HoboBrokerDeps): HoboBroker {
 			return {
 				ticket,
 				events: [
-					brokerEvent(
-						BROKER_EVENTS.DeliverySubmitted,
-						deliverySubmittedBody({
-							requestId: receipt.requestId,
-							brokerId: policies.brokerId,
-							ticket,
-						}),
-					),
+					brokerEvent(BROKER_EVENTS.DeliverySubmitted, {
+						requestId: receipt.requestId,
+						brokerId: policies.brokerId,
+						engine: ticket.engine,
+						target: ticket.target,
+					}),
 				],
 			};
 		},

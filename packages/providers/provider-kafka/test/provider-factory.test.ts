@@ -20,11 +20,11 @@
  * makes a terse topic list authorable without inviting a topic that belongs to
  * a different cluster than the one it was declared under.
  */
+import { MESSAGING_WIT_INTERFACE } from "@hobo/core";
 import { describe, expect, it } from "vitest";
 
 import { createKafkaProvider } from "../src/provider.js";
 import { localRedpandaCluster } from "../src/realize.js";
-import { createInMemoryKafkaTransport } from "../src/transport.js";
 
 const CLUSTER = {
 	name: "events",
@@ -45,9 +45,13 @@ describe("provider identity", () => {
 		expect(Object.isFrozen(provider)).toBe(true);
 	});
 
-	it("does not advertise component imports it does not implement", () => {
+	it("declares both WIT exports it implements", () => {
+		// The messaging interface *and* the queue interface. Matching binds on
+		// these strings, so an omitted one silently makes the provider
+		// unselectable for that port.
 		const provider = createKafkaProvider({ env: {} });
-		expect(provider.witExports).toEqual([]);
+		expect(provider.witExports).toContain(MESSAGING_WIT_INTERFACE);
+		expect(provider.witExports).toContain("hobo:queue/queue@0.1.0");
 	});
 
 	it("publishes a capability manifest naming itself", () => {
@@ -179,7 +183,7 @@ describe("realize", () => {
 		// have to infer it from the provider that produced the plan.
 		const result = provider.realize({});
 		expect(result.messagingBackend).toBe("native-kafka");
-		expect(result.witExports).toEqual([]);
+		expect(result.witExports).toContain(MESSAGING_WIT_INTERFACE);
 		expect(Object.isFrozen(result)).toBe(true);
 	});
 
@@ -219,7 +223,7 @@ describe("createMessaging", () => {
 	it("accepts a per-call transport override", () => {
 		// So a test or a conformance run can inject a transport without
 		// reconstructing the provider.
-		const transport = createInMemoryKafkaTransport();
+		const transport = { kind: "injected" } as never;
 		const messaging = createKafkaProvider({
 			cluster: CLUSTER,
 			env: {},
@@ -251,13 +255,13 @@ describe("createMessaging", () => {
 		expect(
 			provider.createMessaging({
 				live: true,
-				transport: createInMemoryKafkaTransport(),
+				transport: { kind: "injected" } as never,
 			}),
 		).toBeDefined();
 	});
 
 	it("uses the provider's transport when a call names none", () => {
-		const transport = createInMemoryKafkaTransport();
+		const transport = { kind: "constructed" } as never;
 		const provider = createKafkaProvider({
 			cluster: CLUSTER,
 			transport,
@@ -269,7 +273,7 @@ describe("createMessaging", () => {
 	it("does not let a per-call transport persist into the next call", () => {
 		// Same argument-not-mutation property as the cluster override.
 		const provider = createKafkaProvider({ cluster: CLUSTER, env: {} });
-		provider.createMessaging({ transport: createInMemoryKafkaTransport() });
+		provider.createMessaging({ transport: { kind: "once" } as never });
 		expect(provider.createMessaging()).toBeDefined();
 	});
 });

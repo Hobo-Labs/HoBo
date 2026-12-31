@@ -1,12 +1,28 @@
 @optimizexp @ux @dx @persona:product-designer @interface:cli
-Feature: Source-based visual token checks
+Feature: design-system-contract (product designer)
+  As product designer
+  I want a real product path I can exercise and capture
+  So that review scores come from evidence, not template vibes
 
-  Scenario: The implemented palettes meet text contrast requirements
-    When I run palette validation on the current source
-    Then palette validation reports no issues
+  Background:
+    Given persona "product-designer" is active
+    And feature "design-system-contract" is under optimizexp review
 
-  Scenario: Unreadable text is reported with its source file
-    When I run palette validation with unreadable text
-    Then palette validation reports "site/src/styles/global.css"
-    And palette validation reports "contrast"
-    And palette validation reports "minimum is 4.5"
+  Scenario: Primary path works for product-designer
+    Given I am on the critical path described by the feature seed
+    When I run `pnpm run design:lint`
+    Then I see product chrome or structured status for this surface
+    And the next action is obvious without tribal knowledge
+    And evidence is capturable for this scenario
+
+  Scenario: Help or status remains usable for product-designer
+    Given I am on the critical path described by the feature seed
+    When I run `pnpm --help`
+    Then help lists verbs or usage or the surface documents next steps
+    And evidence is capturable for this scenario
+
+  Scenario: Failure is actionable for product-designer
+    Given something goes wrong on this journey
+    When I run `pnpm run not-a-real-script-zz`
+    Then the error is non-blaming and actionable
+    And evidence of what I saw is stored under evidence/

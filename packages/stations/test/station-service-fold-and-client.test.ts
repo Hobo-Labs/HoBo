@@ -19,7 +19,6 @@ import {
 	type StationEvent,
 	stationEvent,
 } from "../src/events.js";
-import { asJsonObject, isJsonString, type JsonValue } from "../src/json.js";
 import { createBootstrapRail, createRail } from "../src/rail.js";
 import {
 	assertConnectionStationAccess,
@@ -60,14 +59,13 @@ afterEach(() => {
 	}
 });
 
-function evt<T>(
+function evt(
 	type: StationEvent["type"],
 	seq: number,
-	data?: T,
+	data: Readonly<Record<string, unknown>> = {},
 	time = `2026-01-0${Math.min(seq, 9)}T00:00:00.000Z`,
 ): StationEvent {
-	// Event bodies cross the JSON document boundary, as they do on disk.
-	return stationEvent(type, STATION_ID, seq, asJsonObject(data ?? {}), time);
+	return stationEvent(type, STATION_ID, seq, data, time);
 }
 
 function created(seq = 1): StationEvent {
@@ -81,16 +79,8 @@ function created(seq = 1): StationEvent {
 	});
 }
 
-function isSha256(value: JsonValue | undefined): value is `sha256:${string}` {
-	return isJsonString(value) && value.startsWith("sha256:");
-}
-
 function bootstrapHashOf(event: StationEvent): `sha256:${string}` {
-	const hash = event.data.bootstrapRailHash;
-	if (!isSha256(hash)) {
-		throw new Error("Created event carries no sha256 bootstrapRailHash");
-	}
-	return hash;
+	return event.data.bootstrapRailHash as `sha256:${string}`;
 }
 
 describe("foldStationEvents — establishing occupancy", () => {
@@ -219,15 +209,13 @@ describe("foldStationEvents — occupancy mutations", () => {
 	});
 
 	it("ignores an event type the fold does not know", () => {
-		// A newer writer's event as read back from its JSON line: well-formed in
-		// every field except a type outside this build's StationEventType.
-		const fromNewerWriter: StationEvent = JSON.parse(
-			JSON.stringify({
+		const state = foldStationEvents([
+			created(1),
+			{
 				...evt(STATION_EVENTS.Closed, 2),
 				type: "station.Unknown",
-			}),
-		);
-		const state = foldStationEvents([created(1), fromNewerWriter]);
+			} as unknown as StationEvent,
+		]);
 		// Forward compatibility: a newer writer's event must not close the Station
 		// by falling into a neighbouring case, and must not throw.
 		expect(state?.occupancy.status).toBe("open");
@@ -462,7 +450,7 @@ describe("foldStationEvents — rail catalog", () => {
 		]);
 		// `42` is truthy, so it reaches the pointer — pin that this is what the
 		// cast-based read actually does rather than assuming a type guard exists.
-		expect(state?.occupancy.activeRailHash).toBe(42);
+		expect(state?.occupancy.activeRailHash).toBe(42 as unknown as string);
 	});
 });
 
@@ -485,7 +473,7 @@ describe("StationService", () => {
 		try {
 			svc.create({ name: "again", isolation: ISOLATION, dataDir: "/tmp/y" });
 		} catch (error) {
-			expect(error).toHaveProperty("code", "station-already-exists");
+			expect((error as { code?: string }).code).toBe("station-already-exists");
 		}
 	});
 
@@ -583,7 +571,7 @@ describe("StationService", () => {
 			svc.activateRail(rail.contentHash);
 			expect.unreachable("retired rail must not be activatable");
 		} catch (error) {
-			expect(error).toHaveProperty("code", "rail-retired");
+			expect((error as { code?: string }).code).toBe("rail-retired");
 		}
 	});
 
@@ -649,7 +637,9 @@ describe("StationService", () => {
 			svc.assertNotBootstrapOnlyInProd("production");
 			expect.unreachable("bootstrap-active production must be refused");
 		} catch (error) {
-			expect(error).toHaveProperty("code", "bootstrap-rail-forbidden");
+			expect((error as { code?: string }).code).toBe(
+				"bootstrap-rail-forbidden",
+			);
 		}
 
 		const rail = svc.publishRail({
@@ -778,7 +768,7 @@ describe("station-client paths and persistence", () => {
 });
 
 describe("createStationClient", () => {
-	function seed() {
+	function seed(): { home: string } {
 		const home = newHome();
 		const svc = new StationService({ stationId: STATION_ID });
 		svc.create({ name: "local", isolation: ISOLATION, dataDir: "/tmp/x" });
@@ -819,8 +809,10 @@ describe("createStationClient", () => {
 		} catch (error) {
 			// The CLI prints `remediation` verbatim; losing it turns a fixable
 			// first-run error into a bare stack trace.
-			expect(error).toHaveProperty("code", "station-missing");
-			expect(error).toHaveProperty("remediation", "hobo station init");
+			expect((error as { code?: string }).code).toBe("station-missing");
+			expect((error as { remediation?: string }).remediation).toBe(
+				"hobo station init",
+			);
 		}
 	});
 
@@ -848,7 +840,7 @@ describe("createStationClient", () => {
 		} catch (error) {
 			// Deploying under "whatever policy was last seen" is exactly the
 			// failure this refusal exists to prevent.
-			expect(error).toHaveProperty("code", "rail-inactive");
+			expect((error as { code?: string }).code).toBe("rail-inactive");
 		}
 	});
 
@@ -873,7 +865,7 @@ describe("createStationClient", () => {
 		} catch (error) {
 			// Distinct code from `rail-inactive`: this one means log corruption,
 			// not an operator who forgot to activate.
-			expect(error).toHaveProperty("code", "rail-not-found");
+			expect((error as { code?: string }).code).toBe("rail-not-found");
 		}
 	});
 });
@@ -958,10 +950,7 @@ describe("initStation", () => {
 		// event log — otherwise `hobo station init` would report an import that
 		// did not actually change the effective Rail.
 		expect(rail.isBootstrap).toBe(false);
-		expect(rail.deliveryPolicy).toMatchObject({
-			reconcilerMode: "publisher",
-			publisher: "argo-cd",
-		});
+		expect(rail.deliveryPolicy.engine).toBe("argo");
 		expect(rail.billingPolicy.quotaLimit).toBe(5);
 		// And the production guard is satisfied, which is the reason to import.
 		expect(client.occupancy().bootstrapActive).toBe(false);
@@ -1163,11 +1152,8 @@ describe("resolveStationContext", () => {
 		} catch (error) {
 			// Picking one would deploy into an arbitrary tenant. The error names
 			// all three ways to disambiguate.
-			expect(error).toHaveProperty("code", "station-missing");
-			expect(error).toHaveProperty(
-				"message",
-				expect.stringMatching(/--station/u),
-			);
+			expect((error as { code?: string }).code).toBe("station-missing");
+			expect((error as Error).message).toMatch(/--station/u);
 		}
 	});
 
@@ -1226,11 +1212,10 @@ describe("assertConnectionStationAccess", () => {
 		} catch (error) {
 			// Connections carry credentials scoped to their Station. Allowing this
 			// by default is a straightforward tenancy breach.
-			expect(error).toHaveProperty("code", "connection-cross-station-denied");
-			expect(error).toHaveProperty(
-				"message",
-				expect.stringContaining("station:a → station:b"),
+			expect((error as { code?: string }).code).toBe(
+				"connection-cross-station-denied",
 			);
+			expect((error as Error).message).toContain("station:a → station:b");
 		}
 	});
 
@@ -1244,14 +1229,12 @@ describe("assertConnectionStationAccess", () => {
 		).not.toThrow();
 		// `=== true`, not truthiness: a grant flag that arrived as a non-empty
 		// string from a config file must not authorize federation.
-		// The grant is decoded from config text, as a config loader would hand it
-		// over, so the non-boolean string reaches the guard untouched.
-		const fromConfig: Parameters<typeof assertConnectionStationAccess>[0] =
-			JSON.parse(
-				'{"connectionStationId":"station:a","requestStationId":"station:b","federationGrant":"yes"}',
-			);
-		expect(() => assertConnectionStationAccess(fromConfig)).toThrowError(
-			/federation grant required/u,
-		);
+		expect(() =>
+			assertConnectionStationAccess({
+				connectionStationId: "station:a",
+				requestStationId: "station:b",
+				federationGrant: "yes" as unknown as boolean,
+			}),
+		).toThrowError(/federation grant required/u);
 	});
 });

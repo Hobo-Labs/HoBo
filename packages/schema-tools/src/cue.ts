@@ -4,7 +4,6 @@ import {
 	chmod,
 	mkdir,
 	mkdtemp,
-	readdir,
 	readFile,
 	rm,
 	stat,
@@ -146,48 +145,19 @@ function cueDefinitionName(schemaPath: string): string {
 	return `#${pascal}`;
 }
 
-const CUE_PACKAGE_CLAUSE = /^package\s+(\w+)\s*$/m;
-
-/**
- * The files CUE unifies with each schema: those in the folder that declare the
- * same package, so a definition in a sibling file is a legitimate reference. A
- * file with no package clause, or the only file of its package, is vetted alone.
- */
-async function unifiedSchemas(
-	schemas: readonly string[],
-): Promise<ReadonlyMap<string, readonly string[]>> {
-	const packageOf = new Map<string, string | undefined>();
-	for (const schema of schemas)
-		packageOf.set(
-			schema,
-			CUE_PACKAGE_CLAUSE.exec(await readFile(schema, "utf8"))?.[1],
-		);
-	const unified = new Map<string, readonly string[]>();
-	for (const schema of schemas) {
-		const name = packageOf.get(schema);
-		unified.set(
-			schema,
-			name === undefined
-				? [schema]
-				: schemas.filter((other) => packageOf.get(other) === name),
-		);
-	}
-	return unified;
-}
-
 async function vetFixture(
 	cueBinary: string,
 	schemaPath: string,
 	fixturePath: string,
 	pkg: DataModelPackage,
 	expectValid: boolean,
-	schemaArgs: readonly string[],
 ): Promise<CueViolation[]> {
+	const schemaArg = join(pkg.dataModelsDir, schemaPath);
 	const definition = cueDefinitionName(schemaPath);
 	const absoluteFixture = join(pkg.dataModelsDir, fixturePath);
 	const result = await runCommand(
 		cueBinary,
-		["vet", "-d", definition, ...schemaArgs, absoluteFixture],
+		["vet", "-d", definition, schemaArg, absoluteFixture],
 		pkg.dataModelsDir,
 	);
 	const passed = result.code === 0;
@@ -211,38 +181,44 @@ export async function vetCueConstraints(
 ): Promise<CueVetResult> {
 	const cueBinary = await ensureCueBinary(repoRoot);
 	const violations: CueViolation[] = [];
-	const unified = await unifiedSchemas(pkg.cueSchemas);
+	const validDir = join(pkg.dataModelsDir, "fixtures", "valid");
+	const invalidDir = join(pkg.dataModelsDir, "fixtures", "invalid");
 
-	for (const absolute of pkg.cueSchemas) {
-		const schemaPath = absolute.slice(pkg.dataModelsDir.length + 1);
-		const schemaArgs = unified.get(absolute) ?? [absolute];
-		// Flat corpora retain their package-wide meaning. Scoped corpora add
-		// checks only for their owning schema; they cannot mask flat fixtures.
-		for (const fixtureRoot of [
-			"fixtures",
-			join("fixtures", basename(schemaPath, ".cue")),
-		]) {
-			for (const [kind, expectValid] of [
-				["valid", true],
-				["invalid", false],
-			] as const) {
-				const directory = join(pkg.dataModelsDir, fixtureRoot, kind);
-				if (!existsSync(directory)) continue;
-				const fixtures = (await readdir(directory))
-					.filter((name) => name.endsWith(".json"))
-					.sort();
-				for (const fixture of fixtures) {
-					violations.push(
-						...(await vetFixture(
-							cueBinary,
-							schemaPath,
-							join(fixtureRoot, kind, fixture),
-							pkg,
-							expectValid,
-							schemaArgs,
-						)),
-					);
-				}
+	for (const schemaPath of pkg.cueSchemas.map((absolute) =>
+		absolute.slice(pkg.dataModelsDir.length + 1),
+	)) {
+		if (existsSync(validDir)) {
+			const { readdir } = await import("node:fs/promises");
+			const validFixtures = (await readdir(validDir))
+				.filter((name) => name.endsWith(".json"))
+				.sort();
+			for (const fixture of validFixtures) {
+				violations.push(
+					...(await vetFixture(
+						cueBinary,
+						schemaPath,
+						join("fixtures", "valid", fixture),
+						pkg,
+						true,
+					)),
+				);
+			}
+		}
+		if (existsSync(invalidDir)) {
+			const { readdir } = await import("node:fs/promises");
+			const invalidFixtures = (await readdir(invalidDir))
+				.filter((name) => name.endsWith(".json"))
+				.sort();
+			for (const fixture of invalidFixtures) {
+				violations.push(
+					...(await vetFixture(
+						cueBinary,
+						schemaPath,
+						join("fixtures", "invalid", fixture),
+						pkg,
+						false,
+					)),
+				);
 			}
 		}
 	}

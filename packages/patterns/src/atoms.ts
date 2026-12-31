@@ -1,44 +1,34 @@
 import type { PatternManifest } from "./_generated/patterns_pb.js";
-import { isJsonArray, isJsonObject, isJsonString } from "./json.js";
 import { PatternParseError, parsePatternManifest } from "./parse.js";
 
-const KIND_FEATURE = new Map([
-	["architecture", "artifact:starter"],
-	["bindle", "artifact:bindle"],
-	["camp", "artifact:yard"],
-	["connector", "constraint:no-local-secret"],
-	["http", "authoring-resource:api"],
-	["junction", "artifact:yard"],
-	["openfeature", "artifact:starter"],
-	["package", "artifact:starter"],
-	["station", "artifact:yard"],
-	["storage", "property:durable"],
-	["trail", "artifact:starter"],
-	["yard", "artifact:yard"],
-]);
-
-const TAG_FEATURE = new Map([
-	["api", "authoring-resource:api"],
-	["web", "authoring-resource:web"],
-	["bindle", "artifact:bindle"],
-	["yard", "artifact:yard"],
-	["azure", "artifact:yard"],
-	["sqlite", "property:durable"],
-	["hono", "authoring-resource:api"],
-]);
-
-/** A template parameter as the pattern manifest parser expects it. */
-type AtomParameter = {
-	readonly name: string;
-	readonly kind: string;
-	readonly required: boolean;
-	readonly default: string;
-	readonly displayInReceipt: boolean;
+const KIND_FEATURE: Record<string, string> = {
+	architecture: "artifact:starter",
+	bindle: "artifact:bindle",
+	camp: "artifact:yard",
+	connector: "constraint:no-local-secret",
+	http: "authoring-resource:api",
+	junction: "artifact:yard",
+	openfeature: "artifact:starter",
+	package: "artifact:starter",
+	station: "artifact:yard",
+	storage: "property:durable",
+	trail: "artifact:starter",
+	yard: "artifact:yard",
 };
 
-function asStringList<T>(value: T): string[] {
-	if (!isJsonArray(value)) return [];
-	return value.filter((item): item is string => isJsonString(item));
+const TAG_FEATURE: Record<string, string> = {
+	api: "authoring-resource:api",
+	web: "authoring-resource:web",
+	bindle: "artifact:bindle",
+	yard: "artifact:yard",
+	azure: "artifact:yard",
+	sqlite: "property:durable",
+	hono: "authoring-resource:api",
+};
+
+function asStringList(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter((item): item is string => typeof item === "string");
 }
 
 function featuresFor(
@@ -46,67 +36,78 @@ function featuresFor(
 	tags: readonly string[],
 ): { id: string; weight: number }[] {
 	const ids = new Set<string>();
-	ids.add(KIND_FEATURE.get(kind) ?? "artifact:starter");
+	ids.add(KIND_FEATURE[kind] ?? "artifact:starter");
 	for (const tag of tags) {
-		const mapped = TAG_FEATURE.get(tag.toLowerCase());
+		const mapped = TAG_FEATURE[tag.toLowerCase()];
 		if (mapped) ids.add(mapped);
 	}
 	return [...ids].map((id) => ({ id, weight: 1 }));
 }
 
-function parameters<T>(raw: T): AtomParameter[] {
-	if (!isJsonObject(raw)) return [];
-	const required = new Set(asStringList(raw.required));
-	const properties = raw.properties;
-	if (!isJsonObject(properties)) return [];
-	return Object.entries(properties).map(([name, spec]) => {
-		const fallback = isJsonObject(spec) ? spec.default : undefined;
-		return {
-			name,
-			kind: name === "name" ? "resource_name" : "typescript_string",
-			required: required.has(name),
-			default: isJsonString(fallback) ? fallback : name === "name" ? "app" : "",
-			displayInReceipt: true,
-		};
-	});
+function parameters(raw: unknown): unknown[] {
+	if (!raw || typeof raw !== "object") return [];
+	const rec = raw as {
+		required?: unknown;
+		properties?: unknown;
+	};
+	const required = new Set(asStringList(rec.required));
+	if (!rec.properties || typeof rec.properties !== "object") return [];
+	return Object.entries(rec.properties as Record<string, unknown>).map(
+		([name, spec]) => {
+			const item =
+				spec && typeof spec === "object" ? (spec as { default?: unknown }) : {};
+			return {
+				name,
+				kind: name === "name" ? "resource_name" : "typescript_string",
+				required: required.has(name),
+				default:
+					typeof item.default === "string"
+						? item.default
+						: name === "name"
+							? "app"
+							: "",
+				displayInReceipt: true,
+			};
+		},
+	);
 }
 
-export function parseAtomAsPattern<T>(
-	input: T,
+export function parseAtomAsPattern(
+	input: unknown,
 	sourcePath: string,
 ): PatternManifest {
-	if (!isJsonObject(input)) {
+	if (typeof input !== "object" || input === null) {
 		throw new PatternParseError("atom meta must be an object");
 	}
-	const rec = input;
-	const id = isJsonString(rec.id) ? rec.id : "";
+	const rec = input as Record<string, unknown>;
+	const id = typeof rec.id === "string" ? rec.id : "";
 	if (!id) throw new PatternParseError("atom id is required");
-	const files = isJsonArray(rec.files) ? rec.files : [];
+	const files = Array.isArray(rec.files) ? rec.files : [];
 	if (files.length === 0) {
 		throw new PatternParseError(`${id}: atom needs at least one file`);
 	}
 	const tags = asStringList(rec.tags);
 	const queries = asStringList(rec.queries);
-	const kind = isJsonString(rec.kind) ? rec.kind : "atom";
+	const kind = typeof rec.kind === "string" ? rec.kind : "atom";
 	const description =
-		isJsonString(rec.description) && rec.description.trim()
+		typeof rec.description === "string" && rec.description.trim()
 			? rec.description
 			: id;
 	const renderings = files.map((file, index) => {
-		if (!isJsonObject(file)) {
+		if (!file || typeof file !== "object") {
 			throw new PatternParseError(`${id}: invalid file entry`);
 		}
-		const { path, from } = file;
-		if (!isJsonString(path) || !isJsonString(from)) {
+		const item = file as { path?: unknown; from?: unknown };
+		if (typeof item.path !== "string" || typeof item.from !== "string") {
 			throw new PatternParseError(`${id}: file needs path and from`);
 		}
 		return {
-			id: path,
+			id: item.path,
 			kind: files.length === 1 ? "file" : "project",
-			path: from,
+			path: item.from,
 			default: index === 0,
-			language: path.endsWith(".ts") ? "ts" : "",
-			outputFiles: [path],
+			language: item.path.endsWith(".ts") ? "ts" : "",
+			outputFiles: [item.path],
 		};
 	});
 	return parsePatternManifest({
@@ -133,7 +134,8 @@ export function parseAtomAsPattern<T>(
 				path: sourcePath,
 				commit: "",
 				symbol: id,
-				rationale: "git-backed atomic snippet; available through the catalog",
+				rationale:
+					"git-backed atomic snippet; available via hobo-code template",
 			},
 		],
 		limitations: [],

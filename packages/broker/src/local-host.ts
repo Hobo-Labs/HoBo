@@ -105,12 +105,7 @@ export function defaultLocalPolicySet(
 			budgetUsd: 0,
 			spendCapUsd: 0,
 		},
-		delivery: {
-			reconcilerMode: "conductor",
-			syncMode: "auto",
-			prune: false,
-			engine: "in-proc",
-		},
+		delivery: { engine: "in-proc", syncMode: "auto", prune: false },
 		requiredConnectorKinds: [],
 	};
 }

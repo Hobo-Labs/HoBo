@@ -17,10 +17,8 @@ package stations
 
 #CutoverPreconditionRecord: {
 	validation:         #CutoverValidation
-	ttl?:               #CutoverTtlPrecondition
-	mechanism?: "weighted" | "dns"
+	ttl:                #CutoverTtlPrecondition
 	incumbent_plan_id?: string
-	incumbent_plan_json?: string
 }
 
 #CutoverReason: {

@@ -10,7 +10,6 @@
  */
 import {
 	assertAllowedEndpoint as assertAllowedEndpointCore,
-	createBoundedFetchTransport,
 	guardTransport,
 	TransportGuardError,
 } from "@hobo/core";
@@ -177,17 +176,34 @@ export function createGuardedTransport(
 export function createFetchTransport(options: {
 	readonly fetchImpl: typeof globalThis.fetch;
 }): NetlifyTransport {
-	const dispatch = createBoundedFetchTransport(options);
+	const { fetchImpl } = options;
 	return {
 		async request(request) {
+			const controller = new AbortController();
+			const timer = setTimeout(() => {
+				controller.abort();
+			}, request.timeoutMs);
 			try {
-				return await dispatch(request);
+				const response = await fetchImpl(request.url, {
+					method: request.method,
+					headers: { ...request.headers },
+					...(request.body !== undefined ? { body: request.body } : undefined),
+					redirect: "manual",
+					signal: controller.signal,
+				});
+				const headers: Record<string, string> = {};
+				response.headers.forEach((value, key) => {
+					headers[key.toLowerCase()] = value;
+				});
+				const text = await response.text();
+				if (Buffer.byteLength(text, "utf8") > request.maxResponseBytes) {
+					throw new NetlifyProviderError(
+						"PROVIDER_CONTRACT_CHANGED",
+						`provider response exceeded the ${request.maxResponseBytes} byte cap`,
+					);
+				}
+				return { status: response.status, headers, body: text };
 			} catch (cause) {
-				if (
-					cause instanceof TransportGuardError &&
-					cause.code !== "TRANSPORT_TIMEOUT_EXCEEDED"
-				)
-					throw asProviderError(cause);
 				if (cause instanceof NetlifyProviderError) throw cause;
 				// A timed-out or dropped request never proves the server did
 				// nothing, so it can only be reported as ambiguous.
@@ -199,6 +215,8 @@ export function createFetchTransport(options: {
 						detail: { method: request.method },
 					},
 				);
+			} finally {
+				clearTimeout(timer);
 			}
 		},
 	};

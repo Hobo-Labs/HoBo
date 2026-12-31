@@ -1,29 +1,37 @@
 {
   "schemaVersion": 1,
   "id": "agent-check-staged",
-  "title": "Staged agent checks",
+  "title": "Staged agent check is narrow and actionable after a skill edit",
   "experiences": [
     "dx"
   ],
   "personas": [
-    "developer"
+    "developer",
+    "coding-agent",
+    "junior-typescript-developer"
   ],
   "interfaces": [
-    "cli"
+    "cli",
+    "docs",
+    "mcp",
+    "config"
   ],
   "driver": "cli",
   "surfaces": [
-    "pnpm run agent:check -- --staged --explain"
+    "pnpm run agent:check -- --staged"
   ],
   "tags": [
     "@optimizexp",
     "@dx"
   ],
+  "generatedFromSeed": true,
+  "seedDigest": "5eaf1998e33e5181",
+  "personaResolution": "explicit --personas",
   "bindings": {
     "steps": "steps/bindings.steps.ts",
     "implementations": "steps/implementations.ts",
     "tests": "test/agent-check-staged.bindings.test.ts"
   },
   "implementationStatus": "wired",
-  "primaryCommand": "pnpm run agent:check -- --staged --explain"
+  "primaryCommand": "pnpm run agent:check -- --staged"
 }

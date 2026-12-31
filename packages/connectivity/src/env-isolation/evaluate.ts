@@ -5,10 +5,7 @@
 
 import type { PolicyRequest } from "@hobo/core";
 import { isJsonString } from "../json.js";
-import {
-	type ElevatedCapabilityTrust,
-	verifyElevatedAccessCapability,
-} from "./elevated-capability.js";
+import { verifyElevatedAccessCapability } from "./elevated-capability.js";
 import type { BreakGlassService, CrossEnvGrantStore } from "./grants.js";
 import type { EnvMembershipService } from "./membership.js";
 import { assertMembershipIntegrity } from "./membership.js";
@@ -30,7 +27,6 @@ export type EnvIsolationEvalContext = Readonly<{
 	policyPack?: EnvNetworkIsolationPolicyPack;
 	/** Elevated capability JWT if presented. */
 	elevatedToken?: string;
-	elevatedTrust?: ElevatedCapabilityTrust;
 	/** Cross-env grant id if presented. */
 	crossEnvGrantId?: string;
 	/** Simulated engine failure → fail closed. */
@@ -58,10 +54,10 @@ export type EnvIsolationVerdict = Readonly<{
  * Order: engine down → missing env → membership integrity → same env →
  * cross-env grant / elevated / break-glass → deny.
  */
-export async function evaluateEnvIsolation(
+export function evaluateEnvIsolation(
 	request: PolicyRequest,
 	ctx: EnvIsolationEvalContext = {},
-): Promise<EnvIsolationVerdict> {
+): EnvIsolationVerdict {
 	const pack = ctx.policyPack ?? DEFAULT_ENV_NETWORK_ISOLATION_POLICY_PACK;
 	const requireEnv = ctx.requireEnv !== false;
 
@@ -117,7 +113,6 @@ export async function evaluateEnvIsolation(
 		ctx.membership &&
 		subjectClass
 	) {
-		await ctx.membership.refresh();
 		const mem = ctx.membership.getActive(
 			request.subject.identity,
 			subjectClass,
@@ -208,11 +203,11 @@ export async function evaluateEnvIsolation(
 
 	if (ctx.elevatedToken && resourceClass) {
 		const audience = `${resourceClass}-access`;
-		const verified = await verifyElevatedAccessCapability({
+		const verified = verifyElevatedAccessCapability({
 			token: ctx.elevatedToken,
 			expectedAudience: audience,
 			expectedIsolationClass: resourceClass,
-			trust: ctx.elevatedTrust,
+			allowDefaultSecret: true,
 			now,
 		});
 		if (verified.ok) {
@@ -252,11 +247,11 @@ export async function evaluateEnvIsolation(
 		: undefined;
 	if (ctxElevated && resourceClass && !ctx.elevatedToken) {
 		const audience = `${resourceClass}-access`;
-		const verified = await verifyElevatedAccessCapability({
+		const verified = verifyElevatedAccessCapability({
 			token: ctxElevated,
 			expectedAudience: audience,
 			expectedIsolationClass: resourceClass,
-			trust: ctx.elevatedTrust,
+			allowDefaultSecret: true,
 			now,
 		});
 		if (verified.ok) {

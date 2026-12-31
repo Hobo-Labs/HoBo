@@ -15,10 +15,15 @@ import {
 	type NetbirdApiClient,
 } from "./netbird-api.js";
 
+/**
+ * Netbird overlay adapter — management API for enrollment, peers, and DNS.
+ * Ready when management URL + setup key (join) and/or access token (DNS admin).
+ */
 export function createNetbirdOverlay(options?: {
 	readonly metering?: MeteringBus;
 	readonly managementUrl?: string;
 	readonly accessToken?: string;
+	readonly setupKey?: string;
 	readonly fetchImpl?: typeof fetch;
 	readonly api?: NetbirdApiClient;
 }): OverlayNetwork {
@@ -31,11 +36,15 @@ export function createNetbirdOverlay(options?: {
 	function client(): NetbirdApiClient | null {
 		if (options?.api) return options.api;
 		if (!managementUrl) return null;
-		const accessToken = options?.accessToken;
+		const accessToken = options?.accessToken ?? process.env.NETBIRD_TOKEN;
+		const setupKey = options?.setupKey ?? process.env.NETBIRD_SETUP_KEY;
 		return createNetbirdApiClient({
 			managementUrl,
 			...(accessToken !== undefined && accessToken.length > 0
 				? { accessToken }
+				: undefined),
+			...(setupKey !== undefined && setupKey.length > 0
+				? { setupKey }
 				: undefined),
 			...(options?.fetchImpl !== undefined
 				? { fetchImpl: options.fetchImpl }
@@ -100,7 +109,7 @@ export function createNetbirdOverlay(options?: {
 				}
 			} else {
 				notes.push(
-					"netbird: set NETBIRD_MANAGEMENT_URL and join with the OverlayJoin from fleet enrollment for a live join",
+					"netbird: set NETBIRD_MANAGEMENT_URL + NETBIRD_SETUP_KEY (or accessToken) for live join",
 				);
 			}
 
@@ -181,7 +190,7 @@ export function createNetbirdOverlay(options?: {
 				}
 			} else {
 				notes.push(
-					"netbird DNS requires management URL + accessToken from the owner's store (owner://NETBIRD_TOKEN)",
+					"netbird DNS requires management URL + access token (NETBIRD_TOKEN)",
 				);
 			}
 			await options?.metering?.emit(

@@ -16,7 +16,6 @@
  */
 import {
 	assertAllowedEndpoint as assertAllowedEndpointCore,
-	createBoundedFetchTransport,
 	TransportGuardError,
 	type TransportGuardPolicy,
 } from "@hobo/core";
@@ -239,21 +238,35 @@ export function createGuardedTransport(
 export function createFetchTransport(options: {
 	readonly fetchImpl: typeof globalThis.fetch;
 }): UpstashTransport {
-	const transport = createBoundedFetchTransport(options);
+	const { fetchImpl } = options;
 	return {
 		async request(request) {
+			const controller = new AbortController();
+			const timer = setTimeout(() => {
+				controller.abort();
+			}, request.timeoutMs);
 			try {
-				return await transport(request);
-			} catch (cause) {
-				if (cause instanceof UpstashProviderError) throw cause;
-				if (
-					cause instanceof TransportGuardError &&
-					cause.code === "TRANSPORT_BODY_TOO_LARGE"
-				)
+				const response = await fetchImpl(request.url, {
+					method: request.method,
+					headers: { ...request.headers },
+					...(request.body !== undefined ? { body: request.body } : undefined),
+					redirect: "manual",
+					signal: controller.signal,
+				});
+				const headers: Record<string, string> = {};
+				response.headers.forEach((value, key) => {
+					headers[key.toLowerCase()] = value;
+				});
+				const text = await response.text();
+				if (Buffer.byteLength(text, "utf8") > request.maxResponseBytes) {
 					throw new UpstashProviderError(
 						"PROVIDER_CONTRACT_CHANGED",
-						cause.message,
+						`provider response exceeded the ${request.maxResponseBytes} byte cap`,
 					);
+				}
+				return { status: response.status, headers, body: text };
+			} catch (cause) {
+				if (cause instanceof UpstashProviderError) throw cause;
 				// A timed-out or dropped request never proves the server did
 				// nothing, so it can only be reported as ambiguous.
 				throw new UpstashProviderError(
@@ -264,6 +277,8 @@ export function createFetchTransport(options: {
 						detail: { method: request.method },
 					},
 				);
+			} finally {
+				clearTimeout(timer);
 			}
 		},
 	};

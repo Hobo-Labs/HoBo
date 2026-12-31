@@ -4,13 +4,8 @@ import type {
 	CapabilityRequirement,
 	TrustPolicy,
 } from "@hobo/capability-profiles";
-import {
-	BudgetPolicyError,
-	canonicalBudgetPolicyJson,
-	parseBudgetPolicy,
-} from "@hobo/core";
 import { type LowerOptions, lowerManifest } from "../intent.js";
-import type { JsonBag, JsonObject } from "../json.js";
+import type { JsonObject } from "../json.js";
 import {
 	DEPLOYMENT_PLAN_SCHEMA,
 	type DeploymentPlan,
@@ -24,18 +19,10 @@ import {
 } from "../plan-types.js";
 import type { PlannerRegistry } from "../registry/catalog.js";
 import type { ResourceDefinitionVNext } from "../registry/resource-definition-vnext.js";
-import {
-	createHostingPlanningPass,
-	type HostingPlanCommitment,
-	HostingPlanningError,
-	type HostingPlanningInput,
-	manifestHostingPolicy,
-} from "./hosting-budget.js";
 import { matchResource } from "./matching.js";
 import { emptyPlacementContext } from "./placement.js";
 import {
 	matchCapabilityRequirement,
-	validateYardBindingOwnership,
 	type YardBindingContext,
 } from "./profile-matching.js";
 
@@ -64,7 +51,7 @@ export interface PlanBindingAuthority {
 	readonly yard: YardBindingContext;
 	/** The capability-profile registry the required profiles resolve against. */
 	readonly profiles: CapabilityProfileRegistry;
-	/** Complete approved product catalog used to verify every Yard row's ownership. */
+	/** Profile-bearing definitions; legacy port-only definitions are ignored. */
 	readonly definitions: readonly ResourceDefinitionVNext[];
 	readonly policy: TrustPolicy;
 	/**
@@ -74,35 +61,11 @@ export interface PlanBindingAuthority {
 	readonly nowMs: number;
 	/**
 	 * Per-resource capability requirements, keyed by resource name. A resource
-	 * with no entry keeps the port-only decision within the selected Yard's
-	 * provider; absent does not mean the resource has no requirements.
+	 * with no entry keeps the legacy port-only decision — absent means "this
+	 * pass says nothing about that resource", not "it has no requirements".
 	 */
 	readonly requirements: Readonly<Record<string, CapabilityRequirement>>;
 	readonly consumableBindingProfiles?: readonly string[];
-}
-
-/**
- * A node's realization parameters: what its Yard binding row set, plus, for a
- * schedule, its declared cadence (`cron`) and the one resource it runs
- * (`target`). A provider runs the cadence its own way (a Cron Trigger on a
- * Worker, a Vercel schedule on a queue topic); the declaration wins over a
- * row that sets the same key.
- */
-function realizationParametersOf(
-	intent: ResourceIntent,
-	fromRow: JsonObject | undefined,
-): JsonObject | undefined {
-	if (intent.cadence === undefined) return fromRow;
-	const target = intent.deps.length === 1 ? intent.deps[0] : undefined;
-	const result: JsonBag = {
-		...fromRow,
-		cron: intent.cadence,
-	};
-	// A Yard may configure provider details, but cannot choose the resource a
-	// schedule runs. An invalid dependency list must not fall back to its row.
-	if (target === undefined) delete result.target;
-	else result.target = target;
-	return result;
 }
 
 /** What a Yard-bound match contributes to both the decision and the plan node. */
@@ -125,14 +88,6 @@ export interface PlanConfig {
 	 * the pre-existing port-only behaviour byte-for-byte.
 	 */
 	binding?: PlanBindingAuthority;
-	/** Trusted, pinned financial evidence. Planning allocates it read-only. */
-	hostingBudget?: HostingPlanningInput;
-	/**
-	 * Providers observed unavailable (a failed health probe, or an apply that
-	 * failed retryably this run). Matching routes around them to the next
-	 * cheapest provider that satisfies the resource; it never waits for them.
-	 */
-	unavailableProviders?: readonly string[];
 }
 
 export interface PlanSuccess {
@@ -141,7 +96,6 @@ export interface PlanSuccess {
 	decisions: MatchDecided[];
 	plan: DeploymentPlan;
 	planHash: PlanHash;
-	hostingCommitment?: HostingPlanCommitment;
 }
 
 export interface PlanRejection {
@@ -155,7 +109,7 @@ export type PlanResult = PlanSuccess | PlanRejection;
 
 // Stable topological order over the bind-edge DAG (Kahn's algorithm with an
 // alphabetical tiebreak, so the dependency order is byte-stable).
-function dependencyOrder(intents: ResourceIntent[]): string[] | undefined {
+function dependencyOrder(intents: ResourceIntent[]): string[] {
 	const names = new Set(intents.map((i) => i.name));
 	const indegree = new Map<string, number>();
 	const dependents = new Map<string, string[]>();
@@ -188,8 +142,11 @@ function dependencyOrder(intents: ResourceIntent[]): string[] | undefined {
 			}
 		}
 	}
-	// A cyclic graph has no safe provision order. Never silently append nodes.
-	return order.length === names.size ? order : undefined;
+	// A cycle would leave nodes unordered; append any stragglers deterministically.
+	for (const name of [...names].sort()) {
+		if (!order.includes(name)) order.push(name);
+	}
+	return order;
 }
 
 export function plan(
@@ -197,71 +154,10 @@ export function plan(
 	config: PlanConfig,
 	registry: PlannerRegistry,
 ): PlanResult {
-	const unavailable: ReadonlySet<string> = new Set(
-		config.unavailableProviders ?? [],
-	);
-	let authored: ReturnType<typeof manifestHostingPolicy>;
-	let pinnedPolicy: ReturnType<typeof parseBudgetPolicy> | undefined;
-	try {
-		authored = manifestHostingPolicy(bindle);
-		pinnedPolicy =
-			config.hostingBudget?.budgetPolicy === undefined
-				? undefined
-				: parseBudgetPolicy(config.hostingBudget.budgetPolicy);
-	} catch (error) {
-		if (
-			!(error instanceof HostingPlanningError) &&
-			!(error instanceof BudgetPolicyError)
-		)
-			throw error;
-		return rejectFinancialEvidence(config.deploymentId, error);
-	}
-	const objective =
-		config.objective ??
-		authored.budgetPolicy?.objective ??
-		pinnedPolicy?.objective ??
-		"min-cost";
+	const objective = config.objective ?? "min-cost";
 	const lowerOptions: LowerOptions = { objective };
 	if (config.region !== undefined) lowerOptions.region = config.region;
 	const intents = lowerManifest(bindle, lowerOptions);
-	if (config.binding) {
-		const failures = validateYardBindingOwnership(
-			config.binding.yard,
-			config.binding.definitions,
-		);
-		if (failures.length)
-			return {
-				ok: false,
-				deploymentId: config.deploymentId,
-				reason: "plan rejected: Yard products must belong to its provider",
-				remediations: failures.map(({ profile, rejection }) => ({
-					resource: "*",
-					code: rejection.code,
-					requiredPort: profile,
-					requiredFeatures: [],
-					missing: [rejection.code],
-					remediation: rejection.detail,
-				})),
-			};
-	}
-	const order = dependencyOrder(intents);
-	if (!order)
-		return {
-			ok: false,
-			deploymentId: config.deploymentId,
-			reason: "plan rejected: resource dependencies contain a cycle",
-			remediations: [
-				{
-					resource: "*",
-					code: "dependency.cycle",
-					requiredPort: "*",
-					requiredFeatures: [],
-					missing: [],
-					remediation:
-						"Remove the circular dependency so every resource can be provisioned after its dependencies.",
-				},
-			],
-		};
 	// E19: attach per-resource placement criteria to the lowered intents.
 	if (config.placement !== undefined) {
 		for (const intent of intents) {
@@ -277,57 +173,13 @@ export function plan(
 	// evaluate against it; deterministic because intents arrive in the
 	// byte-stable lowered (sorted-name) order.
 	const placementContext = emptyPlacementContext();
-	let hosting: ReturnType<typeof createHostingPlanningPass> | undefined;
-	try {
-		if (authored.required && !config.hostingBudget)
-			throw new HostingPlanningError(
-				"manifest declares financial policy but no authoritative hosting budget evidence was supplied",
-			);
-		if (config.hostingBudget) {
-			if (
-				authored.budgetPolicy &&
-				(pinnedPolicy === undefined ||
-					canonicalBudgetPolicyJson(authored.budgetPolicy) !==
-						canonicalBudgetPolicyJson(pinnedPolicy))
-			)
-				throw new HostingPlanningError(
-					"trusted financial evidence does not pin the authored shared budget policy",
-				);
-			const policy = authored.budgetPolicy ?? pinnedPolicy;
-			if (
-				policy &&
-				(objective === "cost" ? "min-cost" : objective) !== policy.objective
-			)
-				throw new HostingPlanningError(
-					"requested objective conflicts with the shared budget policy",
-				);
-			if (
-				authored.hardLimitMicros !== undefined &&
-				(config.hostingBudget.budget.currency !== "USD" ||
-					config.hostingBudget.budget.capMicros > authored.hardLimitMicros)
-			)
-				throw new HostingPlanningError(
-					"resolved budget widens the authored hard ceiling",
-				);
-			if (
-				authored.period !== undefined &&
-				config.hostingBudget.budget.periodKind !== authored.period
-			)
-				throw new HostingPlanningError(
-					"resolved budget does not attest the authored accounting period",
-				);
-			hosting = createHostingPlanningPass(config.hostingBudget);
-		}
-	} catch (error) {
-		if (
-			!(error instanceof HostingPlanningError) &&
-			!(error instanceof BudgetPolicyError)
-		)
-			throw error;
-		return rejectFinancialEvidence(config.deploymentId, error);
-	}
 
 	for (const intent of intents) {
+		const outcome = matchResource(intent, registry, placementContext);
+		if (!outcome.ok) {
+			remediations.push(outcome.remediation);
+			continue;
+		}
 		// Yard binding authority, when supplied for this resource: the rows
 		// hard-filter the offering and carry the realization parameters. A row
 		// set that admits nothing is a refusal, not a fall-through to the
@@ -336,7 +188,6 @@ export function plan(
 		// something it never declared.
 		const requirement = config.binding?.requirements[intent.name];
 		let bound: BoundOffering | undefined;
-		let approvedDefinition: { id: string; providerId: string } | undefined;
 		if (config.binding !== undefined && requirement !== undefined) {
 			const authority = config.binding;
 			const profileOutcome = matchCapabilityRequirement({
@@ -357,7 +208,6 @@ export function plan(
 				remediations.push(profileOutcome.remediation);
 				continue;
 			}
-			approvedDefinition = profileOutcome.definition;
 			bound = {
 				...(profileOutcome.definition.semantics?.productId !== undefined
 					? { productId: profileOutcome.definition.semantics.productId }
@@ -373,45 +223,6 @@ export function plan(
 					: undefined),
 			};
 		}
-		// Matching must use the selected Yard's provider and the exact definition
-		// chosen by its policy gate, including for non-financial plans.
-		const matchingRegistry: PlannerRegistry =
-			config.binding || approvedDefinition
-				? {
-						catalogHash: registry.catalogHash,
-						definitions: () =>
-							registry
-								.definitions()
-								.filter(
-									(definition) =>
-										(!config.binding ||
-											definition.providerId ===
-												config.binding.yard.providerId) &&
-										(!approvedDefinition ||
-											(definition.id === approvedDefinition.id &&
-												definition.providerId ===
-													approvedDefinition.providerId)),
-								),
-						providers: () => registry.providers(),
-						...(registry.held
-							? { held: () => registry.held?.() ?? [] }
-							: undefined),
-					}
-				: registry;
-		const outcome = matchResource(
-			intent,
-			matchingRegistry,
-			placementContext,
-			hosting,
-			unavailable,
-		);
-		if (!outcome.ok) {
-			remediations.push(outcome.remediation);
-			continue;
-		}
-		if (!bound && outcome.definition.productId)
-			bound = { productId: outcome.definition.productId };
-		if (hosting) hosting.commit(intent.name, outcome.definition);
 
 		const decision = {
 			...outcome.decision,
@@ -437,14 +248,8 @@ export function plan(
 			...(bound?.productId !== undefined
 				? { productId: bound.productId }
 				: undefined),
-			...(realizationParametersOf(intent, bound?.realizationParameters) !==
-			undefined
-				? {
-						realizationParameters: realizationParametersOf(
-							intent,
-							bound?.realizationParameters,
-						),
-					}
+			...(bound?.realizationParameters !== undefined
+				? { realizationParameters: bound.realizationParameters }
 				: undefined),
 			...(bound?.nonPortableRows !== undefined
 				? { nonPortableRows: bound.nonPortableRows }
@@ -462,63 +267,19 @@ export function plan(
 			remediations,
 		};
 	}
-	if (
-		hosting &&
-		authored.spendCapMicros !== undefined &&
-		hosting.commitment().reservedMicros > authored.spendCapMicros
-	)
-		return {
-			ok: false,
-			deploymentId: config.deploymentId,
-			reason: "plan exceeds authored spend cap",
-			remediations: [
-				{
-					resource: "*",
-					code: "budget.spend-cap-exceeded",
-					requiredPort: "*",
-					requiredFeatures: [],
-					missing: [],
-					remediation:
-						"whole-plan bounded exposure exceeds the authored per-action spend cap",
-				},
-			],
-		};
 
 	const deploymentPlan: DeploymentPlan = {
 		schema: DEPLOYMENT_PLAN_SCHEMA,
 		resources: resources.sort((a, b) => a.name.localeCompare(b.name)),
-		dependencyOrder: order,
+		dependencyOrder: dependencyOrder(intents),
 		objective,
 	};
 
-	const result: PlanSuccess = {
+	return {
 		ok: true,
 		deploymentId: config.deploymentId,
 		decisions,
 		plan: deploymentPlan,
 		planHash: hashDeploymentPlan(deploymentPlan),
-	};
-	if (hosting) result.hostingCommitment = hosting.commitment();
-	return result;
-}
-
-function rejectFinancialEvidence(
-	deploymentId: string,
-	error: HostingPlanningError | BudgetPolicyError,
-): PlanRejection {
-	return {
-		ok: false,
-		deploymentId,
-		reason: error.message,
-		remediations: [
-			{
-				resource: "*",
-				code: error.code,
-				requiredPort: "*",
-				requiredFeatures: [],
-				missing: [],
-				remediation: error.message,
-			},
-		],
 	};
 }

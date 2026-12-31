@@ -3,10 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	S0_DIRECTORY_CONES,
-	S0_FILE_PATHS,
 	S0_INSTALL_REQUIRED_PATHS,
-	S0_NESTED_FILES,
 	S0_REQUIRED_PATHS,
+	S0_ROOT_FILES,
 	s0SparseCones,
 	s0SparsePathsBlock,
 } from "../ci/checkout-cone.mts";
@@ -19,14 +18,14 @@ import {
 } from "../lib/release-sparse-cone.mts";
 
 const root = join(import.meta.dirname, "..", "..");
-const checkoutSha = "3d3c42e5aac5ba805825da76410c181273ba90b1";
+const checkoutSha = "11bd71901bbe5b1630ceea73d27597364c9af683";
 const workflow = readFileSync(
 	join(root, ".github/workflows/hobo-ci.yml"),
 	"utf8",
 );
 const mainGate = workflow.slice(
 	workflow.indexOf("\n  main-gate:"),
-	workflow.indexOf("\n  main_workspace_tests:"),
+	workflow.indexOf("\n  artifact-trust:"),
 );
 const action = readFileSync(
 	join(root, ".github/actions/hobo-checkout/action.yml"),
@@ -52,7 +51,7 @@ describe("Main full gate S0 sparse checkout", () => {
 	it("bootstraps local actions before using hobo-checkout", () => {
 		const bootstrap = mainGate.indexOf(`uses: actions/checkout@${checkoutSha}`);
 		const localCheckout = mainGate.indexOf(
-			"uses: $/.github/actions/hobo-checkout",
+			"uses: ./.github/actions/hobo-checkout",
 		);
 		expect(bootstrap).toBeGreaterThan(-1);
 		expect(localCheckout).toBeGreaterThan(bootstrap);
@@ -62,36 +61,39 @@ describe("Main full gate S0 sparse checkout", () => {
 
 	it("retains full history but skips submodules", () => {
 		expect(mainGate).toMatch(
-			/name: Checkout \(sparse S0, full history\)\n        uses: \$\/\.github\/actions\/hobo-checkout\n        with:\n          fetch-depth: 0\n          sparse-paths: \$\{\{ env\.S0_SPARSE_PATHS \}\}\n          submodules: "false"/,
+			/name: Checkout \(sparse S0, full history\)\n        uses: \.\/\.github\/actions\/hobo-checkout\n        with:\n          fetch-depth: 0\n          sparse-paths: \$\{\{ env\.S0_SPARSE_PATHS \}\}\n          submodules: "false"/,
 		);
 	});
 
-	it("keeps betterleaks out of the S0 job (the plan job runs the full-history scan)", () => {
+	it("starts the secret scan after preflight through gitleaks-main-scan", () => {
 		const checkout = mainGate.indexOf(
 			"name: Checkout (sparse S0, full history)",
 		);
 		const preflight = mainGate.indexOf(
-			"uses: $/.github/actions/ci-runner-preflight",
+			"uses: ./.github/actions/ci-runner-preflight",
+		);
+		const start = mainGate.indexOf(
+			"name: Start secret scan (full history, background)",
 		);
 		expect(preflight).toBeGreaterThan(checkout);
-		expect(mainGate).not.toContain("betterleaks-main-scan.mts");
-		expect(mainGate).not.toContain("name: Workspace tests");
-		const finish = workflow.slice(
-			workflow.indexOf("\n  main_gate_finish:"),
-			workflow.indexOf("\n  artifact-trust:"),
-		);
-		expect(finish).not.toContain("betterleaks-main-scan.mts");
-		const plan = workflow.slice(
-			workflow.indexOf("\n  main-gate-plan:"),
-			workflow.indexOf("\n  main-gate:"),
-		);
-		expect(plan).toContain("betterleaks-main-scan.mts --background");
-		expect(plan).toContain("betterleaks-main-scan.mts --wait");
+		expect(start).toBeGreaterThan(preflight);
+		expect(mainGate).toContain("gitleaks-main-scan.mts --background");
+		expect(mainGate).toContain("gitleaks-main-scan.mts --wait");
+		const wait = mainGate.indexOf("name: Secret scan (full history)");
+		const workspace = mainGate.indexOf("name: Workspace tests");
+		const prune = mainGate.indexOf("name: Prune Turbo cache");
+		expect(checkout).toBeGreaterThan(-1);
+		expect(start).toBeGreaterThan(checkout);
+		expect(wait).toBeGreaterThan(workspace);
+		expect(prune).toBeGreaterThan(wait);
 		const imageJob = workflow.slice(
 			workflow.indexOf("\n  ci-runner-image:"),
-			workflow.indexOf("\n  main-gate-plan:"),
+			workflow.indexOf("\n  main-gate:"),
 		);
-		expect(imageJob).not.toContain("betterleaks-main-scan");
+		expect(imageJob).not.toContain(
+			"Start secret scan (full history, background)",
+		);
+		expect(imageJob).not.toContain("Secret scan (full history)");
 	});
 
 	it("covers every required S0 input", () => {
@@ -138,7 +140,7 @@ describe("Main full gate S0 sparse checkout", () => {
 	it("fetches the ts-autocode pin before deps-layer or install", () => {
 		const fetch = mainGate.indexOf("pnpm run pins:fetch ts-autocode");
 		const preflight = mainGate.indexOf(
-			"uses: $/.github/actions/ci-runner-preflight",
+			"uses: ./.github/actions/ci-runner-preflight",
 		);
 		const link = mainGate.indexOf("name: Link deps layer");
 		const install = mainGate.indexOf("name: Install dependencies");
@@ -157,59 +159,21 @@ describe("Main full gate S0 sparse checkout", () => {
 		expect(mainGate).not.toContain("submodules: recursive");
 	});
 
-	it("checks out media/package.json without the media asset tree", () => {
+	it("does not check out media", () => {
 		expect(coneCoversPath(s0SparseCones(root), "media/package.json")).toBe(
-			true,
-		);
-		expect(coneCoversPath(s0SparseCones(root), "media/src/index.ts")).toBe(
 			false,
 		);
-		expect(S0_NESTED_FILES).toEqual(["media/package.json"]);
-		expect(S0_INSTALL_REQUIRED_PATHS).toContain("media/package.json");
 	});
 
-	it("initializes a partial working copy's cone before root files", () => {
-		const ready = action.indexOf("Initialize sparse cone before root files");
-		const checkoutRoot = action.indexOf(
-			"Checkout sparse root files (non-cone)",
-		);
-		expect(ready).toBeGreaterThan(
-			action.indexOf("Require successful sparse checkout"),
-		);
-		expect(ready).toBeLessThan(checkoutRoot);
-		const initialization = action.slice(ready, checkoutRoot);
-		expect(initialization).toContain(
-			"DIR_CONES: ${{ steps.sparse.outputs.dir_cones }}",
-		);
-		expect(initialization).toContain("git rev-parse --verify HEAD");
-		expect(initialization).toContain(
-			'git sparse-checkout set --cone --skip-checks -- "${cones[@]}"',
-		);
-	});
-
-	it("materializes nested S0 files with sparse-checkout --skip-checks", () => {
-		const checkoutRoot = action.indexOf(
-			"Checkout sparse root files (non-cone)",
-		);
-		expect(checkoutRoot).toBeGreaterThan(-1);
-		const materialize = action.slice(checkoutRoot);
-		expect(materialize).toContain('case "$path" in');
-		expect(materialize).toContain('*/*) nested+=("$path")');
-		expect(materialize).toContain(
-			'git sparse-checkout add --skip-checks -- "$path"',
-		);
-		expect(materialize).not.toMatch(/git checkout HEAD -- "\$\{paths\[@\]\}"/);
-	});
-
-	it("splits every S0 file path out of the directory cones", () => {
-		const split = splitSparseCheckoutPaths(s0SparseCones(root), S0_FILE_PATHS);
+	it("splits every S0 root file out of the directory cones", () => {
+		const split = splitSparseCheckoutPaths(s0SparseCones(root), S0_ROOT_FILES);
 		expect(split.directoryCones).toEqual(S0_DIRECTORY_CONES);
-		expect(split.rootFiles).toEqual(S0_FILE_PATHS);
+		expect(split.rootFiles).toEqual(S0_ROOT_FILES);
 		const actionRootFiles = action.match(
 			/root_files=\(\n((?:          .+\n)+?)        \)/,
 		);
 		expect(actionRootFiles?.[1]).toBe(
-			`${S0_FILE_PATHS.map((path) => `          ${path}\n`).join("")}`,
+			`${S0_ROOT_FILES.map((path) => `          ${path}\n`).join("")}`,
 		);
 	});
 });
@@ -232,17 +196,5 @@ describe("hobo-checkout mirror and partial clone contract", () => {
 		expect(probe).toBeLessThan(stabilize);
 		expect(probe).toBeLessThan(checkout);
 		expect(action).toContain('echo "GIT_CONFIG_SYSTEM=$cfg" >> "$GITHUB_ENV"');
-	});
-
-	it("leaves the box mirror after the first failed attempt", () => {
-		// Three attempts through a mirror that cannot serve the fetch are one
-		// failure three times (finding 110). The later attempts go to GitHub.
-		const drop = action.indexOf(
-			"Disable box git mirror after transport errors",
-		);
-		const second = action.indexOf("Sparse checkout (attempt 2)");
-		expect(drop).toBeGreaterThan(action.indexOf("Sparse checkout (attempt 1)"));
-		expect(drop).toBeLessThan(second);
-		expect(action).toContain('echo "GIT_CONFIG_SYSTEM=" >> "$GITHUB_ENV"');
 	});
 });

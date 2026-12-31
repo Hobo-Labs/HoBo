@@ -61,8 +61,7 @@ describe("Examples Home Station", () => {
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
 		expect(targetPackCanHostNow("lakebed")).toBe(true);
 		expect(targetPackCanHostNow("netlify")).toBe(true);
-		expect(targetPackCanHostNow("vercel")).toBe(false);
-
+		expect(targetPackCanHostNow("vercel")).toBe(true);
 
 		const multi = resolveStationDeployPlan(
 			yards,
@@ -144,12 +143,13 @@ describe("Examples Home Station", () => {
 				"cloudflare",
 				"lakebed",
 				"netlify",
+				"vercel",
 				"webernetes",
 			].sort(),
 		);
 	});
 
-	it("selects only Yard-allowed candidates and refuses unavailable anonymous Vercel hosting", async () => {
+	it("selects only Yard-allowed candidates; Cloudflare/Vercel stay hostable", async () => {
 		const catalog = await loadExamplesCatalog();
 		const hello = catalog.find(({ id }) => id === "hello-world")!;
 		const saas = catalog.find(({ id }) => id === "opensaas")!;
@@ -176,8 +176,7 @@ describe("Examples Home Station", () => {
 			"yard:vercel",
 		]);
 		expect(targetPackCanHostNow("cloudflare")).toBe(true);
-		expect(targetPackCanHostNow("vercel")).toBe(false);
- expect(resolveExampleDeployPlan(hello).skipped).toContainEqual(expect.objectContaining({target:expect.objectContaining({id:"vercel"}),reason:"cannot-host"}));
+		expect(targetPackCanHostNow("vercel")).toBe(true);
 	});
 
 	it("loads yard deploy surfaces for Pool Code", async () => {

@@ -10,7 +10,6 @@ import {
 } from "@hobo/core";
 import type { ActorLocalJournal } from "./journal.js";
 import { cloneAsJson, type JsonValue, parseJsonValue } from "./json.js";
-import { parseRivetActorFidelity } from "./parse.js";
 import { RivetJournalError } from "./types.js";
 
 /** Core `ActorLease` (ADR-0156) tagged with the Rivet placement. */
@@ -24,7 +23,7 @@ export type RivetActorStateHandle<S> = ActorStateHandle<S>;
 /** The core ActorHost port (ADR-0156) plus Rivet-specific journal members. */
 export interface RivetActorHost extends ActorHost {
 	readonly placementMode: "rivet";
-	readonly fidelity: "local-sqlite";
+	readonly fidelity: "local-sqlite" | "rivetkit";
 	acquire(key: string, request: { holderId: string }): RivetActorLease;
 	accept(input: {
 		identity: JsonValue;
@@ -49,9 +48,8 @@ export class RivetLeaseConflictError extends Error {
 
 export function createRivetActorHost(options: {
 	journal: ActorLocalJournal;
-	fidelity?: "local-sqlite";
+	fidelity?: "local-sqlite" | "rivetkit";
 }): RivetActorHost {
-	parseRivetActorFidelity(options.fidelity);
 	const leases = new Map<string, RivetActorLease>();
 	const journal = options.journal;
 	let epoch = 0n;
@@ -61,7 +59,7 @@ export function createRivetActorHost(options: {
 
 	return {
 		placementMode: "rivet",
-		fidelity: "local-sqlite",
+		fidelity: options.fidelity ?? "local-sqlite",
 		acquire(key, request) {
 			const held = leases.get(key);
 			if (held && held.holderId !== request.holderId) {

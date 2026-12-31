@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "kind": "project",
   "projectId": "site",
-  "label": "Public site (Astro)",
+  "label": "Public site (Astro / DESIGN.md)",
   "defaults": {
     "experiences": ["ux"],
     "driver": "web",

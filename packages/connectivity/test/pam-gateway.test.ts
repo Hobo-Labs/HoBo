@@ -23,11 +23,8 @@
  * throw — for this component the record is half the deliverable.
  */
 import { describe, expect, test } from "vitest";
-import {
-	type ElevatedCapabilityIssuer,
-	mintElevatedAccessCapability,
-} from "../src/env-isolation/elevated-capability.js";
-import { isJsonString } from "../src/json.js";
+
+import { mintElevatedAccessCapability } from "../src/env-isolation/elevated-capability.js";
 import {
 	createBoundaryPamGateway,
 	createJumpServerPamGateway,
@@ -42,7 +39,6 @@ import type {
 	StationContext,
 } from "../src/pam/types.js";
 import { PAM_GATEWAY_SCHEMA } from "../src/pam/types.js";
-import { createTestElevatedIssuer } from "./support/elevated-issuer.js";
 
 // Anchored to real time rather than a fixed literal. The gateway mints session
 // tokens using its injected `now` but calls `verifySessionToken` *without* a
@@ -51,8 +47,7 @@ import { createTestElevatedIssuer } from "./support/elevated-issuer.js";
 // clock would therefore make every minted token instantly "expired" and the
 // renewal tests would be measuring that mismatch rather than renewal.
 const T0 = new Date().toISOString();
-const ISSUER = createTestElevatedIssuer();
-const TRUST = { issuer: ISSUER.issuerUrl, verify: ISSUER.verify };
+const HMAC = "test-elevated-secret-not-for-production";
 
 function station(
 	isolationClass: IsolationClass = "development",
@@ -73,7 +68,7 @@ function gateway(
 		kind: "native",
 		isolationClass,
 		now: () => T0,
-		elevatedTrust: TRUST,
+		elevatedHmacSecret: HMAC,
 		...overrides,
 	});
 }
@@ -96,19 +91,7 @@ function sessionRequest(
 		target: "ssh:web-1",
 		preferSecretless: true,
 		...overrides,
-	};
-}
-
-function errorCode(error: Error): string | undefined {
-	return "code" in error && isJsonString(error.code) ? error.code : undefined;
-}
-
-function uncheckedRequest(
-	request: Omit<SessionRequest, "preferSecretless"> & {
-		preferSecretless?: boolean;
-	},
-): SessionRequest {
-	return JSON.parse(JSON.stringify(request));
+	} as SessionRequest;
 }
 
 /**
@@ -116,32 +99,32 @@ function uncheckedRequest(
  * required by the mint — a capability with no record of *why* it was granted is
  * not something this system is willing to produce.
  */
-async function elevatedToken(
+function elevatedToken(
 	isolationClass: IsolationClass = "production",
 	overrides: {
 		audience?: string;
 		ttlSeconds?: number;
-		issuer?: ElevatedCapabilityIssuer;
+		hmacSecret?: string;
 	} = {},
-): Promise<string> {
-	const minted = await mintElevatedAccessCapability({
+) {
+	return mintElevatedAccessCapability({
 		subject: "user:alice",
 		isolationClass,
 		issuedBy: "user:bob",
 		evidence: { kind: "dual-approval", ref: "approval-1" },
-		issuer: ISSUER,
+		hmacSecret: HMAC,
+		allowDefaultSecret: false,
 		now: T0,
 		...overrides,
-	});
-	return minted.token;
+	}).token;
 }
 
-async function codeOfAsync<T>(fn: () => Promise<T>): Promise<string> {
+async function codeOfAsync(fn: () => Promise<unknown>): Promise<string> {
 	try {
 		await fn();
 	} catch (error) {
-		const code = error instanceof Error ? errorCode(error) : undefined;
-		return code ?? `<no code: ${String(error)}>`;
+		const code = (error as { code?: unknown }).code;
+		return typeof code === "string" ? code : `<no code: ${String(error)}>`;
 	}
 	return "<did not throw>";
 }
@@ -242,7 +225,7 @@ describe("target registration", () => {
 				isolationClass: "production",
 			});
 		} catch (error) {
-			code = String(error instanceof Error ? errorCode(error) : error);
+			code = String((error as { code?: unknown }).code);
 		}
 		expect(code).toBe("pam-target-env-mismatch");
 	});
@@ -266,12 +249,10 @@ describe("secretless enforcement", () => {
 		const gw = await started();
 		expect(
 			await codeOfAsync(() =>
-				gw.brokerSession(
-					uncheckedRequest({
-						subject: "user:alice",
-						target: "ssh:web-1",
-					}),
-				),
+				gw.brokerSession({
+					subject: "user:alice",
+					target: "ssh:web-1",
+				} as unknown as SessionRequest),
 			),
 		).toBe("secretless-required");
 	});
@@ -280,13 +261,11 @@ describe("secretless enforcement", () => {
 		const gw = await started();
 		expect(
 			await codeOfAsync(() =>
-				gw.brokerSession(
-					uncheckedRequest({
-						subject: "user:alice",
-						target: "ssh:web-1",
-						preferSecretless: false,
-					}),
-				),
+				gw.brokerSession({
+					subject: "user:alice",
+					target: "ssh:web-1",
+					preferSecretless: false,
+				} as unknown as SessionRequest),
 			),
 		).toBe("secretless-required");
 	});
@@ -371,7 +350,7 @@ describe("elevated capability for production", () => {
 						kind: "ssh",
 						isolationClass: "production",
 					},
-					elevatedToken: await elevatedToken("production"),
+					elevatedToken: elevatedToken("production"),
 				}),
 			),
 		).resolves.toBeDefined();
@@ -403,7 +382,7 @@ describe("elevated capability for production", () => {
 		// The token is minted *before* the assertion so a mint failure surfaces
 		// as its own error rather than being swallowed by `codeOfAsync` and
 		// counted as the refusal under test.
-		const staging = await elevatedToken("staging");
+		const staging = elevatedToken("staging");
 		const gw = await started("production");
 		const code = await codeOfAsync(() =>
 			gw.brokerSession(
@@ -421,10 +400,11 @@ describe("elevated capability for production", () => {
 		expect(code).not.toContain("TypeError");
 	});
 
-	test("a token minted by a different issuer is refused", async () => {
+	test("a token minted under a different secret is refused", async () => {
 		// Signature verification actually happening, rather than the token being
-		const foreign = await elevatedToken("production", {
-			issuer: createTestElevatedIssuer(ISSUER.issuerUrl),
+		// parsed and trusted.
+		const foreign = elevatedToken("production", {
+			hmacSecret: "some-other-secret",
 		});
 		const gw = await started("production");
 		const code = await codeOfAsync(() =>
@@ -664,7 +644,7 @@ describe("handoff to a resident adapter", () => {
 		try {
 			gw.handoffSession("pam_native_ghost");
 		} catch (error) {
-			code = String(error instanceof Error ? errorCode(error) : error);
+			code = String((error as { code?: unknown }).code);
 		}
 		expect(code).toBe("pam-session-not-found");
 	});
@@ -677,7 +657,7 @@ describe("handoff to a resident adapter", () => {
 		try {
 			gw.handoffSession(handle.sessionId);
 		} catch (error) {
-			code = String(error instanceof Error ? errorCode(error) : error);
+			code = String((error as { code?: unknown }).code);
 		}
 		expect(code).toBe("pam-session-not-found");
 	});
@@ -747,10 +727,10 @@ describe("the audit sink", () => {
 		const captured: Array<{ type: string }> = [];
 		const gw = await started("development", {
 			auditSink: {
-				async append(event) {
+				async append(event: { type: string }) {
 					captured.push(event);
 				},
-			},
+			} as never,
 		});
 		await gw.brokerSession(sessionRequest());
 		expect(captured.map((e) => e.type)).toEqual([
@@ -811,7 +791,7 @@ describe("clock consistency between minting and verification", () => {
 			kind: "native",
 			isolationClass: "development",
 			now: () => past,
-			elevatedTrust: TRUST,
+			elevatedHmacSecret: HMAC,
 		});
 		await gw.start(station("development"));
 		const handle = await gw.brokerSession(sessionRequest());

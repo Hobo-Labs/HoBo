@@ -23,8 +23,7 @@
 			],
 			"links": [],
 			"env": {},
-			"bindings": {},
-			"bind": ["api"]
+			"bindings": {}
 		}
 	}
 }

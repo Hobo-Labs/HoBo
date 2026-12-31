@@ -2,7 +2,7 @@
 	"id": "storage.litestream",
 	"tier": 2,
 	"kind": "storage",
-	"description": "SQLite storage with Litestream replication and restoration.",
+	"description": "One-writer SQLite plus Litestream/NATS JetStream Object Store replica comment.",
 	"tags": [
 		"litestream",
 		"sqlite",

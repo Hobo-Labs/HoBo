@@ -1,0 +1,11 @@
+{
+	"id": "eve",
+	"label": "Eve agent tree",
+	"kind": "eve-agent",
+	"binaries": ["eve"],
+	"cwdMarkers": ["agent"],
+	"runtime": { "adapter": "eve" },
+	"config": {
+		"format": "eve-vfs"
+	}
+}

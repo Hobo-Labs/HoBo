@@ -18,11 +18,6 @@
  * - `SECRET_CUSTODY_UNAVAILABLE` — the deposit side failed. Reporting that as
  *   `SECRET_REFERENCE_INVALID` would blame a reference that was never issued.
  */
-import {
-	createProviderRedactor,
-	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
-
 export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_AUTH_FAILED",
 	"PROVIDER_RATE_LIMITED",
@@ -69,39 +64,54 @@ export type ProviderErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { containsControlChar } from "@hobo/provider-redaction";
+/**
+ * Shapes that must never survive into a message, a log line, or a receipt.
+ *
+ * The generic opaque-blob rule is the important one: Upstash REST tokens are
+ * long base64url strings with no fixed prefix to match on, so the rule is
+ * structural — any unbroken run of 40+ token characters is treated as
+ * credential material. A UUID is 36 characters and survives; a hostname
+ * contains dots and survives; a token does not.
+ */
+const CREDENTIAL_PATTERNS: readonly RegExp[] = [
+	/\*\*\s*Token\s*:?\s*\*\*\s*\S+/giu,
+	/\bBearer\s+\S+/giu,
+	/\bUPSTASH_REDIS_REST_TOKEN\s*[=:]\s*\S+/giu,
+	/\b(?:token|password|pwd)\s*[=:]\s*\S+/giu,
+	/\brediss?:\/\/\S+/giu,
+	/[A-Za-z0-9_-]{40,}/gu,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/giu,
+];
 
-/** The provider's own patterns, on top of the shared ones. */
-export const UPSTASH_REDACTION_PROFILE: ProviderRedactionProfile = {
-	patterns: [
-		/https?:\/\/console\.upstash\.com\/redis\/\S+/gi,
-		/\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi,
-		// The CLI's `**Token:** …` line, or `**Token**: …`. Each run of spaces is
-		// read once: `\s*:?\s*` read one two ways and was quadratic in it.
-		/\*\*\s*Token\s*(?::\s*)?\*\*\s*(?::\s*)?\S+/gi,
-	],
-	// Upstash REST tokens are long base64url strings with no fixed prefix to
-	// match on, so the rule is structural: any unbroken run of 40+ token
-	// characters is credential material. Searched last, so it cannot split a
-	// JWT or a key the shared shapes redact whole.
-	fallbacks: [/[A-Za-z0-9_-]{40,}/gu],
-	decodePercent: true,
-	collapseWhitespace: true,
-};
+function flattenControlChars(text: string): string {
+	let out = "";
+	for (const ch of text) {
+		const code = ch.charCodeAt(0);
+		out += code <= 31 || code === 127 ? " " : ch;
+	}
+	return out;
+}
 
-const providerRedactor = createProviderRedactor(UPSTASH_REDACTION_PROFILE);
+export function containsControlChar(text: string): boolean {
+	for (const ch of text) {
+		const code = ch.charCodeAt(0);
+		if (code <= 31 || code === 127) return true;
+	}
+	return false;
+}
 
 /**
  * Replace anything credential-shaped with a marker and flatten control
- * characters so provider text cannot forge a log record. The text is
- * percent-decoded fully first, so an encoded credential is found too. The
- * shared redactor (`@hobo/provider-redaction`) holds the shapes, the
- * window and the cut; Upstash adds its console URL, native UUIDs (bearer
- * capabilities, encoded forms included), the CLI's `**Token:**` line and long
- * opaque runs.
+ * characters so provider text cannot forge a log record.
  */
 export function redactProviderText(text: string, maxLength = 256): string {
-	return providerRedactor(text, maxLength);
+	let out = text;
+	for (const pattern of CREDENTIAL_PATTERNS)
+		out = out.replace(pattern, "[redacted]");
+	out = flattenControlChars(out)
+		.replace(/\s{2,}/gu, " ")
+		.trim();
+	return out.length > maxLength ? `${out.slice(0, maxLength)}…` : out;
 }
 
 function redactOptionalText(value: string | undefined): string | undefined {

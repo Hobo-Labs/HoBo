@@ -18,8 +18,7 @@
 		"access": "public"
 	},
 	"dependencies": {
-		"@hobo/core": "workspace:*",
-		"@hobo/fleet": "workspace:*"
+		"@hobo/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@hobo/contract-harness": "workspace:*",

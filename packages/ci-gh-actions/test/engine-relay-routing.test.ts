@@ -72,8 +72,7 @@ describe("engine-aware CI routing", () => {
 				},
 			},
 		});
-		const env = config.environments.dev;
-		if (!env) throw new Error("dev environment");
+		const env = config.environments.dev!;
 		expect(resolveEngineRelayOrigin(env, "gh-actions")).toBe(
 			"https://relay.example.com",
 		);
@@ -154,11 +153,9 @@ describe("engine-aware CI routing", () => {
 				},
 			},
 		});
-		const env = config.environments.dev;
-		if (!env) throw new Error("dev environment");
 		expect(
 			resolveEnvironmentEngines({
-				environment: env,
+				environment: config.environments.dev!,
 				inventory: ["gh-actions", "vercel", "dagger"],
 				cliEngines: ["gh-actions"],
 			}),

@@ -6,9 +6,7 @@ const Id = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const App = z.object({
 	id: Id,
 	slug: z.string().regex(/^[A-Za-z0-9-]{1,100}$/),
-	// A user or an organization may own the App; the owner id check below is
-	// what ties it to the account that asked for it.
-	owner: z.object({ id: Id, type: z.enum(["User", "Organization"]) }),
+	owner: z.object({ id: Id, type: z.literal("User") }),
 	external_url: z.string().url(),
 	permissions: z.record(z.string(), z.string()),
 	events: z.array(z.string()).max(100),
@@ -19,35 +17,16 @@ const Hook = z.object({
 	insecure_ssl: z.literal("0"),
 });
 
-type GithubAppVerificationOptions = {
+/** Validate the converted App before credentials enter the account vault. */
+export async function verifyConvertedGithubApp(options: {
 	appId: number;
 	pem: string;
+	metadata: unknown;
 	expectedOrigin: string;
 	expectedOwnerId: number;
-	/** Account kind to verify; defaults to User for existing callers. */
-	expectedOwnerType?: "User" | "Organization";
 	fetch?: typeof fetch;
 	now?: () => number;
-};
-
-/** Validate the converted App before credentials enter the account vault. */
-export async function verifyConvertedGithubApp(
-	options: GithubAppVerificationOptions & { metadata: unknown },
-): Promise<void> {
-	await verifyGithubApp(options, App.parse(options.metadata));
-}
-
-/** Recheck a stored App's key, owner, permissions and webhook against GitHub. */
-export async function verifyStoredGithubApp(
-	options: GithubAppVerificationOptions,
-): Promise<void> {
-	await verifyGithubApp(options);
-}
-
-async function verifyGithubApp(
-	options: GithubAppVerificationOptions,
-	converted?: z.infer<typeof App>,
-): Promise<void> {
+}): Promise<void> {
 	const appId = Id.parse(options.appId);
 	const ownerId = Id.parse(options.expectedOwnerId);
 	const origin = new URL(options.expectedOrigin);
@@ -70,12 +49,12 @@ async function verifyGithubApp(
 		expected.defaultPermissions,
 	).sort();
 	const expectedEvents = [...expected.defaultEvents].sort();
+	const converted = App.parse(options.metadata);
 	function check(app: z.infer<typeof App>) {
 		const external = new URL(app.external_url);
 		if (
 			app.id !== appId ||
 			app.owner.id !== ownerId ||
-			app.owner.type !== (options.expectedOwnerType ?? "User") ||
 			external.origin !== origin.origin ||
 			external.pathname !== "/" ||
 			external.search ||
@@ -90,7 +69,7 @@ async function verifyGithubApp(
 				"GitHub App manifest does not match reviewed configuration",
 			);
 	}
-	if (converted) check(converted);
+	check(converted);
 	const now = Math.floor((options.now ?? Date.now)() / 1000);
 	if (!Number.isSafeInteger(now) || now < 60)
 		throw new Error("invalid GitHub App verification time");
@@ -122,7 +101,7 @@ async function verifyGithubApp(
 	};
 	const live = App.parse(await request("/app"));
 	check(live);
-	if (converted && live.slug !== converted.slug)
+	if (live.slug !== converted.slug)
 		throw new Error("GitHub App identity changed during verification");
 	const hook = Hook.parse(await request("/app/hook/config"));
 	if (hook.url !== `${origin.origin}/github/webhooks`)

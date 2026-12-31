@@ -36,34 +36,12 @@ export const VERCEL_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	fallbacks: ["inprocess.weighted"],
 };
 
-/** Lakebed dual-layer: in-process + deploy-time driver bind. Mirrors
- * `@hobo/provider-lakebed`'s profile (asserted in
- * `@hobo/hobo`'s catalog tests). */
+/** Lakebed dual-layer: in-process + deploy-time driver bind. */
 export const LAKEBED_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
 	provider: "lakebed",
 	offerings: [
-		offering("inprocess.weighted", {
-			features: ["capsule-endpoints", "static-weights"],
-		}),
-		offering("driver.route-bind", {
-			features: ["lakebed:traffic-route", "hobo.driver-program/v1"],
-		}),
-	],
-	fallbacks: [],
-};
-
-/**
- * Netlify: no Netlify routing adapter ships, and
- * Netlify's split testing splits by git branch, so the only realized offering
- * is in-process weighting between immutable deploy permalinks. Kind `other`:
- * the core union has no Netlify member. Mirrors `@hobo/provider-netlify`.
- */
-export const NETLIFY_TRAFFIC_ROUTING_PROFILE: TrafficRoutingProviderProfile = {
-	provider: "other",
-	offerings: [
-		offering("inprocess.weighted", {
-			features: ["deploy-permalinks", "static-weights"],
-		}),
+		offering("inprocess.weighted", { features: ["capsule-endpoints"] }),
+		offering("driver.route-bind", { features: ["lakebed:traffic-route"] }),
 	],
 	fallbacks: [],
 };
@@ -88,5 +66,4 @@ export const BUILTIN_TRAFFIC_ROUTING_PROFILES: readonly TrafficRoutingProviderPr
 		VERCEL_TRAFFIC_ROUTING_PROFILE,
 		LAKEBED_TRAFFIC_ROUTING_PROFILE,
 		FUNNEL_TRAFFIC_ROUTING_PROFILE,
-		NETLIFY_TRAFFIC_ROUTING_PROFILE,
 	];

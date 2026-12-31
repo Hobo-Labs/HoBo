@@ -13,7 +13,7 @@ import {
 } from "@hobo/trails";
 import { defaultHoboHome } from "./bare-metal-yard.js";
 import { buildBindingDeliveryDoctorSection } from "./binding-delivery-doctor.js";
-import { deployEnvironment } from "./compose.js";
+import { describeCodeHarnessHealth } from "./code-health.js";
 import {
 	type DeployTargetDescription,
 	describeDeployTarget,
@@ -21,7 +21,6 @@ import {
 import { loadHoboProfile } from "./hobo-profile.js";
 import { isJsonString } from "./json.js";
 import { buildMessagingDoctorSection } from "./messaging-doctor.js";
-import type { OwnerSessionStatus } from "./owner-store-session.js";
 
 interface StationDoctorReport {
 	present: boolean;
@@ -35,31 +34,22 @@ interface StationDoctorReport {
 }
 
 export interface DoctorCommandDeps {
-	// Explicit environment snapshot for tests or an embedding host. Without one,
-	// use the same filtered process environment as the composed deploy path.
+	// The environment consulted for deploy credentials. Defaults to `process.env`.
+	// Injectable so a test can drive every backend lane without mutating the
+	// ambient process environment.
 	readonly env?: Record<string, string | undefined>;
-	readonly ownerSession?: (cwd: string) => OwnerSessionStatus;
 }
 
 // Turn the deploy-target description into operator-facing remediation lines.
-// Plain ambient tokens are ignored by the composed deploy path; recommend an
-// approved credential source instead of claiming an environment token works.
+// When already live, there is nothing to remediate; otherwise emit one line per
+// real backend naming the exact env var(s) still missing to activate it — this
+// is the answer to "how do I go live?" straight from the binary.
 function remediationFor(target: DeployTargetDescription): string[] {
 	if (target.live) return [];
-	return target.activate.map((option) => {
-		if (option.backend === "vercel" && option.missing.includes("VERCEL_TOKEN"))
-			return "Configure an approved Vercel credential source; plain VERCEL_TOKEN in the process environment is ignored.";
-		if (
-			option.backend === "cloudflare" &&
-			option.missing.includes("CLOUDFLARE_API_TOKEN")
-		) {
-			const account = option.missing.includes("CLOUDFLARE_ACCOUNT_ID")
-				? " Set CLOUDFLARE_ACCOUNT_ID for cloudflare."
-				: "";
-			return `Configure an approved Cloudflare credential source; plain CLOUDFLARE_API_TOKEN in the process environment is ignored.${account}`;
-		}
-		return `Set ${option.missing.join(" + ")} to deploy for real via ${option.backend}.`;
-	});
+	return target.activate.map(
+		(option) =>
+			`Set ${option.missing.join(" + ")} to deploy for real via ${option.backend}.`,
+	);
 }
 
 // `hobo doctor` — report the deploy target the current environment selects and,
@@ -72,8 +62,8 @@ export function createDoctorCommand(
 	deps: DoctorCommandDeps = {},
 ): CommandModule {
 	return {
-		run: async ({ emitProgress, context }) => {
-			const env = deployEnvironment(deps.env);
+		run: async ({ emitProgress }) => {
+			const env = deps.env ?? process.env;
 			const target = describeDeployTarget(env);
 			emitProgress(target.summary);
 
@@ -126,13 +116,6 @@ export function createDoctorCommand(
 			}
 
 			const remediation = remediationFor(target);
-			const ownerStoreSession: OwnerSessionStatus = deps.ownerSession?.(
-				isJsonString(context.cwd) ? context.cwd : process.cwd(),
-			) ?? { established: false };
-			if (deps.ownerSession !== undefined && !ownerStoreSession.established)
-				remediation.push(
-					"Connect the owner's secret store with HoBo MCP's choose_secret_store so verbs can use the credentials it holds.",
-				);
 			if (!stationReport.present) {
 				remediation.push(
 					"Run `hobo station init` for Station occupancy setup.",
@@ -233,6 +216,27 @@ export function createDoctorCommand(
 			const messaging = buildMessagingDoctorSection(env);
 			remediation.push(...messaging.remediation);
 
+			// HoBo Code harness health (ADR-0139) — stations + OpenFeature progressive flags.
+			const codeHarness = describeCodeHarnessHealth({
+				hoboHome,
+				env,
+			});
+			if (!codeHarness.station.present) {
+				remediation.push(
+					"Code harness has no Station — run `hobo station init` (or `hobo-code platform`).",
+				);
+			}
+			if (!codeHarness.features.harnessEnabled) {
+				remediation.push(
+					"code.harness.enabled is false — `hobo feature set code.harness.enabled`.",
+				);
+			}
+			if (codeHarness.orphans > 0) {
+				remediation.push(
+					`Code harness has ${codeHarness.orphans} sandbox orphan(s) under HOBO_HOME/sandboxes — clean via hobo-code promote/session cleanup.`,
+				);
+			}
+
 			return {
 				ok: true,
 				status: target.live ? "live" : "in-memory",
@@ -249,7 +253,7 @@ export function createDoctorCommand(
 					trails: trailsReport,
 					bindingDelivery: bindingDelivery.report,
 					messaging: messaging.report,
-					ownerStoreSession,
+					codeHarness,
 				},
 			};
 		},

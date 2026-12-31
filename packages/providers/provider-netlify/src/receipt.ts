@@ -8,7 +8,6 @@
  * leaking the day someone adds one.
  */
 import { redactSecretRef } from "@hobo/bindings";
-import { JWT_DETECTOR, PRIVATE_KEY_DETECTOR } from "@hobo/provider-redaction";
 
 import type {
 	AnonymousSiteRecord,
@@ -91,48 +90,41 @@ export type CredentialScanHit = {
 };
 
 /** Patterns that must never appear in anything this package serializes. */
-export const CREDENTIAL_PATTERNS: readonly {
+const CREDENTIAL_PATTERNS: readonly {
 	readonly label: string;
 	readonly pattern: RegExp;
 }[] = [
 	{
 		label: "claim or drop url with parameters",
-		// The first `http(s)://` in a run, the first `claim`/`drop` after it, and
-		// the first `?`/`#` after that: each part stops at its first occurrence,
-		// so the search is linear where `\S*` before each part was not.
-		pattern:
-			/(?<!\S)(?:(?!https?:\/\/)\S)*https?:\/\/(?:(?!claim|drop)\S)*(?:claim|drop)[^\s?#]*[?#]\S/i,
+		pattern: /https?:\/\/\S*(?:claim|drop)\S*[?#]\S+/iu,
 	},
 	{
 		label: "netlify session or site parameter",
-		pattern: /\b(?:session_id|nf_jwt)=/i,
+		pattern: /\b(?:session_id|nf_jwt)=/iu,
 	},
-	{
-		label: "bearer token",
-		pattern: /\bBearer\s+[\u017F\u212AA-Za-z0-9._-]{8,}/i,
-	},
+	{ label: "bearer token", pattern: /\bBearer\s+[A-Za-z0-9._-]{8,}/iu },
 	{
 		label: "netlify personal access token",
 		pattern: /\bnfp_[A-Za-z0-9_-]{8,}/u,
 	},
 	{
 		label: "netlify auth token assignment",
-		pattern: /NETLIFY_(?:AUTH_)?TOKEN\s*[=:]\s*\S/i,
+		pattern: /NETLIFY_(?:AUTH_)?TOKEN\s*[=:]\s*\S/iu,
 	},
 	{
 		label: "connection string",
-		pattern: /\b(?:postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?):\/\//i,
+		pattern: /\b(?:postgres(?:ql)?|mysql|rediss?|mongodb(?:\+srv)?):\/\//iu,
 	},
 	{
 		label: "api key assignment",
-		pattern: /\bapi[_-]?key\s*[=:]\s*[^"\s,}]+/i,
+		pattern: /\bapi[_-]?key\s*[=:]\s*[^"\s,}]+/iu,
 	},
 	{
 		label: "password assignment",
-		pattern: /\b(?:password|passwd|pwd)\s*[=:]\s*[^"\s,}]+/i,
+		pattern: /\b(?:password|passwd|pwd)\s*[=:]\s*[^"\s,}]+/iu,
 	},
-	{ label: "jwt", pattern: JWT_DETECTOR },
-	{ label: "private key", pattern: PRIVATE_KEY_DETECTOR },
+	{ label: "jwt", pattern: /\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\./u },
+	{ label: "private key", pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/u },
 ];
 
 /**

@@ -17,7 +17,7 @@ describe("worker store plan", () => {
 				path: join("/home/box", ".local", "share", "hobo-ci", "worker.sqlite"),
 			},
 			admission: "pull",
-			jobPollMs: 2_000,
+			jobPollMs: 5_000,
 		});
 		expect(
 			defaultWorkerDatabasePath({ XDG_DATA_HOME: "/data" }, "/home/box"),
@@ -36,38 +36,42 @@ describe("worker store plan", () => {
 		).toEqual({ kind: "sqlite", path: "/w.sqlite" });
 	});
 
-	it("keeps its journal in SQLite whatever else is set, and admits by push only when asked", () => {
+	it("opts into Postgres by env var name and defaults it to push admission", () => {
 		expect(() =>
 			resolveWorkerStorePlan({ HOBO_CI_STORE: "postgres" }, "/h"),
-		).toThrow("HOBO_CI_STORE must be sqlite");
+		).toThrow("missing DATABASE_URL");
 		expect(
 			resolveWorkerStorePlan(
 				{
-					HOBO_CI_STORE: "sqlite",
-					HOBO_CI_WORKER_DB: "/w.sqlite",
+					HOBO_CI_STORE: "postgres",
+					HOBO_CI_STORE_URL_ENV: "SHARED_DB",
+					SHARED_DB: "postgres://synthetic.invalid/db",
 				},
 				"/h",
-				"push",
 			),
 		).toEqual({
-			store: { kind: "sqlite", path: "/w.sqlite" },
+			store: { kind: "postgres", urlEnv: "SHARED_DB" },
 			admission: "push",
-			jobPollMs: 2_000,
+			jobPollMs: 5_000,
 		});
-	});
-
-	it("takes admission from committed policy, never the environment", () => {
-		expect(
-			resolveWorkerStorePlan({ HOBO_CI_JOB_ADMISSION: "push" }, "/h").admission,
-		).toBe("pull");
+		expect(() =>
+			resolveWorkerStorePlan(
+				{
+					HOBO_CI_STORE: "postgres",
+					HOBO_CI_STORE_URL_ENV: "postgres://inline",
+				},
+				"/h",
+			),
+		).toThrow("invalid HOBO_CI_STORE_URL_ENV");
 	});
 
 	it("rejects unknown stores, admissions and poll intervals", () => {
 		expect(() =>
 			resolveWorkerStorePlan({ HOBO_CI_STORE: "neon" }, "/h"),
 		).toThrow();
-		// SAFETY: deliberately not an admission, to prove the guard refuses it.
-		expect(() => resolveWorkerStorePlan({}, "/h", "both" as "pull")).toThrow();
+		expect(() =>
+			resolveWorkerStorePlan({ HOBO_CI_JOB_ADMISSION: "both" }, "/h"),
+		).toThrow();
 		expect(() =>
 			resolveWorkerStorePlan({ HOBO_CI_JOB_POLL_MS: "1000" }, "/h"),
 		).toThrow();

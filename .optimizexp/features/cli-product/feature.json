@@ -1,13 +1,14 @@
 {
   "schemaVersion": 1,
   "id": "cli-product",
-  "title": "Product CLI help and failure honesty (hobo)",
+  "title": "Product CLI help and failure honesty (hobo, hobo-code)",
   "experiences": [
     "dx",
     "ax"
   ],
   "personas": [
-    "product-app-developer"
+    "product-app-developer",
+    "product-coding-agent"
   ],
   "interfaces": [
     "cli"
@@ -16,7 +17,10 @@
   "surfaces": [
     "hobo --help",
     "hobo <verb> --help",
-    "hobo deploy --json"
+    "hobo deploy --json",
+    "hobo-code --help",
+    "hobo-code <verb> --help",
+    "hobo-code status --json"
   ],
   "tags": [
     "@optimizexp",

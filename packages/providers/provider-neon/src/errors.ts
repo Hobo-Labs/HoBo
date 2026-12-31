@@ -6,12 +6,6 @@
  * that reliably reaches a log, a receipt, and a support ticket.
  */
 
-import {
-	createProviderRedactor,
-	type ProviderRedactionProfile,
-} from "@hobo/provider-redaction";
-import { isJsonString } from "./json.js";
-
 export const PROVIDER_ERROR_CODES = [
 	"PROVIDER_RATE_LIMITED",
 	"PROVIDER_AUTH_FAILED",
@@ -40,30 +34,43 @@ export type ProviderErrorOptions = {
 	readonly cause?: Error;
 };
 
-export { containsControlChar } from "@hobo/provider-redaction";
+/** Shapes that must never survive into an error message, log line, or receipt. */
+const CREDENTIAL_PATTERNS: readonly RegExp[] = [
+	/postgres(?:ql)?:\/\/\S+/giu,
+	/\bBearer\s+\S+/giu,
+	/\b(?:password|pgpassword|pwd)\s*[=:]\s*\S+/giu,
+	/\bnpg_[A-Za-z0-9_-]{4,}/giu,
+	/\b(?:sk|pk)[-_][A-Za-z0-9_-]{8,}/giu,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/giu,
+];
 
-/** The provider's own patterns, on top of the shared ones. */
-export const NEON_REDACTION_PROFILE: ProviderRedactionProfile = {
-	patterns: [
-		/https?:\/\/neon\.new\/claim\/\S+/gi,
-		/\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi,
-		/\bnpg_[\u017F\u212AA-Za-z0-9_-]{4,}/gi,
-	],
-	decodePercent: true,
-};
+function flattenControlChars(text: string): string {
+	let out = "";
+	for (const ch of text) {
+		const code = ch.charCodeAt(0);
+		out += code <= 31 || code === 127 ? " " : ch;
+	}
+	return out;
+}
 
-const providerRedactor = createProviderRedactor(NEON_REDACTION_PROFILE);
+export function containsControlChar(text: string): boolean {
+	for (const ch of text) {
+		const code = ch.charCodeAt(0);
+		if (code <= 31 || code === 127) return true;
+	}
+	return false;
+}
 
 /**
  * Replace anything credential-shaped with a marker and flatten control
- * characters so provider text cannot forge a log record. The text is
- * percent-decoded fully first, so an encoded credential is found too. The
- * shared redactor (`@hobo/provider-redaction`) holds the shapes, the
- * window and the cut; Neon adds its claim URL, project UUIDs and `npg_`
- * passwords.
+ * characters so provider text cannot forge a log record.
  */
 export function redactProviderText(text: string, maxLength = 256): string {
-	return providerRedactor(text, maxLength);
+	let out = text;
+	for (const pattern of CREDENTIAL_PATTERNS)
+		out = out.replace(pattern, "[redacted]");
+	out = flattenControlChars(out).trim();
+	return out.length > maxLength ? `${out.slice(0, maxLength)}…` : out;
 }
 
 export class NeonProviderError extends Error {
@@ -86,18 +93,7 @@ export class NeonProviderError extends Error {
 		this.retryable = options.retryable ?? false;
 		if (options.retryAfterMs !== undefined)
 			this.retryAfterMs = options.retryAfterMs;
-		this.detail = Object.freeze(
-			Object.fromEntries(
-				Object.entries(options.detail ?? {}).map(([key, value]) => [
-					key,
-					/idempotency|database.?id|project.?id|claim.?url/i.test(key)
-						? "[redacted]"
-						: isJsonString(value)
-							? redactProviderText(value)
-							: value,
-				]),
-			),
-		);
+		this.detail = Object.freeze({ ...options.detail });
 	}
 
 	/** Receipt-safe projection. Already redacted by construction. */

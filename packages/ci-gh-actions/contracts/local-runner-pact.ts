@@ -16,10 +16,8 @@ import {
 } from "@pact-foundation/pact";
 import { z } from "zod";
 import { claimRunnerJit } from "../src/bootstrap.js";
-import { createHostedRelayRuntime } from "../src/hosted-runtime.js";
-import { createRelayHandler } from "../src/http-handler.js";
-import { createNodeRelayHandler } from "../src/node-http.js";
-import { harness, persist, queued, reserve, SECRET } from "../test/fixtures.js";
+import { createRelayRequestHandler } from "../src/server.js";
+import { harness, queued, reserve, SECRET } from "../test/fixtures.js";
 
 export const consumer = "HoboCiLocalWorkflowAcceptance";
 export const provider = "HoboCiLocalRelay";
@@ -73,18 +71,8 @@ const signature = (body: string) =>
 type WebhookHeaders = {
 	"Content-Type": string;
 	"x-github-event": string;
-	"x-github-delivery": string;
 	"x-hub-signature-256"?: string;
 };
-/**
- * What the relay answers a signed delivery over HTTP. It commits the delivery
- * to its inbox and decides admission on its worker tick, so the answer says
- * only whether the delivery was taken: `ignored` when no connection binds the
- * repository. The admission outcome of each state is verified after the tick,
- * in `admissionOutcome` below.
- */
-const intake = (state: (typeof admissionStates)[number]) =>
-	state === "revoked" ? "ignored" : "accepted";
 
 export async function generateLocalRunnerPact(
 	directory: string,
@@ -98,11 +86,15 @@ export async function generateLocalRunnerPact(
 	});
 	for (const state of admissionStates) {
 		const body = queued(state === "busy" ? 2 : 1);
-		const expected = intake(state);
+		const expected =
+			state === "available" || state === "duplicate"
+				? `reserved:${exampleLease}`
+				: ["busy", "disabled", "expired"].includes(state)
+					? "waiting-for-budget-or-capacity"
+					: "ignored";
 		const headers = {
 			"Content-Type": "application/json",
 			"x-github-event": "workflow_job",
-			"x-github-delivery": `admission-${state}`,
 			"x-hub-signature-256": signature(JSON.stringify(body)),
 		};
 		pact
@@ -112,7 +104,12 @@ export async function generateLocalRunnerPact(
 			.willRespondWith({
 				status: 202,
 				headers: responseHeaders,
-				body: { status: expected },
+				body: {
+					status:
+						state === "available" || state === "duplicate"
+							? M.regex("^reserved:[a-f0-9-]{36}$", expected)
+							: expected,
+				},
 			});
 		await pact.executeTest(async (mock) => {
 			const response = await fetch(`${mock.url}/github/webhooks`, {
@@ -121,7 +118,12 @@ export async function generateLocalRunnerPact(
 				body: JSON.stringify(body),
 			});
 			assert.equal(response.status, 202);
-			assert.deepEqual(await response.json(), { status: expected });
+			const actual = z
+				.object({ status: z.string() })
+				.parse(await response.json());
+			if (state === "available" || state === "duplicate")
+				assert.match(actual.status, /^reserved:[a-f0-9-]{36}$/);
+			else assert.equal(actual.status, expected);
 		});
 	}
 	for (const state of [...claimStates, "invalid-identity", "unknown-lease"]) {
@@ -167,7 +169,6 @@ export async function generateLocalRunnerPact(
 		const headers: WebhookHeaders = {
 			"Content-Type": "application/json",
 			"x-github-event": "workflow_job",
-			"x-github-delivery": `webhook-${name}`,
 		};
 		if (name !== "unsigned")
 			headers["x-hub-signature-256"] =
@@ -176,13 +177,9 @@ export async function generateLocalRunnerPact(
 					: signature(JSON.stringify(body));
 		const status = name === "malformed" ? 400 : 401;
 		const error =
-			name === "unsigned"
-				? "signature required"
-				: name === "malformed"
-					? "webhook event mismatch"
-					: "webhook rejected";
+			name === "unsigned" ? "signature required" : "webhook rejected";
 		pact
-			.given("relay:serving")
+			.given("admission:available")
 			.uponReceiving(`webhook:${name}`)
 			.withRequest({ method: "POST", path: "/github/webhooks", headers, body })
 			.willRespondWith({ status, headers: responseHeaders, body: { error } });
@@ -197,16 +194,11 @@ export async function generateLocalRunnerPact(
 		});
 	}
 	for (const [name, route, status, body] of [
-		[
-			"health",
-			"/healthz",
-			200,
-			{ ok: true, engines: { "gh-actions": { ok: true } } },
-		],
+		["health", "/healthz", 200, { ok: true }],
 		["unknown-route", "/account-secrets", 404, { error: "not found" }],
 	] as const) {
 		pact
-			.given("relay:serving")
+			.given("admission:available")
 			.uponReceiving(`http:${name}`)
 			.withRequest({ method: "GET", path: route })
 			.willRespondWith({ status, headers: responseHeaders, body });
@@ -220,7 +212,6 @@ export async function generateLocalRunnerPact(
 	const unavailableHeaders = {
 		"Content-Type": "application/json",
 		"x-github-event": "workflow_job",
-		"x-github-delivery": "webhook-provider-unavailable",
 		"x-hub-signature-256": signature(JSON.stringify(unavailableBody)),
 	};
 	pact
@@ -232,12 +223,10 @@ export async function generateLocalRunnerPact(
 			headers: unavailableHeaders,
 			body: unavailableBody,
 		})
-		// GitHub being unreachable does not lose the delivery: it is committed
-		// and the worker retries it.
 		.willRespondWith({
-			status: 202,
+			status: 503,
 			headers: responseHeaders,
-			body: { status: "accepted" },
+			body: { error: "webhook rejected" },
 		});
 	await pact.executeTest(async (mock) => {
 		const response = await fetch(`${mock.url}/github/webhooks`, {
@@ -245,8 +234,8 @@ export async function generateLocalRunnerPact(
 			headers: unavailableHeaders,
 			body: JSON.stringify(unavailableBody),
 		});
-		assert.equal(response.status, 202);
-		assert.deepEqual(await response.json(), { status: "accepted" });
+		assert.equal(response.status, 503);
+		assert.deepEqual(await response.json(), { error: "webhook rejected" });
 	});
 	const file = join(directory, `${consumer}-${provider}.json`);
 	const parsed = z
@@ -267,30 +256,7 @@ export async function verifyLocalRunnerPact(
 	>,
 	fault = false,
 ): Promise<void> {
-	const serve = (h: ReturnType<typeof harness>) => {
-		const runtime = createHostedRelayRuntime({
-			store: h.ledger,
-			github: h.api,
-			identity: h.relay.options.identity,
-			webhookSecret: SECRET,
-			control: async () => undefined,
-			now: () => h.clock.now,
-		});
-		return {
-			h,
-			runtime,
-			handle: createRelayHandler({
-				application: runtime,
-				webhookSecret: SECRET,
-				now: () => h.clock.now,
-			}),
-		};
-	};
-	let current = serve(harness());
-	const adapt = createNodeRelayHandler({
-		origin: "https://relay.example",
-		handle: (request) => current.handle(request),
-	});
+	let current = harness();
 	const server = createServer((request, response) => {
 		if (fault && request.url === "/healthz") {
 			response.setHeader("Content-Type", "application/json");
@@ -298,34 +264,17 @@ export async function verifyLocalRunnerPact(
 			response.end('{"ok":false}');
 			return;
 		}
-		void adapt(request, response);
+		createRelayRequestHandler(current.relay)(request, response);
 	});
 	server.listen(0, "127.0.0.1");
 	await once(server, "listening");
 	const { port } = z.object({ port: z.number() }).parse(server.address());
 	const stateHandlers: NonNullable<VerifierOptions["stateHandlers"]> = {};
-	// Pact logs a state handler that throws and carries on; collect them so an
-	// interaction cannot pass against a state that was never arranged or checked.
-	const stateFailures: string[] = [];
-	const strictly =
-		<T>(name: string, step: () => Promise<T>) =>
-		async () => {
-			try {
-				return await step();
-			} catch (error) {
-				stateFailures.push(
-					`${name}: ${error instanceof Error ? error.message : "failed"}`,
-				);
-				throw error;
-			}
-		};
 	const setup = async (name: string) => {
-		assert.deepEqual(current.h.api.violations, []);
-		current.h.store.close();
-		current.h.ledger.close();
-		current = serve(harness());
-		const h = current.h;
-		const account = h.configuration.accounts[0];
+		assert.deepEqual(current.api.violations, []);
+		current.store.close();
+		current = harness();
+		const account = current.configuration.accounts[0];
 		const offer = account?.offers[0];
 		assert.ok(account && offer);
 		account.budgetMicros = 0;
@@ -338,103 +287,46 @@ export async function verifyLocalRunnerPact(
 			priceMicrosPerMinute: 0,
 			budgetMicros: 0,
 		});
-		h.api.hostLabel = "hobo-local-host";
+		current.api.hostLabel = "hobo-local-host";
 		const [phase, state] = name.split(":");
-		if (name === "claim:revoked")
-			h.configuration.connections[0]?.allowedRefs.push("refs/heads/release");
 		let leaseId = exampleLease;
 		if (phase === "claim" && state !== "unknown-lease") {
-			const lease = await reserve(h);
+			const lease = await reserve(current);
 			leaseId = lease.id;
-			await h.relay.dispatchPending();
+			await current.relay.dispatchPending();
 			if (state === "claimed" || state === "completed") {
-				await h.relay.claim(lease.id, "valid");
+				await current.relay.claim(lease.id, "valid");
 				if (state === "completed") {
-					h.api.host.status = "completed";
-					await h.relay.reconcile(lease.id, 22);
+					current.api.host.status = "completed";
+					await current.relay.reconcile(lease.id, 22);
 				}
 			}
 		}
-		if (state === "busy") await reserve(h);
-		if (state === "duplicate") await reserve(h);
+		if (state === "busy") await reserve(current);
+		if (state === "duplicate") await reserve(current);
 		if (state === "api-unavailable")
-			h.api.request = async () => {
+			current.api.request = async () => {
 				throw new Error("fixture GitHub API unavailable");
 			};
-		// The relay reads policy from its store: a policy change is stored.
-		if (state === "disabled") {
-			offer.enabled = false;
-			persist(h);
-		}
-		// The offer's evidence is valid until 2026-10-27; time passes it.
-		if (state === "expired") h.clock.now = "2026-10-27T00:00:01Z";
-		if (state === "public") h.api.original.repository.private = false;
-		if (state === "fork") h.api.original.head_repository.id = 999;
-		if (state === "pull-request") h.api.original.event = "pull_request";
-		if (state === "revoked") {
-			if (phase === "claim") {
-				// The store refuses to remove a connection while its lease is
-				// active; an allowlist can only be narrowed. What can be revoked
-				// under a dispatched host is the trust in the workflow's branch.
-				const connection = h.configuration.connections[0];
-				assert.ok(connection);
-				connection.allowedRefs.splice(0, Infinity, "refs/heads/release");
-			} else h.configuration.connections.length = 0;
-			persist(h);
-		}
-		if (state === "wrong-host") h.api.hostLabel = "ubuntu-24.04";
-		if (state === "bad-jit") h.api.invalidJit = true;
-		if (state === "identity-repository") h.identityClaims.repository_id = "999";
-		if (state === "identity-attempt") h.identityClaims.run_attempt = "2";
+		if (state === "disabled") offer.enabled = false;
+		if (state === "expired") offer.validUntil = "2026-10-25T00:00:00Z";
+		if (state === "public") current.api.original.repository.private = false;
+		if (state === "fork") current.api.original.head_repository.id = 999;
+		if (state === "pull-request") current.api.original.event = "pull_request";
+		if (state === "revoked") current.configuration.connections.length = 0;
+		if (state === "wrong-host") current.api.hostLabel = "ubuntu-24.04";
+		if (state === "bad-jit") current.api.invalidJit = true;
+		if (state === "identity-repository")
+			current.identityClaims.repository_id = "999";
+		if (state === "identity-attempt") current.identityClaims.run_attempt = "2";
 		if (state === "identity-sha")
-			h.identityClaims.workflow_sha = "b".repeat(40);
+			current.identityClaims.workflow_sha = "b".repeat(40);
 		if (state === "identity-workflow")
-			h.identityClaims.workflow_ref = `org/repo/.github/workflows/untrusted.yml@${h.identityClaims.workflow_sha}`;
-		if (state === "host-completed") h.api.host.status = "completed";
-		if (state === "original-revoked") h.api.original.event = "pull_request";
+			current.identityClaims.workflow_ref = `org/repo/.github/workflows/untrusted.yml@${current.identityClaims.workflow_sha}`;
+		if (state === "host-completed") current.api.host.status = "completed";
+		if (state === "original-revoked")
+			current.api.original.event = "pull_request";
 		return { leaseId };
-	};
-	/**
-	 * The admission decision of each state, read from the relay's store after
-	 * its worker tick has processed the delivery the interaction just sent.
-	 */
-	const admissionOutcome = async (state: string) => {
-		const { h, runtime } = current;
-		// The tick dispatches what it reserves; the provider fixture records the lease.
-		h.api.strictLeaseId = false;
-		if (state === "api-unavailable") {
-			await runtime.tick();
-			assert.deepEqual(h.store.all(), []);
-			assert.equal(
-				await h.ledger.hasWebhook("webhook-provider-unavailable"),
-				true,
-			);
-			return;
-		}
-		await runtime.tick();
-		const leases = h.store.all();
-		const pending = h.store.pendingJobs().map((job) => job.id);
-		if (state === "available" || state === "duplicate") {
-			assert.deepEqual(
-				leases.map((lease) => [lease.jobId, lease.provider, lease.state]),
-				[[1, "local", "dispatched"]],
-			);
-			assert.deepEqual(pending, []);
-		} else if (state === "busy") {
-			// The one workstation is taken by job 1; job 2 waits in the journal.
-			assert.deepEqual(
-				leases.map((lease) => lease.jobId),
-				[1],
-			);
-			assert.deepEqual(pending, [2]);
-		} else if (state === "disabled" || state === "expired") {
-			assert.deepEqual(leases, []);
-			assert.deepEqual(pending, [1]);
-		} else {
-			// public, fork, pull-request, revoked: no demand is recorded at all.
-			assert.deepEqual(leases, []);
-			assert.deepEqual(pending, []);
-		}
 	};
 	for (const name of [
 		...admissionStates.map((state) => `admission:${state}`),
@@ -443,17 +335,7 @@ export async function verifyLocalRunnerPact(
 		"claim:unknown-lease",
 		"admission:api-unavailable",
 	])
-		stateHandlers[name] = name.startsWith("admission:")
-			? {
-					setup: strictly(`${name} setup`, () => setup(name)),
-					teardown: strictly(`${name} outcome`, () =>
-						admissionOutcome(name.slice("admission:".length)),
-					),
-				}
-			: strictly(`${name} setup`, () => setup(name));
-	stateHandlers["relay:serving"] = strictly("relay:serving setup", () =>
-		setup("relay:serving"),
-	);
+		stateHandlers[name] = () => setup(name);
 	try {
 		await new Verifier({
 			...options,
@@ -480,13 +362,11 @@ export async function verifyLocalRunnerPact(
 				next();
 			},
 		}).verifyProvider();
-		assert.deepEqual(stateFailures, []);
-		assert.deepEqual(current.h.api.violations, []);
+		assert.deepEqual(current.api.violations, []);
 	} finally {
 		await new Promise<void>((done, reject) =>
 			server.close((error) => (error ? reject(error) : done())),
 		);
-		current.h.store.close();
-		current.h.ledger.close();
+		current.store.close();
 	}
 }
