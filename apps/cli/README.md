@@ -2253,6 +2253,14 @@ otherwise). No workflow runs this deploy command: it reads the Vercel token
 `owner://HOBO_CD_VERCEL_TOKEN` through the owner's store session, which no
 GitHub Actions job holds.
 
+In the portable MCP server, a relay Yard under `deploy/` or `platform/`
+imports the same Vercel provider that checks the deployment. This keeps
+the provider's identity intact across the plugin boundary. A matching
+provider name or copied service mapping alone cannot authorize delivery.
+Use the [relay bootstrap example](../relay/BOOTSTRAP.md) with `--dry-run`
+in the `ci` tool's argument list to check placement without sending a
+deployment or reading a token.
+
 Delivery planning also reads declared secret projections from Yards in the
 relay's own Junction, keeping each projection under its source Yard. A declared
 Junction is not evidence that provider ownership or connectivity has been
