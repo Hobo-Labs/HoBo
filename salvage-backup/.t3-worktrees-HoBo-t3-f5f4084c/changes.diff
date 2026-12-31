@@ -1,0 +1,7 @@
+diff --git a/external/ts-autocode b/external/ts-autocode
+index cb56d3b059..ea0a76b655 160000
+--- a/external/ts-autocode
++++ b/external/ts-autocode
+@@ -1 +1 @@
+-Subproject commit cb56d3b059d611511737401fb7c6c74de42a5d73
++Subproject commit ea0a76b6557ad5df6d25103861a4870c7eb9f0ce
