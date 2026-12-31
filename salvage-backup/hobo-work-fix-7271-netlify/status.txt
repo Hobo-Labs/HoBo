@@ -1,0 +1,4 @@
+M  packages/internal/providers/cloud/netlify/README.md
+M  packages/internal/providers/cloud/netlify/src/anonymous-site.ts
+M  packages/internal/providers/cloud/netlify/src/definitions.ts
+M  packages/internal/providers/cloud/netlify/test/support/netlify-stand-in.ts

@@ -1,0 +1,67 @@
+diff --git a/packages/internal/providers/cloud/netlify/README.md b/packages/internal/providers/cloud/netlify/README.md
+index 75c6f37d6c..bbc9e0444b 100644
+--- a/packages/internal/providers/cloud/netlify/README.md
++++ b/packages/internal/providers/cloud/netlify/README.md
+@@ -135,10 +135,10 @@ owner can open it; any other principal is refused.
+ 
+ | Fact | Source | Checked |
+ | --- | --- | --- |
+-| `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; **one hour** to claim; unclaimed projects are removed after one hour; a claimed project takes the team's default visibility | https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/ | 2026-08-08 |
+-| Repeats the anonymous path and the one-hour window; confirms a manual deploy runs no build command | https://docs.netlify.com/deploy/create-deploys/ | 2026-08-08 |
+-| `deploy` flags: `--allow-anonymous`, `--json`, `--dir`, `--no-build`, `--site-name`, `--message`; official example `netlify deploy --allow-anonymous --dir ./public --no-build` | https://cli.netlify.com/commands/deploy/ | 2026-08-08 |
+-| `netlify-cli` latest is 27.1.1 (published 2026-08-07) | https://registry.npmjs.org/netlify-cli/latest | 2026-08-08 |
++| `netlify deploy --allow-anonymous` deploys without an account and creates a claimable project; **one hour** to claim; unclaimed projects are removed after one hour; a claimed project takes the team's default visibility | https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/ | 2026-12-24 |
++| Repeats the anonymous path and the one-hour window; confirms a manual deploy runs no build command | https://docs.netlify.com/deploy/create-deploys/ | 2026-12-24 |
++| `deploy` flags: `--allow-anonymous`, `--json`, `--dir`, `--no-build`, `--site-name`, `--message`; official example `netlify deploy --allow-anonymous --dir ./public --no-build` | https://cli.netlify.com/commands/deploy/ | 2026-12-24 |
++| `netlify-cli` latest is 27.33.0 (published 2026-12-21); the adapter remains pinned to 27.1.1 (published 2026-08-07) | https://registry.npmjs.org/netlify-cli/latest | 2026-12-24 |
+ 
+ **Unverified / deliberately absent.** The claim URL shape is verified by
+ structure, not by documentation — no Netlify page documents a `claim_url` field
+diff --git a/packages/internal/providers/cloud/netlify/src/anonymous-site.ts b/packages/internal/providers/cloud/netlify/src/anonymous-site.ts
+index 47aed4d21c..202177e3eb 100644
+--- a/packages/internal/providers/cloud/netlify/src/anonymous-site.ts
++++ b/packages/internal/providers/cloud/netlify/src/anonymous-site.ts
+@@ -173,7 +173,7 @@ export function createNetlifyAnonymousSiteDriver(
+ ): AnonymousSiteDriver {
+ 	const producerEvidenceRef =
+ 		options.producerEvidenceRef ??
+-		"hobo.evidence/provider-netlify/anonymous-static-site@2026-08-08";
++		"hobo.evidence/provider-netlify/anonymous-static-site@2026-12-24";
+ 
+ 	function requireClient(operation: string): NetlifyClient {
+ 		if (options.client === undefined) {
+diff --git a/packages/internal/providers/cloud/netlify/src/definitions.ts b/packages/internal/providers/cloud/netlify/src/definitions.ts
+index 658ac776be..1ea9035778 100644
+--- a/packages/internal/providers/cloud/netlify/src/definitions.ts
++++ b/packages/internal/providers/cloud/netlify/src/definitions.ts
+@@ -45,7 +45,7 @@ export const NETLIFY_AUTHENTICATED_SITE_DEFINITION_ID =
+ 
+ /** Date a human read the official sources listed in the README. */
+ // public-contract: dates the provider evidence snapshot.
+-export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-08-08";
++export const NETLIFY_EVIDENCE_CHECKED_AT = "2026-12-24";
+ 
+ export const NETLIFY_ANONYMOUS_LIFETIME_SOURCE: ProviderSourceRef = {
+ 	url: "https://docs.netlify.com/api-and-cli-guides/cli-guides/get-started-with-cli/",
+@@ -68,7 +68,7 @@ export const NETLIFY_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	{
+ 		url: "https://registry.npmjs.org/netlify-cli/latest",
+ 		checkedAt: NETLIFY_EVIDENCE_CHECKED_AT,
+-		note: `netlify-cli latest is 27.1.1 (published 2026-08-07); pinned here as ${NETLIFY_CLI_PACKAGE_SPEC}`,
++		note: `netlify-cli latest is 27.33.0 (published 2026-12-21); this package remains pinned to ${NETLIFY_CLI_PACKAGE_SPEC} (published 2026-08-07)`,
+ 	},
+ ];
+ 
+diff --git a/packages/internal/providers/cloud/netlify/test/support/netlify-stand-in.ts b/packages/internal/providers/cloud/netlify/test/support/netlify-stand-in.ts
+index 834aa59e60..077263b8b8 100644
+--- a/packages/internal/providers/cloud/netlify/test/support/netlify-stand-in.ts
++++ b/packages/internal/providers/cloud/netlify/test/support/netlify-stand-in.ts
+@@ -21,7 +21,7 @@ import {
+ } from "./pact-live-run.js";
+ 
+ const HOUR = 3_600_000;
+-const START = Date.UTC(2026, 7, 9, 12, 0, 0);
++const START = Date.UTC(2026, 11, 24, 12, 0, 0);
+ const OWNER_TOKEN = "FAKE-owner-token";
+ const PASSWORD = "FAKE-visitor-password";
+ const OWNER_TEAM = "FAKE-team-owner";
