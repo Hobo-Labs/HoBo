@@ -16,6 +16,7 @@ import {
 	asText,
 	type JsonValue,
 } from "../ci/attestation.mts";
+import { evaluateExpression } from "../ci/attested-jobs.mts";
 import { GIT_LOCATION_VARIABLES } from "../ci/local-attest.mts";
 import { workflowDocument } from "../lib/workflow-job-steps.mts";
 
@@ -197,8 +198,17 @@ function runScope(root: string, base: string, path = process.env.PATH) {
 }
 
 describe("release integration pull-request and merge-queue lane", () => {
-	it("uses an unfiltered pull_request and merge_group trigger", () => {
-		assert.equal(trigger(pr, "pull_request"), null);
+	it("runs for pull requests without path or branch filters and for merge groups", () => {
+		const pullRequest = asObject(trigger(pr, "pull_request"));
+		assert.deepEqual(asList(pullRequest?.types), [
+			"opened",
+			"synchronize",
+			"reopened",
+			"ready_for_review",
+			"labeled",
+		]);
+		assert.equal(pullRequest?.paths, undefined);
+		assert.equal(pullRequest?.branches, undefined);
 		assert.equal(trigger(pr, "merge_group"), null);
 	});
 
@@ -416,6 +426,32 @@ describe("release integration pull-request and merge-queue lane", () => {
 					`${id}: ${result}`,
 				);
 			}
+		}
+	});
+
+	it("runs the PR integration gate whenever its shards are expected", () => {
+		const condition = job(pr, "release-integration-gate").if.replace(
+			/^always\(\) && /u,
+			"",
+		);
+		for (const [event, draft, action, label, expected] of [
+			["pull_request", true, "opened", "", false],
+			["pull_request", true, "synchronize", "", false],
+			["pull_request", true, "labeled", "other", false],
+			["pull_request", true, "labeled", "ci:run-draft-checks", true],
+			["pull_request", false, "ready_for_review", "", true],
+			["merge_group", false, "checks_requested", "", true],
+		] as const) {
+			const values = new Map<string, string | boolean>([
+				["github.event_name", event],
+				["github.event.pull_request.draft", draft],
+				["github.event.action", action],
+				["github.event.label.name", label],
+			]);
+			assert.equal(
+				evaluateExpression(condition, (path) => values.get(path) ?? null),
+				expected,
+			);
 		}
 	});
 
