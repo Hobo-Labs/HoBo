@@ -1,0 +1,88 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index 1a5fa0f9e..d46598672 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -701,7 +701,7 @@ All HoBo implementation work must preserve these architectural contracts:
+ - Keep query surfaces event-driven: expose rx-style projections over materialized views, use cached snapshots for current reads, and persist historical snapshots in a read store.
+ - For new behavior, name the command/event families, replay expectations, projection behavior, snapshot/read-store persistence, and the PACT/protobuf/CUE proof that pins the boundary.
+ 
+-Local and CI gates enforce this early with `pnpm run architecture:guard`. The canonical package layout these rules assume — each internal package pairing `package.json` and `tsconfig.json` with `src/`, `test/`, `contracts/`, and its own local `data-models/` folder — is additionally enforced structurally by [**konsistent**](https://www.npmjs.com/package/konsistent) (Vercel's structural linter for TypeScript codebases). The root [`konsistent.json`](konsistent.json) declares the `production-package-scaffolding` (`packages/internal/<family>/<member>`, and `packages/internal/providers/<kind>/<name>` for provider adapters) and `public-library-scaffolding` (the four library roots use `index.ts`), plus `app-and-tool-package-scaffolding` (`apps/<name>`, `tools/<name>`) conventions; run them with `pnpm run konsistent`. It is pinned as a dev dependency via pnpm. konsistent 1.0.0-beta.15 loads the TypeScript 7.0 native API (`typescript/unstable/fs`, `typescript/unstable/sync` and `typescript/unstable/ast`), which TypeScript 7.1 renamed and changed, and the standards check allows only TypeScript 7.1.2 in the lockfile. So the `konsistent>typescript` override in [`pnpm-workspace.yaml`](pnpm-workspace.yaml) points konsistent at a copy of TypeScript 7.0.2 (unchanged except that its package.json names it `@typescript/typescript`, because pnpm cannot check the TypeScript 7.1.2 patch against a local copy named `typescript`) kept in [`patches/dist/konsistent-typescript`](patches/dist/konsistent-typescript); only konsistent uses that copy, and the native compiler binaries it loads are the matching `@typescript/typescript-<platform>` 7.0.2 packages. Remove the copy and the override once konsistent supports TypeScript 7.1. It is wired into `pnpm run check:all`, and selected by the narrow gate (`scripts/dev/relevant-check-policy.ts`) whenever packages, automation, or `konsistent.json` itself change. The staged pre-commit path runs `pnpm run fetch:pr-base` before `pnpm agent:check -- --staged` so PR-targeted checks use the latest base branch available from `origin`/the configured remote, then only relevant architecture/test/doc lanes run before CI.
++Local and CI gates enforce this early with `pnpm run architecture:guard`. The canonical package layout these rules assume — each internal package pairing `package.json` and `tsconfig.json` with `src/`, `test/`, `contracts/`, and its own local `data-models/` folder — is additionally enforced structurally by [**konsistent**](https://www.npmjs.com/package/konsistent) (Vercel's structural linter for TypeScript codebases). The root [`konsistent.json`](konsistent.json) declares the `production-package-scaffolding` (`packages/internal/<family>/<member>`, and `packages/internal/providers/<kind>/<name>` for provider adapters) and `public-library-scaffolding` (the four library roots use `index.ts`), plus `app-and-tool-package-scaffolding` (`apps/<name>`, `tools/<name>`) conventions; run them with `pnpm run konsistent`. It is pinned as a dev dependency via pnpm. konsistent 1.0.0-beta.15 loads the TypeScript 7.0 native API (`typescript/unstable/fs`, `typescript/unstable/sync` and `typescript/unstable/ast`), which TypeScript 7.1 renamed and changed, and the standards check allows only TypeScript 7.1.2 in the lockfile. So a pnpm patch, [`patches/konsistent@1.0.0-beta.15.patch`](patches/konsistent@1.0.0-beta.15.patch), makes konsistent's `dist/cli.js` import a copy of TypeScript 7.0.2 kept in [`patches/dist/konsistent-typescript`](patches/dist/konsistent-typescript) by relative path instead of `typescript/unstable/*`. The copy is not a dependency, so it adds no lockfile entry: the lockfile stays on a single TypeScript 7.1.2 package, and the seven-day wait, which refuses package versions that do not come from the npm registry, never sees it. The native compiler binaries the copy loads are the matching `@typescript/typescript-<platform>` 7.0.2 packages, which the root [`package.json`](package.json) lists as optional dependencies so Node can resolve them from the copy's folder. Remove the copy, the patch and those optional dependencies once konsistent supports TypeScript 7.1. It is wired into `pnpm run check:all`, and selected by the narrow gate (`scripts/dev/relevant-check-policy.ts`) whenever packages, automation, or `konsistent.json` itself change. The staged pre-commit path runs `pnpm run fetch:pr-base` before `pnpm agent:check -- --staged` so PR-targeted checks use the latest base branch available from `origin`/the configured remote, then only relevant architecture/test/doc lanes run before CI.
+ 
+ 
+ ## Validation failure policy
+diff --git a/package.json b/package.json
+index 4b78c43f6..4f79a5cac 100644
+--- a/package.json
++++ b/package.json
+@@ -229,6 +229,28 @@
+ 		"verify:state-machines:tlc": "HOBO_MODEL_CHECKER=differential bash scripts/checks/all-state-machines.sh",
+ 		"typecheck:effect": "node --experimental-strip-types scripts/checks/effect-tsgo.mts"
+ 	},
++	"optionalDependencies": {
++		"@typescript/typescript-aix-ppc64": "7.0.2",
++		"@typescript/typescript-darwin-arm64": "7.0.2",
++		"@typescript/typescript-darwin-x64": "7.0.2",
++		"@typescript/typescript-freebsd-arm64": "7.0.2",
++		"@typescript/typescript-freebsd-x64": "7.0.2",
++		"@typescript/typescript-linux-arm": "7.0.2",
++		"@typescript/typescript-linux-arm64": "7.0.2",
++		"@typescript/typescript-linux-loong64": "7.0.2",
++		"@typescript/typescript-linux-mips64el": "7.0.2",
++		"@typescript/typescript-linux-ppc64": "7.0.2",
++		"@typescript/typescript-linux-riscv64": "7.0.2",
++		"@typescript/typescript-linux-s390x": "7.0.2",
++		"@typescript/typescript-linux-x64": "7.0.2",
++		"@typescript/typescript-netbsd-arm64": "7.0.2",
++		"@typescript/typescript-netbsd-x64": "7.0.2",
++		"@typescript/typescript-openbsd-arm64": "7.0.2",
++		"@typescript/typescript-openbsd-x64": "7.0.2",
++		"@typescript/typescript-sunos-x64": "7.0.2",
++		"@typescript/typescript-win32-arm64": "7.0.2",
++		"@typescript/typescript-win32-x64": "7.0.2"
++	},
+ 	"devDependencies": {
+ 		"@ast-grep/cli": "^0.44.0",
+ 		"@biomejs/biome": "^2.6.10",
+diff --git a/patches/konsistent@1.0.0-beta.15.patch b/patches/konsistent@1.0.0-beta.15.patch
+new file mode 100644
+index 000000000..aad6d0cc4
+--- /dev/null
++++ b/patches/konsistent@1.0.0-beta.15.patch
+@@ -0,0 +1,16 @@
++diff --git a/dist/cli.js b/dist/cli.js
++--- a/dist/cli.js
+++++ b/dist/cli.js
++@@ -16,9 +16,9 @@
++ import { exports } from "resolve.exports";
++ import { escapePath, glob, globSync, isDynamicPattern } from "tinyglobby";
++ import picomatch from "picomatch";
++-import { createVirtualFileSystem } from "typescript/unstable/fs";
++-import { API, DiagnosticCategory } from "typescript/unstable/sync";
++-import { NodeFlags, SyntaxKind, isArrayTypeNode, isAsExpression, isBigIntLiteral, isCallExpression, isClassDeclaration, isEnumDeclaration, isExportAssignment, isExportDeclaration, isExpressionStatement, isFunctionDeclaration, isIdentifier, isImportDeclaration, isInterfaceDeclaration, isLiteralTypeNode, isMethodDeclaration, isModuleDeclaration, isNamedExports, isNamedImports, isNamespaceImport, isNonNullExpression, isNumericLiteral, isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertySignatureDeclaration, isSatisfiesExpression, isStringLiteral, isTemplateLiteralToken, isTypeAliasDeclaration, isTypeAssertion, isTypeLiteralNode, isTypeOperatorNode, isTypeReferenceNode, isUnionTypeNode, isVariableStatement } from "typescript/unstable/ast";
+++import { createVirtualFileSystem } from "../../../../../../patches/dist/konsistent-typescript/dist/api/fs.js";
+++import { API, DiagnosticCategory } from "../../../../../../patches/dist/konsistent-typescript/dist/api/sync/api.js";
+++import { NodeFlags, SyntaxKind, isArrayTypeNode, isAsExpression, isBigIntLiteral, isCallExpression, isClassDeclaration, isEnumDeclaration, isExportAssignment, isExportDeclaration, isExpressionStatement, isFunctionDeclaration, isIdentifier, isImportDeclaration, isInterfaceDeclaration, isLiteralTypeNode, isMethodDeclaration, isModuleDeclaration, isNamedExports, isNamedImports, isNamespaceImport, isNonNullExpression, isNumericLiteral, isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isPropertySignatureDeclaration, isSatisfiesExpression, isStringLiteral, isTemplateLiteralToken, isTypeAliasDeclaration, isTypeAssertion, isTypeLiteralNode, isTypeOperatorNode, isTypeReferenceNode, isUnionTypeNode, isVariableStatement } from "../../../../../../patches/dist/konsistent-typescript/dist/ast/index.js";
++ //#region \0rolldown/runtime.js
++ var __defProp = Object.defineProperty;
++ var __esmMin = (fn, res, err) => () => {
+diff --git a/pnpm-workspace.yaml b/pnpm-workspace.yaml
+index 8cd1872cb..1651a306f 100644
+--- a/pnpm-workspace.yaml
++++ b/pnpm-workspace.yaml
+@@ -70,7 +70,6 @@ packageExtensions:
+ overrides:
+   tsrs: "7.1.0"
+   typescript: "7.1.2"
+-  "konsistent>typescript": "file:./patches/dist/konsistent-typescript"
+   "@bytecodealliance/jco>typescript-compiler-api": "npm:typescript@7.1.2"
+   "tla>@typescript/typescript6": "npm:typescript@7.1.2"
+   "@tanstack/oracles>typescript-for-tanstack-oracles": "npm:typescript@7.1.2"
+@@ -117,6 +116,7 @@ supportedArchitectures:
+     - current
+ 
+ patchedDependencies:
++  "konsistent@1.0.0-beta.15": "patches/konsistent@1.0.0-beta.15.patch"
+   "@pulumi/pulumi@3.280.0": "patches/@pulumi__pulumi@3.280.0.patch"
+   "typescript@7.1.2": "patches/typescript@7.1.2.patch"
+   "vitest@5.1.2": "patches/vitest@5.1.2.patch"
