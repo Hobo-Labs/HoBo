@@ -14,8 +14,8 @@ import {
 	requiredPathsForHoboReleasePages,
 	requiredPathsForTsAutocodeReleaseContract,
 	rootVitestSetupFiles,
-	splitSparseCheckoutPaths,
 	sparsePathLooksLikeNestedFile,
+	splitSparseCheckoutPaths,
 	tsAutocodeReleaseSparseCones,
 } from "../lib/release-sparse-cone.mts";
 
@@ -34,24 +34,6 @@ function parseWorkflowEnvMultiline(
 		.split("\n")
 		.map((line) => line.replace(/^    /, "").trimEnd())
 		.filter((line) => line.length > 0);
-}
-
-/** The sparse-checkout block of one job; the route job has a small one of its own. */
-function parseInlineSparseCheckout(
-	workflowText: string,
-	jobId: string,
-): string[] {
-	const marker = "sparse-checkout: |";
-	const job = workflowText.indexOf(`\n  ${jobId}:\n`);
-	if (job < 0) throw new Error(`workflow missing job ${jobId}`);
-	const start = workflowText.indexOf(marker, job);
-	if (start < 0) {
-		throw new Error("workflow missing sparse-checkout block");
-	}
-	return parseMultilineBlockAfterMarker(
-		workflowText.slice(start + marker.length),
-		"            ",
-	);
 }
 
 /** Paths from a job's hobo-checkout `sparse-paths:` (inline block or env ref). */
@@ -265,6 +247,17 @@ describe("release-hobo publish jobs install order", () => {
 		expect(installIdx).toBeGreaterThan(fetchIdx);
 	});
 
+	it("release-oci-build-tag fetches the ts-autocode pin before install", () => {
+		const block = parseReleaseJobBlock(hoboWorkflow, "release-oci-build-tag");
+		const fetchIdx = block.indexOf("pnpm run pins:fetch ts-autocode");
+		const installIdx = block.indexOf(ROOT_PNPM_INSTALL);
+		expect(fetchIdx).toBeGreaterThan(0);
+		expect(installIdx).toBeGreaterThan(fetchIdx);
+		expect(
+			block.indexOf("scripts/ci/build-release-oci-image.mts"),
+		).toBeGreaterThan(installIdx);
+	});
+
 	it("materialize-release-version avoids npm deps (gate-trust or tag-ref parse)", () => {
 		const source = readFileSync(
 			join(root, "scripts/ci/materialize-release-version.mts"),
@@ -439,7 +432,7 @@ describe("release workflow sparse-checkout sync", () => {
 	});
 
 	it("release-ts-autocode sparse-checkout matches canonical cone", () => {
-		const inWorkflow = parseInlineSparseCheckout(
+		const inWorkflow = parseJobHoboCheckoutSparsePaths(
 			tsWorkflow,
 			"ts-autocode-release-contract",
 		);
