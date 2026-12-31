@@ -1,0 +1,1 @@
+M  apps/agent-plugin/plugin.json
