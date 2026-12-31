@@ -38,6 +38,14 @@ import {
 	OAUTH_SIGN_IN,
 	readOnlySecretsPort,
 } from "./infisical-oauth.js";
+import {
+	ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT,
+	ONE_PASSWORD_SERVICE_ACCOUNT_REUSE_MS,
+	type OnePasswordServiceAccountVerdict,
+	parseOnePasswordServiceAccountToken,
+	type ValidateOnePasswordServiceAccount,
+	validateOnePasswordServiceAccount,
+} from "./onepassword-access.js";
 import { createOnePasswordConnectClient } from "./onepassword-connect.js";
 import {
 	type HttpsOrigin,
@@ -78,7 +86,15 @@ export interface OpenedSecretStore {
 	readonly id: SecretStoreId;
 	readonly port: SecretsPort;
 	readonly reference: (name: string) => string;
+	readonly withWriteLock?: <T>(operation: () => Promise<T>) => Promise<T>;
 	readonly agentVault?: OwnerAgentVault;
+}
+
+export function withStoreWriteLock<T>(
+	store: OpenedSecretStore,
+	operation: () => Promise<T>,
+): Promise<T> {
+	return store.withWriteLock ? store.withWriteLock(operation) : operation();
 }
 
 export type OwnerAgentVault = Readonly<{
@@ -105,6 +121,8 @@ export interface SecretStoreDeps {
 		coordinates: Env,
 		signIn: SecretHolder,
 	) => Promise<OnePasswordSdkClient>;
+	readonly validateOnePasswordServiceAccount?: ValidateOnePasswordServiceAccount;
+	readonly now?: () => number;
 	/** Tests inject a client; otherwise `@bitwarden/sdk-napi` is loaded on demand. */
 	readonly bitwardenClient?: (
 		coordinates: Env,
@@ -471,6 +489,56 @@ export async function openSecretStore(
 					],
 				};
 			try {
+				const serviceAccountToken = signIn.reveal("OP_SERVICE_ACCOUNT_TOKEN");
+				if (!connectHost && serviceAccountToken !== undefined) {
+					const token =
+						parseOnePasswordServiceAccountToken(serviceAccountToken);
+					const expiresAtText =
+						coordinates[ONE_PASSWORD_SERVICE_ACCOUNT_EXPIRES_AT];
+					const expiresAt =
+						expiresAtText === undefined
+							? Number.NaN
+							: Date.parse(expiresAtText);
+					const now = (deps.now ?? Date.now)();
+					const leaseValid =
+						token !== undefined &&
+						Number.isFinite(expiresAt) &&
+						expiresAt > now &&
+						expiresAt <= now + ONE_PASSWORD_SERVICE_ACCOUNT_REUSE_MS;
+					if (token === undefined || !leaseValid)
+						return {
+							ok: false,
+							message:
+								"The retained 1Password service account was refused before the SDK client opened.",
+							remediation: [
+								"Run again: the private owner form connects a fresh, vault-scoped service account and writes a new reuse lease.",
+							],
+						};
+					const verdict = await (
+						deps.validateOnePasswordServiceAccount ??
+						validateOnePasswordServiceAccount
+					)(token, vaultId).catch(
+						(): OnePasswordServiceAccountVerdict => "unverifiable",
+					);
+					if (verdict !== true)
+						return verdict === "unverifiable"
+							? {
+									ok: false,
+									message:
+										"1Password could not be reached to re-attest the retained service account.",
+									remediation: [
+										"Check that this run reaches 1Password through its required egress proxy and CA bundle, then run again.",
+									],
+								}
+							: {
+									ok: false,
+									message:
+										"The retained 1Password service account was refused before the SDK client opened.",
+									remediation: [
+										"Run again: the private owner form connects a fresh, vault-scoped service account and writes a new reuse lease.",
+									],
+								};
+				}
 				const client =
 					connectHost && connectToken
 						? createOnePasswordConnectClient({
