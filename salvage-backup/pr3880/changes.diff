@@ -1,0 +1,365 @@
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 5c9bfaabdb..3ef6dab675 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -46,7 +46,7 @@ importers:
+     devDependencies:
+       '@alchemy.run/rivet':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(cf76d0ef59e6d2b842710d00708a5ecc)
++        version: 2.0.0-beta.88(8c0b8f7609d64f880f60ccba8ca7799d)
+       '@ast-grep/cli':
+         specifier: ^0.44.0
+         version: 0.44.0
+@@ -340,7 +340,7 @@ importers:
+         version: 2.0.0-beta.88(805c4f9852bb8bda039da8b9e8c3113a)
+       '@alchemy.run/domain':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(bf67f9aed9e5de2545154e8460490677)
++        version: 2.0.0-beta.88(3d76ecfea2fae92d7717f56abec9f2e3)
+       '@alchemy.run/doppler':
+         specifier: 2.0.0-beta.88
+         version: 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+@@ -3093,7 +3093,7 @@ importers:
+     dependencies:
+       '@alchemy.run/domain':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(85bba1d7fb6a08fb2a56779c307837aa)
++        version: 2.0.0-beta.88(a266cb9b1033ccaf931dd613126b5b76)
+       '@bufbuild/protobuf':
+         specifier: 2.17.0
+         version: 2.17.0
+@@ -3353,7 +3353,7 @@ importers:
+     dependencies:
+       '@alchemy.run/domain':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(47773e1045f7a216460081db300c4ee2)
++        version: 2.0.0-beta.88(9f3f92c2eb1c4b18ac8dd3f23a939d92)
+       '@bufbuild/protobuf':
+         specifier: 2.17.0
+         version: 2.17.0
+@@ -3414,7 +3414,7 @@ importers:
+     devDependencies:
+       '@alchemy.run/rivet':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)
++        version: 2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)
+       '@effect/platform-node':
+         specifier: 4.2.1
+         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+@@ -3450,7 +3450,7 @@ importers:
+         version: 8.22.0
+       rivetkit:
+         specifier: 3.1.3
+-        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+       selfsigned:
+         specifier: ^5.5.0
+         version: 5.5.0
+@@ -4515,10 +4515,10 @@ importers:
+         version: 2.0.0-beta.88(@cloudflare/workers-types@5.20261210.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+       '@alchemy.run/domain':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(47773e1045f7a216460081db300c4ee2)
++        version: 2.0.0-beta.88(9f3f92c2eb1c4b18ac8dd3f23a939d92)
+       '@alchemy.run/rivet':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)
++        version: 2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)
+       '@effect/platform-node':
+         specifier: 4.2.1
+         version: 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+@@ -4542,7 +4542,7 @@ importers:
+         version: 4.2.1
+       rivetkit:
+         specifier: 3.1.3
+-        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+       typescript:
+         specifier: ^6.0.3
+         version: 6.0.3
+@@ -4601,10 +4601,10 @@ importers:
+     devDependencies:
+       '@alchemy.run/domain':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(47773e1045f7a216460081db300c4ee2)
++        version: 2.0.0-beta.88(9f3f92c2eb1c4b18ac8dd3f23a939d92)
+       '@alchemy.run/rivet':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)
++        version: 2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)
+       '@hobo/bindles':
+         specifier: workspace:*
+         version: link:../../../core/bindles
+@@ -4625,7 +4625,7 @@ importers:
+         version: 4.2.1
+       rivetkit:
+         specifier: 3.1.3
+-        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+       vitest:
+         specifier: ^5.1.2
+         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+@@ -5059,7 +5059,7 @@ importers:
+         version: 3.1.3
+       rivetkit:
+         specifier: 3.1.3
+-        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+     devDependencies:
+       '@hobo/runtime-wit':
+         specifier: workspace:*
+@@ -6038,7 +6038,7 @@ importers:
+     devDependencies:
+       '@alchemy.run/rivet':
+         specifier: 2.0.0-beta.88
+-        version: 2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)
++        version: 2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)
+       '@bytecodealliance/jco-transpile':
+         specifier: 0.25.0
+         version: 0.25.0
+@@ -6083,7 +6083,7 @@ importers:
+         version: 4.2.1
+       rivetkit:
+         specifier: 3.1.3
+-        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++        version: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+       vitest:
+         specifier: ^5.1.2
+         version: 5.1.2(patch_hash=69d9c1736e279fb9f1ff2321866db89ba641d5864a2b7cf5cb467df01e100ac8)(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+@@ -7763,9 +7763,6 @@ packages:
+   '@bytecodealliance/preview2-shim@0.17.6':
+     resolution: {integrity: sha512-n3cM88gTen5980UOBAD6xDcNNL3ocTK8keab21bpx1ONdA+ARj7uD1qoFxOWCyKlkpSi195FH+GeAut7Oc6zZw==}
+ 
+-  '@bytecodealliance/preview2-shim@0.17.9':
+-    resolution: {integrity: sha512-i0R3eQBe6PA/o/1EFE3Owe4In2rcccb6QxnjpntM/lPe3/duJ0bRQTVZM2Ufpo99X4eofGeltQUkape1C91FFA==}
+-
+   '@bytecodealliance/preview2-shim@0.29.0':
+     resolution: {integrity: sha512-Lhr/LNOx3sxWIo0jimsk64LwmkbbAkmrFbXBUjfu9+A0U4vuZZMm88UoZApLrGKiG8exkTCUXP9ndM4WmDQn6A==}
+ 
+@@ -19544,7 +19541,7 @@ snapshots:
+       effect: 4.2.1
+       rolldown: 1.2.16(patch_hash=22f601bd023162f1ec7b688a52a0367c916b9efe395d74693732c942aef87396)
+ 
+-  '@alchemy.run/domain@2.0.0-beta.88(47773e1045f7a216460081db300c4ee2)':
++  '@alchemy.run/domain@2.0.0-beta.88(3d76ecfea2fae92d7717f56abec9f2e3)':
+     dependencies:
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+@@ -19552,13 +19549,13 @@ snapshots:
+       z3-solver: 5.3.3
+     optionalDependencies:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+-      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261210.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+-      '@alchemy.run/effect-cluster': 2.0.0-beta.88(c07510bb9384073faafbd002e1175c18)
+-      '@alchemy.run/rivet': 2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)
++      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
++      '@alchemy.run/effect-cluster': 2.0.0-beta.88(869b2324a0c344ad5db0c71a9a4877b7)
++      '@alchemy.run/rivet': 2.0.0-beta.88(fa59b2d51dafc808cd87657c25435b6b)
+       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/sql-pg': 4.2.1(effect@4.2.1)
+ 
+-  '@alchemy.run/domain@2.0.0-beta.88(85bba1d7fb6a08fb2a56779c307837aa)':
++  '@alchemy.run/domain@2.0.0-beta.88(9f3f92c2eb1c4b18ac8dd3f23a939d92)':
+     dependencies:
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+@@ -19568,11 +19565,11 @@ snapshots:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+       '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261210.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+       '@alchemy.run/effect-cluster': 2.0.0-beta.88(c07510bb9384073faafbd002e1175c18)
+-      '@alchemy.run/rivet': 2.0.0-beta.88(cf76d0ef59e6d2b842710d00708a5ecc)
++      '@alchemy.run/rivet': 2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)
+       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/sql-pg': 4.2.1(effect@4.2.1)
+ 
+-  '@alchemy.run/domain@2.0.0-beta.88(bf67f9aed9e5de2545154e8460490677)':
++  '@alchemy.run/domain@2.0.0-beta.88(a266cb9b1033ccaf931dd613126b5b76)':
+     dependencies:
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+@@ -19580,9 +19577,9 @@ snapshots:
+       z3-solver: 5.3.3
+     optionalDependencies:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+-      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261117.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
+-      '@alchemy.run/effect-cluster': 2.0.0-beta.88(869b2324a0c344ad5db0c71a9a4877b7)
+-      '@alchemy.run/rivet': 2.0.0-beta.88(61cb4625f6df06fdb1aa176d5f0ca1c2)
++      '@alchemy.run/cloudflare': 2.0.0-beta.88(@cloudflare/workers-types@5.20261210.1)(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/node@24.19.5)(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(pg@8.22.0)(typescript@6.0.3)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))
++      '@alchemy.run/effect-cluster': 2.0.0-beta.88(c07510bb9384073faafbd002e1175c18)
++      '@alchemy.run/rivet': 2.0.0-beta.88(8c0b8f7609d64f880f60ccba8ca7799d)
+       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/sql-pg': 4.2.1(effect@4.2.1)
+ 
+@@ -19729,14 +19726,14 @@ snapshots:
+       - typescript
+       - vite
+ 
+-  '@alchemy.run/rivet@2.0.0-beta.88(2ff6a43934b83dde79e706c26ed9ab61)':
++  '@alchemy.run/rivet@2.0.0-beta.88(8c0b8f7609d64f880f60ccba8ca7799d)':
+     dependencies:
+       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
+       '@distilled.cloud/rivet': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+-      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(pg@8.22.0)(ws@8.23.2)
+     optionalDependencies:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+@@ -19778,14 +19775,14 @@ snapshots:
+       - utf-8-validate
+       - ws
+ 
+-  '@alchemy.run/rivet@2.0.0-beta.88(61cb4625f6df06fdb1aa176d5f0ca1c2)':
++  '@alchemy.run/rivet@2.0.0-beta.88(c0f0b2cd942b8a764d22c687a5628f12)':
+     dependencies:
+       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
+       '@distilled.cloud/rivet': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+-      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
++      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+     optionalDependencies:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+@@ -19826,16 +19823,15 @@ snapshots:
+       - sqlite3
+       - utf-8-validate
+       - ws
+-    optional: true
+ 
+-  '@alchemy.run/rivet@2.0.0-beta.88(cf76d0ef59e6d2b842710d00708a5ecc)':
++  '@alchemy.run/rivet@2.0.0-beta.88(fa59b2d51dafc808cd87657c25435b6b)':
+     dependencies:
+       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
+       '@distilled.cloud/rivet': 1.0.0-rc.23(effect@4.2.1)
+       '@effect/platform-node': 4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1))
+       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2)
+       effect: 4.2.1
+-      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261210.1)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(pg@8.22.0)(ws@8.23.2)
++      rivetkit: 3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2)
+     optionalDependencies:
+       '@alchemy.run/aws': 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@effect/sql-pg@4.2.1(effect@4.2.1))(@types/pg@8.23.1)(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)(mongodb@6.21.0(socks@2.8.9))(pg@8.22.0)
+       '@alchemy.run/docker': 2.0.0-beta.88(alchemy@2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.3.1(@opentelemetry/api@1.9.1)))(@types/react@19.2.18)(effect@4.2.1)(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.48.0)(tsx@4.23.15)(yaml@2.9.1))(ws@8.23.2))(effect@4.2.1)
+@@ -19876,6 +19872,7 @@ snapshots:
+       - sqlite3
+       - utf-8-validate
+       - ws
++    optional: true
+ 
+   '@alchemy.run/sigil@0.1.0-alpha.5(@types/react@19.2.18)':
+     optionalDependencies:
+@@ -20945,7 +20942,7 @@ snapshots:
+   '@bytecodealliance/componentize-js@0.19.3':
+     dependencies:
+       '@bytecodealliance/jco': 1.43.0
+-      '@bytecodealliance/preview2-shim': 0.17.9
++      '@bytecodealliance/preview2-shim': 0.17.6
+       '@bytecodealliance/wizer': 10.0.0
+       es-module-lexer: 1.7.0
+       oxc-parser: 0.76.0
+@@ -20953,7 +20950,7 @@ snapshots:
+   '@bytecodealliance/componentize-js@0.19.3(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
+     dependencies:
+       '@bytecodealliance/jco': 1.43.0(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
+-      '@bytecodealliance/preview2-shim': 0.17.9
++      '@bytecodealliance/preview2-shim': 0.17.6
+       '@bytecodealliance/wizer': 10.0.0
+       es-module-lexer: 1.7.0
+       oxc-parser: 0.76.0
+@@ -20964,7 +20961,7 @@ snapshots:
+   '@bytecodealliance/componentize-js@0.19.3(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)':
+     dependencies:
+       '@bytecodealliance/jco': 1.43.0(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
+-      '@bytecodealliance/preview2-shim': 0.17.9
++      '@bytecodealliance/preview2-shim': 0.17.6
+       '@bytecodealliance/wizer': 10.0.0
+       es-module-lexer: 1.7.0
+       oxc-parser: 0.76.0
+@@ -21176,8 +21173,6 @@ snapshots:
+ 
+   '@bytecodealliance/preview2-shim@0.17.6': {}
+ 
+-  '@bytecodealliance/preview2-shim@0.17.9': {}
+-
+   '@bytecodealliance/preview2-shim@0.29.0':
+     dependencies:
+       '@bytecodealliance/jco-node-fs': 0.3.2
+@@ -23193,14 +23188,6 @@ snapshots:
+   '@napi-rs/lzma-linux-x64-musl@1.4.5':
+     optional: true
+ 
+-  '@napi-rs/lzma-wasm32-wasi@1.4.5':
+-    dependencies:
+-      '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)
+-    transitivePeerDependencies:
+-      - '@emnapi/core'
+-      - '@emnapi/runtime'
+-    optional: true
+-
+   '@napi-rs/lzma-wasm32-wasi@1.4.5(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)':
+     dependencies:
+       '@napi-rs/wasm-runtime': 1.2.7(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.2)
+@@ -23241,7 +23228,7 @@ snapshots:
+       '@napi-rs/lzma-linux-s390x-gnu': 1.4.5
+       '@napi-rs/lzma-linux-x64-gnu': 1.4.5
+       '@napi-rs/lzma-linux-x64-musl': 1.4.5
+-      '@napi-rs/lzma-wasm32-wasi': 1.4.5
++      '@napi-rs/lzma-wasm32-wasi': 1.4.5(@emnapi/core@1.11.3)(@emnapi/runtime@1.11.3)
+       '@napi-rs/lzma-win32-arm64-msvc': 1.4.5
+       '@napi-rs/lzma-win32-ia32-msvc': 1.4.5
+       '@napi-rs/lzma-win32-x64-msvc': 1.4.5
+@@ -31213,7 +31200,7 @@ snapshots:
+ 
+   reusify@1.1.0: {}
+ 
+-  rivetkit@3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2):
++  rivetkit@3.1.3(@cloudflare/workers-types@5.20261117.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2):
+     dependencies:
+       '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
+       '@opentelemetry/api': 1.9.1
+@@ -31239,6 +31226,7 @@ snapshots:
+     optionalDependencies:
+       '@rivet-dev/services': 0.2.6
+       drizzle-kit: 0.31.11
++      eventsource: 4.1.1
+       ws: 8.23.2
+     transitivePeerDependencies:
+       - '@aws-sdk/client-rds-data'
+@@ -31272,7 +31260,7 @@ snapshots:
+       - sqlite3
+     optional: true
+ 
+-  rivetkit@3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2):
++  rivetkit@3.1.3(@cloudflare/workers-types@5.20261210.1)(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@types/pg@8.23.1)(better-sqlite3@12.11.1)(drizzle-kit@0.31.11)(encoding@0.1.13)(eventsource@4.1.1)(kysely@0.29.9)(pg@8.22.0)(sql.js@1.14.1)(ws@8.23.2):
+     dependencies:
+       '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
+       '@opentelemetry/api': 1.9.1
+@@ -31298,6 +31286,7 @@ snapshots:
+     optionalDependencies:
+       '@rivet-dev/services': 0.2.6
+       drizzle-kit: 0.31.11
++      eventsource: 4.1.1
+       ws: 8.23.2
+     transitivePeerDependencies:
+       - '@aws-sdk/client-rds-data'
+@@ -31330,7 +31319,7 @@ snapshots:
+       - sql.js
+       - sqlite3
+ 
+-  rivetkit@3.1.3(@cloudflare/workers-types@5.20261210.1)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(pg@8.22.0)(ws@8.23.2):
++  rivetkit@3.1.3(@cloudflare/workers-types@5.20261210.1)(@types/pg@8.23.1)(drizzle-kit@0.31.11)(eventsource@4.1.1)(pg@8.22.0)(ws@8.23.2):
+     dependencies:
+       '@hono/zod-openapi': 1.6.0(hono@4.12.27)(zod@4.6.7)
+       '@opentelemetry/api': 1.9.1
+@@ -31356,6 +31345,7 @@ snapshots:
+     optionalDependencies:
+       '@rivet-dev/services': 0.2.6
+       drizzle-kit: 0.31.11
++      eventsource: 4.1.1
+       ws: 8.23.2
+     transitivePeerDependencies:
+       - '@aws-sdk/client-rds-data'
