@@ -1,0 +1,565 @@
+diff --git a/apps/relay/README.md b/apps/relay/README.md
+index 6c08bf3646..a1d026d68f 100644
+--- a/apps/relay/README.md
++++ b/apps/relay/README.md
+@@ -1068,10 +1068,8 @@ device code the relay sealed (AES-256-GCM, key derived by HKDF from
+ the installations of `HOBO_CI_BOOTSTRAP_ACCOUNT_ID`'s control credentials
+ (`relayOwnerAccount`: the installation's user, or an active administrator of its
+ organization, through the App's `members: read`), revokes the user token with the
+-App's client secret and returns an eight-hour sealed session that names the
+-GitHub user. `POST /owner-login/credentials` takes that session as a bearer,
+-rechecks with the App's installation token that the user still owns one of the
+-account's installations (a demoted or removed owner gets `not_owner`), and resolves
++App's client secret and returns an eight-hour sealed session. `POST
++/owner-login/credentials` takes that session as a bearer and resolves
+ `github-app://<owner>/<repo>` to an installation token for a repository the
+ account binds, or `owner://HOBO_CI_ACCOUNT_TOKEN` to a 15-minute sealed
+ account credential that the account API (and the relay's MCP server) accept
+diff --git a/apps/site/README.md b/apps/site/README.md
+index e997381708..6d0ac33957 100644
+--- a/apps/site/README.md
++++ b/apps/site/README.md
+@@ -240,8 +240,7 @@ owning-package lanes; broader affected checks can supply a larger machine budget
+ 
+ From the repository root, build the site and its workspace dependencies once before starting
+ the dev server. The site reads the apps and Yard modules in `@hobo/example-try-site` while
+-it builds the Examples catalog, keeping the loaded app modules and catalogs of a bounded
+-number of repository roots per process. Turbo builds the provider packages those modules import
++it builds the Examples catalog. Turbo builds the provider packages those modules import
+ before Astro renders the pages.
+ 
+ ```sh
+@@ -486,8 +485,6 @@ from [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing)
+ and [OpenAI](https://developers.openai.com/api/docs/pricing) in `gateway/catalog.ts`.
+ OpenRouter and Vercel AI Gateway load searchable text models and prices
+ from their public catalogs. These lookups send no key or question.
+-A loaded model list is reused for less than one minute, and a list dated after
+-the browser clock (the clock moved back) is fetched again.
+ 
+ Select a provider, choose a model, enter a limited key and press **Use model**.
+ Repeat for another provider to allow fallback. **Ask model** sends the request.
+diff --git a/apps/site/src/lib/examples/catalog.test.ts b/apps/site/src/lib/examples/catalog.test.ts
+index c7bd7dac0b..94caac5ef3 100644
+--- a/apps/site/src/lib/examples/catalog.test.ts
++++ b/apps/site/src/lib/examples/catalog.test.ts
+@@ -7,25 +7,6 @@ import { loadExamplesCatalog, validateExampleDefinitions } from "./catalog.js";
+ import { parseExamplesCatalog } from "./catalog-contract.js";
+ 
+ describe("Examples catalog", () => {
+-	it("keeps the catalogs of a bounded number of repository roots", async () => {
+-		const base = await mkdtemp(join(tmpdir(), "hobo-catalog-roots-"));
+-		try {
+-			const loads: Promise<unknown>[] = [];
+-			const load = (index: number) => {
+-				const loaded = loadExamplesCatalog(join(base, String(index)));
+-				loads.push(loaded);
+-				return loaded;
+-			};
+-			const first = load(0);
+-			expect(load(0)).toBe(first);
+-			for (let index = 1; index <= 8; index += 1) load(index);
+-			expect(load(0)).not.toBe(first);
+-			await Promise.allSettled(loads);
+-		} finally {
+-			await rm(base, { recursive: true, force: true });
+-		}
+-	});
+-
+ 	it("loads the two try-site examples from their repository folders", async () => {
+ 		const catalog = await loadExamplesCatalog();
+ 
+diff --git a/apps/site/src/lib/examples/catalog.ts b/apps/site/src/lib/examples/catalog.ts
+index 30e1e53e3d..440433d20a 100644
+--- a/apps/site/src/lib/examples/catalog.ts
++++ b/apps/site/src/lib/examples/catalog.ts
+@@ -98,27 +98,8 @@ type ExampleRuntimeParts = {
+ 	readonly guestHandlersSource: string;
+ };
+ 
+-const APP_MODULE_LIMIT = 64;
+-const CATALOG_LIMIT = 8;
+ const appModuleCache = new Map<string, Promise<ExampleAppModule>>();
+ 
+-function remembered<T>(
+-	cache: Map<string, T>,
+-	key: string,
+-	limit: number,
+-	load: () => T,
+-): T {
+-	const known = cache.get(key);
+-	if (known !== undefined) return known;
+-	if (cache.size >= limit) {
+-		const oldest = cache.keys().next();
+-		if (!oldest.done) cache.delete(oldest.value);
+-	}
+-	const loaded = load();
+-	cache.set(key, loaded);
+-	return loaded;
+-}
+-
+ const UNLOADABLE_BY_HOST = new Set([
+ 	"ERR_MODULE_NOT_FOUND",
+ 	"ERR_UNKNOWN_FILE_EXTENSION",
+@@ -144,9 +125,13 @@ async function importTypeScript<T>(url: string): Promise<T> {
+ }
+ 
+ function importAppModule(appPath: string): Promise<ExampleAppModule> {
+-	return remembered(appModuleCache, appPath, APP_MODULE_LIMIT, () =>
+-		importTypeScript<ExampleAppModule>(pathToFileURL(appPath).href),
++	const cached = appModuleCache.get(appPath);
++	if (cached) return cached;
++	const loaded: Promise<ExampleAppModule> = importTypeScript(
++		pathToFileURL(appPath).href,
+ 	);
++	appModuleCache.set(appPath, loaded);
++	return loaded;
+ }
+ 
+ const CATALOG_CACHE: unique symbol = Symbol.for("hobo.site.examplesCatalog");
+@@ -165,9 +150,12 @@ export function loadExamplesCatalog(
+ 	repoRoot = examplesWorkspaceRoot(),
+ 	surface: Surface = "console",
+ ): Promise<readonly ExampleCatalogEntry[]> {
+-	return remembered(catalogCache, `${surface}:${repoRoot}`, CATALOG_LIMIT, () =>
+-		loadExamplesCatalogUncached(repoRoot, surface),
+-	);
++	const key = `${surface}:${repoRoot}`;
++	const cached = catalogCache.get(key);
++	if (cached) return cached;
++	const loaded = loadExamplesCatalogUncached(repoRoot, surface);
++	catalogCache.set(key, loaded);
++	return loaded;
+ }
+ 
+ async function* exampleDefinitions(trySiteRoot: string, surface: Surface) {
+diff --git a/apps/site/src/lib/examples/live/gateway/catalog.ts b/apps/site/src/lib/examples/live/gateway/catalog.ts
+index abfedbb20c..278da64ae7 100644
+--- a/apps/site/src/lib/examples/live/gateway/catalog.ts
++++ b/apps/site/src/lib/examples/live/gateway/catalog.ts
+@@ -1,4 +1,3 @@
+-import { isFresh } from "@hobo/core/freshness";
+ import type { JsonObject } from "../../../json-inspect.js";
+ 
+ export const providers = [
+@@ -117,9 +116,6 @@ export const nativeModels: Offer[] = [
+ 		output: "0.6",
+ 	},
+ ];
+-export const offerLifetime = 60_000;
+-export const offersFresh = (fetchedAt: number, nowMs = Date.now()) =>
+-	isFresh(fetchedAt, nowMs, offerLifetime, 0);
+ export const modelId = /^[a-z0-9][a-z0-9._:/-]{0,119}$/iu;
+ export function customEndpoint(tag: string, value: string) {
+ 	if (tag !== "anthropic" && tag !== "openai")
+diff --git a/apps/site/src/lib/examples/live/gateway/controls.ts b/apps/site/src/lib/examples/live/gateway/controls.ts
+index d6f294b810..bf8b6e7d22 100644
+--- a/apps/site/src/lib/examples/live/gateway/controls.ts
++++ b/apps/site/src/lib/examples/live/gateway/controls.ts
+@@ -7,7 +7,6 @@ import {
+ 	modelId,
+ 	nativeModels,
+ 	type Offer,
+-	offersFresh,
+ 	providers,
+ 	type RequestPolicy,
+ } from "./catalog.js";
+@@ -337,7 +336,7 @@ export function gatewayControls(
+ 				}
+ 		for (const preset of presets)
+ 			press(preset, Number(preset.dataset.price) === limit.valueAsNumber);
+-		if (!pending && !offersFresh(fetched)) {
++		if (!pending && Date.now() - fetched > 60000) {
+ 			editor.setOffers(offers, true);
+ 			void refresh();
+ 		}
+diff --git a/apps/site/src/lib/examples/live/gateway/index.test.ts b/apps/site/src/lib/examples/live/gateway/index.test.ts
+index a7dd3f3014..2d2ef9b44c 100644
+--- a/apps/site/src/lib/examples/live/gateway/index.test.ts
++++ b/apps/site/src/lib/examples/live/gateway/index.test.ts
+@@ -1,17 +1,13 @@
+ import { describe, expect, it, vi } from "vitest";
+ import { digest, relay } from "../worker.js";
+-import {
+-	customEndpoint,
+-	offerLifetime,
+-	offersFresh,
+-	providers,
+-} from "./catalog.js";
++import { customEndpoint, providers } from "./catalog.js";
+ import {
+ 	loadOffers,
+ 	priceQuestion,
+ 	runGateway,
+ 	runLocalGateway,
+ } from "./index.js";
++import { offerLifetime } from "./offers.js";
+ 
+ const input = {
+ 	prompt: "Name a fruit.",
+@@ -387,31 +383,6 @@ describe("HoBo model and provider routing", () => {
+ 			vi.useRealTimers();
+ 		}
+ 	});
+-	it("fetches a model list again once the clock moves back past its fetch", async () => {
+-		vi.useFakeTimers();
+-		try {
+-			let gets = 0;
+-			const fetcher = async () => {
+-				gets++;
+-				return Response.json({ data: [catalog(router.initial, true)] });
+-			};
+-			vi.setSystemTime(Date.UTC(2026, 0, 1, 12));
+-			await loadOffers(fetcher, ["openrouter"]);
+-			vi.setSystemTime(Date.UTC(2026, 0, 1, 11));
+-			await loadOffers(fetcher, ["openrouter"]);
+-			expect(gets).toBe(2);
+-		} finally {
+-			vi.useRealTimers();
+-		}
+-	});
+-	it("holds a model list fresh for less than its lifetime and never from the future", () => {
+-		const now = Date.UTC(2026, 0, 1);
+-		expect(offersFresh(now, now)).toBe(true);
+-		expect(offersFresh(now - offerLifetime + 1, now)).toBe(true);
+-		expect(offersFresh(now - offerLifetime, now)).toBe(false);
+-		expect(offersFresh(now + 1, now)).toBe(false);
+-		expect(offersFresh(0, now)).toBe(false);
+-	});
+ 	it("prices a sent question from a fresh model list, not a reused one", async () => {
+ 		const api = service(
+ 			Response.json({ ...answer(vercel.initial), usage: { cost: 0 } }),
+diff --git a/apps/site/src/lib/examples/live/gateway/offers.ts b/apps/site/src/lib/examples/live/gateway/offers.ts
+index 58f251faa9..0ab94ad733 100644
+--- a/apps/site/src/lib/examples/live/gateway/offers.ts
++++ b/apps/site/src/lib/examples/live/gateway/offers.ts
+@@ -10,7 +10,6 @@ import {
+ 	modelId,
+ 	nativeModels,
+ 	type Offer,
+-	offersFresh,
+ 	outputTokens,
+ 	type Provider,
+ 	providers,
+@@ -118,6 +117,7 @@ async function listed(fetcher: typeof fetch, source: Provider) {
+ 		return [];
+ 	}
+ }
++export const offerLifetime = 60_000;
+ const recent = new WeakMap<
+ 	typeof fetch,
+ 	Map<string, { at: number; list: Promise<Offer[]> }>
+@@ -126,7 +126,7 @@ function remembered(fetcher: typeof fetch, source: Provider, fresh: boolean) {
+ 	const lists = recent.get(fetcher) ?? new Map();
+ 	recent.set(fetcher, lists);
+ 	const hit = lists.get(source.tag);
+-	if (!fresh && hit && offersFresh(hit.at)) return hit.list;
++	if (!fresh && hit && Date.now() - hit.at < offerLifetime) return hit.list;
+ 	const entry = { at: Date.now(), list: listed(fetcher, source) };
+ 	lists.set(source.tag, entry);
+ 	void entry.list.then((list) => {
+diff --git a/packages/internal/core/control-plane/README.md b/packages/internal/core/control-plane/README.md
+index 69f6ced4f2..5dc43bc6c0 100644
+--- a/packages/internal/core/control-plane/README.md
++++ b/packages/internal/core/control-plane/README.md
+@@ -104,11 +104,6 @@ snapshot. The lowest total expected cost wins among complete eligible plans.
+ Equal totals retain the first path in local price and definition order.
+ The registry and capability checks must be deterministic across replays.
+ 
+-When an intent names a region, Matching drops every capable definition whose
+-declared regions exclude it and records the reason. If none is left it returns
+-`placement.region-unavailable` instead of writing an unoffered region into the
+-plan. A definition that declares no regions is not bound to one.
+-
+ The search visits at most 128 paths, including rejected branches. If more
+ remain, the planner returns `budget.search-incomplete` without a commitment.
+ Narrow placement criteria to reduce the search space. This result says
+@@ -191,12 +186,6 @@ and live-cloud behavior require separately configured adapters and acceptance ev
+ 
+ ## Reviewing charges after a placement
+ 
+-The estimate-versus-actual form of `reconcileCost` compares each charged line
+-with its own estimate through `reconcileEntries` from `@hobo/core/decision`.
+-The status is `reconciled` only when every line is within tolerance. Lines
+-that diverge both ways are `mixed`, never netted against each other, and an
+-amount that cannot be compared is `unverifiable`.
+-
+ Pass the authorized account’s recorded offer, measured usage, dated charges and
+ final statements to `reconcileCost({period, baseline, asOfMs, notifyAboveMinorUnits})`.
+ Use integer currency minor units, inclusive start and exclusive end timestamps
+diff --git a/packages/internal/core/control-plane/src/planner/matching.ts b/packages/internal/core/control-plane/src/planner/matching.ts
+index f45933aec6..f177def8df 100644
+--- a/packages/internal/core/control-plane/src/planner/matching.ts
++++ b/packages/internal/core/control-plane/src/planner/matching.ts
+@@ -1,9 +1,3 @@
+-import {
+-	allowed,
+-	type Decision,
+-	isAllowed,
+-	requireThat,
+-} from "@hobo/core/decision";
+ import {
+ 	isCloudPlanObjective,
+ 	type MatchDecided,
+@@ -48,17 +42,6 @@ function rankByCost(a: ResourceDefinition, b: ResourceDefinition): number {
+ 	return compareCatalogPrices(a.cost, b.cost) || a.id.localeCompare(b.id);
+ }
+ 
+-function regionOffered(
+-	candidate: ResourceDefinition,
+-	region: string | undefined,
+-): Decision {
+-	if (!region || candidate.regions.length === 0) return allowed();
+-	return requireThat(
+-		candidate.regions.includes(region),
+-		`region ${region} is not offered`,
+-	);
+-}
+-
+ function pickRegion(intent: ResourceIntent, def: ResourceDefinition): string {
+ 	if (intent.region) return intent.region;
+ 	const regions = [...def.regions].sort();
+@@ -155,18 +138,23 @@ export function matchResource(
+ 			},
+ 		};
+ 	}
+-	const capable = accepted.length;
+ 	const requestedRegion = intent.region;
+-	const offered = accepted.filter((candidate) => {
+-		const decision = regionOffered(candidate, requestedRegion);
+-		if (isAllowed(decision)) return true;
+-		rejectedCandidates.push({
+-			definitionId: candidate.id,
+-			reason: decision.reasons.join("; "),
+-		});
+-		return false;
+-	});
+-	accepted.splice(0, accepted.length, ...offered);
++	const capable = accepted.length;
++	if (requestedRegion) {
++		const offered = accepted.filter(
++			(candidate) =>
++				candidate.regions.length === 0 ||
++				candidate.regions.includes(requestedRegion),
++		);
++		for (const candidate of accepted) {
++			if (offered.includes(candidate)) continue;
++			rejectedCandidates.push({
++				definitionId: candidate.id,
++				reason: `region ${requestedRegion} is not offered`,
++			});
++		}
++		accepted.splice(0, accepted.length, ...offered);
++	}
+ 	if (capable > 0 && accepted.length === 0) {
+ 		return {
+ 			ok: false,
+diff --git a/packages/internal/core/control-plane/src/projections/cost-reconciliation.ts b/packages/internal/core/control-plane/src/projections/cost-reconciliation.ts
+index dc078db4ce..04b767d539 100644
+--- a/packages/internal/core/control-plane/src/projections/cost-reconciliation.ts
++++ b/packages/internal/core/control-plane/src/projections/cost-reconciliation.ts
+@@ -1,9 +1,3 @@
+-import {
+-	allowed,
+-	type Decision,
+-	type ReconciliationEntry,
+-	reconcileEntries,
+-} from "@hobo/core/decision";
+ import {
+ 	type PlacementReview,
+ 	reviewPlacementCosts,
+@@ -94,7 +88,6 @@ export type CostReconciliationStatus =
+ 	| "over"
+ 	| "under"
+ 	| "mixed"
+-	| "unverifiable"
+ 	| "insufficient-window"
+ 	| "currency-mismatch";
+ 
+@@ -127,19 +120,6 @@ function sumBy(
+ 	return totals;
+ }
+ 
+-function varianceStatus(
+-	decision: Decision,
+-	findings: readonly CostFinding[],
+-): CostReconciliationStatus {
+-	if (decision.verdict === "allow") return "reconciled";
+-	if (decision.verdict === "unknown") return "unverifiable";
+-	const diverging = findings.filter((finding) => finding.kind !== "unrealized");
+-	const over = diverging.filter((finding) => finding.varianceMinorUnits > 0);
+-	const under = diverging.filter((finding) => finding.varianceMinorUnits < 0);
+-	if (over.length > 0 && under.length > 0) return "mixed";
+-	return over.length > 0 ? "over" : "under";
+-}
+-
+ function total(values: Iterable<number>): number {
+ 	let sum = 0;
+ 	for (const value of values) sum += value;
+@@ -191,7 +171,8 @@ export function reconcileCost(
+ 	const findings: CostFinding[] = [];
+ 	let unestimatedMinorUnits = 0;
+ 	let unrealizedMinorUnits = 0;
+-	const lines: ReconciliationEntry[] = [];
++	let overLines = 0;
++	let underLines = 0;
+ 
+ 	for (const [resource, estimated] of estimatedBy) {
+ 		const observed = actualBy.get(resource);
+@@ -209,13 +190,9 @@ export function reconcileCost(
+ 		}
+ 		const variance = observed - estimated;
+ 		const allowed = (Math.abs(estimated) * tolerance) / 10_000;
+-		lines.push({
+-			key: resource,
+-			expected: estimated,
+-			observed,
+-			tolerance: allowed,
+-		});
+ 		if (Math.abs(variance) <= allowed) continue;
++		if (variance > 0) overLines += 1;
++		else underLines += 1;
+ 		findings.push({
+ 			kind: "variance",
+ 			resource,
+@@ -229,7 +206,8 @@ export function reconcileCost(
+ 	for (const [resource, observed] of actualBy) {
+ 		if (estimatedBy.has(resource)) continue;
+ 		unestimatedMinorUnits += observed;
+-		lines.push({ key: resource, expected: 0, observed, tolerance: 0 });
++		if (observed > 0) overLines += 1;
++		else if (observed < 0) underLines += 1;
+ 		findings.push({
+ 			kind: "unestimated",
+ 			resource,
+@@ -248,10 +226,14 @@ export function reconcileCost(
+ 	return {
+ 		deploymentId: input.deploymentId,
+ 		currency: input.currency,
+-		status: varianceStatus(
+-			reconcileEntries(lines, allowed("no charged lines to compare")),
+-			findings,
+-		),
++		status:
++			overLines > 0 && underLines > 0
++				? "mixed"
++				: overLines > 0
++					? "over"
++					: underLines > 0
++						? "under"
++						: "reconciled",
+ 		coverage,
+ 		totals: {
+ 			estimatedMinorUnits,
+diff --git a/packages/internal/core/control-plane/test/cost-reconciliation.test.ts b/packages/internal/core/control-plane/test/cost-reconciliation.test.ts
+index 027b871c69..fd7eb3a208 100644
+--- a/packages/internal/core/control-plane/test/cost-reconciliation.test.ts
++++ b/packages/internal/core/control-plane/test/cost-reconciliation.test.ts
+@@ -548,12 +548,3 @@ describe("placement period reconciliation", () => {
+ 		).toBeNull();
+ 	});
+ });
+-
+-describe("amounts that cannot be compared", () => {
+-	it("does not reconcile an amount it cannot compare", () => {
+-		const report = reconcileCost(
+-			inputs({ actual: [actual("web", Number.NaN)] }),
+-		);
+-		expect(report.status).toBe("unverifiable");
+-	});
+-});
+diff --git a/packages/internal/data/mongodb/src/engine.ts b/packages/internal/data/mongodb/src/engine.ts
+index c8beee549f..d11e8f4b17 100644
+--- a/packages/internal/data/mongodb/src/engine.ts
++++ b/packages/internal/data/mongodb/src/engine.ts
+@@ -33,7 +33,6 @@ import {
+ 	encodeRecordKey,
+ 	envelopeOf,
+ 	FencedWriteError,
+-	fenceTokenMatches,
+ 	type JsonValue,
+ 	parseDatasetSchema,
+ 	type RecordMutation,
+@@ -279,10 +278,7 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
+ 		});
+ 		const fenced = new Set(
+ 			documents
+-				.filter(
+-					(document) =>
+-						!fenceTokenMatches(textField(document, "token"), fenceToken),
+-				)
++				.filter((document) => textField(document, "token") !== fenceToken)
+ 				.map((document) => textField(document, "tenant") ?? ""),
+ 		);
+ 		if (fenced.size === 0) return;
+@@ -749,9 +745,9 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
+ 					await requireDataset(dataset);
+ 					const id = metadataId("fence", dataset, tenant);
+ 					await executor.transaction(async (session) => {
+-						const storedFence = textField(await entry(session, id), "token");
+-						if (storedFence === undefined) return;
+-						if (!fenceTokenMatches(storedFence, request.fenceToken)) {
++						const token = textField(await entry(session, id), "token");
++						if (token === undefined) return;
++						if (token !== request.fenceToken) {
+ 							throw new DataCoreError(
+ 								"FENCE_TOKEN_MISMATCH",
+ 								"only the fence token holder may release a fence",
+@@ -782,17 +778,14 @@ export function createMongoEngine(options: MongoEngineOptions): EngineBinding {
+ 					// Token check, digest, and delete share one snapshot: the
+ 					// scope that is deleted is exactly the scope that was proven.
+ 					return executor.transaction(async (session) => {
+-						const storedFence = textField(
++						const token = textField(
+ 							await entry(
+ 								session,
+ 								metadataId("fence", scope.dataset, scope.tenant),
+ 							),
+ 							"token",
+ 						);
+-						if (
+-							storedFence === undefined ||
+-							!fenceTokenMatches(storedFence, request.fenceToken)
+-						) {
++						if (token === undefined || token !== request.fenceToken) {
+ 							retireRefused(
+ 								scope.dataset,
+ 								"retire needs the raised fence's token; the store may still be authoritative",
+diff --git a/packages/internal/data/mongodb/test/support/driver-executor.ts b/packages/internal/data/mongodb/test/support/driver-executor.ts
+index f7c2e6a67d..9841d27340 100644
+--- a/packages/internal/data/mongodb/test/support/driver-executor.ts
++++ b/packages/internal/data/mongodb/test/support/driver-executor.ts
+@@ -406,7 +406,7 @@ export function createMongoDriverExecutor(
+ 					true,
+ 					async (first, more): Promise<MongoChangeBatch> => {
+ 						const events: Document[] = [];
+-						let resumeToken = resumeTokenOf(first);
++						let token = resumeTokenOf(first);
+ 						let emptyRounds = 0;
+ 						let drained = isClosed(first);
+ 						let round = 0;
+@@ -421,10 +421,10 @@ export function createMongoDriverExecutor(
+ 								events.push(...next.nextBatch);
+ 								emptyRounds = 0;
+ 							} else {
+-								emptyRounds = nextToken === resumeToken ? emptyRounds + 1 : 1;
++								emptyRounds = nextToken === token ? emptyRounds + 1 : 1;
+ 								round += 1;
+ 							}
+-							resumeToken = nextToken;
++							token = nextToken;
+ 							drained =
+ 								isClosed(next) || emptyRounds >= DRAINED_AFTER_EMPTY_ROUNDS;
+ 						}
+@@ -436,11 +436,7 @@ export function createMongoDriverExecutor(
+ 								drained: false,
+ 							};
+ 						}
+-						return {
+-							events: events.map(changeEvent),
+-							token: resumeToken,
+-							drained,
+-						};
++						return { events: events.map(changeEvent), token, drained };
+ 					},
+ 				),
+ 			),
