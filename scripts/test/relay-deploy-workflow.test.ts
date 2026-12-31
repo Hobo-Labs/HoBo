@@ -43,13 +43,13 @@ describe("the relay's inputs", () => {
 
 	it("takes the relay and every workspace package it is built from as its inputs", () => {
 		for (const dir of [
-			"packages/ci-vercel",
-			"packages/ci",
-			"packages/ci-gh-actions",
-			"packages/core",
-			"packages/adapters/adapter-infisical",
-			"packages/yards",
-			"packages/camps",
+			"packages/ci/vercel",
+			"packages/ci/core",
+			"packages/ci/gh-actions",
+			"packages/foundation/core",
+			"packages/secrets/infisical",
+			"packages/topology/yards",
+			"packages/topology/camps",
 		])
 			assert.ok(inputDirs.includes(dir), `${dir} is not a relay input`);
 		assert.ok(!inputDirs.includes("site"));
@@ -57,10 +57,13 @@ describe("the relay's inputs", () => {
 
 	it("recognises a change to the relay or a package it uses, and only that", () => {
 		assert.equal(
-			touchesRelay(["packages/ci-vercel/deploy/yard.ts"], inputDirs),
+			touchesRelay(["packages/ci/vercel/deploy/yard.ts"], inputDirs),
 			true,
 		);
-		assert.equal(touchesRelay(["packages/core/src/index.ts"], inputDirs), true);
+		assert.equal(
+			touchesRelay(["packages/foundation/core/src/index.ts"], inputDirs),
+			true,
+		);
 		assert.equal(
 			touchesRelay([".github/workflows/relay-deploy.yml"], inputDirs),
 			false,
@@ -81,7 +84,8 @@ describe("the relay's inputs", () => {
 				join(
 					root,
 					"packages",
-					"ci-vercel",
+					"ci",
+					"vercel",
 					"deploy",
 					"secret-store.binding.json",
 				),

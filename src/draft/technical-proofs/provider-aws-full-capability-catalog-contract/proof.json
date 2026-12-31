@@ -13,9 +13,7 @@
       "src/draft/epic-proofs/providers-iac-build-adapters"
     ],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/authoring-resources-wiring.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

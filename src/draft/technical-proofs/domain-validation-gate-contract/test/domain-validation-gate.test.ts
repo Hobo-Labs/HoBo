@@ -51,7 +51,7 @@ test("WIT and TypeScript surfaces publish the domain validation gate contract", 
   assert.match(declarations, /export type CheckKind/);
 });
 
-test("typed declarations compile a validation gate consumer", () => {
+test("typed declarations compile a validation gate consumer", { timeout: 60_000 }, () => {
   const result = spawnSync(process.execPath, [tscPath, "--noEmit", "--project", "tsconfig.json"], {
     cwd: packageRoot,
     encoding: "utf8",

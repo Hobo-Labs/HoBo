@@ -45,7 +45,6 @@ test("foundations reference architecture proves the bootstrap path with mocked b
   assert.equal(result.artifactTrust.install.availableToMatching, true);
   assert.equal(result.artifactTrust.install.selectedByMatching, false);
 
-  assert.equal(result.hardening.traceability.plan10.includes("HOBO-1"), true);
   assert.equal(result.contracts.missing.length, 0);
 });
 

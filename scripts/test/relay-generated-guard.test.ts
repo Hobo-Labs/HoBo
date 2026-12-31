@@ -10,8 +10,8 @@ const guard = fileURLToPath(
 	new URL("../no-hand-edited-generated-files.mts", import.meta.url),
 );
 const tsx = import.meta.resolve("tsx");
-const relaySource = "packages/ci-gh-actions/templates/hobo-ci-host.yml";
-const relayOutput = "packages/ci-vercel/src/_generated-assets/relay-assets.ts";
+const relaySource = "packages/ci/gh-actions/templates/hobo-ci-host.yml";
+const relayOutput = "packages/ci/vercel/src/_generated-assets/relay-assets.ts";
 
 function runGuard(paths: readonly string[]): number | null {
 	const dir = mkdtempSync(join(tmpdir(), "hobo-relay-generated-guard-"));
@@ -44,4 +44,8 @@ it("permits the relay asset with its own source, but not unrelated generated fil
 		runGuard([relaySource, relayOutput, "other/src/_generated/unrelated.ts"]),
 		0,
 	);
+});
+
+it("refuses the relay asset alone when its generator cannot confirm it", () => {
+	assert.notEqual(runGuard([relayOutput]), 0);
 });

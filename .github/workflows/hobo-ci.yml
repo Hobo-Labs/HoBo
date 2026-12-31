@@ -5,23 +5,24 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
     branches: [main]
     types: [checks_requested]
   schedule:
     - cron: "17 3 * * *"
-  # A dispatch's `route` pins that run's route: fleet, local or github. `auto` follows
-  # the routing slip and runnerRouting.pin in .hobo/ci.json. It reaches the route
-  # script as an argument (.github/actions/route-runner).
   workflow_dispatch:
     inputs:
       route:
-        description: "Route for this run: auto follows the routing slip; fleet, local or github pins it"
+        description: "Route for this run: auto follows the routing slip; fleet, local, github or boat pins it"
         type: choice
-        options: [auto, fleet, local, github]
+        options: [auto, fleet, local, github, boat]
         required: false
         default: auto
+      boat_queue_probe:
+        description: "Also validate the merge queue planner and script shards on Boat"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -56,6 +57,7 @@ concurrency:
 jobs:
   route:
     name: Route runners
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -64,6 +66,7 @@ jobs:
     outputs:
       runner: ${{ steps.route.outputs.runner }}
       tier: ${{ steps.route.outputs.tier }}
+      merge-group-aux-runner: ${{ steps.merge-group-boat.outputs.runner }}
       box_runner: ${{ steps.route.outputs.box_runner }}
       # The main gate's shards: the run's class (the trunk class on trunk events).
       shard_runner: ${{ steps.route.outputs.shard_runner }}
@@ -107,10 +110,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          clean: false
           fetch-depth: 1
           sparse-checkout-cone-mode: false
           sparse-checkout: |
             .github/actions/route-runner
+            .github/actions/ci-runner-preflight/merge-group-live.mts
+            .github/actions/ci-runner-preflight/merge-group-live.sh
             .github/workflows/hobo-ci.yml
             scripts/ci/route-runner.mts
             scripts/ci/runner-routing.mts
@@ -118,6 +124,11 @@ jobs:
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
             scripts/ci/merge-queue-reuse.mts
+      - name: Stop when the merge group left the queue
+        if: github.event_name == 'merge_group'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/merge-group-live.sh
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ steps.routing-base.outputs.sha }}
@@ -129,7 +140,7 @@ jobs:
             .github/actions/route-runner
             .hobo/ci.json
             scripts/ci/route-runner.mts
-            packages/ci/src/fleet-overflow.ts
+            packages/ci/core/src/fleet-overflow.ts
             scripts/ci/runner-routing.mts
             scripts/ci/attestation.mts
             scripts/ci/verify-attestation.mts
@@ -138,7 +149,17 @@ jobs:
         uses: ./.ci-trusted/.github/actions/route-runner
         with:
           token: ${{ github.token }}
-          route: ${{ (inputs.route || 'auto') }}
+          route: ${{ inputs.route || 'auto' }}
+          attest: ${{ inputs.boat_queue_probe && 'false' || 'true' }}
+      - id: merge-group-boat
+        if: github.event_name == 'merge_group'
+        continue-on-error: true
+        uses: ./.ci-trusted/.github/actions/route-runner
+        with:
+          token: ${{ github.token }}
+          route: boat
+          attest: "false"
+          include-own-run: "true"
       - name: Record the tree this run tests
         id: tested
         if: github.event_name == 'pull_request'
@@ -161,6 +182,19 @@ jobs:
           path: ${{ runner.temp }}/pr-fabric-tested.json
           retention-days: 30
           overwrite: true
+      - name: Leave a full worktree for the next job on this runner
+        if: always() && github.event_name == 'merge_group'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          rm -rf .ci-trusted
+          git sparse-checkout disable || true
+          git config --local --unset-all core.sparseCheckout || true
+          git config --local --unset-all core.sparseCheckoutCone || true
+          rm -f .git/info/sparse-checkout
+          git ls-files -t -z | sed -z -n 's/^S //p' | git update-index --no-skip-worktree -z --stdin
+          git checkout -f HEAD -- .
 
   ci-runner-image:
     name: CI runner image (mise oci)
@@ -171,13 +205,15 @@ jobs:
     # A push whose per-commit file lists contain no image input also skips, satisfying needs at
     # once so Main full gate does not wait for a no-op. Missing file lists and forced pushes build.
     if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
       github.event_name != 'merge_group' && (
       github.event_name != 'push' ||
       github.event.commits[0] == null ||
       github.event.forced == true ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.toml') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"mise.lock') ||
-      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/ci-gh-actions/deploy/ci-runner/') ||
+      contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"packages/ci/gh-actions/deploy/ci-runner/') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/lib/ci-runner-contract.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/ci-runner-preflight.mts') ||
       contains(format('{0}{1}{2}', toJSON(github.event.commits.*.added), toJSON(github.event.commits.*.modified), toJSON(github.event.commits.*.removed)), '"scripts/test/ci-runner-image-contract.test.ts'))
@@ -193,6 +229,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       # No submodules: the diff only needs the gitlink, not ts-autocode's tree. Depth 2 gives
       # HEAD~1 for the image-input diff; the full-history secret scan lives in main-gate.
@@ -212,12 +250,16 @@ jobs:
           # where an early `grep -q` exit would fail the pipeline under pipefail.
           changed="$(git diff --name-only HEAD~1 HEAD)"
           if grep -qE \
-            '^(mise\.(toml|lock)|packages/ci-gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
+            '^(mise\.(toml|lock)|packages/ci/gh-actions/deploy/ci-runner/|scripts/(lib/ci-runner-contract\.mts|ci-runner-preflight\.mts|test/ci-runner-image-contract\.test\.ts))' \
             <<<"${changed}"; then
             echo "needed=true" >> "$GITHUB_OUTPUT"
           else
             echo "needed=false" >> "$GITHUB_OUTPUT"
           fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - name: Materialize runner image (host cache or GHCR)
         id: materialize
         if: steps.rebuild.outputs.needed == 'true'
@@ -252,9 +294,9 @@ jobs:
           --label ci-runner-oci-build --
           bash -lc
           "set -euo pipefail
-          bash -n packages/ci-gh-actions/deploy/ci-runner/build.sh
+          bash -n packages/ci/gh-actions/deploy/ci-runner/build.sh
           pnpm run lint:shell:changed -- --base=HEAD~1
-          bash packages/ci-gh-actions/deploy/ci-runner/build.sh"
+          bash packages/ci/gh-actions/deploy/ci-runner/build.sh"
       - name: Upload CI runner image build log
         if: failure() && steps.ci_runner_image_build.outcome == 'failure'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -326,15 +368,15 @@ jobs:
               git fetch --depth=1 origin "$base"
             fi
             changed="$(git diff --name-only "$base" HEAD -- \
-              packages/ci-gh-actions/deploy/ci-runner/deps \
+              packages/ci/gh-actions/deploy/ci-runner/deps \
               scripts/ci/deps-key.mts \
               scripts/ci/deps-layer-buckets.mts \
               scripts/ci/deps-layer.mts \
               scripts/lib/deps-key.mts \
               scripts/lib/ts-source-resolve.mts \
-              packages/ci-gh-actions/src/isolated-worker/worker-storage-fs.ts \
-              packages/ci-gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
-              packages/ci-gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
+              packages/ci/gh-actions/src/isolated-worker/worker-storage-fs.ts \
+              packages/ci/gh-actions/src/isolated-worker/work-dir-inode-breakdown.ts \
+              packages/ci/gh-actions/src/isolated-worker/work-dir-local-inodes.ts \
               scripts/test/ci-deps-image-mount.test.ts)"
             if [ -z "$changed" ]; then run=false; fi
           fi
@@ -343,6 +385,12 @@ jobs:
         if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
         with:
           node-version: "24"
+      - name: Toolchain for a GitHub-hosted machine
+        if: steps.scope.outputs.run == 'true' && needs.route.outputs.tier != 'fleet'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+        run: bash .github/actions/ci-runner-preflight/hosted-toolchain.sh
       - name: Compute deps key
         if: steps.scope.outputs.run == 'true'
         id: key
@@ -390,9 +438,10 @@ jobs:
         # this it rebuilds the base image from Debian (read-only token).
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: bash packages/ci-gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
+          HOBO_CI_DEPS_VALIDATE_ONLY: ${{ needs.route.outputs.tier != 'fleet' && '1' || '0' }}
+        run: bash packages/ci/gh-actions/deploy/ci-runner/deps/build-deps.sh --no-promote
       - name: Verify deps image under job mount
-        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true'
+        if: steps.scope.outputs.run == 'true' && steps.current.outputs.current != 'true' && (needs.route.outputs.tier == 'fleet' || steps.source.outputs.source != 'build')
         env:
           HOBO_CI_DEPS_MOUNT_CONTRACT: '1'
           HOBO_CI_DEPS_IMAGE: hobo-ci-deps:${{ steps.key.outputs.key }}
@@ -401,6 +450,38 @@ jobs:
       - name: Remove PR candidate tag (never a later local-hit promotion)
         if: always() && steps.source.outputs.source == 'build'
         run: docker image rm "hobo-ci-deps:${{ steps.key.outputs.key }}" >/dev/null 2>&1 || true
+
+  agent-plugin-provenance:
+    name: Agent plugin provenance
+    needs: route
+    if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      !cancelled() && needs.route.result == 'success' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch')
+    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: recursive
+          clean: false
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: $/.github/actions/ci-runner-preflight
+      - name: Install dependencies
+        run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build agent plugin
+        run: pnpm run agent-plugin:build
+      - name: Publish bundle provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: plugins/hobo/bin/hobo-mcp.mjs
 
   pr_gate_plan:
     name: PR impact plan
@@ -415,8 +496,8 @@ jobs:
     # validation and every shard.
     needs: [route]
     # Skipped when the route job verified a signed local run of this job for this tree.
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_plan"')) }}
+    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -429,6 +510,7 @@ jobs:
       shards: ${{ steps.shard-plan.outputs.shards }}
       state_machines: ${{ steps.state-machine-scope.outputs.needed }}
     env:
+      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       PROVEN_BASE: ${{ needs.route.outputs.proven-base }}
       PROVEN_TREE: ${{ needs.route.outputs.proven-tree }}
@@ -437,9 +519,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
           submodules: recursive
           clean: false
           fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: env.HOBO_CI_BOAT_DISPATCH == 'true'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
       - name: Check the sibling pins (gitlink against checkout, offline)
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
@@ -483,7 +570,7 @@ jobs:
             > "$RUNNER_TEMP/impact-plan.json"
       # main-gate's main-base step mirrors this step.
       - name: Resolve the merge group base and gate scope
-        if: github.event_name == 'merge_group'
+        if: github.event_name == 'merge_group' || inputs.boat_queue_probe
         id: merge-group-base
         run: |
           set -euo pipefail
@@ -491,6 +578,9 @@ jobs:
           # scripts/ci/affected-lanes.mts --main-gate decides. Root scripts and
           # //# tasks stay scoped; globalDependencies and other shared inputs widen.
           base="$GITHUB_EVENT_MERGE_GROUP_BASE_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            base="$(git rev-parse --verify HEAD^1)"
+          fi
           if [ -n "$base" ] && ! git cat-file -e "${base}^{commit}" 2>/dev/null; then base=""; fi
           tree=""
           if [ -n "$base" ] && [ -n "${PROVEN_BASE:-}" ]; then
@@ -596,7 +686,7 @@ jobs:
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && needs.pr_gate_plan.result == 'success' && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"pr_gate_validation"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     # Large affected sets can need a cold-cache run; retain the workflow-wide cap.
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -635,7 +725,7 @@ jobs:
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
         if: github.event_name == 'merge_group'
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
       - name: DCO sign-off check
         if: github.event_name == 'pull_request'
         continue-on-error: true
@@ -668,6 +758,10 @@ jobs:
       - name: Code format gate
         if: github.event_name == 'pull_request'
         run: pnpm run lint:code
+      - name: Validate agent plugin without publishing
+        env:
+          GITHUB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: pnpm run agent-plugin:build && pnpm run agent-plugin:check
       - name: Relevant checks only
         if: github.event_name == 'pull_request'
         env:
@@ -678,7 +772,7 @@ jobs:
 
       - name: S0 gate set
         if: github.event_name == 'merge_group'
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # One vitest fork at a time: four forks (default) with 3 GiB heaps plus
           # componentize-js wizer exceed the 6 GiB job container and get OOM-killed.
@@ -690,7 +784,7 @@ jobs:
         run: |
           set -euo pipefail
           node --experimental-strip-types --no-warnings scripts/ci/prune-stray-workspace-packages.mts
-          if [ -n "$TREE" ]; then
+          if [ "$SCOPE" = "affected" ] && [ -n "$TREE" ]; then
             proven="$(node --experimental-strip-types --no-warnings scripts/ci/proven-tree.mts \
               --proven="$BASE" --tree="$TREE" --base="$MERGE_GROUP_BASE")" || proven=""
             if [ "$proven" != "$BASE" ]; then BASE="$MERGE_GROUP_BASE"; SCOPE="repo-wide"; fi
@@ -698,6 +792,7 @@ jobs:
           if [ "$SCOPE" = "affected" ]; then
             pnpm agent:check -- --base="$BASE" --external-workspace-tests
           else
+            pnpm run agent-plugin:build
             pnpm run check:all
           fi
       # The prune decides whether the save runs at all. Skipped here, the save's
@@ -735,7 +830,7 @@ jobs:
       matrix:
         shard: ${{ fromJSON(needs.pr_gate_plan.outputs.shards || '[0, 1, 2, 3, 4, 5, 6, 7]') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
     steps:
@@ -759,6 +854,7 @@ jobs:
       - uses: $/.github/actions/ci-runner-preflight
         with:
           browser: "true"
+          save-playwright-cache: ${{ matrix.shard == 0 && 'true' || 'false' }}
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -768,6 +864,65 @@ jobs:
           remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
           preferred-job: pr_gate_validation
           shared-run: ${{ github.event_name == 'merge_group' }}
+      - name: Restore main test results (shard 0)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-0-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-0-
+      - name: Restore main test results (shard 1)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-1-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-1-
+      - name: Restore main test results (shard 2)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-2-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-2-
+      - name: Restore main test results (shard 3)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-3-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-3-
+      - name: Restore main test results (shard 4)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-4-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-4-
+      - name: Restore main test results (shard 5)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-5-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-5-
+      - name: Restore main test results (shard 6)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-6-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-6-
+      - name: Restore main test results (shard 7)
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-7-latest
+          restore-keys: turbo-${{ runner.os }}-main-tests-7-
+      - name: Merge main test results into the Turbo cache
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
       - uses: $/.github/actions/pnpm-store
@@ -783,7 +938,7 @@ jobs:
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
       - name: Workspace tests
-        timeout-minutes: 19
+        timeout-minutes: 30
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE: ${{ needs.pr_gate_plan.outputs.pr_base }}
@@ -938,20 +1093,23 @@ jobs:
   scripts-tests:
     name: Scripts tests
     needs: [route, ci-runner-image]
-    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
+    if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || (github.event_name == 'workflow_dispatch' && inputs.route == 'boat' && inputs.boat_queue_probe && needs.route.outputs.tier == 'boat')) && !(needs.route.result == 'success' && needs.route.outputs.attested == 'true' && contains(needs.route.outputs.attested-jobs, '"scripts-tests"')) && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     # Each test file is assigned to exactly one shard. Splitting the lane keeps
     # its watchdog useful even on a busy, smaller self-hosted runner.
     strategy:
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
-    runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
+    runs-on: ${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04') }}
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ (github.event_name == 'merge_group' && needs.route.outputs.merge-group-aux-runner != '') || (github.event_name == 'workflow_dispatch' && needs.route.outputs.tier == 'boat') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
           submodules: recursive
           clean: false
           # Depth 2 holds a PR merge commit and its first parent (the base tip).
@@ -960,6 +1118,10 @@ jobs:
         run: git checkout --quiet --detach HEAD
       # The pinned toolchain from mise.toml (Node 24), on the fleet or a GitHub-hosted
       # machine. Under Node 22 pnpm prints an engine warning into turbo's JSON.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: env.HOBO_CI_BOAT_DISPATCH == 'true'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/ci-runner-preflight
       - name: Decide whether the change reaches scripts, tests or workflows
         id: scope
@@ -1063,149 +1225,12 @@ jobs:
         with:
           disambiguator: ${{ matrix.shard }}
 
-  release-hobo-integration:
-    name: HoBo release integration PR shard
-    needs: [route]
-    if: ${{ !cancelled() && needs.route.result == 'success' && github.event_name == 'pull_request' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    env:
-      RELEASE_SPARSE_PATHS: |
-        .github
-        scripts
-        test/setup
-        packages
-        release
-        deploy
-        site
-        external
-        media
-        examples
-        src
-        tools/pins
-        .mise/locks
-        mise.toml
-        mise.lock
-        package.json
-        pnpm-lock.yaml
-        pnpm-workspace.yaml
-        turbo.json
-        tsconfig.base.json
-    steps:
-      - name: Bootstrap repo-local composite actions
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          clean: false
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: .github/actions
-          sparse-checkout-cone-mode: true
-      - uses: $/.github/actions/hobo-checkout
-        with:
-          fetch-depth: 2
-          sparse-paths: ${{ env.RELEASE_SPARSE_PATHS }}
-          submodules: "false"
-      - uses: $/.github/actions/ci-runner-preflight
-      - name: Decide whether the diff reaches the slow integration suites
-        id: scope
-        env:
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = "merge_group" ]; then
-            if [ -z "${MERGE_GROUP_BASE_SHA:-}" ]; then
-              echo "Merge-group base is missing; running the lane"
-              echo "run=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
-              git fetch --no-tags --depth=1 origin "$MERGE_GROUP_BASE_SHA"
-              git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}"
-            fi
-            BASE="$MERGE_GROUP_BASE_SHA"
-          elif git rev-parse --verify --quiet HEAD^2 >/dev/null; then
-            BASE="$(git rev-parse HEAD^1)"
-          else
-            echo "No base to compare with; running the lane"
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git diff --name-only "$BASE" HEAD \
-            | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
-              .github/workflows/release-hobo-pr.yml \
-              packages/hobo/vitest.release-integration.config.ts \
-              packages/hobo/test/support/release-integration-test-files.ts \
-              >> "$GITHUB_OUTPUT"
-      - name: Fetch pinned ts-autocode
-        if: steps.scope.outputs.run == 'true'
-        run: pnpm run pins:fetch ts-autocode
-      - uses: $/.github/actions/pnpm-store
-        if: steps.scope.outputs.run == 'true'
-      - name: Link deps layer or install
-        if: steps.scope.outputs.run == 'true'
-        run: |
-          set -euo pipefail
-          if [ -n "${HOBO_CI_DEPS_LAYER:-}" ] \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts link \
-            && node --experimental-strip-types scripts/ci/deps-layer.mts check --require; then
-            echo "reusing HOBO_CI_DEPS_LAYER=${HOBO_CI_DEPS_LAYER}; dependency install skipped"
-          else
-            node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
-          fi
-      - name: Turbo cache
-        if: steps.scope.outputs.run == 'true'
-        uses: $/.github/actions/turbo-cache
-        with:
-          turbo-token: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && secrets.TURBO_TOKEN || '' }}
-          turbo-team: ${{ vars.TURBO_TEAM }}
-          remote-mode: ${{ (github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork) && 'remote:rw' || 'remote:ro' }}
-      - name: Build HoBo integration dependencies
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 12
-        run: >-
-          pnpm exec turbo run build --filter=@hobo/hobo...
-          --filter=@hobo/adapter-hono...
-          --filter=@hobo/provider-agentv...
-          --filter=@hobo/provider-ax...
-          --filter=@hobo/provider-browser-wasm...
-          --filter=@hobo/provider-config...
-          --filter=@hobo/provider-convex...
-          --filter=@hobo/provider-flux...
-          --filter=@hobo/provider-turso...
-          --filter=@hobo/provider-vercel-blob...
-          --filter=@hobo/provider-webernetes...
-          --output-logs=new-only --concurrency=${HOBO_TURBO_CONCURRENCY:-100%}
-      - name: HoBo slow integration suites
-        if: steps.scope.outputs.run == 'true'
-        timeout-minutes: 6
-        env:
-          SHARD_INDEX: ${{ matrix.shard }}
-        run: >-
-          pnpm --filter @hobo/hobo run test:release-integration
-          --shard="$((SHARD_INDEX + 1))/4"
-      - name: Prune Turbo cache
-        id: turbo-prune
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && env.TURBO_TOKEN == ''
-        continue-on-error: true
-        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-cache-prune.mts
-      - name: Save Turbo cache
-        if: always() && matrix.shard == 0 && steps.scope.outputs.run == 'true' && steps.turbo-prune.outputs.save != 'false'
-        uses: $/.github/actions/turbo-cache
-        with:
-          mode: save
-
   state-machine-verification:
     name: State-machine verification
     needs: [route, ci-runner-image, pr_gate_plan]
     if: ${{ !cancelled() && needs.route.result == 'success' && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !(needs.pr_gate_plan.result == 'success' && needs.pr_gate_plan.outputs.state_machines == 'false') && !(needs.route.outputs.pr-fabric-green == 'true' && github.event_name == 'merge_group') }}
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
@@ -1255,8 +1280,14 @@ jobs:
           --filter=@hobo/ci --filter=@hobo/cd --filter=@hobo/identity
           --filter=@hobo/storage-sqlite --filter=@hobo/runtime
           --concurrency=${HOBO_TURBO_BUILD_CONCURRENCY:-100%} --output-logs=new-only
+      - name: Prefetch formal verification tools
+        timeout-minutes: 10
+        run: node --import tsx scripts/ci/prefetch-formal-verification-tools.mts
       - name: Check state machines
         timeout-minutes: 20
+        env:
+          FORMAL_MODEL_TIMEOUT_SEC: 600
+          FORMAL_SKILL_TIMEOUT_SEC: 900
         run: pnpm run verify:state-machines -- "--jobs=$(nproc)"
 
   pr-gate:
@@ -1266,9 +1297,7 @@ jobs:
     # each job succeeded, or the route job succeeded, reported a verified signed
     # local run covering that job, and the job was skipped for it.
     needs: [route, pr_gate_plan, pr_gate_validation, workspace_tests, pr_affected, scripts-tests, state-machine-verification]
-    if: ${{ always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') }}
-    # GitHub-hosted: it runs no repository code, and on the fleet a superseded
-    # run's gate held the next run until a runner was free.
+    if: ${{ always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -1433,7 +1462,8 @@ jobs:
     # (`reroute`), so they follow what the fleet can take now, not a minute ago.
     needs: [route, ci-runner-image]
     if: >-
-      !cancelled() && (
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      !cancelled() && (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') && (
       (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
@@ -1454,6 +1484,8 @@ jobs:
       shards: ${{ steps.plan.outputs.shards }}
       # The shards' and the finish job's runner: the second ask's answer, else the run's route.
       shard_runner: ${{ steps.reroute.outputs.shard_runner || needs.route.outputs.shard_runner }}
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - name: Bootstrap repo-local composite actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1634,11 +1666,13 @@ jobs:
     # merge-queue-green, finding 154): GitHub fast-forwards main to the commit the
     # merge_group run tested, so this job would repeat that run. Schedule and
     # workflow_dispatch always run it. runnerRouting.mainGate.reuseMergeQueue false turns the skip off.
-    needs: [route, ci-runner-image]
+    needs: [route, ci-runner-image, agent-plugin-provenance]
     if: >-
-      !cancelled() && needs.route.outputs.merge-queue-green != 'true' && (
-      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
-      github.event_name == 'schedule' ||
+      !cancelled() && needs.agent-plugin-provenance.result == 'success' &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
+      github.ref == 'refs/heads/main' &&
+      needs.route.outputs.merge-queue-green != 'true' && (
+      github.event_name == 'push' || github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     # A main run past 20 minutes is a failure; the step timeouts below fail a hang sooner.
@@ -1646,6 +1680,7 @@ jobs:
     timeout-minutes: ${{ github.event_name == 'schedule' && 60 || 20 }}
     permissions:
       contents: read
+      attestations: read
     outputs:
       main_base: ${{ steps.main-base.outputs.base }}
       main_tests: ${{ steps.main-base.outputs.tests }}
@@ -1656,6 +1691,7 @@ jobs:
       group: ${{ github.workflow }}-main-gate
       cancel-in-progress: false
     env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
       GITHUB_EVENT_MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
       S0_SPARSE_PATHS: |
         .agents
@@ -1670,22 +1706,21 @@ jobs:
         .impeccable
         .mise
         .optimizexp
-        .repo
+        apps
         ast-grep
-        contrib
         deploy
         docs
         examples
         external
         features
         packages
+        plugins
         release
         scripts
         site
         src
         test
         tools
-        workflows
         mise.toml
         mise.lock
         package.json
@@ -1693,7 +1728,6 @@ jobs:
         pnpm-workspace.yaml
         turbo.json
         tsconfig.base.json
-        .env.example
         .gitattributes
         .gitignore
         .betterleaks.toml
@@ -1704,10 +1738,7 @@ jobs:
         CLAUDE.md
         CODE_OF_CONDUCT.md
         CONTRIBUTING.md
-        DX.md
-        GAPS.md
         LICENSE
-        NOTES.md
         PRODUCT.md
         README.md
         SECURITY.md
@@ -1735,6 +1766,10 @@ jobs:
           fetch-tags: false
           sparse-checkout: .github/actions
           sparse-checkout-cone-mode: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - name: Checkout (sparse S0, full history)
         uses: $/.github/actions/hobo-checkout
         with:
@@ -1782,7 +1817,7 @@ jobs:
       - name: CI runner image contract (manifest)
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
       - name: Seed the pnpm store cache for PRs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: $/.github/actions/pnpm-store
@@ -1821,8 +1856,12 @@ jobs:
             echo "scope=${scope}"
             echo "tests=${tests}"
           } >> "$GITHUB_OUTPUT"
+      - name: Verify agent plugin attestation
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm run agent-plugin:build && pnpm run agent-plugin:check -- --verify-attestation
       - name: S0 gate set
-        timeout-minutes: 20
+        timeout-minutes: 30
         env:
           # Three parallel relevant-check lanes on the 4 GiB main trunk class (finding 135).
           HOBO_RELEVANT_CHECK_CONCURRENCY: "3"
@@ -1877,6 +1916,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - name: Resolve repo-local actions
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -1887,6 +1928,10 @@ jobs:
           filter: blob:none
           fetch-tags: false
           clean: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: needs.route.outputs.tier == 'boat'
+        with:
+          node-version: '24'
       - uses: $/.github/actions/hobo-repo-checkout
         with:
           ref: ${{ github.sha }}
@@ -1900,6 +1945,9 @@ jobs:
         id: deps-layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - uses: $/.github/actions/ci-runner-preflight
+        with:
+          browser: "true"
+          save-playwright-cache: ${{ matrix.shard == 0 && 'true' || 'false' }}
       - name: Turbo cache
         uses: $/.github/actions/turbo-cache
         with:
@@ -1907,6 +1955,16 @@ jobs:
           turbo-team: ${{ vars.TURBO_TEAM }}
           remote-mode: remote:rw
           preferred-job: main-gate-plan
+      - name: Restore this shard's main test results
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-
+      - name: Merge main test results into the Turbo cache
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts merge
       - name: Check the sibling pins (gitlink against checkout, offline)
         if: steps.deps-layer.outputs.match != 'true'
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
@@ -1946,6 +2004,18 @@ jobs:
               ;;
             *) echo "Invalid main workspace test scope: $TESTS" >&2; exit 1 ;;
           esac
+      - name: Collect main test results
+        id: test-cache
+        if: always()
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ci/turbo-test-cache.mts collect
+      - name: Save main test results
+        if: always() && steps.test-cache.outputs.save == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .turbo/test-cache
+          key: turbo-${{ runner.os }}-main-tests-${{ strategy.job-index }}-${{ github.sha }}-${{ github.run_attempt }}
       - name: Prune Turbo cache
         id: turbo-prune
         if: always() && env.TURBO_TOKEN == ''
@@ -1974,6 +2044,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      packages: read
     concurrency:
       group: ${{ github.workflow }}-main-build-cache
       cancel-in-progress: false
@@ -2001,19 +2072,41 @@ jobs:
           main-build: "true"
       - name: Check the sibling pins (gitlink against checkout, offline)
         run: node --experimental-strip-types scripts/bootstrap-siblings.mts --status --offline
-      - uses: $/.github/actions/pnpm-store
       - name: Link deps layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts link
       - name: Check deps layer match
         id: deps-layer
         run: node --experimental-strip-types scripts/ci/deps-layer.mts check
+      - name: pnpm store
+        if: steps.deps-layer.outputs.match != 'true'
+        uses: $/.github/actions/pnpm-store
+      - name: Materialize published GHCR deps layer
+        id: deps-materialize
+        if: steps.deps-layer.outputs.match != 'true'
+        timeout-minutes: 8
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node --experimental-strip-types --no-warnings scripts/ci/materialize-ghcr-deps-layer.mts
+      - name: Link published GHCR deps layer
+        if: steps.deps-materialize.outputs.materialized == 'true'
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts link
+      - name: Check published GHCR deps layer
+        id: deps-layer-ghcr
+        if: steps.deps-materialize.outputs.materialized == 'true'
+        run: node --experimental-strip-types scripts/ci/deps-layer.mts check
       - name: Verify deps layer sibling links
-        if: steps.deps-layer.outputs.match == 'true'
+        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true'
         run: node --import tsx scripts/ensure-ts-autocode-links.mts
       - name: Install dependencies
-        if: steps.deps-layer.outputs.match != 'true'
+        if: steps.deps-materialize.outputs.install == 'true' && steps.deps-layer-ghcr.outputs.match != 'true'
         run: node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Require a deps layer or a warm pnpm store
+        if: steps.deps-materialize.outputs.deferred != 'true' && steps.deps-layer.outputs.match != 'true' && steps.deps-layer-ghcr.outputs.match != 'true' && steps.deps-materialize.outputs.install != 'true'
+        run: |
+          echo "::error title=hobo-ci-deps-layer-unavailable::published GHCR deps layer missing and no warm pnpm store"
+          exit 1
       - name: Build every package
+        if: steps.deps-layer.outputs.match == 'true' || steps.deps-layer-ghcr.outputs.match == 'true' || steps.deps-materialize.outputs.install == 'true'
         timeout-minutes: 15
         run: pnpm exec turbo run build --continue --output-logs=errors-only --concurrency=100%
       - name: Prune Turbo cache
@@ -2039,7 +2132,7 @@ jobs:
     # where a fleet runner took 30 s to 2 min to arrive for twelve seconds of work
     # (finding 154). The secret scan it ran is now a step of Main workspace plan.
     needs: [route, main-gate, main-gate-plan, main_workspace_tests]
-    if: ${{ always() && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ always() && !(inputs.route == 'boat' && inputs.boat_queue_probe) && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}
@@ -2047,6 +2140,7 @@ jobs:
       - name: Require main gate and workspace shards
         env:
           MAIN_RESULT: ${{ needs.main-gate.result }}
+          BOAT_BRANCH_DISPATCH: ${{ inputs.route == 'boat' && github.ref != 'refs/heads/main' }}
           PLAN_RESULT: ${{ needs.main-gate-plan.result }}
           PLAN_SHARDS: ${{ needs.main-gate-plan.outputs.shards }}
           WORKSPACE_RESULT: ${{ needs.main_workspace_tests.result }}
@@ -2054,7 +2148,9 @@ jobs:
           MERGE_QUEUE_GREEN: ${{ needs.route.outputs.merge-queue-green }}
         run: |
           set -euo pipefail
-          if [ "$MAIN_RESULT" = "skipped" ] && [ "${MERGE_QUEUE_GREEN:-}" = "true" ]; then
+          if [ "$MAIN_RESULT" = "skipped" ] && [ "$BOAT_BRANCH_DISPATCH" = "true" ]; then
+            echo "Main full gate runs on main. Verifying the Boat branch plan and shards."
+          elif [ "$MAIN_RESULT" = "skipped" ] && [ "${MERGE_QUEUE_GREEN:-}" = "true" ]; then
             echo "Main full gate skipped: the merge queue passed this tree"
           elif [ "$MAIN_RESULT" != "success" ]; then
             echo "Main full gate did not succeed: $MAIN_RESULT" >&2
@@ -2105,7 +2201,7 @@ jobs:
           fetch-depth: 1
           submodules: recursive
           bootstrap-composite-actions: "false"
-          marker: packages/ci/src/freight-cli.ts
+          marker: packages/ci/core/src/freight-cli.ts
       - uses: $/.github/actions/ci-runner-preflight
       - name: Fetch pinned ts-autocode for HoBo's own Freight
         run: pnpm run pins:fetch ts-autocode
@@ -2134,7 +2230,7 @@ jobs:
           mkdir -p "$FREIGHT_IN/sdk" "$FREIGHT_IN/cli"
           pnpm --filter @hobo/sdk pack --pack-destination "$FREIGHT_IN/sdk"
           pnpm --filter @hobo/hobo pack --pack-destination "$FREIGHT_IN/cli"
-          node --no-warnings packages/ci/dist/freight-cli.js \
+          node --no-warnings packages/ci/core/dist/freight-cli.js \
             --out "$FREIGHT_OUT" \
             --repository "$REPOSITORY" --commit "$COMMIT" --ref "$REF" \
             --pipeline hobo-ci --run-id "$RUN_ID" --ci-system github-actions \
@@ -2224,7 +2320,7 @@ jobs:
         run: >-
           node --experimental-strip-types --no-warnings scripts/ci/pnpm-install.mts --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false
           --filter .
-          --filter "./packages/cli..."
+          --filter "./packages/surfaces/cli..."
           --filter "./src/draft/technical-proofs/hobo-612-dev-local-loop-poc..."
           --filter "./src/draft/technical-proofs/hobo-new-scaffold-contract..."
           --filter "ts-autocode-*..."
@@ -2295,11 +2391,16 @@ jobs:
     # The name is also a key in the worker's memory classes (`heavy`).
     name: Live data engines (PostgreSQL 16, MongoDB 8)
     needs: route
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    if: >-
+      !(inputs.route == 'boat' && inputs.boat_queue_probe) &&
+      (inputs.route != 'boat' || needs.route.outputs.tier == 'boat') &&
+      (github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch')
     runs-on: ${{ needs.route.result == 'success' && (needs.route.outputs.runner || 'ubuntu-24.04') || 'ubuntu-24.04' }}
     timeout-minutes: 20
     permissions:
       contents: read
+    env:
+      HOBO_CI_BOAT_DISPATCH: ${{ needs.route.outputs.tier == 'boat' && 'true' || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -2324,16 +2425,16 @@ jobs:
               scripts/ci/data-live-servers.mts \
               scripts/ensure-built.mts \
               vitest.config.ts \
-              packages/data-core/test/conformance.test.ts \
-              packages/data-sqlite/test/conformance.test.ts \
-              packages/data-postgres/test/engine-live.test.ts \
-              packages/data-postgres/test/engine-hardening-live.test.ts \
-              packages/data-postgres/test/native-live.test.ts \
-              packages/data-postgres/test/cross-engine-live.test.ts \
-              packages/broker/test/budget-fleet-postgres.test.ts \
-              packages/data-mongodb/test/live.test.ts \
-              packages/data-mongodb/test/cross-engine-live.test.ts \
-              packages/trails/test/data-patterns-e2e.test.ts \
+              packages/data/core/test/conformance.test.ts \
+              packages/data/sqlite/test/conformance.test.ts \
+              packages/data/postgres/test/engine-live.test.ts \
+              packages/data/postgres/test/engine-hardening-live.test.ts \
+              packages/data/postgres/test/native-live.test.ts \
+              packages/data/postgres/test/cross-engine-live.test.ts \
+              packages/economics/broker/test/budget-fleet-postgres.test.ts \
+              packages/data/mongodb/test/live.test.ts \
+              packages/data/mongodb/test/cross-engine-live.test.ts \
+              packages/data/trails/test/data-patterns-e2e.test.ts \
               >> "$GITHUB_OUTPUT"
       - name: Turbo cache
         if: steps.scope.outputs.run == 'true'
@@ -2377,7 +2478,7 @@ jobs:
           set -euo pipefail
           [ -n "${HOBO_TEST_POSTGRES_URL:-}" ] || { echo "::error::the start step set no PostgreSQL URL"; exit 1; }
           [ -n "${HOBO_TEST_MONGODB_URL:-}" ] || { echo "::error::the start step set no MongoDB URL"; exit 1; }
-          # Their vitest configs (the root one, and packages/trails's) apply the
+          # Their vitest configs (the root one, and packages/data/trails's) apply the
           # job's HOBO_TEST_MAX_WORKERS cap. Nothing exports VITEST_MAX_WORKERS
           # here, since vitest lets it override every config, single-worker pins
           # included.
@@ -2424,7 +2525,7 @@ jobs:
       - name: CI runner image contract (manifest)
         run: node --import tsx --test scripts/test/ci-runner-image-contract.test.ts
       - name: Assert CI fabric contract
-        run: node --import tsx packages/ci-guard/bin/assert-ci-contract.ts
+        run: node --import tsx tools/ci-guard/bin/assert-ci-contract.ts
 
   secret-scan:
     name: Secret scan

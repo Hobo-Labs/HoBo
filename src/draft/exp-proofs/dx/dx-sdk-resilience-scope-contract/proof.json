@@ -8,11 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/dx-sdk-resilience-semantics.md",
-      "docs/design/proofs/hobo-514-dx-sdk-resilience/README.md",
-      "docs/design/sdk-contracts.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

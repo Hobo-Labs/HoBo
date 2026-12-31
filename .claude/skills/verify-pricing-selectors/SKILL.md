@@ -13,10 +13,10 @@ description: Check per-workload charge selection, product and meter binding, tie
 
 ## Covered code
 
-- `packages/pricing/src/{quote,rating,catalog,state}.ts`: version selection, agreement and product resolution, meter and charge identity checks, exact selectors, charge grouping, measurement aggregation, and rating.
-- `packages/pricing/test/pricing-selectors.test.ts`: mixed selectors, permutation, fallback, tier grouping, fixed quantities, repeated workload objects, unpriced work, product mismatch, meter and charge identity, baseline/candidate subtraction, and v5 replay. A generated property checks 300 price and quantity combinations (seed 614488).
-- `packages/pricing/test/pricing-tier-coverage.test.ts`: valid and invalid tier boundaries, finite limits, v7 replay, and 600 generated schedules (seeds 614490 and 614491).
-- `packages/pricing/test/golden-replay.test.ts`, `test/adversarial-10.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: pinned v1–v8 output and related tier and contract boundaries.
+- `packages/economics/pricing/src/{quote,rating,catalog,state}.ts`: version selection, agreement and product resolution, meter and charge identity checks, exact selectors, charge grouping, measurement aggregation, and rating.
+- `packages/economics/pricing/test/pricing-selectors.test.ts`: mixed selectors, permutation, fallback, tier grouping, fixed quantities, repeated workload objects, unpriced work, product mismatch, meter and charge identity, baseline/candidate subtraction, and v5 replay. A generated property checks 300 price and quantity combinations (seed 614488).
+- `packages/economics/pricing/test/pricing-tier-coverage.test.ts`: valid and invalid tier boundaries, finite limits, v7 replay, and 600 generated schedules (seeds 614490 and 614491).
+- `packages/economics/pricing/test/golden-replay.test.ts`, `test/adversarial-10.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: pinned v1–v8 output and related tier and contract boundaries.
 
 ## Run
 

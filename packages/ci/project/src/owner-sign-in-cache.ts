@@ -1,0 +1,498 @@
+import {
+	createCipheriv,
+	createDecipheriv,
+	createHash,
+	hkdfSync,
+	randomBytes,
+} from "node:crypto";
+import {
+	closeSync,
+	constants,
+	existsSync,
+	fstatSync,
+	fsyncSync,
+	lstatSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	realpathSync,
+	renameSync,
+	unlinkSync,
+	writeSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
+import { z } from "zod";
+
+import { KEPT_STORE_SIGN_INS } from "./owner-channel.js";
+
+const IV_BYTES = 12;
+const TAG_BYTES = 16;
+const MAX_SCOPE_LENGTH = 4096;
+const MAX_VALUE_LENGTH = 8192;
+const MAX_SEALED_LENGTH = 120_000;
+const MAX_FILE_BYTES = 140_000;
+const SEALING_INFO = "hobo-owner-sign-in-cache";
+const BASE64URL = /^[A-Za-z0-9_-]+$/u;
+const KEPT_NAMES: ReadonlySet<string> = new Set(KEPT_STORE_SIGN_INS);
+
+export type KeptStoreSignIn = (typeof KEPT_STORE_SIGN_INS)[number];
+
+export type OwnerSignInEntries = {
+	readonly [Name in KeptStoreSignIn]?: string;
+};
+
+export interface OwnerSignInCacheOptions {
+	readonly scope: string;
+	readonly sealingKey: Uint8Array;
+}
+
+export interface OwnerSignInCache {
+	seal(entries: OwnerSignInEntries): void;
+	unseal(): OwnerSignInEntries | undefined;
+	clear(): void;
+}
+
+interface OwnerSignInCachePlaintext {
+	readonly v: 1;
+	readonly entries: Readonly<Record<string, string>>;
+}
+
+interface OwnerSignInCacheFile {
+	readonly v: 1;
+	readonly sealed: string;
+}
+
+const secretValue = z.string().min(1).max(MAX_VALUE_LENGTH);
+const cacheFileSchema = z.strictObject({
+	v: z.literal(1),
+	sealed: z.string().regex(BASE64URL).min(40).max(MAX_SEALED_LENGTH),
+});
+const plaintextSchema = z.strictObject({
+	v: z.literal(1),
+	entries: z.record(z.string(), secretValue),
+});
+
+export class OwnerSignInCacheUnavailableError extends Error {
+	constructor() {
+		super(
+			"The owner sign-in cache is unavailable; the sign-in was not stored.",
+		);
+		this.name = "OwnerSignInCacheUnavailableError";
+	}
+}
+
+function isKeptStoreSignIn(name: string): name is KeptStoreSignIn {
+	return KEPT_NAMES.has(name);
+}
+
+function collectEntries(
+	entries: OwnerSignInEntries,
+): ReadonlyArray<readonly [KeptStoreSignIn, string]> {
+	const collected: Array<readonly [KeptStoreSignIn, string]> = [];
+	for (const name of Object.keys(entries)) {
+		if (!isKeptStoreSignIn(name))
+			throw new TypeError("owner sign-in cache: invalid entry");
+		const parsed = secretValue.safeParse(entries[name]);
+		if (!parsed.success)
+			throw new TypeError("owner sign-in cache: invalid entry");
+		collected.push([name, parsed.data]);
+	}
+	collected.sort(
+		(left, right) =>
+			KEPT_STORE_SIGN_INS.indexOf(left[0]) -
+			KEPT_STORE_SIGN_INS.indexOf(right[0]),
+	);
+	return collected;
+}
+
+function plaintextFrom(entries: OwnerSignInEntries): OwnerSignInCachePlaintext {
+	const body: Record<string, string> = {};
+	for (const [name, value] of collectEntries(entries)) body[name] = value;
+	return { v: 1, entries: body };
+}
+
+function entriesFrom(
+	plaintext: OwnerSignInCachePlaintext,
+): OwnerSignInEntries | undefined {
+	const restored: { -readonly [Name in KeptStoreSignIn]?: string } = {};
+	for (const [name, value] of Object.entries(plaintext.entries)) {
+		if (!isKeptStoreSignIn(name)) return undefined;
+		restored[name] = value;
+	}
+	return Object.freeze(restored);
+}
+
+function deriveKey(sealingKey: Uint8Array): Buffer {
+	return Buffer.from(
+		hkdfSync("sha256", sealingKey, Buffer.alloc(0), SEALING_INFO, 32),
+	);
+}
+
+function withDerivedKey<T>(sealingKey: Uint8Array, use: (key: Buffer) => T): T {
+	const material = Buffer.from(sealingKey);
+	const key = deriveKey(material);
+	try {
+		return use(key);
+	} finally {
+		material.fill(0);
+		key.fill(0);
+	}
+}
+
+function sealPlaintext(
+	key: Buffer,
+	scope: string,
+	plaintext: OwnerSignInCachePlaintext,
+): string {
+	const plain = Buffer.from(JSON.stringify(plaintext), "utf8");
+	try {
+		const iv = randomBytes(IV_BYTES);
+		const cipher = createCipheriv("aes-256-gcm", key, iv);
+		cipher.setAAD(Buffer.from(scope));
+		const body = Buffer.concat([cipher.update(plain), cipher.final()]);
+		try {
+			return Buffer.concat([iv, body, cipher.getAuthTag()]).toString(
+				"base64url",
+			);
+		} finally {
+			body.fill(0);
+		}
+	} finally {
+		plain.fill(0);
+	}
+}
+
+function openSealed(
+	key: Buffer,
+	scope: string,
+	sealed: string,
+): OwnerSignInCachePlaintext | undefined {
+	if (
+		sealed.length < 40 ||
+		sealed.length > MAX_SEALED_LENGTH ||
+		!BASE64URL.test(sealed)
+	)
+		return undefined;
+	const raw = Buffer.from(sealed, "base64url");
+	if (raw.byteLength <= IV_BYTES + TAG_BYTES) return undefined;
+	try {
+		const decipher = createDecipheriv(
+			"aes-256-gcm",
+			key,
+			raw.subarray(0, IV_BYTES),
+		);
+		decipher.setAAD(Buffer.from(scope));
+		decipher.setAuthTag(raw.subarray(raw.byteLength - TAG_BYTES));
+		const plain = Buffer.concat([
+			decipher.update(raw.subarray(IV_BYTES, raw.byteLength - TAG_BYTES)),
+			decipher.final(),
+		]);
+		try {
+			return plaintextSchema.safeParse(JSON.parse(plain.toString("utf8"))).data;
+		} finally {
+			plain.fill(0);
+		}
+	} catch {
+		return undefined;
+	}
+}
+
+function stateDirectory(): string {
+	const configured = process.env.XDG_STATE_HOME;
+	const state =
+		configured !== undefined && configured !== ""
+			? configured
+			: path.join(homedir(), ".local", "state");
+	return path.resolve(state, "hobo", "owner-write-guards");
+}
+
+function cacheFileName(scope: string): string {
+	return `${createHash("sha256").update(scope).digest("hex")}.sign-ins`;
+}
+
+function ownedByCurrentUser(uid: number): boolean {
+	const current = process.getuid?.();
+	return current === undefined || uid === current;
+}
+
+function noFollow(): number {
+	const flag = z.number().int().positive().safeParse(constants.O_NOFOLLOW);
+	if (!flag.success) throw new OwnerSignInCacheUnavailableError();
+	return flag.data;
+}
+
+function hasGitMetadata(directory: string): boolean {
+	try {
+		lstatSync(path.join(directory, ".git"));
+		return true;
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return false;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+}
+
+function assertOutsideGit(start: string): void {
+	let current = start;
+	for (;;) {
+		if (hasGitMetadata(current)) throw new OwnerSignInCacheUnavailableError();
+		const parent = path.dirname(current);
+		if (parent === current) return;
+		current = parent;
+	}
+}
+
+function nearestExisting(directory: string): string {
+	let current = directory;
+	for (;;) {
+		try {
+			lstatSync(current);
+			return current;
+		} catch (error) {
+			if (
+				!(error instanceof Error && "code" in error && error.code === "ENOENT")
+			)
+				throw new OwnerSignInCacheUnavailableError();
+		}
+		const parent = path.dirname(current);
+		if (parent === current) return current;
+		current = parent;
+	}
+}
+
+function assertSafeDirectoryChain(directory: string): void {
+	const uid = process.getuid?.();
+	let current = realpathSync(directory);
+	const rootOwner = lstatSync(path.parse(current).root).uid;
+	for (;;) {
+		const info = lstatSync(current);
+		const parent = path.dirname(current);
+		if (
+			info.isSymbolicLink() ||
+			!info.isDirectory() ||
+			(uid !== undefined &&
+				info.uid !== uid &&
+				info.uid !== 0 &&
+				info.uid !== rootOwner) ||
+			((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)
+		)
+			throw new OwnerSignInCacheUnavailableError();
+		if (parent === current) return;
+		current = parent;
+	}
+}
+
+function syncDirectory(directory: string): void {
+	const handle = openSync(directory, constants.O_RDONLY | noFollow());
+	try {
+		fsyncSync(handle);
+	} finally {
+		closeSync(handle);
+	}
+}
+
+function ensureDirectory(): string {
+	const directory = stateDirectory();
+	const existing = nearestExisting(directory);
+	let resolvedExisting: string;
+	try {
+		resolvedExisting = realpathSync(existing);
+	} catch {
+		throw new OwnerSignInCacheUnavailableError();
+	}
+	assertOutsideGit(resolvedExisting);
+	assertOutsideGit(directory);
+	if (existing === directory && lstatSync(directory).isSymbolicLink())
+		throw new OwnerSignInCacheUnavailableError();
+	try {
+		mkdirSync(directory, { recursive: true, mode: 0o700 });
+		const info = lstatSync(directory);
+		if (
+			info.isSymbolicLink() ||
+			!info.isDirectory() ||
+			(info.mode & 0o077) !== 0 ||
+			!ownedByCurrentUser(info.uid)
+		)
+			throw new OwnerSignInCacheUnavailableError();
+		const resolved = realpathSync(directory);
+		if (path.basename(resolved) !== "owner-write-guards")
+			throw new OwnerSignInCacheUnavailableError();
+		assertOutsideGit(resolved);
+		assertSafeDirectoryChain(resolved);
+		syncDirectory(resolved);
+		return resolved;
+	} catch (error) {
+		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+}
+
+function assertReplaceable(file: string): void {
+	try {
+		const info = lstatSync(file);
+		if (
+			info.isSymbolicLink() ||
+			!info.isFile() ||
+			!ownedByCurrentUser(info.uid)
+		)
+			throw new OwnerSignInCacheUnavailableError();
+	} catch (error) {
+		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+}
+
+function writeAll(handle: number, body: Buffer): void {
+	let offset = 0;
+	while (offset < body.length) {
+		const wrote = writeSync(handle, body, offset, body.length - offset);
+		if (wrote <= 0) throw new OwnerSignInCacheUnavailableError();
+		offset += wrote;
+	}
+}
+
+function removeQuiet(file: string): void {
+	try {
+		unlinkSync(file);
+	} catch (error) {
+		if (error instanceof Error && "code" in error && error.code === "ENOENT")
+			return;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+}
+
+function replacePrivateFile(
+	directory: string,
+	file: string,
+	body: Buffer,
+): void {
+	assertReplaceable(file);
+	const temporary = path.join(
+		directory,
+		`.${randomBytes(16).toString("hex")}.tmp`,
+	);
+	let handle: number | undefined;
+	try {
+		handle = openSync(
+			temporary,
+			constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY | noFollow(),
+			0o600,
+		);
+		writeAll(handle, body);
+		fsyncSync(handle);
+	} catch (error) {
+		if (handle !== undefined) closeSync(handle);
+		removeQuiet(temporary);
+		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+	if (handle === undefined) throw new OwnerSignInCacheUnavailableError();
+	closeSync(handle);
+	try {
+		assertReplaceable(file);
+		renameSync(temporary, file);
+		syncDirectory(directory);
+	} catch (error) {
+		removeQuiet(temporary);
+		if (error instanceof OwnerSignInCacheUnavailableError) throw error;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+}
+
+function readPrivateFile(file: string): string | undefined {
+	let handle: number;
+	try {
+		handle = openSync(file, constants.O_RDONLY | noFollow());
+	} catch (error) {
+		if (
+			error instanceof Error &&
+			"code" in error &&
+			(error.code === "ENOENT" || error.code === "ELOOP")
+		)
+			return undefined;
+		throw new OwnerSignInCacheUnavailableError();
+	}
+	try {
+		const info = fstatSync(handle);
+		if (
+			!info.isFile() ||
+			(info.mode & 0o077) !== 0 ||
+			!ownedByCurrentUser(info.uid) ||
+			info.size === 0 ||
+			info.size > MAX_FILE_BYTES
+		)
+			return undefined;
+		return readFileSync(handle, "utf8");
+	} finally {
+		closeSync(handle);
+	}
+}
+
+function readEnvelope(text: string): OwnerSignInCacheFile | undefined {
+	try {
+		return cacheFileSchema.safeParse(JSON.parse(text)).data;
+	} catch {
+		return undefined;
+	}
+}
+
+function requireOptions(
+	options: OwnerSignInCacheOptions,
+): OwnerSignInCacheOptions {
+	const scope = z
+		.string()
+		.min(1)
+		.max(MAX_SCOPE_LENGTH)
+		.safeParse(options.scope);
+	if (!scope.success) throw new TypeError("owner sign-in cache: invalid scope");
+	if (
+		!(options.sealingKey instanceof Uint8Array) ||
+		options.sealingKey.byteLength < 32
+	)
+		throw new Error("owner sign-in cache needs a 32-byte key");
+	return { scope: scope.data, sealingKey: options.sealingKey };
+}
+
+export function ownerSignInCacheDirectory(): string {
+	return ensureDirectory();
+}
+
+export function ownerSignInCache(
+	options: OwnerSignInCacheOptions,
+): OwnerSignInCache {
+	const { scope, sealingKey } = requireOptions(options);
+	const fileName = cacheFileName(scope);
+	return Object.freeze({
+		seal(entries: OwnerSignInEntries): void {
+			const plaintext = plaintextFrom(entries);
+			const directory = ensureDirectory();
+			const sealed = withDerivedKey(sealingKey, (key) =>
+				sealPlaintext(key, scope, plaintext),
+			);
+			const body = Buffer.from(JSON.stringify({ v: 1, sealed }), "utf8");
+			replacePrivateFile(directory, path.join(directory, fileName), body);
+		},
+		unseal(): OwnerSignInEntries | undefined {
+			if (!existsSync(stateDirectory())) return undefined;
+			const text = readPrivateFile(path.join(ensureDirectory(), fileName));
+			if (text === undefined) return undefined;
+			const envelope = readEnvelope(text);
+			if (envelope === undefined) return undefined;
+			const plaintext = withDerivedKey(sealingKey, (key) =>
+				openSealed(key, scope, envelope.sealed),
+			);
+			if (plaintext === undefined) return undefined;
+			return entriesFrom(plaintext);
+		},
+		clear(): void {
+			if (!existsSync(stateDirectory())) return;
+			const directory = ensureDirectory();
+			removeQuiet(path.join(directory, fileName));
+			syncDirectory(directory);
+		},
+	});
+}

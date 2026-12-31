@@ -13,8 +13,8 @@ description: Verify CI shared-budget reservation and claim timing at fixed-windo
 
 ## Covered code
 
-- `packages/ci/src/shared-budget.ts` (`createCiSharedBudgetHooks` and `createCiAsyncSharedBudgetHooks`).
-- `packages/ci/test/shared-budget.test.ts`.
+- `packages/ci/core/src/shared-budget.ts` (`createCiSharedBudgetHooks` and `createCiAsyncSharedBudgetHooks`).
+- `packages/ci/core/test/shared-budget.test.ts`.
 - The shared evaluator is checked separately by `verify-shared-budget-policy`; parent ledger invariants are checked by `verify-broker-budget-authority`.
 
 ## Run

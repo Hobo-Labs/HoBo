@@ -6,11 +6,11 @@ import {
 	githubActionsJwtSource,
 	oidcAuth,
 	parseInfisicalBinding,
-} from "../../packages/adapters/adapter-infisical/dist/index.js";
+} from "../../packages/secrets/infisical/dist/index.js";
 import {
 	readSecretStoreBinding,
 	readSecretStoreBindingForRepair,
-} from "../../packages/secret-store-claim/dist/index.js";
+} from "../../packages/secrets/store-claim/dist/index.js";
 
 function readHostingBinding(text: string) {
 	try {

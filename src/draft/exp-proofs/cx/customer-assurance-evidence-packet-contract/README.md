@@ -28,14 +28,6 @@ pnpm exec oxlint src/draft/exp-proofs/cx/customer-assurance-evidence-packet-cont
 - Protobuf + CUE: `architecture/customer_assurance_evidence_packet_contract.proto` and
   `architecture/customer_assurance_evidence_packet_contract.cue` define the packet shapes and
   constraints.
-- Parse, don't validate: downstream M1 code must parse these records into derived domain types for
-  section id, readiness state, legal artifact disposition, owner route, and claim boundary before
-  any workflow consumes them.
-- Event architecture: the command `CustomerAssurancePacketCommand` is submitted by the compliance
-  owner actor, accepted as `CustomerAssurancePacketAccepted` or denied as
-  `CustomerAssurancePacketDenied` events, appended to the compliance event store, projected into
-  customer-assurance and support materialized views, captured as launch snapshots, and exposed
-  through read stores for legal, security, support, and customer-success review.
 
 ## Acceptance Mapping
 

@@ -8,7 +8,7 @@ Promotes behavior from:
 - `src/draft/technical-proofs/runtime-port-conformance-contract/` (HOBO-30)
 - `src/draft/technical-proofs/component-host-conformance-suite/` (HOBO-29)
 
-Production target: `packages/conformance/src/suites/{runtime-port,component-host}/` (promoted in S1-10 / HOBO-599).
+Production target: `packages/testing/conformance/src/suites/{runtime-port,component-host}/` (promoted in S1-10 / HOBO-599).
 
 ## What this proves
 
@@ -28,6 +28,7 @@ pnpm --prefix src/draft/epic-proofs/s1-10-conformance-trust-boundary test
 
 Protobuf + CUE under `architecture/`; PACT contracts under `pacts/`.
 Parse boundaries: `src/runtime-port/parse.ts`, `src/component-host/parse.ts`.
+
 # Cascade reconciliation
 
 The referenced `component-host-conformance-suite` technical proof was refreshed in the latest technical-proof commit; this rollup retains the existing conformance-trust-boundary scope and evidence.

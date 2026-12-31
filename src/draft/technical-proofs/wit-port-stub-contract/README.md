@@ -28,7 +28,7 @@ schema-valid responses.
 
 ## Scope Boundary
 
-Does not promote into `packages/runtime/`, wire Camp persistence, LLM stub fill,
+Does not promote into `packages/runtime/core/`, wire Camp persistence, LLM stub fill,
 or full WIT codegen. Composes patterns from `wrpc-in-process-link-contract` and
 `conformance-port-suite-contract` replay traces.
 
@@ -37,9 +37,3 @@ or full WIT codegen. Composes patterns from `wrpc-in-process-link-contract` and
 ```bash
 pnpm --prefix src/draft/technical-proofs/wit-port-stub-contract test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE
-- `architecture/pacts/` — PACT boundary
-- `ADR.md` — parse-don't-validate + event vocabulary

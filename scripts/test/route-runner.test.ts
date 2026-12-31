@@ -14,7 +14,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { describe, it } from "node:test";
-import { parseFleetVerdict } from "../../packages/fleet/src/verdict-wire.ts";
+import { parseFleetVerdict } from "../../packages/fleet/core/src/verdict-wire.ts";
 import {
 	ABSENT_SLIP_WHYS,
 	AGENT37_OVERFLOW_RUNNER_LABEL,
@@ -23,10 +23,13 @@ import {
 	chooseRunner,
 	confirmMergeGroupFabricFleet,
 	DEFAULT_LOCAL_RUNNER,
-	DEFAULT_TRUNK_LEND,
 	DEFAULT_MAX_QUEUED,
 	DEFAULT_MAX_WAIT_SECONDS,
 	DEFAULT_RUNNER_LABELS,
+	DEFAULT_TRUNK_LEND,
+	type ExternalCandidate,
+	externalCandidates,
+	externalPoolProvider,
 	fleetLabelFor,
 	fleetPoolRunners,
 	HOBO_CI_NODE_CPU_PERCENT_VARIABLE,
@@ -45,17 +48,22 @@ import {
 	mergeGroupTrunkHasIdleCapacity,
 	NO_ROUTING_SLIP,
 	observeQueue,
+	PREPAID_EVIDENCE_MAX_AGE_MS,
 	PROBE_POLL_SECONDS,
 	PROBE_WAIT_SECONDS,
 	PROBE_WORKFLOW_PATH,
 	type PrBatchCapacityVerifier,
+	type PrepaidObserver,
 	parseNodeCpuPercent,
 	parseRouteArgs,
 	parseRouteMode,
+	poolHealth,
+	prepaidVerdict,
 	probeRunIds,
 	type QueueView,
 	RECENT_PICKUP_SECONDS,
 	type RouteDecision,
+	rankExternalCapacity,
 	refusingJobs,
 	routeAnnotation,
 	routeClass,
@@ -70,10 +78,13 @@ import {
 	slowestFinishedRunIds,
 	TRUNK_EVENTS,
 	takingJobs,
+	trafficSample,
+	UNPROVEN_POOL_TRAFFIC_SHARE,
 	unfinishedRunIds,
 	workflowFile,
 } from "../ci/route-runner.mts";
 import {
+	ROUTING_SLIP_READ_ATTEMPTS,
 	ROUTING_SLIP_READ_TIMEOUT_MS,
 	RUNNER_ROUTING_PATH,
 	type RunnerRouting,
@@ -241,7 +252,10 @@ describe("whether a backend is taking jobs", () => {
 	// jobs, the oldest 283 s old against a 300 s limit, and the next run joined it.
 	it("is not once many jobs are waiting, however young the oldest is", () => {
 		assert.equal(
-			takingJobs({ ...up, queued: 11, oldestWaitSeconds: 30 }, limits),
+			takingJobs(
+				{ ...up, queued: DEFAULT_MAX_QUEUED + 7, oldestWaitSeconds: 30 },
+				limits,
+			),
 			false,
 		);
 		assert.equal(
@@ -271,7 +285,23 @@ describe("the routing decision", () => {
 		assert.equal(routed.runner, "ubuntu-24.04");
 		assert.match(routed.reason, /38 waiting, the oldest for 3600 s/);
 		assert.match(routed.reason, /no local box is enrolled/);
-		assert.match(routed.reason, /limits are 120 s and 4 waiting/);
+		assert.match(
+			routed.reason,
+			new RegExp(
+				`limits are ${DEFAULT_MAX_WAIT_SECONDS} s and ${DEFAULT_MAX_QUEUED} waiting`,
+			),
+		);
+	});
+
+	it("sends no run to a fleet whose probe has waited 50 minutes, nor for the hour after a runner took it (#2027)", () => {
+		const stalled = labelLoad(
+			[taken("hobo", 5, 600), waiting("hobo", 50 * 60, 2)],
+			"hobo",
+			NOW,
+		);
+		assert.equal(decide({ fleet: stalled }).tier, "github");
+		const lateTaken = labelLoad([taken("hobo", 50 * 60, 120)], "hobo", NOW);
+		assert.equal(decide({ fleet: lateTaken }).tier, "github");
 	});
 
 	it("says so when the reason is a slow recent pickup", () => {
@@ -351,7 +381,7 @@ describe("the routing decision", () => {
 describe("the fleet label a run asks for", () => {
 	it("is the committed trunk label for trunk events, the fleet label otherwise", () => {
 		assert.equal(fleetLabelFor("pull_request"), "hobo");
-		assert.equal(fleetLabelFor("schedule"), "hobo");
+		assert.equal(fleetLabelFor("schedule"), "hobo-trunk");
 		assert.equal(fleetLabelFor("merge_group"), "hobo-trunk");
 		assert.equal(fleetLabelFor("push"), "hobo-trunk");
 		const labels = {
@@ -395,7 +425,7 @@ describe("the run's slip class", () => {
 				event,
 			);
 		}
-		assert.equal(routeClass("schedule", undefined), "fork");
+		assert.equal(routeClass("schedule", undefined), "trunk");
 		for (const event of ["pull_request", "pull_request_target"])
 			for (const payload of [undefined, {}, { pull_request: {} }])
 				assert.equal(routeClass(event, payload), "fork");
@@ -436,7 +466,7 @@ const slipFixture = (name: string): JsonValue =>
 	JSON.parse(
 		readFileSync(
 			new URL(
-				`../../packages/ci-gh-actions/data-models/fixtures/valid/${name}`,
+				`../../packages/ci/gh-actions/data-models/fixtures/valid/${name}`,
 				import.meta.url,
 			),
 			"utf8",
@@ -629,9 +659,11 @@ describe("the routing slip", () => {
 		// A GitHub API that never answers: only the read's own limit ends the wait.
 		const hanging: typeof fetch = (_url, init) =>
 			new Promise((_resolve, reject) => {
-				init?.signal?.addEventListener("abort", () =>
-					reject(init.signal?.reason),
-				);
+				const heldOpen = setInterval(() => {}, 1_000);
+				init?.signal?.addEventListener("abort", () => {
+					clearInterval(heldOpen);
+					reject(init.signal?.reason);
+				});
 			});
 		const startedMs = performance.now();
 		const reading = await askSlip({
@@ -667,6 +699,145 @@ describe("the routing slip", () => {
 			}),
 			{ ok: false, why: "the routing slip could not be read (HTTP 502)" },
 		);
+	});
+
+	const flaky = (
+		failures: ReadonlyMap<string, readonly (Response | Error)[]>,
+		asked: string[] = [],
+	): typeof fetch => {
+		const served = slipApi(OPEN_SLIP);
+		const left = new Map(
+			[...failures].map(([suffix, answers]) => [suffix, [...answers]]),
+		);
+		return async (url, init) => {
+			asked.push(String(url));
+			for (const [suffix, answers] of left)
+				if (String(url).endsWith(suffix) && answers.length > 0) {
+					const answer = answers.shift();
+					if (answer instanceof Error) throw answer;
+					if (answer) return answer;
+				}
+			return served(url, init);
+		};
+	};
+	const askThrough = (get: typeof fetch) =>
+		askSlip({
+			apiUrl: "https://api.github.test",
+			repository: "Hobo-Labs/HoBo",
+			token: "job-token",
+			labels: DEFAULT_RUNNER_LABELS,
+			routeClass: "trunk",
+			nowMs: () => SLIP_NOW,
+			fetch: get,
+		});
+	const unavailable = (headers: Record<string, string> = {}) =>
+		Response.json({ message: "Service Unavailable" }, { status: 503, headers });
+
+	it("reads the slip when GitHub answers 503 once at either call (#1975)", async () => {
+		for (const suffix of [
+			"/git/ref/hobo/routing-slip",
+			`/git/commits/${SLIP_SHA}`,
+		]) {
+			const asked: string[] = [];
+			const reading = await askThrough(
+				flaky(new Map([[suffix, [unavailable()]]]), asked),
+			);
+			assert.ok(reading.ok, `a 503 at ${suffix} lost the verdict`);
+			assert.equal(reading.decision.runner, "hobo-trunk");
+			assert.equal(asked.filter((url) => url.endsWith(suffix)).length, 2);
+		}
+	});
+
+	it("waits the Retry-After GitHub gives when it fits the three seconds, and no longer", async () => {
+		const startedMs = performance.now();
+		const reading = await askThrough(
+			flaky(
+				new Map([
+					["/git/ref/hobo/routing-slip", [unavailable({ "retry-after": "1" })]],
+				]),
+			),
+		);
+		const tookMs = performance.now() - startedMs;
+		assert.ok(reading.ok);
+		assert.ok(tookMs >= 900, `took ${tookMs} ms`);
+		const asked: string[] = [];
+		const late = await askThrough(
+			flaky(
+				new Map([
+					[
+						"/git/ref/hobo/routing-slip",
+						[unavailable({ "retry-after": "120" })],
+					],
+				]),
+				asked,
+			),
+		);
+		assert.deepEqual(late, {
+			ok: false,
+			why: "the routing slip could not be read (HTTP 503)",
+		});
+		assert.equal(asked.length, 1);
+	});
+
+	it("retries a dropped connection and 5xx or 429 answers, never a 4xx answer", async () => {
+		const dropped = await askThrough(
+			flaky(
+				new Map([
+					["/git/ref/hobo/routing-slip", [new TypeError("fetch failed")]],
+				]),
+			),
+		);
+		assert.ok(dropped.ok);
+		for (const status of [429, 500, 502, 504]) {
+			const reading = await askThrough(
+				flaky(
+					new Map([
+						[
+							"/git/ref/hobo/routing-slip",
+							[Response.json({ message: "busy" }, { status })],
+						],
+					]),
+				),
+			);
+			assert.ok(reading.ok, `HTTP ${status} was not retried`);
+		}
+		for (const status of [401, 403, 422]) {
+			const asked: string[] = [];
+			assert.deepEqual(
+				await askThrough(
+					flaky(
+						new Map([
+							[
+								"/git/ref/hobo/routing-slip",
+								[Response.json({ message: "no" }, { status })],
+							],
+						]),
+						asked,
+					),
+				),
+				{
+					ok: false,
+					why: `the routing slip could not be read (HTTP ${status})`,
+				},
+			);
+			assert.equal(asked.length, 1);
+		}
+	});
+
+	it("stops after three tries at a GitHub API that keeps answering 503", async () => {
+		const asked: string[] = [];
+		const startedMs = performance.now();
+		const reading = await askThrough(async (url) => {
+			asked.push(String(url));
+			return unavailable();
+		});
+		const tookMs = performance.now() - startedMs;
+		assert.deepEqual(reading, {
+			ok: false,
+			why: "the routing slip could not be read (HTTP 503)",
+		});
+		assert.equal(asked.length, ROUTING_SLIP_READ_ATTEMPTS);
+		assert.ok(tookMs < ROUTING_SLIP_READ_TIMEOUT_MS, `took ${tookMs} ms`);
 	});
 });
 
@@ -734,13 +905,21 @@ describe("reading GitHub's queue", () => {
 					started_at: at(50),
 				},
 				{ run_id: 9, status: "queued", labels: ["hobo"] },
+				{
+					run_id: 9,
+					labels: ["hobo"],
+					runner_name: "hobo-3",
+					created_at: at(40),
+					started_at: at(30),
+				},
 				"junk",
 			],
 		};
 		assert.deepEqual(seenJobs(page), [
 			waiting("hobo", 60, 9),
 			{ ...taken("hobo", 300, 100), runId: 9 },
-			{ ...taken("hobo", 20, 880), runId: 9 },
+			{ ...taken("hobo", 20, 880), runId: 9, finished: true },
+			{ ...taken("hobo", 10, 30), runId: 9 },
 		]);
 	});
 
@@ -758,9 +937,17 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(paths.length, 2);
+		assert.equal(paths.length, 4);
 		assert.equal(paths[0], "/repos/acme/app/actions/runs?per_page=100");
-		assert.match(paths[1] ?? "", /\/actions\/runs\/10\/jobs/);
+		assert.equal(
+			paths[1],
+			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?per_page=3",
+		);
+		assert.equal(
+			paths[2],
+			"/repos/acme/app/actions/workflows/fleet-probe.yml/runs?status=queued&per_page=3",
+		);
+		assert.match(paths[3] ?? "", /\/actions\/runs\/10\/jobs/);
 		assert.equal(labelLoad(jobs, "hobo", NOW).oldestWaitSeconds, 4000);
 	});
 
@@ -809,12 +996,20 @@ describe("reading GitHub's queue", () => {
 				status: "queued",
 			})),
 		};
+		const jobsPerRun = Math.ceil(DEFAULT_MAX_QUEUED / 4);
 		let jobLists = 0;
 		const { jobs } = await observeQueue({
 			read: async (path) => {
 				if (!path.includes("/jobs")) return many;
 				jobLists += 1;
-				return jobsPage(100, 20);
+				return {
+					jobs: Array.from({ length: jobsPerRun }, () => ({
+						run_id: 100,
+						status: "queued",
+						labels: ["hobo"],
+						created_at: at(20),
+					})),
+				};
 			},
 			repository: "acme/app",
 			ownRunId: 1,
@@ -822,8 +1017,13 @@ describe("reading GitHub's queue", () => {
 			limits,
 			nowMs: NOW,
 		});
-		assert.equal(jobLists, DEFAULT_MAX_QUEUED);
-		assert.equal(labelLoad(jobs, "hobo", NOW).queued, DEFAULT_MAX_QUEUED);
+		const expectedRuns = Math.ceil(DEFAULT_MAX_QUEUED / jobsPerRun);
+		assert.equal(jobLists, expectedRuns);
+		assert.ok(jobLists < MAX_RUN_LOOKUPS);
+		assert.equal(
+			labelLoad(jobs, "hobo", NOW).queued,
+			expectedRuns * jobsPerRun,
+		);
 	});
 
 	it("reads a bounded number of runs when the label is quiet", async () => {
@@ -897,6 +1097,45 @@ describe("reading GitHub's queue", () => {
 		assert.equal(MAX_PROBE_LOOKUPS, 3);
 		assert.deepEqual(probeRunIds(probePage), [48, 46, 44]);
 		assert.deepEqual(unfinishedRunIds(probePage, 50), [47, 49, 51]);
+	});
+
+	it("skips probe runs that probed nothing when picking the newest", () => {
+		const page = {
+			workflow_runs: [
+				{
+					id: 60,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{ id: 59, status: "in_progress", path: PROBE_WORKFLOW_PATH },
+				{
+					id: 58,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 57,
+					status: "completed",
+					conclusion: "cancelled",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 56,
+					status: "completed",
+					conclusion: "skipped",
+					path: PROBE_WORKFLOW_PATH,
+				},
+				{
+					id: 55,
+					status: "completed",
+					conclusion: "success",
+					path: PROBE_WORKFLOW_PATH,
+				},
+			],
+		};
+		assert.deepEqual(probeRunIds(page), [59, 57, 55]);
 	});
 
 	it("finds the unfinished runs that started just ahead of this one", () => {
@@ -1306,6 +1545,11 @@ describe("the committed routing policy the route job reads", () => {
 			{
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
 				maxRunners: 4,
 			},
 		]);
@@ -1334,6 +1578,63 @@ describe("the committed routing policy the route job reads", () => {
 });
 
 describe("the script as a whole", () => {
+	it("routes an explicit Boat dispatch and its shards using the committed integration", async () => {
+		const dir = mkdtempSync(join(tmpdir(), "hobo-boat-route-"));
+		try {
+			const output = join(dir, "output");
+			const { decision } = await printedBy(() =>
+				main(
+					["--route", "boat"],
+					{ GITHUB_EVENT_NAME: "workflow_dispatch", GITHUB_OUTPUT: output },
+					{
+						routingConfig: COMMITTED,
+						fetch: async () =>
+							assert.fail("a pinned Boat route must not read the slip"),
+						now: () => SLIP_NOW,
+						observePrepaid: async (candidate) => {
+							assert.equal(candidate.provider, "boat");
+							return { minutesRemaining: 30, observedAtMs: SLIP_NOW };
+						},
+					},
+				),
+			);
+			assert.equal(decision.tier, "boat");
+			assert.match(decision.reason, /30 prepaid minute/u);
+			assert.match(
+				readFileSync(output, "utf8"),
+				/runner=boat\ntier=boat\nshard_runner=boat\n/u,
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
+	it("refuses a Boat dispatch whose prepaid credit is unverified or spent", async () => {
+		const dispatch = (observePrepaid?: PrepaidObserver) =>
+			main(
+				["--route", "boat"],
+				{ GITHUB_EVENT_NAME: "workflow_dispatch" },
+				{
+					routingConfig: COMMITTED,
+					fetch: async () =>
+						assert.fail("a pinned Boat route must not read the slip"),
+					now: () => SLIP_NOW,
+					observePrepaid,
+				},
+			);
+		await assert.rejects(dispatch(), /prepaid Boat credit \(unverified\)/u);
+		await assert.rejects(
+			dispatch(async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW })),
+			/prepaid Boat credit \(exhausted\)/u,
+		);
+		await assert.rejects(
+			dispatch(async () => {
+				throw new Error("billing API down");
+			}),
+			/prepaid Boat credit \(observer-failed\)/u,
+		);
+	});
+
 	it("uses GitHub-hosted, and says why, when there is no slip and the queue cannot be read", async () => {
 		const { decision, lines } = await printedBy(() =>
 			main(
@@ -1504,6 +1805,17 @@ describe("the script reading the slip", () => {
 	const fleetUpPages = (path: string): JsonValue => {
 		const ago = (seconds: number) =>
 			new Date(SLIP_NOW - seconds * 1000).toISOString();
+		if (path.includes("/actions/runners"))
+			return {
+				runners: [
+					{
+						name: "hobo-1",
+						status: "online",
+						busy: false,
+						labels: [{ name: "hobo" }],
+					},
+				],
+			};
 		return path.includes("/jobs")
 			? {
 					jobs: [
@@ -1638,6 +1950,14 @@ describe("the script reading the slip", () => {
 		status: "queued",
 		labels: [label],
 		created_at: new Date(SLIP_NOW - seconds * 1000).toISOString(),
+	});
+	const running = (label: string) => ({
+		run_id: 40,
+		status: "in_progress",
+		labels: [label],
+		runner_name: "runner-2",
+		created_at: new Date(SLIP_NOW - 35_000).toISOString(),
+		started_at: new Date(SLIP_NOW - 30_000).toISOString(),
 	});
 	const runnersPage = (
 		label: string,
@@ -1784,9 +2104,13 @@ describe("the script reading the slip", () => {
 	});
 
 	const saturatedHostedQueue = () =>
-		Array.from({ length: 5 }, (_, index) =>
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) =>
 			waiting("ubuntu-24.04", 10 + index),
 		);
+	const refusingOnDemand = () => [
+		waiting(AGENT37_OVERFLOW_RUNNER_LABEL, 200),
+		waiting("hobo-arc", 200),
+	];
 
 	const prBatchCi = {
 		GITHUB_EVENT_NAME: "pull_request",
@@ -1905,7 +2229,9 @@ describe("the script reading the slip", () => {
 
 	it("admits a young full merge-group trunk queue without relaxing PR routing", async () => {
 		const youngTrunkQueue = [
-			...Array.from({ length: 5 }, () => waiting("hobo-trunk", 0)),
+			...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+				waiting("hobo-trunk", 0),
+			),
 			recentPickup("hobo-trunk"),
 		];
 		const { decision } = await mergeGroupRoute(observed(youngTrunkQueue));
@@ -1913,7 +2239,7 @@ describe("the script reading the slip", () => {
 		const prDecision = await chooseRunner({
 			observe: async () => ({
 				jobs: [
-					...Array.from({ length: 5 }, () => ({
+					...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () => ({
 						runId: 40,
 						labels: ["hobo"],
 						createdAtMs: NOW,
@@ -2241,7 +2567,7 @@ describe("the script reading the slip", () => {
 					[decision.tier, decision.runner, decision.refusedBy],
 					["fleet", "hobo-trunk", "none"],
 				);
-				assert.match(decision.reason, /verified capacity and Broker claim/u);
+				assert.match(decision.reason, /with positive pickup evidence/u);
 				assert.deepEqual(decision.slip, {
 					kind: "unasked",
 					why: "merge-group",
@@ -2274,7 +2600,7 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("keeps a saturated merge-group batch hosted with pickup and an idle runner page but no claim", async () => {
+	it("routes a saturated merge-group batch to trunk on pickup evidence without a Broker claim", async () => {
 		await withGithub(
 			observedWithRunners(
 				[...saturatedHostedQueue(), pickup("hobo-trunk")],
@@ -2284,25 +2610,25 @@ describe("the script reading the slip", () => {
 				const { decision } = await route(apiUrl, undefined, mergeGroupCi);
 				assert.deepEqual(
 					[decision.tier, decision.runner, decision.refusedBy],
-					["github", "ubuntu-24.04", "queue"],
+					["fleet", "hobo-trunk", "none"],
 				);
-				assert.match(decision.reason, /no verified capacity and Broker claim/u);
+				assert.match(decision.reason, /with positive pickup evidence/u);
 				assert.equal(decision.mergeGroupHostedProbe?.trunkIdle, true);
 				assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, true);
 			},
 		);
 	});
 
-	it("keeps a healthy merge-group trunk batch hosted without a claim when no idle trunk is verified", async () => {
+	it("routes a healthy merge-group trunk batch to trunk without a Broker claim", async () => {
 		await withGithub(
 			observed([...saturatedHostedQueue(), pickup("hobo-trunk")]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, undefined, mergeGroupCi);
 				assert.deepEqual(
 					[decision.tier, decision.runner, decision.refusedBy],
-					["github", "ubuntu-24.04", "queue"],
+					["fleet", "hobo-trunk", "none"],
 				);
-				assert.match(decision.reason, /no verified capacity and Broker claim/u);
+				assert.match(decision.reason, /with positive pickup evidence/u);
 				assert.equal(decision.mergeGroupHostedProbe?.trunkIdle, true);
 			},
 		);
@@ -2311,7 +2637,7 @@ describe("the script reading the slip", () => {
 	it("does not route a saturated merge-group batch on runner-page idle alone", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				saturatedHostedQueue(),
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 0),
 			),
 		);
@@ -2326,7 +2652,7 @@ describe("the script reading the slip", () => {
 	it("keeps a saturated merge-group batch hosted when every hobo-trunk runner is busy", async () => {
 		const { decision } = await mergeGroupRoute(
 			observedWithRunners(
-				saturatedHostedQueue(),
+				[...saturatedHostedQueue(), ...refusingOnDemand()],
 				runnersPage("hobo-trunk", 4, 4),
 			),
 		);
@@ -2338,7 +2664,161 @@ describe("the script reading the slip", () => {
 		assert.equal(decision.mergeGroupHostedProbe?.runnerPageIdleTrunk, false);
 	});
 
-	it("keeps an automatic merge-group release on verified public compute", async () => {
+	const mergeGroupLadder = (
+		answer: (path: string) => JsonValue,
+		observePrepaid?: PrepaidObserver,
+	) =>
+		printedBy(() =>
+			main(
+				[],
+				{
+					...mergeGroupCi,
+					GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+					GITHUB_RUN_ID: "50",
+					GITHUB_API_URL: "https://api.github.com",
+				},
+				{
+					routingConfig: COMMITTED,
+					eventPayload: SAME_REPOSITORY_PULL,
+					fetch: async (url) =>
+						publicRepoRead(url) ??
+						Response.json(
+							answer(String(url).replace("https://api.github.com", "")),
+						),
+					now: () => SLIP_NOW,
+					observePrepaid,
+				},
+			),
+		);
+
+	it("routes a merge group to the hobo pool when the trunk is not taking jobs", async () => {
+		const { decision } = await mergeGroupLadder(
+			observed([...saturatedHostedQueue(), pickup("hobo")]),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["fleet", "hobo", "none"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has idle capacity/u,
+		);
+	});
+
+	it("routes a merge group to idle prepaid external capacity before GitHub-hosted", async () => {
+		const asked: string[] = [];
+		const { decision } = await mergeGroupLadder(
+			observed([...saturatedHostedQueue(), pickup("boat")]),
+			async (candidate) => {
+				asked.push(candidate.label);
+				return { minutesRemaining: 45, observedAtMs: SLIP_NOW - 60_000 };
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["boat", "boat", "queue"],
+		);
+		assert.ok(asked.includes("boat"), asked.join(","));
+		assert.match(decision.reason, /45 prepaid minute\(s\) remain at boat/u);
+	});
+
+	it("keeps a merge group off metered external capacity whose prepaid balance is unverified, spent or stale", async () => {
+		for (const [observePrepaid, why] of [
+			[undefined, "unverified"],
+			[
+				async () => ({ minutesRemaining: 0, observedAtMs: SLIP_NOW }),
+				"exhausted",
+			],
+			[
+				async () => ({
+					minutesRemaining: 500,
+					observedAtMs: SLIP_NOW - PREPAID_EVIDENCE_MAX_AGE_MS - 1,
+				}),
+				"stale",
+			],
+		] as const) {
+			const { decision, lines } = await mergeGroupLadder(
+				observed([
+					...saturatedHostedQueue(),
+					pickup("boat"),
+					...refusingOnDemand(),
+				]),
+				observePrepaid,
+			);
+			assert.deepEqual(
+				[decision.tier, decision.runner, decision.refusedBy],
+				["github", "ubuntu-24.04", "queue"],
+			);
+			assert.ok(
+				lines.some(
+					(line) =>
+						line.startsWith("::warning title=hobo-ci-prepaid-refusal::") &&
+						line.includes(`"why":"${why}"`),
+				),
+				lines.join("\n"),
+			);
+		}
+	});
+
+	it("routes a saturated merge group with no trunk pickup to the on-demand prepaid pool (#2943)", async () => {
+		const { decision, lines } = await mergeGroupLadder(
+			observedWithRunners(
+				[...saturatedHostedQueue(), pickup(AGENT37_OVERFLOW_RUNNER_LABEL)],
+				{
+					message: "Resource not accessible by integration",
+				},
+			),
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner, decision.refusedBy],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL, "queue"],
+		);
+		assert.match(
+			decision.reason,
+			/no healthy hobo-trunk capacity; hobo has no idle capacity; hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+		);
+		assert.ok(
+			!lines.some((line) =>
+				line.startsWith("::warning title=hobo-ci-route-fallback::"),
+			),
+			lines.join("\n"),
+		);
+	});
+
+	it("keeps an idle-hosted merge group with no trunk pickup off the on-demand pool", async () => {
+		const { decision } = await mergeGroupLadder(observed([]));
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+		assert.equal(decision.mergeGroupHostedProbe?.idle, true);
+	});
+
+	it("ranks verified idle external runners above on-demand slots", () => {
+		const candidates = externalCandidates(
+			COMMITTED,
+			JSON.parse(COMMITTED).runnerRouting.externalPools,
+		);
+		const agent37 = candidates.find((entry) => entry.provider === "agent37");
+		const boat = candidates.find((entry) => entry.provider === "boat");
+		assert.ok(agent37 && boat);
+		assert.equal(agent37.concurrency, 8);
+		assert.equal(boat.concurrency, 2);
+		assert.deepEqual(
+			rankExternalCapacity([
+				{
+					candidate: agent37,
+					idleRunners: 8,
+					minutesRemaining: undefined,
+					onDemand: true,
+				},
+				{ candidate: boat, idleRunners: 1, minutesRemaining: 10 },
+			]).map((entry) => entry.candidate.provider),
+			["boat", "agent37"],
+		);
+	});
+
+	it("keeps an automatic merge-group release on verified public compute when its queue cannot be read", async () => {
 		const { decision } = await printedBy(() =>
 			main(
 				[],
@@ -2360,13 +2840,13 @@ describe("the script reading the slip", () => {
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner, decision.refusedBy],
-			["github", "ubuntu-24.04", "none"],
+			["github", "ubuntu-24.04", "queue"],
 		);
 		assert.match(
 			decision.reason,
 			/public standard-runner compute was verified/u,
 		);
-		assert.deepEqual(decision.slip, { kind: "unasked", why: "batch" });
+		assert.deepEqual(decision.slip, { kind: "unasked", why: "merge-group" });
 	});
 
 	it("falls back to GitHub-hosted instead of choosing trunk without recent pickup", async () => {
@@ -2386,7 +2866,7 @@ describe("the script reading the slip", () => {
 						publicRepoRead(url) ??
 						new Response(
 							JSON.stringify(
-								observed(saturatedHostedQueue())(
+								observed([...saturatedHostedQueue(), ...refusingOnDemand()])(
 									String(url).replace("https://api.github.com", ""),
 								),
 							),
@@ -2418,14 +2898,15 @@ describe("the script reading the slip", () => {
 		);
 	});
 
-	it("falls back to GitHub-hosted while trunk has waiters and runs are choosing", async () => {
+	it("falls back to GitHub-hosted while trunk has an old waiter and runs are choosing", async () => {
 		const fetchImpl = (path: string) => {
 			if (path.includes("/jobs"))
 				return {
 					jobs: [
 						...saturatedHostedQueue(),
 						pickup("hobo-trunk"),
-						waiting("hobo-trunk", 2),
+						waiting("hobo-trunk", 200),
+						...refusingOnDemand(),
 					],
 				};
 			return {
@@ -2647,6 +3128,200 @@ describe("the script reading the slip", () => {
 		);
 	});
 
+	it("sends a run the queue rule refused the fleet to idle prepaid external capacity before GitHub-hosted", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["agent37", "hobo-agent37", "queue"],
+				);
+				assert.match(decision.reason, /fleet-open/u);
+				assert.match(
+					decision.reason,
+					/hobo-agent37 has 8 of 8 on-demand runner slot\(s\) not held by a waiting or running job and agent37 draws on a prepaid wallet/u,
+				);
+				assert.deepEqual(noticesIn(lines), [
+					notice({
+						tier: "agent37",
+						runner: "hobo-agent37",
+						slip: "used",
+						why: "fleet-open",
+						refusedBy: "queue",
+					}),
+				]);
+			},
+		);
+	});
+
+	it("keeps a queue-refused run off the on-demand pool when waiting or running jobs hold every slot, even after a recent pickup", async () => {
+		for (const held of [
+			Array.from({ length: 8 }, () => waiting("hobo-agent37", 30)),
+			Array.from({ length: 8 }, () => running("hobo-agent37")),
+		]) {
+			await withGithub(
+				observed([
+					...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+					pickup("hobo-agent37"),
+					...held,
+				]),
+				async (apiUrl) => {
+					const { decision } = await route(apiUrl, OPEN_SLIP);
+					assert.deepEqual(
+						[decision.tier, decision.runner, decision.refusedBy],
+						["github", "ubuntu-24.04", "queue"],
+					);
+				},
+			);
+		}
+	});
+
+	it("routes a saturated merge group to the on-demand pool only while a slot is free of waiting and running jobs", async () => {
+		const { decision: partly } = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				pickup("hobo-agent37"),
+				...Array.from({ length: 5 }, () => running("hobo-agent37")),
+				waiting("hobo-agent37", 20),
+				waiting("hobo-arc", 200),
+			]),
+		);
+		assert.deepEqual(
+			[partly.tier, partly.runner],
+			["agent37", AGENT37_OVERFLOW_RUNNER_LABEL],
+		);
+		assert.match(
+			partly.reason,
+			/hobo-agent37 has 2 of 8 on-demand runner slot\(s\) not held by a waiting or running job/u,
+		);
+		const { decision: full } = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				pickup("hobo-agent37"),
+				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				...Array.from({ length: 4 }, () => running("hobo-arc")),
+			]),
+		);
+		assert.deepEqual([full.tier, full.runner], ["github", "ubuntu-24.04"]);
+	});
+
+	it("spreads a saturated merge group across the on-demand pools by free slots", async () => {
+		const route = async (busyAgent37: number, busyArc: number) =>
+			(
+				await mergeGroupLadder(
+					observed([
+						...saturatedHostedQueue(),
+						pickup("hobo-agent37"),
+						pickup("hobo-arc"),
+						...Array.from({ length: busyAgent37 }, () =>
+							running("hobo-agent37"),
+						),
+						...Array.from({ length: busyArc }, () => running("hobo-arc")),
+					]),
+				)
+			).decision;
+		const agent37First = await route(0, 0);
+		assert.deepEqual(
+			[agent37First.tier, agent37First.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcNext = await route(5, 0);
+		assert.deepEqual([arcNext.tier, arcNext.runner], ["external", "hobo-arc"]);
+		assert.match(
+			arcNext.reason,
+			/hobo-arc has 4 of 4 on-demand runner slot\(s\) not held by a waiting or running job and arc runs on a prepaid host/u,
+		);
+		const arcFull = await route(5, 4);
+		assert.deepEqual(
+			[arcFull.tier, arcFull.runner],
+			["agent37", "hobo-agent37"],
+		);
+		const arcRefusing = await mergeGroupLadder(
+			observed([
+				...saturatedHostedQueue(),
+				...Array.from({ length: 8 }, () => running("hobo-agent37")),
+				waiting("hobo-arc", 200),
+			]),
+		);
+		assert.deepEqual(
+			[arcRefusing.decision.tier, arcRefusing.decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+	});
+
+	it("keeps a queue-refused run off idle metered capacity whose prepaid balance is unverified", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("blacksmith-2vcpu-ubuntu-2404"),
+				pickup("boat"),
+			]),
+			async (apiUrl) => {
+				const { decision, lines } = await route(apiUrl, OPEN_SLIP);
+				assert.deepEqual(
+					[decision.tier, decision.runner, decision.refusedBy],
+					["github", "ubuntu-24.04", "queue"],
+				);
+				assert.deepEqual(
+					lines
+						.filter((line) =>
+							line.startsWith("::warning title=hobo-ci-prepaid-refusal::"),
+						)
+						.map((line) => JSON.parse(line.split("::")[2] ?? "{}"))
+						.map((record) => [record.provider, record.why]),
+					[
+						["blacksmith", "unverified"],
+						["boat", "unverified"],
+					],
+				);
+			},
+		);
+	});
+
+	it("never sends a fork's queue-refused run to external capacity", async () => {
+		await withGithub(
+			observed([
+				...Array.from({ length: 9 }, () => waiting("hobo", 300)),
+				pickup("hobo-agent37"),
+			]),
+			async (apiUrl) => {
+				const { decision } = await printedBy(() =>
+					main(
+						[],
+						{
+							GITHUB_EVENT_NAME: "pull_request",
+							GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+							GITHUB_RUN_ID: "51",
+							GITHUB_API_URL: apiUrl,
+						},
+						{
+							routingConfig: COMMITTED,
+							eventPayload: {
+								pull_request: {
+									base: { repo: { full_name: "Hobo-Labs/HoBo" } },
+									head: { repo: { full_name: "someone/HoBo" } },
+								},
+							},
+							fetch: async (url, init) =>
+								String(url).includes("/git/")
+									? slipApi(undefined)(url, init)
+									: fetch(url, init),
+							now: () => SLIP_NOW,
+						},
+					),
+				);
+				assert.deepEqual(
+					[decision.tier, decision.runner],
+					["github", "ubuntu-24.04"],
+				);
+			},
+		);
+	});
+
 	it("uses an enrolled local runner with a recent pickup when the fleet is stalled", async () => {
 		await withGithub(
 			observed([waiting("hobo", 300), pickup("hobo-local-host")]),
@@ -2667,7 +3342,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo-trunk"),
-				...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo-trunk", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP, {
@@ -2703,7 +3380,9 @@ describe("the script reading the slip", () => {
 				return {
 					jobs: [
 						pickup("hobo-trunk"),
-						...Array.from({ length: 5 }, () => waiting("hobo-trunk", 10)),
+						...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+							waiting("hobo-trunk", 10),
+						),
 					],
 				};
 			if (path.includes("/runs/42/jobs"))
@@ -2742,7 +3421,9 @@ describe("the script reading the slip", () => {
 		await withGithub(
 			observed([
 				pickup("hobo"),
-				...Array.from({ length: 5 }, () => waiting("hobo", 10)),
+				...Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, () =>
+					waiting("hobo", 10),
+				),
 			]),
 			async (apiUrl) => {
 				const { decision } = await route(apiUrl, OPEN_SLIP);
@@ -2861,8 +3542,9 @@ describe("the script reading the slip", () => {
 
 	it("takes nothing about routing from the environment", async () => {
 		await withGithub(fleetUpPages, async (apiUrl) => {
-			const retired: readonly string[] =
-				JSON.parse(COMMITTED).runnerRouting.retiredVariables;
+			const parsed = readRunnerRouting(COMMITTED);
+			assert.ok(parsed);
+			const retired: readonly string[] = parsed.retiredVariables;
 			assert.ok(retired.length > 0);
 			const { decision } = await route(apiUrl, undefined, {
 				...Object.fromEntries(retired.map((name) => [name, "github"])),
@@ -3032,13 +3714,14 @@ describe("hobo pool saturation overflow", () => {
 		);
 		assert.deepEqual(
 			hoboPoolSaturation({
-				runners: undefined,
+				runners: { online: 2, busy: 0 },
 				cpuPercent: 93,
 				label: "hobo",
 			}),
 			{
 				saturated: true,
-				summary: "the hobo pool has no idle capacity (host node CPU 93%)",
+				summary:
+					"the hobo pool has no idle capacity (0 of 2 online hobo runners busy; host node CPU 93%)",
 			},
 		);
 		assert.equal(
@@ -3051,25 +3734,21 @@ describe("hobo pool saturation overflow", () => {
 		);
 	});
 
-	it("never saturates on unreadable evidence alone (R3)", () => {
+	it("never saturates on an unreadable runner page or a readable zero-online pool", () => {
 		const unknown = hoboPoolSaturation({
 			runners: undefined,
 			cpuPercent: undefined,
 			label: "hobo",
 		});
 		assert.equal(unknown.saturated, false);
-		assert.match(
-			unknown.summary,
-			/hobo pool saturation unknown \(repository runner list unreadable; host node CPU unknown\)/u,
-		);
-		assert.equal(
-			hoboPoolSaturation({
-				runners: { online: 0, busy: 0 },
-				cpuPercent: undefined,
-				label: "hobo",
-			}).saturated,
-			false,
-		);
+		assert.match(unknown.summary, /saturation unknown.*unreadable/u);
+		const empty = hoboPoolSaturation({
+			runners: { online: 0, busy: 0 },
+			cpuPercent: undefined,
+			label: "hobo-trunk",
+		});
+		assert.equal(empty.saturated, false);
+		assert.match(empty.summary, /0 online runners on a readable page/u);
 	});
 
 	const poolPages = (
@@ -3161,11 +3840,18 @@ describe("hobo pool saturation overflow", () => {
 				})
 			: undefined;
 	const hostedSaturated = (): JsonValue[] =>
-		Array.from({ length: 5 }, (_, index) => ({
+		Array.from({ length: DEFAULT_MAX_QUEUED + 1 }, (_, index) => ({
 			run_id: 40,
 			status: "queued",
 			labels: ["ubuntu-24.04"],
 			created_at: new Date(SLIP_NOW - (10 + index) * 1000).toISOString(),
+		}));
+	const onDemandRefusing = (): JsonValue[] =>
+		[AGENT37_OVERFLOW_RUNNER_LABEL, "hobo-arc"].map((label) => ({
+			run_id: 40,
+			status: "queued",
+			labels: [label],
+			created_at: new Date(SLIP_NOW - 200_000).toISOString(),
 		}));
 	const overflowRoute = (
 		answer: (path: string) => JsonValue,
@@ -3188,9 +3874,10 @@ describe("hobo pool saturation overflow", () => {
 						routingConfig: COMMITTED,
 						eventPayload,
 						fetch: async (url, init) =>
-							String(url).includes("/git/")
+							publicRepo(url) ??
+							(String(url).includes("/git/")
 								? Response.json({ message: "Not Found" }, { status: 404 })
-								: fetch(url, init),
+								: fetch(url, init)),
 						now: () => SLIP_NOW,
 					},
 				),
@@ -3276,7 +3963,24 @@ describe("hobo pool saturation overflow", () => {
 		}
 	});
 
-	it("keeps the fleet when neither leg can be read: unreadable is not saturation (R3)", async () => {
+	it("keeps hobo without a fallback warning when the readable runner page lists zero online pool runners", async () => {
+		const { decision, lines } = await overflowRoute(
+			poolPages({ runners: [] }, undefined),
+		);
+		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
+		assert.match(decision.reason, /0 online runners on a readable page/u);
+		assert.ok(
+			!warningsIn(lines).some(
+				(line) =>
+					line.startsWith("::warning title=hobo-ci-route-fallback::") &&
+					(line.includes("0 online runners on a readable page") ||
+						line.includes("the run stays on hobo")),
+			),
+			lines.join("\n"),
+		);
+	});
+
+	it("keeps the fleet without agent37 overflow or a pool-saturation fallback warning when the runner page is unreadable", async () => {
 		const { decision, lines } = await overflowRoute(
 			poolPages(
 				{ message: "Resource not accessible by integration" },
@@ -3284,21 +3988,40 @@ describe("hobo pool saturation overflow", () => {
 			),
 		);
 		assert.deepEqual([decision.tier, decision.runner], ["fleet", "hobo"]);
-		assert.match(
-			decision.reason,
-			/hobo pool saturation unknown \(repository runner list unreadable; host node CPU unknown\)/u,
-		);
+		assert.match(decision.reason, /saturation unknown.*unreadable/u);
 		assert.ok(
-			!warningsIn(lines).some((line) =>
-				line.includes(AGENT37_OVERFLOW_RUNNER_LABEL),
+			!warningsIn(lines).some(
+				(line) =>
+					line.startsWith("::warning title=hobo-ci-route-fallback::") &&
+					(line.includes("saturation unknown") ||
+						line.includes("the run stays on hobo")),
 			),
 			lines.join("\n"),
 		);
 	});
 
+	it("uses verified public compute when the pool is saturated and agent37 capacity is unavailable", async () => {
+		const { decision, lines } = await overflowRoute(
+			poolPages(busyPool(2, 2, null), undefined),
+			{
+				GITHUB_REPOSITORY_ID: "1274791462",
+				GITHUB_REPOSITORY_OWNER_ID: "344805935",
+			},
+		);
+		assert.deepEqual(
+			[decision.tier, decision.runner],
+			["github", "ubuntu-24.04"],
+		);
+		assert.match(
+			decision.reason,
+			/public standard-runner compute was verified/u,
+		);
+		assert.match(lines.join("\n"), /using verified public compute/u);
+	});
+
 	it("overflows on host CPU above the limit alone, and names the percent", async () => {
 		const { decision, lines } = await overflowRoute(
-			poolPages(busyPool(0), "93"),
+			poolPages(busyPool(2, 0), "93"),
 		);
 		assert.deepEqual(
 			[decision.tier, decision.runner],
@@ -3319,7 +4042,7 @@ describe("hobo pool saturation overflow", () => {
 	it("does not overflow on host CPU at the limit or a value that is not an integer", async () => {
 		for (const value of ["90", "93.5", "busy"]) {
 			const { decision, lines } = await overflowRoute(
-				poolPages({ runners: [] }, value),
+				poolPages(busyPool(2, 1), value),
 			);
 			assert.deepEqual(
 				[decision.tier, decision.runner],
@@ -3448,7 +4171,9 @@ describe("hobo pool saturation overflow", () => {
 			if (path.includes("/actions/variables/"))
 				return Response.json({ value: "95" });
 			if (path.includes("/jobs"))
-				return Response.json({ jobs: hostedSaturated() });
+				return Response.json({
+					jobs: [...hostedSaturated(), ...onDemandRefusing()],
+				});
 			return Response.json({
 				workflow_runs: [
 					{
@@ -3485,7 +4210,7 @@ describe("hobo pool saturation overflow", () => {
 			),
 			lines.join("\n"),
 		);
-		assert.equal(runnerPageReads, 1);
+		assert.equal(runnerPageReads, 2);
 	});
 
 	it("keeps a saturated same-repository PR batch on GitHub-hosted without an idle target fleet runner", async () => {
@@ -3532,7 +4257,9 @@ describe("hobo pool saturation overflow", () => {
 							: { value: scenario.cpuPercent },
 					);
 				if (path.includes("/jobs"))
-					return Response.json({ jobs: hostedSaturated() });
+					return Response.json({
+						jobs: [...hostedSaturated(), ...onDemandRefusing()],
+					});
 				return Response.json({
 					workflow_runs: [
 						{
@@ -3735,7 +4462,7 @@ describe("replaying the recorded production cases with no slip (M5)", () => {
 			);
 			assert.match(
 				decision.reason,
-				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 4 waiting; no routing slip decided \(no routing slip\)$/,
+				/^the fleet has 1 waiting, the oldest for 356 s, and in the last 60 minutes took up to 307 s to pick a job up; no local box is enrolled; the limits are 120 s and 32 waiting; no routing slip decided \(no routing slip\)$/,
 			);
 		});
 	});
@@ -3927,7 +4654,7 @@ describe("a second ask within a run", () => {
 		const asked: string[] = [];
 		await reading(true, asked);
 		assert.equal(
-			asked[1],
+			asked[3],
 			`/repos/Hobo-Labs/HoBo/actions/runs/${RUN}/jobs?filter=latest&per_page=100`,
 		);
 		const left: string[] = [];
@@ -3962,6 +4689,7 @@ describe("the routing step without a decision", () => {
 		route?: string;
 		includeOwnRun?: string;
 		attested?: string;
+		status?: number;
 	}) => {
 		const expressions = script
 			.replace(/^route='\$\{\{.*\}\}'$/m, `route='${chosen.route ?? "auto"}'`)
@@ -3990,7 +4718,7 @@ describe("the routing step without a decision", () => {
 					GITHUB_ACTION_PATH: actionDir,
 				},
 			});
-			assert.equal(run.status, 0, run.stderr);
+			assert.equal(run.status, chosen.status ?? 0, run.stderr);
 			return { stdout: run.stdout, output: readFileSync(output, "utf8") };
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
@@ -4017,6 +4745,15 @@ describe("the routing step without a decision", () => {
 		);
 	});
 
+	it("fails an explicit Boat dispatch when routing cannot run", () => {
+		const { stdout, output } = fallBack({ route: "boat", status: 1 });
+		assert.match(
+			stdout,
+			/::error::Boat was requested but runner routing failed/u,
+		);
+		assert.equal(output, "");
+	});
+
 	it("passes what the run chose to the script as arguments, never as environment", () => {
 		assert.match(
 			script,
@@ -4025,7 +4762,7 @@ describe("the routing step without a decision", () => {
 		// Only a fixed literal can come out of each expression.
 		assert.ok(
 			script.includes(
-				`route='\${{ contains(fromJSON('["auto","fleet","local","github"]'), inputs.route) && inputs.route || 'auto' }}'`,
+				`route='\${{ contains(fromJSON('["auto","fleet","local","github","boat"]'), inputs.route) && inputs.route || 'auto' }}'`,
 			),
 		);
 		assert.doesNotMatch(script, /HOBO_CI_/);
@@ -4305,7 +5042,14 @@ describe("the workflows that route", () => {
 			"scripts/ci/route-runner.mts",
 			"scripts/ci/runner-routing.mts",
 		]);
-		assert.ok(routed.length >= 6, `found ${routed.length} routed workflows`);
+		assert.deepEqual([...routed].sort(), [
+			".github/workflows/hobo-ci.yml",
+			".github/workflows/pricing-ci.yml",
+			".github/workflows/relay-deploy.yml",
+			".github/workflows/release-hobo.yml",
+			".github/workflows/release-pricing.yml",
+			".github/workflows/release-ts-autocode.yml",
+		]);
 		for (const path of routed) {
 			const lines = new Set(
 				read(path)
@@ -4317,7 +5061,7 @@ describe("the workflows that route", () => {
 			for (const line of lines)
 				assert.doesNotMatch(
 					line,
-					/^packages\/ci\/src\/(fleet\/|runner-routing\/)/,
+					/^packages\/ci\/core\/src\/(fleet\/|runner-routing\/)/,
 					path,
 				);
 		}
@@ -4327,7 +5071,7 @@ describe("the workflows that route", () => {
 		for (const path of routed) {
 			const text = read(path);
 			const base = text.indexOf("ref: ${{ steps.routing-base.outputs.sha }}");
-			const overflow = text.indexOf("packages/ci/src/fleet-overflow.ts");
+			const overflow = text.indexOf("packages/ci/core/src/fleet-overflow.ts");
 			if (base === -1) {
 				assert.equal(overflow, -1, path);
 				continue;
@@ -4337,7 +5081,7 @@ describe("the workflows that route", () => {
 				`${path} lists the overflow module outside the trusted checkout`,
 			);
 			assert.equal(
-				text.indexOf("packages/ci/src/fleet-overflow.ts", overflow + 1),
+				text.indexOf("packages/ci/core/src/fleet-overflow.ts", overflow + 1),
 				-1,
 				path,
 			);
@@ -4358,11 +5102,11 @@ describe("the workflows that route", () => {
 		const ci = read(".github/workflows/hobo-ci.yml");
 		assert.match(
 			ci,
-			/ {6}route:\n {8}description: .*\n {8}type: choice\n {8}options: \[auto, fleet, local, github\]\n/,
+			/ {6}route:\n {8}description: .*\n {8}type: choice\n {8}options: \[auto, fleet, local, github, boat\]\n/,
 		);
 		assert.match(
 			ci,
-			/id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ \(inputs\.route \|\| 'auto'\) \}\}/,
+			/\n\s+- id: route\n\s+uses: .*route-runner\n\s+with:\n\s+token: \$\{\{ github\.token \}\}\n\s+route: \$\{\{ inputs\.route \|\| 'auto' \}\}/,
 		);
 		assert.match(
 			ci,
@@ -4381,5 +5125,242 @@ describe("the workflows that route", () => {
 				path,
 			);
 		assert.match(action, /scripts\/ci\/route-runner\.mts/);
+	});
+});
+
+describe("prepaid-only external capacity", () => {
+	const config = readFileSync(
+		new URL("../../.hobo/ci.json", import.meta.url),
+		"utf8",
+	);
+	const candidate = (provider: string, label: string): ExternalCandidate => {
+		const found = externalCandidates(
+			config,
+			routeSettings(undefined).externalPools,
+		)
+			.concat(
+				externalCandidates(
+					config,
+					JSON.parse(config).runnerRouting.externalPools,
+				),
+			)
+			.find((entry) => entry.provider === provider && entry.label === label);
+		assert.ok(found, `${provider} ${label}`);
+		return found;
+	};
+
+	it("offers every enabled pool and integration in committed order", () => {
+		const parsed = JSON.parse(config);
+		assert.deepEqual(
+			externalCandidates(config, parsed.runnerRouting.externalPools).map(
+				(entry) => [entry.provider, entry.label, entry.basis],
+			),
+			[
+				["agent37", "hobo-agent37", "prepaid-wallet"],
+				["arc", "hobo-arc", "prepaid-host"],
+				["blacksmith", "blacksmith-2vcpu-ubuntu-2404", "metered"],
+				["depot", "depot-ubuntu-24.04", "metered"],
+				["jog", "jog", "prepaid-wallet"],
+				["boat", "boat", "metered"],
+			],
+		);
+		parsed.integrations[0].enabled = false;
+		assert.ok(
+			!externalCandidates(JSON.stringify(parsed), []).some(
+				(entry) => entry.provider === "blacksmith",
+			),
+		);
+	});
+
+	it("gives the Hostinger ARC pool its own self-hosted prepaid identity", async () => {
+		const parsed = JSON.parse(config);
+		const [agent37Pool, arcPool] = parsed.runnerRouting.externalPools;
+		assert.equal(externalPoolProvider(config, agent37Pool), "agent37");
+		assert.equal(externalPoolProvider(config, arcPool), "arc");
+		const arc = candidate("arc", "hobo-arc");
+		assert.deepEqual(
+			[arc.tier, arc.basis, arc.concurrency],
+			["external", "prepaid-host", 4],
+		);
+		const now = () => 1_000_000_000;
+		assert.deepEqual(
+			await prepaidVerdict(arc, {
+				observe: async () => {
+					throw new Error("no wallet behind a prepaid host");
+				},
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: undefined },
+		);
+	});
+
+	it("spends only verified prepaid credit or a prepaid wallet", async () => {
+		const now = () => 1_000_000_000;
+		const blacksmith = candidate("blacksmith", "blacksmith-2vcpu-ubuntu-2404");
+		const fresh = async () => ({ minutesRemaining: 10, observedAtMs: now() });
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: fresh,
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: 10 },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, { now, publicRepository: true }),
+			{ eligible: false, why: "unverified" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 0, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "exhausted" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 5, observedAtMs: now() + 1 }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "stale" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(blacksmith, {
+				observe: async () => ({ minutesRemaining: 1.5, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "observer-failed" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("agent37", "hobo-agent37"), {
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: true, minutesRemaining: undefined },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("agent37", "hobo-agent37"), {
+				observe: async () => ({ minutesRemaining: 0, observedAtMs: now() }),
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "exhausted" },
+		);
+		assert.deepEqual(
+			await prepaidVerdict(candidate("jog", "jog"), {
+				observe: fresh,
+				now,
+				publicRepository: true,
+			}),
+			{ eligible: false, why: "public-repository" },
+		);
+	});
+
+	it("spreads work to the pool with the most idle runners, then the most prepaid minutes", () => {
+		const boat = candidate("boat", "boat");
+		const depot = candidate("depot", "depot-ubuntu-24.04");
+		const agent37 = candidate("agent37", "hobo-agent37");
+		assert.deepEqual(
+			rankExternalCapacity([
+				{ candidate: agent37, idleRunners: 1, minutesRemaining: undefined },
+				{ candidate: boat, idleRunners: 3, minutesRemaining: 10 },
+				{ candidate: depot, idleRunners: 3, minutesRemaining: 900 },
+			]).map((entry) => entry.candidate.provider),
+			["depot", "boat", "agent37"],
+		);
+		assert.deepEqual(
+			rankExternalCapacity([
+				{ candidate: boat, idleRunners: 1, minutesRemaining: 10 },
+				{ candidate: depot, idleRunners: 1, minutesRemaining: 10 },
+			]).map((entry) => entry.candidate.provider),
+			["boat", "depot"],
+		);
+	});
+});
+
+describe("pool health from CI telemetry", () => {
+	const label = "hobo-arc";
+	const abandoned = (waited: number, ago: number): SeenJob => ({
+		runId: 2,
+		labels: [label],
+		createdAtMs: NOW - (ago + waited) * 1000,
+		abandonedAtMs: NOW - ago * 1000,
+	});
+	const health = (jobs: readonly SeenJob[]) =>
+		poolHealth(jobs, label, NOW, DEFAULT_MAX_WAIT_SECONDS);
+
+	it("gives a pool no runner has been seen on only a trial share of traffic", () => {
+		assert.deepEqual(
+			[health([]).state, health([]).trafficShare],
+			["unproven", UNPROVEN_POOL_TRAFFIC_SHARE],
+		);
+	});
+
+	it("gives a pool that picks jobs up on time all of its traffic", () => {
+		const jobs = [taken(label, 5, 60), taken(label, 10, 600)];
+		assert.deepEqual(
+			[health(jobs).state, health(jobs).trafficShare],
+			["healthy", 1],
+		);
+	});
+
+	it("cuts a spotty pool's share to the fraction of jobs it picked up on time", () => {
+		const jobs = [
+			taken(label, 5, 60),
+			taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, 300),
+			taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, 900),
+			abandoned(DEFAULT_MAX_WAIT_SECONDS + 600, 1800),
+		];
+		assert.deepEqual(
+			[health(jobs).state, health(jobs).trafficShare],
+			["degraded", 0.25],
+		);
+	});
+
+	it("takes all traffic off a pool with a job, such as its probe, waiting past the limit", () => {
+		const jobs = [taken(label, 5, 60), waiting(label, 3 * 60 * 60)];
+		assert.deepEqual(
+			[
+				health(jobs).state,
+				health(jobs).trafficShare,
+				health(jobs).stuckWaiting,
+			],
+			["down", 0, 1],
+		);
+	});
+
+	it("keeps a pool down after it abandoned a job until a runner picks one up on time again", () => {
+		const down = [
+			taken(label, 5, 1200),
+			abandoned(DEFAULT_MAX_WAIT_SECONDS + 60, 300),
+		];
+		assert.equal(health(down).state, "down");
+		const recovered = [...down, taken(label, 5, 60)];
+		assert.deepEqual(
+			[health(recovered).state, health(recovered).trafficShare],
+			["degraded", 2 / 3],
+		);
+	});
+
+	it("forgets evidence older than the slow-pickup memory", () => {
+		const old = SLOW_PICKUP_MEMORY_SECONDS + 60;
+		assert.equal(
+			health([taken(label, DEFAULT_MAX_WAIT_SECONDS + 30, old)]).state,
+			"unproven",
+		);
+	});
+
+	it("samples each run's admission deterministically and close to uniformly", () => {
+		assert.equal(trafficSample("123", label), trafficSample("123", label));
+		const samples = Array.from({ length: 2000 }, (_, run) =>
+			trafficSample(String(46_700_000_000 + run), label),
+		);
+		assert.ok(samples.every((sample) => sample >= 0 && sample < 1));
+		const share = samples.filter((sample) => sample < 0.25).length / 2000;
+		assert.ok(share > 0.2 && share < 0.3, String(share));
 	});
 });

@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { releaseOciInputSparseCones } from "../ci/release-oci-affected.mts";
+import { depsContextPaths } from "./deps-key.mts";
 import { loadReleaseOciManifest } from "./release-oci-contract.mts";
 
 /** Repo-root files listed explicitly in sparse cones (not directory cones). */
@@ -95,6 +96,8 @@ const HOBO_RELEASE_DIR_CONES = [
 	".github",
 	"scripts",
 	"packages",
+	"apps",
+	"tools",
 	"release",
 	"deploy",
 	"site",
@@ -130,10 +133,13 @@ export function hoboReleasePagesSparseCones(): readonly string[] {
 		"scripts",
 		"site",
 		"packages",
+		"apps",
+		"tools",
 		"docs",
 		"release",
 		"external",
 		"examples",
+		"src",
 		"media",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
@@ -147,6 +153,8 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 		".github",
 		"scripts",
 		"packages",
+		"apps",
+		"tools",
 		...PINS_SPARSE_CONES,
 		...MISE_LOCK_SPARSE_CONES,
 		"external",
@@ -160,7 +168,7 @@ export function tsAutocodeReleaseSparseCones(): readonly string[] {
 
 /** Workspace paths root `pnpm install` needs so `ensure-ts-autocode-links` passes after pins:fetch. */
 export const TS_AUTOCODE_PNPM_PREPARE_REQUIRED = [
-	"packages/runtime/package.json",
+	"packages/runtime/core/package.json",
 	"external/ts-autocode/packages/grounding/package.json",
 	"external/ts-autocode/packages/training/package.json",
 	"external/ts-autocode/packages/rewrite/package.json",
@@ -264,13 +272,16 @@ export function requiredPathsForTsAutocodeReleaseContract(): readonly string[] {
 	]);
 }
 
-export function requiredPathsForHoboReleasePages(): readonly string[] {
+export function requiredPathsForHoboReleasePages(
+	repoRoot: string,
+): readonly string[] {
 	return Object.freeze([
 		...PINS_FETCH_REQUIRED_FILES,
+		...depsContextPaths(repoRoot),
 		"site/package.json",
 		"site/scripts/build-browser-wit-runtime.mts",
 		"examples/try-site/yards.json",
 		"examples/browser-runtime/wit/station.wit",
-		"packages/runtimes/runtime-wasm/package.json",
+		"packages/runtime/wasm/package.json",
 	]);
 }

@@ -14,13 +14,3 @@ matrix into the policy engine; those remain separate slices.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\rbac-role-binding-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Rbac Role Binding Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

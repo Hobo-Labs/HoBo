@@ -25,7 +25,7 @@ Promotes:
 
 ## Out of scope
 
-- Production `packages/cloud` FinOps implementation (owned by S6-06 production
+- Production `packages/cloud/core` FinOps implementation (owned by S6-06 production
   slice after S6-01 acceptance record merges).
 - Live billing, provider APIs, dashboard UI, or DecisionGraph routing execution.
 
@@ -46,10 +46,9 @@ pnpm --prefix src/draft/projects/s6-06-finops-plane test
 
 ## Architecture evidence
 
-- `architecture/finops_plane.proto` + `finops_plane.cue`
 - `contracts/pacts/finops_plane_boundary.pact.json`
 - `features/finops-plane.feature`
-- `ADR.md`
+- [Architecture record](https://linear.app/quickdeploy-ai/document/hobo-661-architecture-record-archived-add3e6e64323)
 
 ## Cascade reconciliation (83d9b5c92)
 

@@ -79,16 +79,8 @@ OpenInference trajectory-capture changes are absorbed without changing the deter
 
 No live external service, network call, credential, customer data, or production token is required.
 
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Generation Pipeline Training Ai Safety.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The `slsa-provenance-certification-contract` technical proof refresh is absorbed without changing generation, training, or safety evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `built-in-opto-training-engine-contract`, `champion-challenger-promotion-contract`, `cross-layer-generated-stack-propagation-contract`, `data-flywheel-privacy-spike`, `eval-promotion-gate-contract`, `generation-bounded-repair-loop-contract`, `generation-certify-stage-contract`, `generation-eval-methodology-spike`, `generation-llm-fill-contract`, `generation-material-sanitization-contract`, `generation-pipeline-io-contract`, `generation-promotion-policy-gate-contract`, `generation-reference-run-contract`, `generation-safety-gate-contract`, `generation-scaffold-stage-contract`, `generation-validation-stage-contract`, `human-approval-generation-gate-contract`, `live-evals-runtime-contract`, `live-fix-gated-candidate-contract`, `no-egress-generation-sandbox-contract`, `openinference-trajectory-capture-contract`, `slsa-provenance-certification-contract`, `training-data-poisoning-guard-contract`, `training-engine-port-contract` are absorbed without changing this rollup's evidence.

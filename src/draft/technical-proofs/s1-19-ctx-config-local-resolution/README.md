@@ -9,19 +9,14 @@ Promotes:
 - `src/draft/technical-proofs/hobo-config-secret-schema-contract/` (authoring schema)
 - `src/draft/technical-proofs/secretless-config-resolution-contract/` (resolver + redaction)
 
-Production target: `packages/bindles/`, `packages/core/`, `packages/runtime/`,
-`packages/runtimes/runtime-local/`, and `examples/hello-bindle/` when blockers merge.
+Production target: `packages/bindles/core/`, `packages/foundation/core/`, `packages/runtime/core/`,
+`packages/runtime/local/`, and `examples/hello-bindle/` when blockers merge.
 
 ## Run
 
 ```bash
 pnpm exec turbo run test --filter ./src/draft/technical-proofs/s1-19-ctx-config-local-resolution
 ```
-
-## Architecture Evidence
-
-See [`ADR.md`](./ADR.md), [`architecture/`](./architecture), and [`architecture/pacts/`](./architecture/pacts).
-`pnpm run architecture:guard` passes for this package (protobuf + CUE + PACT + parse-don't-validate + event vocabulary).
 
 ## Event families (fixed)
 

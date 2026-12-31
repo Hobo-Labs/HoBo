@@ -4,7 +4,7 @@ Epic-scoped draft POC for S6-03: per-service deployment strategy sagas
 (recreate, blue-green, canary, progressive) with health-gated promotion and
 S6-01 auto-rollback decision wiring.
 
-Production target: `packages/cloud/src/orchestrator/` (S6-01 acceptance record merged).
+Production target: `packages/cloud/core/src/orchestrator/` (S6-01 acceptance record merged).
 This package promotes harness fixtures from
 `src/draft/epic-proofs/progressive-delivery-harness/` and composes the existing
 `deployment-strategy-saga-templates-contract` + `slo-gated-rollback-analysis-contract`
@@ -39,12 +39,6 @@ Feature: Per-service deployment strategy sagas
 pnpm --prefix src/draft/epic-proofs/deployment-strategy-saga-orchestrator test
 pnpm --prefix src/draft/epic-proofs/deployment-strategy-saga-orchestrator run simulate
 ```
-
-## Architecture evidence
-
-- `architecture/deployment_strategy_saga_orchestrator.proto` — protobuf shapes
-- `architecture/deployment_strategy_saga_orchestrator.cue` — CUE constraints
-- `architecture/pacts/deployment_strategy_saga_orchestrator.pact.json` — boundary PACT
 
 ## Cascade reconciliation (83d9b5c92)
 

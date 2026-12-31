@@ -36,9 +36,7 @@ definition to a provider-specific Camp/Yard (for example
 (from `@hobo/cli`) plus `collectBindleManifest` (from `@hobo/bindles`) compile
 it to the same manifest IR with the same canonical hash on every run — the
 test asserts this — so deploying to a second provider changes zero bindle
-bytes. The cost-gated CI lanes in
-`.github/workflows/fixtures.yml` point at this package via
-`HOBO_E2E_FIXTURE=examples/multi-cloud-shop` with `HOBO_E2E_PROVIDERS=aws,azure`.
+bytes.
 
 ## Run it
 

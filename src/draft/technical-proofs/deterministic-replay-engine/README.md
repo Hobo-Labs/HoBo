@@ -12,25 +12,13 @@ Independent draft POC for **S1-12 / HOBO-601**. Promotes the HOBO-60 equivalence
 
 ## Promotion target
 
-Production promotion path: `@hobo/runtime/replay` in `packages/runtime/src/replay/` (S1-12 / HOBO-601, promoted 2026-07-02). This draft POC remains as historical evidence.
+Production promotion path: `@hobo/runtime/replay` in `packages/runtime/core/src/replay/` (S1-12 / HOBO-601, promoted 2026-07-02). This draft POC remains as historical evidence.
 
 ## Verification
 
 ```bash
 pnpm --prefix src/draft/technical-proofs/deterministic-replay-engine test
 ```
-
-## Architecture evidence
-
-This package ships architecture-guard evidence for `scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/replay_report.proto` + `replay_report.cue` — protobuf records with CUE constraints.
-- `architecture/pacts/replayer_eventstore.pact.json` — replayer consumer ↔ EventStore provider PACT.
-- `ADR.md` — parse-don't-validate derived types and event architecture vocabulary.
-
-**Parse, don't validate:** `parseReplayReport` / `parseReplayDivergence` cross one boundary into parsed domain types.
-
-**Event architecture:** workflow commands append `run.*` events to the event store; the workflow run actor replays by folding the stream into a materialized view; `ReplayReport.state_digest` is a snapshot digest over canonical state; downstream tests query the read store via `testRuntime().state()`.
 
 ## Related proofs
 

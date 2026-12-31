@@ -8,9 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/launch-messaging-claims.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

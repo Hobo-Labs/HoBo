@@ -113,6 +113,7 @@ describe("the description of the covered jobs", () => {
 			"pr_gate_plan: Impact classification (shadow)",
 			"pr_gate_plan: Impact classification (shadow)",
 			"pr_gate_validation: Prune Turbo cache",
+			"workspace_tests: Merge main test results into the Turbo cache",
 			"workspace_tests: Prune Turbo cache",
 			"pr_affected: Prune Turbo cache",
 			"scripts-tests: Prune Turbo cache",
@@ -122,6 +123,40 @@ describe("the description of the covered jobs", () => {
 			"release-contract: Clean up OCI build artifacts",
 			"release-contract: Prune Turbo cache",
 		]);
+	});
+
+	it("keeps PR plugin validation credential-free and non-publishing", () => {
+		const gate = plan.find((job) => job.id === "pr_gate_validation");
+		assert.ok(gate);
+		assert.deepEqual(
+			gate.steps
+				.filter((step) => step.env?.GH_TOKEN !== undefined)
+				.map((step) => step.name),
+			[],
+		);
+		const plugin = gate.steps.find(
+			(step) => step.name === "Validate agent plugin without publishing",
+		);
+		assert.equal(plugin?.local, "run");
+		assert.deepEqual(plugin?.env, {
+			GITHUB_HEAD_SHA: "${{ github.event.pull_request.head.sha }}",
+		});
+		const document = workflowDocument(readFileSync(gate.workflow, "utf8"));
+		const jobs = asObject(document.jobs);
+		const job = asObject(jobs?.[gate.id]);
+		assert.deepEqual(asObject(job?.permissions), { contents: "read" });
+		assert.doesNotMatch(asText(job?.if) ?? "", /agent-plugin-provenance/u);
+		assert.doesNotMatch(
+			gate.steps.map((step) => step.run ?? "").join("\n"),
+			/GH_TOKEN=.*GITHUB_ENV/u,
+		);
+		const provenance = asObject(jobs?.["agent-plugin-provenance"]);
+		assert.match(asText(provenance?.if) ?? "", /refs\/heads\/main/u);
+		assert.deepEqual(asObject(provenance?.permissions), {
+			contents: "read",
+			"id-token": "write",
+			attestations: "write",
+		});
 	});
 
 	it("builds current sources in every scripts test shard, locally as in CI", () => {
@@ -394,6 +429,11 @@ describe("expressions in the description", () => {
 		assert.equal(
 			evaluateExpression("github.event.merge_group.base_sha", pr),
 			"",
+		);
+		assert.equal(evaluateExpression("runner.environment", pr), "github-hosted");
+		assert.notEqual(
+			evaluateExpression("runner.environment", pr),
+			"self-hosted",
 		);
 		assert.equal(
 			substituteExpressions("origin/${{ github.base_ref }}", pr),

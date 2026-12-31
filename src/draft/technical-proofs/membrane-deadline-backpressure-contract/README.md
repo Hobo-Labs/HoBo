@@ -4,9 +4,9 @@ Independent S1-09 draft POC promoting [HOBO-24](https://linear.app/quickdeploy-a
 
 Production promotion target (S1-03 merged; pending S1-05 EventStore on `main`):
 
-- `packages/core/src/failure/` — taxonomy, deadline, typed errors, parsers
-- `packages/runtimes/runtime-local/src/membrane/` — deadline propagation, backpressure, reconciliation
-- `packages/conformance/src/membrane/` — adversarial membrane-failure lane
+- `packages/foundation/core/src/failure/` — taxonomy, deadline, typed errors, parsers
+- `packages/runtime/local/src/membrane/` — deadline propagation, backpressure, reconciliation
+- `packages/testing/conformance/src/membrane/` — adversarial membrane-failure lane
 
 ## Proves
 
@@ -25,9 +25,3 @@ Wire-version negotiation (HOBO-26), NATS lattice (HOBO-27), deterministic retry 
 ```bash
 pnpm --prefix src/draft/technical-proofs/membrane-deadline-backpressure-contract test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE for Deadline, FailureClassification, link events
-- `architecture/pacts/` — caller↔membrane typed error envelope PACT
-- `ADR.md` — parse-don't-validate and event-architecture evidence

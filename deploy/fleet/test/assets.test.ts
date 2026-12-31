@@ -20,7 +20,7 @@ const repo = join(root, "..", "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 const yamlPath = createRequire(import.meta.url).resolve("yaml", {
-	paths: [join(repo, "packages/ci-gh-actions")],
+	paths: [join(repo, "packages/ci/gh-actions")],
 });
 const yaml: {
 	parse(source: string, options: { merge: boolean }): Plain;
@@ -390,7 +390,7 @@ describe("Kubernetes manifests", () => {
 
 function jsonFieldNames(message: string): Set<string> {
 	const proto = readFileSync(
-		join(repo, "packages/fleet-authority/data-models/fleet_authority.proto"),
+		join(repo, "packages/fleet/authority/data-models/fleet_authority.proto"),
 		"utf8",
 	);
 	const body =
@@ -547,7 +547,7 @@ describe("release images", () => {
 		const manifest = fromPlain(
 			JSON.parse(
 				readFileSync(
-					join(repo, "packages/fleet-authority/package.json"),
+					join(repo, "packages/fleet/authority/package.json"),
 					"utf8",
 				),
 			),

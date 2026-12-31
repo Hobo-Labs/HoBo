@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/meta-cloud-broker.md",
-      "docs/design/proofs/hobo-521-meta-cloud-broker/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

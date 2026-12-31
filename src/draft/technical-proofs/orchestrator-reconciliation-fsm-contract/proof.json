@@ -12,10 +12,7 @@
       "src/draft/epic-proofs/control-plane-planner-matching-orchestrator"
     ],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/architecture.md",
-      "docs/design/control-plane.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

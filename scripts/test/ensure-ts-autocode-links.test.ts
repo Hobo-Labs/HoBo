@@ -22,7 +22,7 @@ describe("scripts/ensure-ts-autocode-links.mts", () => {
 		);
 		assert.match(
 			source,
-			/packages\/runtime\/node_modules\/ts-autocode-grounding/,
+			/packages\/runtime\/core\/node_modules\/ts-autocode-grounding/,
 		);
 	});
 

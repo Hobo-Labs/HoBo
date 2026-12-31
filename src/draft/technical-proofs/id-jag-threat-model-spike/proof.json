@@ -7,9 +7,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/adr/02-identity-security.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

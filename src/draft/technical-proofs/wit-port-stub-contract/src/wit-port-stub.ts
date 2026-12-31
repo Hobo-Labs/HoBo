@@ -306,7 +306,7 @@ class StubMembrane {
         "replays recorded traces deterministically through the S1-12 harness stand-in",
       ],
       scopeOut: [
-        "production packages/runtime promotion",
+        "production packages/runtime/core promotion",
         "Camp event store persistence",
         "LLM-generated stub responses",
         "full WIT codegen from interface files",

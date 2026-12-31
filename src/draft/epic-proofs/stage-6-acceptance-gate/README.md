@@ -45,12 +45,6 @@ pnpm --prefix src/draft/epic-proofs/stage-6-acceptance-gate run simulate
 - Blocker seams (Done): [multi-region-dr-replay-contract](../../technical-proofs/multi-region-dr-replay-contract/README.md) (HOBO-659), [full-dashboard-projection-views-contract](../../exp-proofs/ux/full-dashboard-projection-views-contract/README.md) (HOBO-662), [s6-09-operator-crew-yard-services-contract](../../technical-proofs/s6-09-operator-crew-yard-services-contract/README.md) (HOBO-664)
 - Proof note: [`docs/design/proofs/hobo-665-stage-6-acceptance-gate/README.md`](../../../../docs/design/proofs/hobo-665-stage-6-acceptance-gate/README.md)
 
-## Architecture evidence
-
-- `architecture/` — protobuf + CUE for drill result records
-- `architecture/pacts/` — package boundary PACT
-- `architecture.md` — parse-don't-validate and event-architecture notes
-
 ## Cascade absorption
 
 The referenced dashboard projection proof's identity example was made
@@ -58,3 +52,7 @@ anti-slop clean by removing an unneeded local type assertion. The Stage-6
 dashboard boundary and its acceptance fixture remain unchanged; this rollup
 continues to prove the WCAG 2.1 AA and pseudo-localization checks through the
 existing Pact fixture and executable feature.
+
+## Cascade reconciliation (package family layout)
+
+The README path updates in `multi-region-dr-replay-contract`, `s1-19-ctx-config-local-resolution`, `s6-09-operator-crew-yard-services-contract` follow the move of workspace packages into family folders under `packages/`. This rollup's evidence is unchanged.

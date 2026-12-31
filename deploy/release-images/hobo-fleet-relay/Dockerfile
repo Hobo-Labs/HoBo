@@ -27,6 +27,12 @@ RUN case "${TARGETARCH:-$(uname -m)}" in \
     chmod 0755 /out/iroh-relay
 
 FROM ${HOBO_TOOLCHAIN_IMAGE}
+USER root
+RUN mkdir -p /etc/hobo-fleet-relay
+COPY --from=fetch /out/iroh-relay /usr/local/bin/iroh-relay
+WORKDIR /etc/hobo-fleet-relay
+EXPOSE 8443 8080 7842/udp
+USER 1000:1000
 ARG HOBO_RELEASE_VERSION
 ARG HOBO_RELEASE_REVISION
 LABEL org.opencontainers.image.title="HoBo Fleet relay" \
@@ -34,12 +40,6 @@ LABEL org.opencontainers.image.title="HoBo Fleet relay" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="${HOBO_RELEASE_VERSION}" \
       org.opencontainers.image.revision="${HOBO_RELEASE_REVISION}"
-USER root
-RUN mkdir -p /etc/hobo-fleet-relay
-COPY --from=fetch /out/iroh-relay /usr/local/bin/iroh-relay
-WORKDIR /etc/hobo-fleet-relay
-EXPOSE 8443 8080 7842/udp
-USER 1000:1000
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["/usr/local/bin/iroh-relay"]
 CMD ["--config-path", "/etc/hobo-fleet-relay/iroh-relay.toml"]

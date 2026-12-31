@@ -23,9 +23,6 @@ release gate bypass.
 
 ## Architecture Evidence
 
-- `ARCHITECTURE.md` records the parse, don't validate boundary, derived domain
-  types, commands, events, actor, event-store, materialized view/projection,
-  snapshot, and read store.
 - `contracts/pacts/threat-model-security-review-scope.pact.json` records the
   boundary between Security Verification and this scope record.
 - `proto/threat_model_security_review_scope.proto` and

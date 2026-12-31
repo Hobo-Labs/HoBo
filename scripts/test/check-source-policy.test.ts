@@ -93,9 +93,39 @@ describe("source policy", () => {
 		);
 	});
 
+	it("preserves comments used as training input and flags other comments", () => {
+		const lines = [
+			"// ordinary comment",
+			"export function rank(items: string[]) {",
+			'  "use training";',
+			"  // TODO rank the items",
+			"  /* Keep ties stable. */",
+			"  return items;",
+			"}",
+			"class Ranker {",
+			"  @trainable()",
+			"  rank() {",
+			"    // Rank the items.",
+			"  }",
+			"  ordinary() {",
+			'    const marker = "use training";',
+			"    // ordinary method comment",
+			"    return marker;",
+			"  }",
+			"}",
+		];
+		const added = new Set(lines.map((_, index) => index + 1));
+		assert.deepEqual(
+			commentViolations("example.ts", lines.join("\n"), added).map(
+				(issue) => issue.line,
+			),
+			[1, 15],
+		);
+	});
+
 	it("allows required tool directives but rejects deferred markers, including inside directives", () => {
 		const text = [
-			"// @ts-expect-error required by the compiler test",
+			"// @ts-expect-error",
 			"const x = 1;",
 			"// eslint-disable-next-line no-alert -- TODO implement alternative",
 			"alert(x);",
@@ -106,7 +136,48 @@ describe("source policy", () => {
 		);
 	});
 
-	it("accepts type assertion safety annotations while rejecting deferred markers", () => {
+	it("allows bare TypeScript directives but rejects explanatory text", () => {
+		const text = [
+			"// @ts-expect-error",
+			"// @ts-expect-error this explains the error",
+			"// @ts-ignore",
+			"// @ts-ignore this explains the error",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("allows bare architecture markers but rejects explanatory text", () => {
+		const text = [
+			"// domain-view:",
+			"// domain-view: this explains the type",
+			"/* parallel-type-allowed: */",
+			"/* parallel-type-allowed: this explains the type */",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 2, 3, 4])).map(
+				(item) => item.line,
+			),
+			[2, 4],
+		);
+	});
+
+	it("rejects public-contract explanations on exported constants", () => {
+		const text = [
+			"// public-contract: the schema identifier",
+			'export const SCHEMA_ID = "hobo:schema/v1";',
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1])).map((item) => item.line),
+			[1],
+		);
+	});
+
+	it("rejects explanatory type assertion annotations and deferred markers", () => {
 		const text = [
 			"// SAFETY: the value was checked at the boundary",
 			"const value = input as string;",
@@ -114,6 +185,23 @@ describe("source policy", () => {
 			"const other = input as string;",
 			"// ordinary explanatory comment",
 			"const last = input;",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
+				(item) => item.line,
+			),
+			[1, 3, 5],
+		);
+	});
+
+	it("rejects explanations attached to lint directives", () => {
+		const text = [
+			"// oxlint-disable-next-line no-console",
+			"console.log(1);",
+			"// oxlint-disable-next-line no-console -- explanation",
+			"console.log(2);",
+			"/* eslint-disable no-console -- explanation */",
+			"console.log(3);",
 		].join("\n");
 		assert.deepEqual(
 			commentViolations("x.ts", text, new Set([1, 3, 5])).map(
@@ -158,7 +246,7 @@ describe("source policy", () => {
 		assert.equal(commentViolations("x.ts", text, new Set([4])).length, 0);
 	});
 
-	it("parses shell, Python, CSS, and HTML without confusing strings or heredocs with comments", () => {
+	it("parses shell, Python, CSS, HTML, and YAML without confusing data with comments", () => {
 		const shell =
 			"#!/usr/bin/env sh\ncat <<'EOF'\n# data\nEOF\necho ok # explanation\n";
 		assert.deepEqual(
@@ -187,6 +275,53 @@ describe("source policy", () => {
 			commentViolations(
 				"example.html",
 				"<div><!-- explanation --></div>",
+				new Set([1]),
+			).length,
+			1,
+		);
+		const yaml =
+			"run: |\n  # script data\n  echo ok\n# explanation\n# yamllint disable rule:line-length\n";
+		assert.deepEqual(
+			commentViolations("example.yaml", yaml, new Set([2, 4, 5])).map(
+				(issue) => issue.line,
+			),
+			[4],
+		);
+	});
+
+	it("checks CUE, protobuf, and WIT comments without mistaking strings for comments", () => {
+		const cue = [
+			"package sample",
+			'url: "https://example.test/path"',
+			'raw: #"// string data"#',
+			'block: #"""',
+			"// multiline string data",
+			'"""#',
+			"// explanation",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("sample.cue", cue, new Set([2, 3, 5, 7])).map(
+				(issue) => issue.line,
+			),
+			[7],
+		);
+		const proto = [
+			'syntax = "proto3";',
+			'option java_package = "example//data";',
+			"/* explanation */",
+			"// buf:lint:ignore FIELD_NOT_REQUIRED",
+			"// TODO resolve this",
+		].join("\n");
+		assert.deepEqual(
+			commentViolations("sample.proto", proto, new Set([2, 3, 4, 5])).map(
+				(issue) => issue.line,
+			),
+			[3, 5],
+		);
+		assert.equal(
+			commentViolations(
+				"sample.wit",
+				"/// explanation\nworld app {}",
 				new Set([1]),
 			).length,
 			1,
@@ -231,7 +366,8 @@ f: /* TODO: remove block */`;
 				},
 				{
 					line: 2,
-					message: "finish deferred work instead of adding a marker",
+					message:
+						"resolve the work or track it in Linear instead of adding a marker",
 				},
 			],
 		);
@@ -252,7 +388,8 @@ f: /* TODO: remove block */`;
 			[
 				{
 					line: 1,
-					message: "finish deferred work instead of adding a marker",
+					message:
+						"resolve the work or track it in Linear instead of adding a marker",
 				},
 				{
 					line: 2,
@@ -280,7 +417,8 @@ f: /* TODO: remove block */`;
 			[
 				{
 					line: 1,
-					message: "finish deferred work instead of adding a marker",
+					message:
+						"resolve the work or track it in Linear instead of adding a marker",
 				},
 				{
 					line: 2,
@@ -508,6 +646,17 @@ f: /* TODO: remove block */`;
 			["packages/example/DESIGN.md", "# New"],
 			["notes/implementation-plan.md", "# New"],
 			["notes/new.md", "---\ntype: Design\n---\n"],
+			["packages/example/ADR.md", "# Decision"],
+			["packages/example/ARCHITECTURE.md", "# Architecture"],
+			["notes/cache-architecture.md", "# Architecture"],
+			["docs/architecture/cache.md", "# Cache"],
+			["notes/new.md", "---\ntype: Architecture Evidence\n---\n"],
+			["docs/decisions/adr-001-cache.md", "# Decision"],
+			["notes/RFC.md", "# Request"],
+			["docs/rfcs/001-feature.md", "# Request"],
+			["notes/cache-adr.md", "# Decision"],
+			["notes/proposal-next.md", "# Proposal"],
+			["notes/decision.md", "---\ntype: Architecture Decision Record\n---\n"],
 			[".impeccable/design.json", "{}"],
 			[".impeccable/surfaces/example.json", "{}"],
 			["site/.impeccable/surfaces/example.md", "# Example"],
@@ -523,17 +672,17 @@ f: /* TODO: remove block */`;
 		const repo = fixture();
 		write(
 			repo,
-			"packages/wit/src/generated/sdk/bindings.d.ts",
+			"packages/wasm/wit/src/generated/sdk/bindings.d.ts",
 			"// Generated by jco\nexport type Value = string;\n",
 		);
 		write(
 			repo,
-			"packages/wit/src/generated-other/handwritten.ts",
+			"packages/wasm/wit/src/generated-other/handwritten.ts",
 			"// Handwritten explanation\nexport const value = 1;\n",
 		);
 		write(
 			repo,
-			"packages/wit/src/generated/handwritten.ts",
+			"packages/wasm/wit/src/generated/handwritten.ts",
 			"// Handwritten explanation\nexport const value = 2;\n",
 		);
 		git(repo, "add", "--all");
@@ -570,6 +719,18 @@ f: /* TODO: remove block */`;
 		assert.equal(result.status, 1, result.stderr);
 		for (const artifact of artifacts)
 			assert.ok(result.stderr.includes(artifact), artifact);
+	});
+
+	it("skips a nested agent checkout instead of reading it as a file", () => {
+		const repo = fixture();
+		write(repo, ".gitignore", ".claude/worktrees/\n**/.sdlc/\n");
+		const nested = join(repo, ".claude/worktrees/agent-example");
+		mkdirSync(nested, { recursive: true });
+		git(nested, "init", "--quiet");
+		write(nested, ".sdlc/example/state.md", "# State\n");
+		const result = guard(repo, "--worktree");
+		assert.doesNotMatch(result.stderr, /EISDIR|unable to inspect changes/u);
+		assert.equal(result.status, 0, result.stderr);
 	});
 
 	it("preserves experience evidence while rejecting synthetic planning files", () => {
@@ -663,6 +824,27 @@ f: /* TODO: remove block */`;
 		assert.match(result.stderr, /docs\/design\/new\.md/u);
 	});
 
+	it("checks staged schema comments while preserving vendored WASI definitions", () => {
+		const repo = fixture();
+		write(
+			repo,
+			"schema/model.cue",
+			"package model\n// explanation\nvalue: string\n",
+		);
+		write(repo, "schema/model.proto", 'syntax = "proto3";\n// explanation\n');
+		write(
+			repo,
+			"apps/hobo/wit/wasi-http/proxy.wit",
+			"/// upstream\nworld proxy {}\n",
+		);
+		git(repo, "add", "--all");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /schema\/model\.cue:2/u);
+		assert.match(result.stderr, /schema\/model\.proto:2/u);
+		assert.doesNotMatch(result.stderr, /wasi-http\/proxy\.wit/u);
+	});
+
 	it("enforces contract and design artifact rules on staged files", () => {
 		const repo = fixture();
 		write(
@@ -709,6 +891,21 @@ f: /* TODO: remove block */`;
 		git(repo, "add", "docs/design/index.md");
 		const removed = guard(repo, "--staged");
 		assert.equal(removed.status, 0, removed.stderr);
+		write(
+			repo,
+			"docs/design/index.md",
+			"# Index\n- [a](https://linear.app/hobo/document/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		const relocated = guard(repo, "--staged");
+		assert.equal(relocated.status, 0, relocated.stderr);
+		write(
+			repo,
+			"docs/design/index.md",
+			"# Index\n- [a](https://example.com/a)\n",
+		);
+		git(repo, "add", "docs/design/index.md");
+		assert.equal(guard(repo, "--staged").status, 1);
 		write(
 			repo,
 			"docs/design/index.md",
@@ -893,9 +1090,9 @@ f: /* TODO: remove block */`;
 		assert.match(result.stderr, /literal\[1\]\.ts:1/u);
 	});
 
-	it("rejects changes that retain an existing design document", () => {
+	it("allows removing text from an existing design document but rejects additions", () => {
 		const repo = fixture();
-		write(repo, "docs/design/existing.md", "# Existing\n");
+		write(repo, "docs/design/existing.md", "# Existing\nOld content\n");
 		git(repo, "add", "--all");
 		git(
 			repo,
@@ -908,12 +1105,83 @@ f: /* TODO: remove block */`;
 			"-m",
 			"add design",
 		);
+		write(repo, "docs/design/existing.md", "# Existing\n");
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
 		write(repo, "docs/design/existing.md", "# Changed\n");
 		git(repo, "add", "--all");
 		assert.equal(guard(repo, "--staged").status, 1);
 		unlinkSync(join(repo, "docs/design/existing.md"));
 		git(repo, "add", "--all");
 		assert.equal(guard(repo, "--staged").status, 0);
+	});
+
+	it("rejects a staged architecture decision record", () => {
+		const repo = fixture();
+		write(repo, "packages/example/ADR.md", "# Decision\n");
+		git(repo, "add", "--all");
+		const result = guard(repo, "--staged");
+		assert.equal(result.status, 1, result.stderr);
+		assert.match(result.stderr, /packages\/example\/ADR\.md/u);
+	});
+
+	it("rejects a new empty design document", () => {
+		const repo = fixture();
+		write(repo, "docs/design/empty.md", "");
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 1);
+	});
+
+	it("allows existing design links to move without adding prose", () => {
+		const repo = fixture();
+		write(repo, "docs/design/existing.md", "# Existing\n[Scope](./old.md)\n");
+		git(repo, "add", "--all");
+		git(
+			repo,
+			"-c",
+			"user.name=fixture",
+			"-c",
+			"user.email=fixture@example.invalid",
+			"commit",
+			"--quiet",
+			"-m",
+			"add design",
+		);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](https://linear.app/team/doc)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](https://github.com/Hobo-Labs/HoBo/blob/0123456789012345678901234567890123456789/old.md)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](../../packages/example/README.md#usage)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 0);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[Scope](https://example.test/doc)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 1);
+		write(
+			repo,
+			"docs/design/existing.md",
+			"# Existing\n[New scope](https://linear.app/team/doc)\n",
+		);
+		git(repo, "add", "--all");
+		assert.equal(guard(repo, "--staged").status, 1);
 	});
 
 	it("allows tracked planning documents to be removed before staging", () => {

@@ -4,7 +4,7 @@ Independent proof for HOBO-659 (S6-04).
 
 This package pins the multi-region Yard topology, cross-region log replication, and
 `hobo yard up --restore <log>` DR-as-replay boundary from Plan 05 and control-plane
-bootstrap without implementing production `packages/cloud` runtime code.
+bootstrap without implementing production `packages/cloud/core` runtime code.
 
 ## Contract Surface
 
@@ -42,10 +42,7 @@ pnpm --prefix src/draft/technical-proofs/multi-region-dr-replay-contract test
 
 ## Architecture Evidence
 
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
 - `src/parse.ts` — parse-don't-validate boundary (`ParsedRestoreRequest`, `ParsedMultiRegionTopology`, `ParsedReplicatedLog`).
-- `ADR.md` — parse-don't-validate and event-architecture evidence.
 
 ## References
 

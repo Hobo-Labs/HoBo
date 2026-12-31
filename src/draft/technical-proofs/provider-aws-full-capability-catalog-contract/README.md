@@ -20,7 +20,7 @@ catalog ports from
   topic/secret extension checks
 - brokered (keyless) apply simulation without static secrets
 
-Out of scope: live AWS SDK/Pulumi execution, production `packages/providers/provider-aws/`,
+Out of scope: live AWS SDK/Pulumi execution, production `packages/providers/aws/`,
 Azure/GCP providers, Junction connectivity, and real OIDC/STS exchange.
 
 Run:
@@ -28,12 +28,3 @@ Run:
 ```bash
 pnpm --prefix src/draft/technical-proofs/provider-aws-full-capability-catalog-contract test
 ```
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

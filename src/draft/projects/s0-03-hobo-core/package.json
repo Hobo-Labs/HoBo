@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "S0-03 draft POC for @hobo/core — promotes to packages/core/ when S0-01 merges (HOBO-580).",
+  "description": "S0-03 draft POC for @hobo/core — promotes to packages/foundation/core/ when S0-01 merges (HOBO-580).",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

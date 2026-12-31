@@ -1,15 +1,3 @@
-/**
- * Live regression: Examples temporary/agent Environment Station APIs.
- * Lakebed → /api/lakebed-temp (HOBO_LAKEBED_TEMP_MOCK=1 for CI).
- * Vercel Drop → /api/vercel-temp (HOBO_VERCEL_DROP_MOCK=1 for CI).
- * Netlify anonymous → /api/provider-temp/netlify (HOBO_NETLIFY_TEMP_MOCK=1 for CI).
- * Local yards → same-origin /api/anon/host via provider-temp.
- *
- * Run:
- *   HOBO_LAKEBED_TEMP_MOCK=1 HOBO_VERCEL_DROP_MOCK=1 HOBO_NETLIFY_TEMP_MOCK=1 \
- *   EXAMPLES_BASE_URL=http://127.0.0.1:4321/HoBo/ \
- *   pnpm --filter hobo-site run examples:regression:anon
- */
 import { type JsonObject } from "../src/lib/json-inspect.js";
 import { chromium, type Page } from "playwright";
 
@@ -75,40 +63,6 @@ async function assertLakebed(page: Page) {
 	}
 	if (!body.claimUrl) throw new Error("lakebed missing claimUrl");
 	log(`✓ lakebed-temp · ${stationUrl}`);
-}
-
-async function assertVercelDrop(page: Page) {
-	const health = await page.request.get(
-		new URL("api/vercel-temp", BASE).toString(),
-	);
-	const healthBody = await readJson(health, "vercel-temp health");
-	if (!health.ok() || healthBody.ok !== true) {
-		throw new Error(
-			`vercel-temp API down (${health.status()}). Start: HOBO_VERCEL_DROP_MOCK=1 pnpm --filter hobo-site run dev`,
-		);
-	}
-	if (healthBody.apiVersion !== EXPECTED_API_VERSION) {
-		throw new Error(
-			`vercel-temp stale apiVersion=${String(healthBody.apiVersion)}`,
-		);
-	}
-	const res = await page.request.post(
-		new URL("api/vercel-temp/station", BASE).toString(),
-		{
-			data: { stationId: "station:regression:vercel" },
-			timeout: 60_000,
-		},
-	);
-	const body = await readJson(res, "vercel-temp station");
-	if (!res.ok() || body.ok !== true) {
-		throw new Error(`vercel Drop station failed: ${String(body.error ?? res.status())}`);
-	}
-	const stationUrl = String(body.stationUrl ?? "");
-	if (!stationUrl.includes("vercel.app")) {
-		throw new Error(`vercel stationUrl not *.vercel.app: ${stationUrl}`);
-	}
-	if (!body.claimUrl) throw new Error("vercel missing claimUrl");
-	log(`✓ vercel-temp (Drop) · ${stationUrl}`);
 }
 
 async function assertNetlify(page: Page) {
@@ -217,7 +171,6 @@ async function main() {
 	try {
 		await assertCfTempHealth(page);
 		await assertLakebed(page);
-		await assertVercelDrop(page);
 		await assertNetlify(page);
 		for (const id of LOCAL_PROVIDER_TEMP) {
 			await assertLocalProviderTemp(page, id);

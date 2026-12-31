@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/marketplace-ux.md",
-      "docs/design/proofs/hobo-421-marketplace-ux/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

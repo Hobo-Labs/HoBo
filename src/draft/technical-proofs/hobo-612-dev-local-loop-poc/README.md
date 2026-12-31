@@ -1,7 +1,7 @@
 # HOBO-612: hobo dev offline local loop draft POC (S1-22)
 
 Independent draft POC for **`hobo dev`** collect → link → run with hot reload, event-sourced
-`.hobo/` state, debounced codegen-in-watch, and fidelity labels. Promotes to `packages/cli/`
+`.hobo/` state, debounced codegen-in-watch, and fidelity labels. Promotes to `packages/surfaces/cli/`
 when S1-02, S1-16, S1-18, S1-20, and S0-04 blockers merge.
 
 ## What this proves
@@ -19,7 +19,7 @@ when S1-02, S1-16, S1-18, S1-20, and S0-04 blockers merge.
 
 Behavior derives from `src/draft/technical-proofs/hobo-dev-loop-contract/` (HOBO-122).
 This package splits production-shaped modules (`dev-session`, `dev-state-store`, `watch-codegen`,
-`hot-reload`, `fidelity`, `commands/dev`) ahead of `packages/cli/` promotion.
+`hot-reload`, `fidelity`, `commands/dev`) ahead of `packages/surfaces/cli/` promotion.
 
 ## Verification
 
@@ -32,9 +32,8 @@ node --import tsx scripts/ci/dev-cold-loop-timing.mts
 
 - `data-models/dev_loop.proto` + `dev_loop.cue` — records, `dev.*` events, CUE constraints
 - `contracts/cli-dev-runtime-local.pact.json`, `contracts/cli-dev-codegen.pact.json`
-- `ADR.md` — parse-don't-validate + CQRS event architecture
 
 ## Promotion path
 
-Target: `packages/cli/src/dev/*`, `packages/cli/data-models/dev_loop.*`, stage-gate
+Target: `packages/surfaces/cli/src/dev/*`, `packages/surfaces/cli/data-models/dev_loop.*`, stage-gate
 `scripts/ci/dev-cold-loop-timing.mts` (network-disabled CI job).

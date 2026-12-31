@@ -8,6 +8,19 @@
   "envMode": "strict",
   "globalPassThroughEnv": [
     "CI",
+    "GITHUB_ACTIONS",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_HEAD_SHA",
+    "GITHUB_SHA",
+    "GITHUB_REPOSITORY",
+    "GITHUB_SERVER_URL",
+    "TF_BUILD",
+    "BUILD_ID",
+    "TEAMCITY_VERSION",
+    "GITLAB_CI",
+    "CIRCLECI",
+    "BUILDKITE",
+    "CODEBUILD_BUILD_ID",
     "ASTRO_TELEMETRY_DISABLED",
     "XDG_CACHE_HOME",
     "XDG_CONFIG_HOME",
@@ -54,10 +67,35 @@
       "outputs": ["dist/**"]
     },
     "@hobo/ci-guard#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@hobo/hobo#build": {
+      "dependsOn": ["^build", "@hobo/adapter-hono#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.md",
+        "!test/**",
+        "!tests/**",
+        "!contracts/**",
+        "!features/**",
+        "!__snapshots__/**",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!vitest.config.*",
+        "!vitest.*.config.*",
+        "!playwright.config.*"
+      ],
+      "outputs": ["dist/**"]
+    },
     "typecheck": { "dependsOn": ["^build"], "outputs": [] },
     "lint": { "outputs": [] },
-    "test": { "dependsOn": ["build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
-    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/broker#build", "@hobo/dispatcher#build", "@hobo/pricing#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
+    "test": {
+      "dependsOn": ["build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"],
+      "outputs": []
+    },
+    "@hobo/iac-alchemy#test": { "dependsOn": ["build", "@hobo/bindles#build",
+				"@hobo/broker#build",
+				"@hobo/cloud#build", "@hobo/dispatcher#build", "@hobo/pricing#build",
+				"@hobo/provider-manifest#build"], "passThroughEnv": ["RAYON_NUM_THREADS", "UV_THREADPOOL_SIZE"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/ci-gh-actions#test": { "dependsOn": ["build"], "passThroughEnv": ["PACT_DO_NOT_TRACK"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/conformance#test": { "dependsOn": ["build", "@hobo/storage-sqlite#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
     "@hobo/hobo#test": { "dependsOn": ["build", "@hobo/adapter-hono#build", "@hobo/provider-agentv#build", "@hobo/provider-ax#build", "@hobo/provider-browser-wasm#build", "@hobo/provider-config#build", "@hobo/provider-convex#build", "@hobo/provider-flux#build", "@hobo/provider-turso#build", "@hobo/provider-vercel-blob#build", "@hobo/provider-webernetes#build"], "inputs": ["$TURBO_DEFAULT$", "!**/*.md", "!**/__snapshots__/**"], "outputs": [] },
@@ -77,6 +115,7 @@
     "//#typecheck:root": {
       "dependsOn": [
         "@hobo/adapter-infisical#build",
+        "@hobo/agent-skills#build",
         "@hobo/bindings#build",
         "@hobo/bindles#build",
         "@hobo/ci#build",
@@ -103,6 +142,7 @@
         "test/designer-council-relevant-check.test.ts",
         "test/designer-council-sdlc.test.ts",
         "test/draft-artifact-gates.test.ts",
+        "test/fleet-enrollment-scorecard.eval.test.ts",
         "scripts/**",
         "!scripts/test/**",
         "docs/**",
@@ -112,8 +152,10 @@
         "src/draft/**",
         "site/package.json",
         "packages/**/package.json",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "apps/**/package.json",
+        "tools/**/package.json",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -124,10 +166,6 @@
         "vitest.config.ts",
         "test/**",
         "test/cli-docs.test.ts",
-        "test/competitor-docs.boundaries.test.ts",
-        "test/competitor-docs.characterization.test.ts",
-        "test/competitor-docs.cli.test.ts",
-        "test/design-docs.test.ts",
         "test/designer-council-adversarial.test.ts",
         "test/fixture-paths-at-root.test.ts",
         "test/optimizexp-preflight-approval.test.ts",
@@ -140,13 +178,17 @@
         ".claude/**",
         "**/*test.ts",
         "**/*test.mjs",
-        "packages/cli/src/shell/verbs.ts",
+        "packages/surfaces/cli/src/shell/verbs.ts",
         "packages/**/test/**",
+        "apps/**/test/**",
+        "tools/**/test/**",
         "packages/**/tests/**",
+        "apps/**/tests/**",
+        "tools/**/tests/**",
         "src/draft/**/test/**",
         "src/draft/**/tests/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -157,7 +199,6 @@
         "vitest.config.ts",
         "test/setup/**",
         "test/actions-policy.test.ts",
-        "test/competitor-docs.test.ts",
         "test/designer-council-review-loop.test.ts",
         "test/doctor-agent-tooling.test.ts",
         "test/lint-slop-changed.test.ts",
@@ -179,15 +220,15 @@
         "site/package.json",
         "site/src/styles/global.css",
         "packages/**/package.json",
-        "packages/connect-ui/src/client/styles.css",
-        "packages/control-yard/public/yard.css",
-        "packages/mcp/src/secret-capture/html.ts",
-        "packages/status-page/src/tokens.ts",
+        "tools/**/package.json",
+        "packages/surfaces/connect-ui/src/client/styles.css",
+        "packages/surfaces/mcp/src/secret-capture/html.ts",
+        "packages/observability/status-page/src/tokens.ts",
         "examples/**/package.json",
         "apps/**/package.json",
-        "packages/ci-gh-actions/templates/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/ci/gh-actions/templates/**",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -198,7 +239,7 @@
         "vitest.config.ts",
         "test/setup/**",
         "test/architecture-guardrails.test.mjs",
-        "test/competitor-docs.parser.test.ts",
+        "test/doc-links.test.ts",
         "test/docs-coverage.test.ts",
         "test/hobo-home-isolation.test.ts",
         "test/promoted-proof-drift.test.ts",
@@ -206,10 +247,15 @@
         "scripts/**",
         "!scripts/test/**",
         "docs/**",
+        "README.md",
+        "AGENTS.md",
+        "CLAUDE.md",
         "src/draft/**",
         "packages/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "apps/**",
+        "tools/**",
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -273,12 +319,14 @@
         "@hobo/runtime-wasm#build",
         "@hobo/provider-flux#build",
         "@hobo/adapter-drizzle#build",
+        "@hobo/iac-crossplane#build",
         "@hobo/provider-webernetes#build",
         "@hobo/adapter-hono#build",
         "@hobo/training-pipeline#build",
         "@hobo/runtime#build",
         "@hobo/provider-browser-wasm#build",
         "@hobo/adapter-better-auth#build",
+        "@hobo/iac-terraform#build",
         "@hobo/ci#build",
         "@hobo/stage-gate#build",
         "@hobo/swe-shared#build",
@@ -349,7 +397,6 @@
         "@hobo/provider-convex#build",
         "@hobo/pack-valkey-oci#build",
         "@hobo/pack-postgres-oci#build",
-        "@hobo/control-yard#build",
         "@hobo/hobo#build"
       ],
       "inputs": ["!**/*"],
@@ -437,8 +484,8 @@
         "src/draft/technical-proofs/token-budget-governance-contract/**",
         "src/draft/technical-proofs/version-pinning-drift-guard-contract/**",
         "src/draft/technical-proofs/wrpc-in-process-link-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -459,7 +506,6 @@
         "src/draft/exp-proofs/cx/launch-support-escalation-matrix/**",
         "src/draft/exp-proofs/cx/launch-support-private-beta-evidence-contract/**",
         "src/draft/exp-proofs/cx/vulnerability-disclosure-launch-blocker-contract/**",
-        "src/draft/exp-proofs/dx/adr-0064-ui-generation-citation-contract/**",
         "src/draft/exp-proofs/dx/bootstrap-launch-smoke-matrix-contract/**",
         "src/draft/exp-proofs/dx/convex-swaghaus-bindle/**",
         "src/draft/exp-proofs/dx/data-flywheel-privacy-spike/**",
@@ -527,8 +573,8 @@
         "src/draft/technical-proofs/websocket-preview-wit-contract/**",
         "src/draft/technical-proofs/yard-domain-validation-contract/**",
         "src/draft/technical-proofs/yard-identity-issuer-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -609,8 +655,8 @@
         "src/draft/technical-proofs/trust-tier-policy-contract/**",
         "src/draft/technical-proofs/v1-cutline-contract/**",
         "src/draft/technical-proofs/wasi-interface-pins/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -698,8 +744,8 @@
         "src/draft/technical-proofs/vm-microvm-build-providers-contract/**",
         "src/draft/technical-proofs/workload-attestation-intake-contract/**",
         "src/draft/technical-proofs/wrpc-membrane-failure-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -716,7 +762,6 @@
         "src/draft/epic-proofs/providers-iac-build-adapters/**",
         "src/draft/exp-proofs/api/per-app-tenant-routing-contract/**",
         "src/draft/exp-proofs/api/wrpc-wit-baseline-poc/**",
-        "src/draft/exp-proofs/ax/rem-030-crew-mcp-autonomy-limitation/**",
         "src/draft/exp-proofs/cx/beta-pilot-ga-handoff-evidence-contract/**",
         "src/draft/exp-proofs/cx/beta-pilot-release-candidate-evidence-contract/**",
         "src/draft/exp-proofs/cx/customer-assurance-evidence-packet-contract/**",
@@ -740,7 +785,6 @@
         "src/draft/projects/s2-08-provider-cloudflare/**",
         "src/draft/projects/s3-02-hobo-identity/**",
         "src/draft/technical-proofs/acme-dns01-cert-issuance-contract/**",
-        "src/draft/technical-proofs/aspire-hosting-testing-tracker-contract/**",
         "src/draft/technical-proofs/build-wasm-provider-contract/**",
         "src/draft/technical-proofs/camp-mapping-sugar-compiler/**",
         "src/draft/technical-proofs/closure-builder-resource-handles-contract/**",
@@ -790,8 +834,8 @@
         "src/draft/technical-proofs/training-engine-port-contract/**",
         "src/draft/technical-proofs/version-compat-resolution-semantics/**",
         "src/draft/technical-proofs/wrpc-deadline-propagation-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -820,7 +864,6 @@
         "src/draft/exp-proofs/ux/vibe-launch-asset-refresh-plan/**",
         "src/draft/projects/s1-24-conformance-sdk/**",
         "src/draft/technical-proofs/availability-view-contract/**",
-        "src/draft/technical-proofs/closure-builder-v1-finalization-contract/**",
         "src/draft/technical-proofs/container-fallback-wiring-parity-contract/**",
         "src/draft/technical-proofs/control-plane-action-taxonomy-contract/**",
         "src/draft/technical-proofs/cost-signal-contract/**",
@@ -833,8 +876,6 @@
         "src/draft/technical-proofs/forge-certification-loop-contract/**",
         "src/draft/technical-proofs/generation-pipeline-io-contract/**",
         "src/draft/technical-proofs/go-no-go-decision-record-contract/**",
-        "src/draft/technical-proofs/hobo-700-runtime-code-mutation-pattern-adr-contract/**",
-        "src/draft/technical-proofs/hobo-703-aspire-waitfor-parity-audit/**",
         "src/draft/technical-proofs/hobo-logs-cli-contract/**",
         "src/draft/technical-proofs/hobo-policy-ir-contract/**",
         "src/draft/technical-proofs/iac-pulumi-backend-contract/**",
@@ -849,7 +890,6 @@
         "src/draft/technical-proofs/obligation-engine-contract/**",
         "src/draft/technical-proofs/openinference-trajectory-capture-contract/**",
         "src/draft/technical-proofs/policy-engine-port-contract/**",
-        "src/draft/technical-proofs/post-core-cross-cutting-delta-pattern/**",
         "src/draft/technical-proofs/provider-capability-conformance-suites/**",
         "src/draft/technical-proofs/provider-hetzner-contract/**",
         "src/draft/technical-proofs/provider-local-zero-infra/**",
@@ -869,8 +909,8 @@
         "src/draft/technical-proofs/v1-outcome-activation-rail-contract/**",
         "src/draft/technical-proofs/wire-version-negotiation-contract/**",
         "src/draft/technical-proofs/yard-receipt-consumption-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -898,7 +938,6 @@
         "src/draft/exp-proofs/dx/dogfood-yard-acceptance-contract/**",
         "src/draft/exp-proofs/dx/package-cache-scope-contract/**",
         "src/draft/exp-proofs/dx/svid-cross-tenant-guard-contract/**",
-        "src/draft/exp-proofs/ux/control-yard/**",
         "src/draft/exp-proofs/ux/vibe-plan-annotation-pseudocode/**",
         "src/draft/projects/s0-03-hobo-core/**",
         "src/draft/projects/s6-06-finops-plane/**",
@@ -946,8 +985,8 @@
         "src/draft/technical-proofs/tier-two-cross-region-network-contract/**",
         "src/draft/technical-proofs/usage-inferred-permissions-contract/**",
         "src/draft/technical-proofs/wrpc-link-layer-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -1005,7 +1044,6 @@
         "src/draft/technical-proofs/host-version-upgrade-contract/**",
         "src/draft/technical-proofs/iac-state-model-contract/**",
         "src/draft/technical-proofs/identity-ocsf-export-contract/**",
-        "src/draft/technical-proofs/issue-worker-guardrail-mapping-contract/**",
         "src/draft/technical-proofs/jwt-svid-issuance-contract/**",
         "src/draft/technical-proofs/lifecycle-phase-policy-contract/**",
         "src/draft/technical-proofs/local-dev-test-authoring-contract/**",
@@ -1031,8 +1069,8 @@
         "src/draft/technical-proofs/wrpc-lattice-transport-contract/**",
         "src/draft/technical-proofs/x509-svid-mtls-contract/**",
         "src/draft/technical-proofs/xaa-confused-deputy-guard-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },
@@ -1062,7 +1100,6 @@
         "src/draft/exp-proofs/dx/backup-restore-launch-drill-contract/**",
         "src/draft/exp-proofs/dx/cli-cloud-yard-path/**",
         "src/draft/exp-proofs/dx/cli-migration-transcript-prototype/**",
-        "src/draft/exp-proofs/dx/dapr-parity-anchor-audit/**",
         "src/draft/exp-proofs/dx/dx-result-refusal-proof-envelopes/**",
         "src/draft/exp-proofs/dx/org-catalogs-scope-acceptance/**",
         "src/draft/exp-proofs/dx/provenance-retention-scope-acceptance/**",
@@ -1102,12 +1139,10 @@
         "src/draft/technical-proofs/orchestrator-reconciliation-fsm-contract/**",
         "src/draft/technical-proofs/outbound-xaa-token-exchange-contract/**",
         "src/draft/technical-proofs/paradigm-idiom-packages-contract/**",
-        "src/draft/technical-proofs/patterns-standards-cross-links/**",
         "src/draft/technical-proofs/projection-rebuild-contract/**",
         "src/draft/technical-proofs/provider-cloudflare-contract/**",
         "src/draft/technical-proofs/provider-kubernetes-contract/**",
         "src/draft/technical-proofs/provider-vercel-contract/**",
-        "src/draft/technical-proofs/rem-038-stage6-notify-separation/**",
         "src/draft/technical-proofs/run-inspector-projection-contract/**",
         "src/draft/technical-proofs/s1-19-ctx-config-local-resolution/**",
         "src/draft/technical-proofs/s3-08-hobo-mcp-server-poc/**",
@@ -1125,8 +1160,8 @@
         "src/draft/technical-proofs/vscode-extension-contract/**",
         "src/draft/technical-proofs/websocket-streamer-fanout-contract/**",
         "src/draft/technical-proofs/yard-topology-manifest-contract/**",
-        "packages/runtimes/runtime-wasm/src/**",
-        "packages/runtimes/runtime-wasm/test/wasmtime-global-setup.ts"
+        "packages/runtime/wasm/src/**",
+        "packages/runtime/wasm/test/wasmtime-global-setup.ts"
       ],
       "outputs": []
     },

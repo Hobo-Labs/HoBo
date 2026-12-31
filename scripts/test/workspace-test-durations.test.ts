@@ -20,13 +20,13 @@ describe("workspace test duration balancing", () => {
 	it("weights subset packages by selected test files", () => {
 		const repo = readRepo();
 		const plan = planDependentTests(
-			["packages/redaction-test-harness/test/linear-time.test.ts"],
+			["tools/redaction-test-harness/test/linear-time.test.ts"],
 			repo,
 		);
 		assert.equal(plan.mode, "scoped");
 		if (plan.mode !== "scoped") return;
 		const durations = loadWorkspaceDurations();
-		const subsetDir = "packages/hobo";
+		const subsetDir = "apps/hobo";
 		assert.ok(plan.subsets.has(subsetDir));
 		const whole = planUnitLoadSeconds(
 			{
@@ -46,8 +46,8 @@ describe("workspace test duration balancing", () => {
 	it("keeps the slowest shard under the target for a scoped plan", () => {
 		const plan: TestPlan = {
 			mode: "scoped",
-			full: ["packages/hobo", "packages/core", "packages/ci"],
-			subsets: new Map([["packages/ci-gh-actions", ["test/x.test.ts"]]]),
+			full: ["apps/hobo", "packages/foundation/core", "packages/ci/core"],
+			subsets: new Map([["packages/ci/gh-actions", ["test/x.test.ts"]]]),
 			skipped: [],
 		};
 		const durations = loadWorkspaceDurations();
@@ -64,10 +64,10 @@ describe("workspace test duration balancing", () => {
 		const units = expandShardUnits(
 			plan,
 			[
-				"packages/hobo",
-				"packages/core",
-				"packages/ci",
-				"packages/ci-gh-actions",
+				"apps/hobo",
+				"packages/foundation/core",
+				"packages/ci/core",
+				"packages/ci/gh-actions",
 			],
 			durations,
 			repo,
@@ -84,13 +84,11 @@ describe("workspace test duration balancing", () => {
 	it("isolates the heaviest workspace on its own shard when needed", () => {
 		const durations = loadWorkspaceDurations();
 		const parts = partitionUnitsByWeight(
-			["packages/hobo", "packages/core", "packages/ci"],
+			["apps/hobo", "packages/foundation/core", "packages/ci/core"],
 			durations,
 			2,
 		);
-		const hoboShard = parts.findIndex((shard) =>
-			shard.includes("packages/hobo"),
-		);
+		const hoboShard = parts.findIndex((shard) => shard.includes("apps/hobo"));
 		assert.equal(parts[hoboShard]?.length, 1);
 	});
 
@@ -100,7 +98,11 @@ describe("workspace test duration balancing", () => {
 		const plan = planDependentTests([], repo);
 		const units = testWorkspaceUnits(plan, repo.workspaces);
 		const parts = partitionUnitsByWeight(units, durations, 4);
-		const heavy = ["packages/cli", "packages/hobo", "packages/ci-gh-actions"];
+		const heavy = [
+			"packages/surfaces/cli",
+			"apps/hobo",
+			"packages/ci/gh-actions",
+		];
 		for (const dir of heavy) {
 			const shard = parts.findIndex((part) => part.includes(dir));
 			assert.ok(shard >= 0, `${dir} missing from repo-wide partition`);

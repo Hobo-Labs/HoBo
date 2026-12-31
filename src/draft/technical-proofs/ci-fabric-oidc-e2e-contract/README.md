@@ -5,7 +5,7 @@ contract without implementing the out-of-scope cost-routed runner fabric or a
 full multi-cloud E2E matrix.
 
 > **Promotion (HOBO-586):** production guard + split workflows now live in
-> [`packages/ci-guard/README.md`](../../../../packages/ci-guard/README.md).
+> [`tools/ci-guard/README.md`](../../../../tools/ci-guard/README.md).
 > This folder remains historical HOBO-6 evidence; do not delete.
 
 ## Contract Surface
@@ -51,13 +51,3 @@ matrix.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\ci-fabric-oidc-e2e-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Ci Fabric Oidc E2e Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

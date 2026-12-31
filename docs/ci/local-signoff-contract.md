@@ -14,7 +14,7 @@ bounded sample of GitHub's Actions queue. A runner decision reports the chosen
 route; the workflow continues to own actual dispatch and batch admission. A
 local-signoff decision runs the covered checks on the invoking machine and,
 only after they pass, calls [basecamp/gh-signoff](https://github.com/basecamp/gh-signoff).
-The [runbook](../../packages/ci/RUNNER-QUEUE.md#sign-off-without-an-actions-runner)
+The [runbook](../../packages/ci/core/RUNNER-QUEUE.md#sign-off-without-an-actions-runner)
 has setup and operational commands.
 
 The workspace test shards and the scripts test shards run their tests from a
@@ -49,20 +49,27 @@ a healthy Actions queue pickup cannot establish pool availability without the
 route action's trusted `observeAgent37Pool` observer. Capacity
 with no useful queue evidence remains unknown unless the operator independently
 observes its outage and names that enabled member with `--provider-unavailable=ID`.
+Every provider in `.hobo/ci.json` is enabled, so the committed inventory holds
+the relay-served `vercel-sandbox` and `oracle-free-isolated` members as opaque
+members too. GitHub-hosted is observed on `ubuntu-24.04`, and the Hostinger ARC
+scale set is observable on `hobo-arc` through the fleet probe's
+`hobo-arc picks a job up` job; an external pool whose label an observable scale
+set already declares adds no second, opaque member. None of these blocks a
+runner choice: a pickup on any tier still selects it, and only the local-signoff
+fallback needs every remaining unknown member named unavailable.
 Unsupported inventory stays unknown. An Actions workflow continues
 to use its own PR batch capacity proof; the local coordinator does not create
 that proof.
 
-Automatically routed `merge_group` batches in `hobo-ci.yml` pin the **Route
-runners** job on `hobo-trunk`, then the `mergeGroupFabric` path defaults routed
-work to `hobo-trunk` and the `hobo` pool unless a live GitHub-hosted queue probe
-shows zero queued jobs on `ubuntu-24.04`. The general `hobo` fleet label is used
-only as trunk-overflow saturation routing, not as the merge-queue default. For automatically routed `merge_group`
-batches in `release-hobo.yml`, the workflow selects `ubuntu-24.04` only after
-verifying the public repository and committed routing policy. It does not
-dispatch the optional box job: a one-time fleet observation cannot reserve
-capacity or recover jobs if the fleet becomes unavailable after routing. Missing
-evidence stops the release batch before jobs are queued. Explicit operator pins
+Automatically routed `merge_group` batches in `hobo-ci.yml` and
+`release-hobo.yml` run the **Route runners** job on `ubuntu-24.04` and route
+their work capacity first: `hobo-trunk` with positive pickup evidence, then an
+idle `hobo` runner, then the enabled external pool or integration with the most
+idle runners that may be paid from prepaid credit, and `ubuntu-24.04` only when
+none of those has idle capacity and the public repository was verified. Probe
+evidence of idle capacity stands in for a Broker claim on these automatic
+routes; a release merge group still leaves out the optional box job. Missing
+evidence stops the batch before jobs are queued. Explicit operator pins
 remain in effect.
 On pull requests, the route action, its executable dependencies, and routing
 policy come from the event's base checkout. Proposed workflow content can still
@@ -90,7 +97,7 @@ reported both unknown and available are malformed.
 
 `--policy-current` is the operator's assertion that the enabled live offers,
 their execution backends, desired policy, and running routing configuration
-match the trusted base. The [local guide](../../packages/ci-gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
+match the trusted base. The [local guide](../../packages/ci/gh-actions/LOCAL-DEVELOPMENT.md#local-signoff-in-fleet-routing)
 explains the separate sources to inspect; an account status or offer response
 alone does not establish the full comparison. If it cannot be verified, omit
 the flag and local signoff waits. The base SHA used for this decision must also
@@ -159,6 +166,13 @@ eligible. Old records with an earlier base likewise lose only that group, even
 if their local run executed the classifiers. The checks assume the local and
 CI toolchains and installed dependencies are trusted. A missing container
 engine still omits the coupled PR impact group.
+
+Local pull-request and merge-group runs supply simulated GitHub job, event-ref,
+repository, run, attempt, commit, and server identity so agent-plugin builds
+exercise the same identity checks as Actions. These values are local simulation,
+not artifact provenance or publishing authority; no credential or new bypass is
+introduced. Non-publishing bundle markers must still match the simulated event,
+run, attempt, commit, and bundle digest.
 
 The `hobo-ci` and `release-hobo` route jobs load their route action and
 attestation verifier from a separate checkout of the event's base commit. The
@@ -239,7 +253,7 @@ branch-protection rule is changed.
 
 ## Evidence and live boundary
 
-- [`runner-routing-tiers.test.ts`](../../packages/ci/test/runner-routing-tiers.test.ts)
+- [`runner-routing-tiers.test.ts`](../../packages/ci/core/test/runner-routing-tiers.test.ts)
   exhausts all 512 combinations of four tiers in up, down, unknown, or disabled
   states and both opt-in settings, and checks malformed observations.
 - [`fleet-signoff.test.ts`](../../scripts/test/fleet-signoff.test.ts) covers
@@ -255,7 +269,8 @@ branch-protection rule is changed.
   errors. The real upstream extension has also been exercised against a mocked
   GitHub API; neither fixture establishes a live status on GitHub. Its two
   cleanup-failure cases make the temporary Git view unremovable through its
-  mode, which root ignores, so they are skipped when the suite runs as root.
+  mode, or, for root (which ignores modes), through an immutable file
+  (`chattr +i`), so they run for every user.
 
 **Built, not yet proven in production:** a real local `ci-guard` run passed,
 but GitHub returned HTTP 403 when the upstream extension attempted to create a

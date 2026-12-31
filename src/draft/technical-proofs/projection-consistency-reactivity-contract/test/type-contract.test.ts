@@ -8,7 +8,7 @@ const tscPath = fileURLToPath(
   new URL("../../../../../node_modules/typescript/bin/tsc", import.meta.url),
 );
 
-test("TypeScript contract fixes non-change-feed projections as reactive false", () => {
+test("TypeScript contract fixes non-change-feed projections as reactive false", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.json"],

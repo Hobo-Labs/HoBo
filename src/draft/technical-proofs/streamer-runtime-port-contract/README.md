@@ -6,7 +6,7 @@ backends exist.
 
 ## Promotion (HOBO-597)
 
-Production home: [`packages/runtimes/runtime-local`](../../../../packages/runtimes/runtime-local)
+Production home: [`packages/runtime/local`](../../../../packages/runtime/local)
 (`createLocalStreamer`, frame journal, PACT at `contracts/streamer-port.pact.json`).
 Port types and parsers live in `@hobo/core`; conformance assertions in
 `@hobo/conformance`. This draft package code is unchanged historical evidence.
@@ -51,13 +51,3 @@ coalescing.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\streamer-runtime-port-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Streamer Runtime Port Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

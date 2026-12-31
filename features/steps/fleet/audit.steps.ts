@@ -8,7 +8,7 @@ import {
 	fromBinary,
 	until,
 	verifyAuditChain,
-} from "../../../packages/fleet-authority/acceptance/index.js";
+} from "../../../packages/fleet/authority/acceptance/index.js";
 import { world } from "./state.js";
 
 let read: { entries: AuditEntry[]; checkpoints: Parameters<typeof verifyAuditChain>[1] } | undefined;

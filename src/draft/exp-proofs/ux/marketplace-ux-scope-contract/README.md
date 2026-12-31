@@ -10,7 +10,7 @@ initiative dependencies, listing states, installability outcomes, M1 evidence, a
 The durable design record lives in
 [`docs/design/marketplace-ux.md`](../../../../../docs/design/marketplace-ux.md). Branch evidence is
 summarized in
-[`docs/design/proofs/hobo-421-marketplace-ux`](../../../../../docs/design/proofs/hobo-421-marketplace-ux/README.md).
+[`docs/design/proofs/hobo-421-marketplace-ux`](https://linear.app/quickdeploy-ai/document/hobo-421-marketplace-ux-proof-archived-2febd428c9fa).
 
 ## Contract Surface
 
@@ -31,12 +31,3 @@ customer-visible installability claims without evidence source and owner route.
 ```powershell
 npm.cmd --prefix src\draft\exp-proofs\marketplace-ux-scope-contract test
 ```
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` - protobuf data shapes and CUE constraints for Marketplace UX Scope.
-- `architecture/pacts/` - PACT contract for the package boundary.
-- `ADR.md` - parse-don't-validate and event-architecture evidence.

@@ -1,7 +1,7 @@
 # S0-03 @hobo/core draft POC (HOBO-580)
 
 Draft traceability copy of the S0-03 promotion. **Production code lives in
-`packages/core/` (`@hobo/core`).** This tree is retained for draft-layer evidence
+`packages/foundation/core/` (`@hobo/core`).** This tree is retained for draft-layer evidence
 and should stay aligned with the production package when either changes.
 
 ## Scope
@@ -15,7 +15,7 @@ and should stay aligned with the production package when either changes.
 ## Out of scope
 
 - OCSF/OTLP export mappings (remain in `src/draft/technical-proofs/hobo-core-contract/`)
-- Production `packages/core/` workspace slot (promoted in HOBO-580)
+- Production `packages/foundation/core/` workspace slot (promoted in HOBO-580)
 
 ## Validation
 
@@ -33,8 +33,7 @@ The `core-contract-boundary.contract.test.ts` file uses `node:test` (not Vitest)
 
 - `data-models/` — protobuf + CUE constraints for envelope, manifest, port descriptor
 - `contracts/core-contract-boundary.pact.json` — CoreContractBoundary consumer/provider pact
-- `ADR.md` — parse-don't-validate and event-envelope command/event evidence
 
 ## Promotion path
 
-Promoted to `packages/core/` in HOBO-580. Keep draft and production trees aligned.
+Promoted to `packages/foundation/core/` in HOBO-580. Keep draft and production trees aligned.

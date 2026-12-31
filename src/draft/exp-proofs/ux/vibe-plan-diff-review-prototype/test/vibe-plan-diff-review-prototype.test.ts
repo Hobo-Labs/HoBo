@@ -27,7 +27,7 @@ describe("HOBO-560 plan/diff review prototype", () => {
     );
     assert.equal(
       prototype.proofNote,
-      "docs/design/proofs/vibe-plan-diff-review-prototype/README.md",
+      "https://linear.app/quickdeploy-ai/document/plan-diff-review-prototype-proof-archived-5c92d7f5beb8",
     );
     assert.deepEqual(
       prototype.goldenFixtures.map((fixture) => fixture.state),
@@ -135,7 +135,6 @@ describe("HOBO-560 plan/diff review prototype", () => {
   });
 
   it("aligns Pact and CUE architecture fixtures with the parsed prototype", () => {
-    // SAFETY: `const pact = JSON.parse(` is required at this I/O or test boundary.
     const pact = JSON.parse(
       readFileSync(
         new URL("../architecture/pacts/vibe_plan_diff_review_prototype.pact.json", import.meta.url),

@@ -107,7 +107,7 @@ export const launchSiteReleaseCandidateEvidence: LaunchSiteReleaseCandidateEvide
     {
       id: "golden-path-demo-assets",
       ownerProject: "Example Apps",
-      source: "docs/design/launch-demo-golden-path.md#required-assets",
+      source: "https://linear.app/quickdeploy-ai/document/launch-demo-golden-path-archived-bf2336f97084#required-assets",
       proofMode: "reference-fixture",
       status: "accepted-risk",
       acceptanceBullet: "Required evidence for this phase is listed and mapped to owning projects.",
@@ -188,7 +188,7 @@ export const launchSiteReleaseCandidateEvidence: LaunchSiteReleaseCandidateEvide
       ownerProject: "Example Apps",
       readinessDomain: "productization",
       cutlineCategory: "v1-blocker.productization",
-      source: "docs/design/launch-demo-golden-path.md#required-assets",
+      source: "https://linear.app/quickdeploy-ai/document/launch-demo-golden-path-archived-bf2336f97084#required-assets",
     },
     {
       id: "dogfood-operations-evidence",
@@ -261,7 +261,6 @@ export function validateLaunchSiteReleaseCandidateEvidence(record: JsonValue) {
     return { ok: false, errors: ["launch-site release-candidate evidence record is required"] };
   }
 
-  // SAFETY: `const value = record as Partial<LaunchSiteReleaseCandidateEvidenceRecord>;` is required at this I/O or test boundary.
   const value = record as Partial<LaunchSiteReleaseCandidateEvidenceRecord>;
   const evidence = Array.isArray(value.evidence) ? value.evidence : [];
   const blockers = Array.isArray(value.blockers) ? value.blockers : [];
@@ -380,6 +379,5 @@ export function assertLaunchSiteReleaseCandidateEvidence(
     throw new Error(`launch-site release-candidate evidence invalid:\n${result.errors.join("\n")}`);
   }
 
-  // SAFETY: `return record as LaunchSiteReleaseCandidateEvidenceRecord;` is required at this I/O or test boundary.
   return record as LaunchSiteReleaseCandidateEvidenceRecord;
 }

@@ -2,7 +2,7 @@
 
 HOBO-115 proof for the `@hobo/cli` shell boundary.
 
-> **Promotion (S1-20 / HOBO-610):** shell behavior is implemented in production package [`packages/cli`](../../../../packages/cli/) (`src/shell/*`, `dispatchCommand` seam). This proof remains the contract reference until the production package fully replaces it in CI lanes.
+> **Promotion (S1-20 / HOBO-610):** shell behavior is implemented in production package [`packages/surfaces/cli`](../../../../packages/surfaces/cli/) (`src/shell/*`, `dispatchCommand` seam). This proof remains the contract reference until the production package fully replaces it in CI lanes.
 
 ## What This Proves
 
@@ -28,13 +28,3 @@ shape.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\hobo-cli-shell-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Cli Shell Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

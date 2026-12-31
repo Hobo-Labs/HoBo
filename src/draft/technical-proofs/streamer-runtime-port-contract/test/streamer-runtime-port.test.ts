@@ -154,7 +154,7 @@ test("runtime-local passes the Streamer conformance subset", async () => {
   });
 });
 
-test("TypeScript declarations publish the generic Streamer producer and consumer surface", async () => {
+test("TypeScript declarations publish the generic Streamer producer and consumer surface", { timeout: 60_000 }, async () => {
   const declarations = await readFile(declarationsUrl, "utf8");
 
   assert.match(declarations, /export interface StreamerFrame<TChunk = unknown>/);

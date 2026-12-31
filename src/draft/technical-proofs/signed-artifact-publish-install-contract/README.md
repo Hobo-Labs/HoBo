@@ -26,20 +26,10 @@ publisher detection beyond verified integrity metadata.
 S0-10 ([HOBO-587](https://linear.app/quickdeploy-ai/issue/HOBO-587)) extends this contract in
 [`../componentize-artifact-trust-contract/README.md`](../componentize-artifact-trust-contract/README.md)
 with typed `ArtifactVerificationRefusedError`, event projections, and CI `artifact-trust` gate.
-Production promotion target: `packages/componentize/src/publish/`.
+Production promotion target: `packages/wasm/componentize/src/publish/`.
 
 ## Verification
 
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\signed-artifact-publish-install-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Signed Artifact Publish Install Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

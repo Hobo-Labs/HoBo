@@ -1,6 +1,6 @@
 # hobo:sdk aggregate WIT contract POC
 
-> **Promoted to production:** the import-only `hobo:sdk@0.1.0` aggregate world now ships from [`packages/wit/wit/hobo-sdk.wit`](../../../../packages/wit/wit/hobo-sdk.wit) with cross-package imports (`@hobo/wit`, HOBO-590). Reverse-extraction tooling remains draft-only.
+> **Promoted to production:** the import-only `hobo:sdk@0.1.0` aggregate world now ships from [`packages/wasm/wit/wit/hobo-sdk.wit`](../../../../packages/wasm/wit/wit/hobo-sdk.wit) with cross-package imports (`@hobo/wit`, HOBO-590). Reverse-extraction tooling remains draft-only.
 
 This draft owns HOBO-16's branch proof for the `hobo:sdk` aggregate WIT package and reverse-extraction drift gate.
 
@@ -22,13 +22,3 @@ npm.cmd install
 npm.cmd test
 npm.cmd run reverse:fixture
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Sdk Aggregate Wit Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

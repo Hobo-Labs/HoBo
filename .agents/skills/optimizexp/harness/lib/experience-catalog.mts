@@ -367,33 +367,6 @@ export function writeExperienceCatalog(
 	const p = catalogPath(project, root);
 	mkdirSync(path.dirname(p), { recursive: true });
 	writeFileSync(p, `${JSON.stringify(catalog, null, 2)}\n`, "utf8");
-	// human summary
-	const md = [
-		`# Experience catalog — ${catalog.projectId}`,
-		"",
-		`Built: ${catalog.builtAt}`,
-		"",
-		`Package-bin CLI: ${catalog.cliAssessment?.status ?? "unverified"} — ${catalog.cliAssessment?.evidence ?? "no manifest assessment"}.`,
-		catalog.coverageScope === "primary-bin"
-			? "Coverage is limited to the primary package binary; secondary binaries and other surfaces are not assessed here."
-			: "This covers the package.json bin field only; other CLI and non-CLI surfaces are not assessed here.",
-		`Surface validation: ${catalog.surfaceProblems?.length ? `unverified — ${catalog.surfaceProblems.join("; ")}` : catalog.surfaceProblems ? "no map problems" : "unverified — no validation result"}.`,
-		"Map validation checks the recorded shape; it is not runtime evidence or complete experience coverage.",
-		`Unverified persona goals: ${catalog.unverifiedGoals?.length ? catalog.unverifiedGoals.map((goal) => `${goal.personaId}: ${goal.goal} (${goal.reason})`).join("; ") : catalog.unverifiedGoals ? "none recorded" : "unknown"}.`,
-		"",
-		"| experienceId | persona | P | entry | featureId |",
-		"|---|---|---|---|---|",
-		...catalog.experiences.map(
-			(e) =>
-				`| ${e.experienceId} | ${e.personaId} | ${e.priority} | \`${e.entryCommand.replace(/\|/g, "\\|")}\` | ${e.featureId} |`,
-		),
-		"",
-	].join("\n");
-	writeFileSync(
-		path.join(path.dirname(p), "EXPERIENCE-CATALOG.md"),
-		md,
-		"utf8",
-	);
 	return p;
 }
 

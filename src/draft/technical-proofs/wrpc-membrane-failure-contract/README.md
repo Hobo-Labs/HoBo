@@ -17,7 +17,7 @@ Independent POC for HOBO-25. It pins the membrane behavior that was explicitly o
 
 This POC does not implement NATS/JetStream, per-provider idempotency mechanisms, or Reactor client coalescing. It proves the contract a real membrane/host adapter must satisfy.
 
-**S1-09 promotion:** integrated with HOBO-24 in `src/draft/technical-proofs/membrane-deadline-backpressure-contract/` (HOBO-598). Production target: `packages/runtimes/runtime-local/src/membrane/backpressure.ts` + `packages/conformance/src/membrane/membrane-failure-lane.ts`.
+**S1-09 promotion:** integrated with HOBO-24 in `src/draft/technical-proofs/membrane-deadline-backpressure-contract/` (HOBO-598). Production target: `packages/runtime/local/src/membrane/backpressure.ts` + `packages/testing/conformance/src/membrane/membrane-failure-lane.ts`.
 
 ## Verification
 
@@ -25,13 +25,3 @@ This POC does not implement NATS/JetStream, per-provider idempotency mechanisms,
 npm.cmd --prefix src\draft\technical-proofs\wrpc-membrane-failure-contract test
 npm.cmd test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Wrpc Membrane Failure Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

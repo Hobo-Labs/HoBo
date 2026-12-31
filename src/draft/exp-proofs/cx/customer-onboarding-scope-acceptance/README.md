@@ -24,9 +24,6 @@ import, production tenant mutation, or provider-backed customer launch.
 
 ## Architecture Evidence
 
-- `ARCHITECTURE.md` records the parse, don't validate boundary, derived domain
-  types, commands, events, actor, event-store, materialized view/projection,
-  snapshot, and read store.
 - `contracts/pacts/customer-onboarding-scope.pact.json` records the PACT
   boundary for beta pilot readiness consumption.
 - `proto/customer_onboarding_scope.proto` and
@@ -48,5 +45,5 @@ pnpm.cmd run architecture:guard -- --base=origin/main
 
 The proof is also referenced by the design records:
 
-- [Customer Onboarding design record](../../../../docs/design/customer-onboarding.md)
-- [HOBO-449 proof record](../../../../docs/design/proofs/hobo-449-customer-onboarding-scope/README.md)
+- [Customer Onboarding design record](https://linear.app/quickdeploy-ai/document/customer-onboarding-scope-script-and-success-criteria-archived-955b752fbbd3)
+- [HOBO-449 proof record](https://linear.app/quickdeploy-ai/document/hobo-449-customer-onboarding-proof-archived-9fb996307d5b)

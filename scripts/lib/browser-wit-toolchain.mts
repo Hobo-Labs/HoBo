@@ -33,7 +33,7 @@ export async function resolveBrowserWitComponentizeToolchain(
 	repoRoot: string,
 ): Promise<BrowserWitComponentizeToolchain> {
 	const runtimeRequire = createRequire(
-		path.join(repoRoot, "packages", "runtimes", "runtime-wasm", "package.json"),
+		path.join(repoRoot, "packages", "runtime", "wasm", "package.json"),
 	);
 	const jcoEntry = runtimeRequire.resolve("@bytecodealliance/jco");
 	const jcoManifestPath = path.join(
@@ -60,7 +60,6 @@ export async function resolveBrowserWitComponentizeToolchain(
 	);
 	const [componentize, jcoManifest, componentizeManifest, esbuildManifest] =
 		await Promise.all([
-			// SAFETY: import target is resolved from @hobo/runtime-wasm's dependency graph.
 			import(
 				pathToFileURL(componentizeEntry).href
 			) as Promise<BrowserWitComponentizeModule>,
@@ -102,6 +101,5 @@ async function readPackageVersion(packageJsonPath: string): Promise<string> {
 	if (Object.prototype.toString.call(manifest.version) !== "[object String]") {
 		throw new Error(`Toolchain package has no version: ${packageJsonPath}`);
 	}
-	// SAFETY: `manifest.version` was verified to be a string above.
 	return manifest.version as string;
 }

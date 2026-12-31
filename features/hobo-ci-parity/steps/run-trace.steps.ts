@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
-import type { InsightRun } from "../../../packages/ci/src/insights/types.js";
-import { InMemoryInsightStore } from "../../../packages/ci/src/runner-order/testing.js";
-import type { InsightAttemptStore } from "../../../packages/ci-gh-actions/src/insight-ingest.js";
+import type { InsightRun } from "../../../packages/ci/core/src/insights/types.js";
+import { InMemoryInsightStore } from "../../../packages/ci/core/src/runner-order/testing.js";
+import type { InsightAttemptStore } from "../../../packages/ci/gh-actions/src/insight-ingest.js";
 import {
 	jobSpanId,
 	RunTraceIngest,
 	runAttemptSpanId,
 	runAttemptTraceId,
-} from "../../../packages/ci-gh-actions/src/run-trace.js";
-import { verifyWebhookSignature } from "../../../packages/ci-gh-actions/src/webhook-signature.js";
-import { GithubSimulator } from "../../../packages/ci-gh-actions/test/support/github-simulator/index.js";
+} from "../../../packages/ci/gh-actions/src/run-trace.js";
+import { verifyWebhookSignature } from "../../../packages/ci/gh-actions/src/webhook-signature.js";
+import { GithubSimulator } from "../../../packages/ci/gh-actions/test/support/github-simulator/index.js";
 
 type ExportedSpan = Readonly<{
 	traceId: string;

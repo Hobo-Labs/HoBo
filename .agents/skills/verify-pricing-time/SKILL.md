@@ -13,10 +13,10 @@ description: Check UTC validity, interval coverage, time ordering, and historica
 
 ## Covered code
 
-- `packages/pricing/src/{state,catalog,rating,quote}.ts`: UTC parsing, evidence and interval checks, expiry, rate-card and latest-observation ordering, and version selection.
-- `packages/pricing/test/pricing-utc-order.test.ts`: real-code boundary, replay, and generated fractional and interval checks.
-- `packages/pricing/test/pricing-latest-ties.test.ts`: conflicting and equal latest values, equivalent timestamps and units, older conflicts, baseline rejection, v6 replay, and 300 generated fractional ties (seed 614489).
-- `packages/pricing/test/golden-replay.test.ts`, `test/pricing-locale.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: pinned old-version replay and related boundaries.
+- `packages/economics/pricing/src/{state,catalog,rating,quote}.ts`: UTC parsing, evidence and interval checks, expiry, rate-card and latest-observation ordering, and version selection.
+- `packages/economics/pricing/test/pricing-utc-order.test.ts`: real-code boundary, replay, and generated fractional and interval checks.
+- `packages/economics/pricing/test/pricing-latest-ties.test.ts`: conflicting and equal latest values, equivalent timestamps and units, older conflicts, baseline rejection, v6 replay, and 300 generated fractional ties (seed 614489).
+- `packages/economics/pricing/test/golden-replay.test.ts`, `test/pricing-locale.test.ts`, and `contracts/consumer/quote-boundary.test.ts`: pinned old-version replay and related boundaries.
 
 ## Run
 

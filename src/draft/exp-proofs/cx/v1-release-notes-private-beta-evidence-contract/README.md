@@ -18,6 +18,9 @@ gate and fails closed when evidence, cutline, risk, or status-update facts are m
 Malformed nested payloads and unsupported evidence statuses are reported as parser errors instead of
 throwing before the gate can make a decision.
 
+The docs-copy owner evidence cites `docs/design/docs-portal.md` and the archived HOBO-407
+release-notes and upgrade-guide proof, which now lives in a Linear document.
+
 ## Verification
 
 ```powershell
@@ -26,12 +29,3 @@ npm.cmd --prefix src\draft\v1-release-notes-private-beta-evidence-contract test
 
 The root `pnpm-lock.yaml` registers this dependency-free workspace package so install and routed
 agent gates include the proof in fresh worktrees.
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for the evidence record.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ARCHITECTURE.md` — parse-don't-validate and event-architecture evidence.

@@ -28,7 +28,7 @@ Barebones on purpose: no `contracts/`, `data-models/`, `deploy/`, or fixture tre
 Generated wasm/sandbox outputs live under `$HOBO_HOME` (default `~/.hobo`) or a project-local `.hobo/` (gitignored) — never committed.
 
 No separate wasm guest file — `hobo` bundles `src/api.ts` into a wasi:http component when `componentHost=isolated-wasm`.
-Cloud/Vercel deploy defaults ship as package fixtures under `packages/hobo/fixtures/deploy/`.
+Cloud/Vercel deploy defaults ship as package fixtures under `apps/hobo/fixtures/deploy/`.
 
 ## Run
 

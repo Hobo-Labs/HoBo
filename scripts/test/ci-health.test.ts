@@ -16,16 +16,21 @@ import {
 	parseJobs,
 	parseJson,
 	parsePreviousReport,
+	parseRelayOrigin,
 	parseRouteNotice,
 	parseRuns,
 	REQUEST_BUDGET,
 	type RelayFreshness,
 	type RunPages,
 	readJsonFromZip,
+	renderReport,
 	routeEvidence,
 	SLIP_FALLBACK_PREFIX,
+	STALL_EXCLUDED_JOBS,
+	signalH6,
 	signalH11,
 	type WindowData,
+	type WorkflowJob,
 } from "../ci/ci-health.mts";
 import {
 	ABSENT_SLIP_WHYS as ROUTE_ABSENT_SLIP_WHYS,
@@ -41,7 +46,6 @@ type Recorded = Readonly<{
 
 const fixtureDir = join(import.meta.dirname, "fixtures", "ci-health");
 function load(name: string): Recorded {
-	// SAFETY: the fixture files are written in the Recorded shape above.
 	return JSON.parse(readFileSync(join(fixtureDir, name), "utf8")) as Recorded;
 }
 const clear = load("clear-window.json");
@@ -73,7 +77,7 @@ const relayStale: RelayFreshness = {
 	served: "fb885802b7".padEnd(40, "0"),
 	branch: "main",
 	behindBy: 40,
-	relayFiles: ["packages/ci-vercel/src/entry.ts"],
+	relayFiles: ["packages/ci/vercel/src/entry.ts"],
 };
 
 function windowOf(recorded: Recorded, relay: RelayFreshness): WindowData {
@@ -101,6 +105,25 @@ function report(
 
 const clearReport = report(clear);
 const breachReport = report(breach, undefined, relayStale);
+
+describe("the relay ci-health probes", () => {
+	it("is the environment's relayOrigin, else HoBo's CI relay, else HoBo's relay", () => {
+		const ci = (environment: string) =>
+			`{"defaultEnvironment":"ci","environments":{"ci":${environment}}}`;
+		const hobo =
+			'{"relay":{"origin":"https://hobo.example","ci":"https://ci.example"}}';
+		assert.equal(
+			parseRelayOrigin(ci('{"relayOrigin":"https://own.example"}'), hobo),
+			"https://own.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), hobo), "https://ci.example");
+		assert.equal(
+			parseRelayOrigin(ci("{}"), '{"relay":{"origin":"https://hobo.example"}}'),
+			"https://hobo.example",
+		);
+		assert.equal(parseRelayOrigin(ci("{}"), ""), undefined);
+	});
+});
 
 describe("ci-health signals from recorded pages", () => {
 	it("H1 is clear when no route step fell back", () => {
@@ -150,6 +173,28 @@ describe("ci-health signals from recorded pages", () => {
 		]);
 	});
 
+	it("counts every fallback to the queue rule by the reason the route job gave (ADR-0181, 4)", () => {
+		assert.deepEqual(clearReport.slipFallbacks, { total: 0, byReason: {} });
+		assert.equal(breachReport.slipFallbacks.total, 8);
+		assert.equal(breachReport.slipFallbacks.byReason["no routing slip"], 1);
+		assert.equal(
+			Object.values(breachReport.slipFallbacks.byReason).reduce(
+				(sum, count) => sum + count,
+				0,
+			),
+			8,
+		);
+		assert.match(breachReport.signals.H3.summary, /\(no routing slip 1\)$/);
+		assert.match(
+			renderReport(breachReport),
+			/Route fallbacks to the queue rule: 8 \(.*no routing slip 1.*\)\./,
+		);
+		assert.match(
+			renderReport(clearReport),
+			/Route fallbacks to the queue rule: none\./,
+		);
+	});
+
 	it("H6 is clear when fleet jobs waited under the limit, and the main gate's concurrency wait does not count", () => {
 		assert.equal(clearReport.signals.H6.state, "clear");
 	});
@@ -166,10 +211,69 @@ describe("ci-health signals from recorded pages", () => {
 		);
 	});
 
+	it("H6 leaves out the fleet probe, which waits on a down label by design, and still counts routed work on that label (#2027)", () => {
+		const nowMs = Date.parse("2026-11-14T11:00:00Z");
+		const job = (id: number, name: string): WorkflowJob => ({
+			id,
+			name,
+			status: "completed",
+			conclusion: "success",
+			labels: ["hobo"],
+			runnerName: "hobo-runner-gz6hl",
+			htmlUrl: `https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/${id}`,
+			createdAt: "2026-11-14T10:05:16Z",
+			startedAt: "2026-11-14T10:55:24Z",
+			completedAt: "2026-11-14T10:55:26Z",
+		});
+		const run = (jobs: readonly WorkflowJob[]): RunPages => ({
+			run: {
+				id: 1,
+				htmlUrl: "https://github.com/Hobo-Labs/HoBo/actions/runs/1",
+				createdAt: "2026-11-14T10:05:15Z",
+			},
+			jobs,
+			annotations: new Map(),
+		});
+		assert.equal(
+			signalH6([run([job(1, "hobo picks a job up")])], nowMs, 30).state,
+			"clear",
+		);
+		const routed = signalH6(
+			[run([job(1, "hobo picks a job up"), job(2, "Workspace shard 1")])],
+			nowMs,
+			30,
+		);
+		assert.equal(routed.state, "breach");
+		assert.deepEqual(routed.evidence, [
+			"https://github.com/Hobo-Labs/HoBo/actions/runs/1/job/2: Workspace shard 1 waited 50 min for hobo",
+		]);
+	});
+	it("H6 leaves out every self-hosted job of the fleet probe workflow", () => {
+		const probe = readFileSync(
+			new URL("../../.github/workflows/fleet-probe.yml", import.meta.url),
+			"utf8",
+		);
+		const selfHosted = [
+			...probe.matchAll(
+				/^ {4}name: (.+)\n(?: {4}\S.*\n)*? {4}runs-on: (\S+)$/gmu,
+			),
+		]
+			.filter((match) => match[2] !== "ubuntu-24.04")
+			.map((match) => match[1] ?? "");
+		assert.deepEqual(selfHosted, [
+			"hobo picks a job up",
+			"hobo-trunk picks a job up",
+			"hobo-arc picks a job up",
+			"hobo-agent37 picks a job up",
+			"hobo-local-host picks a job up",
+		]);
+		for (const name of selfHosted)
+			assert.ok(STALL_EXCLUDED_JOBS.has(name), name);
+	});
+
 	it("H8 is clear under the paid-minutes limit, leaving out the route job and the gates", () => {
 		assert.equal(clearReport.signals.H8.state, "clear");
 		assert.equal(clearReport.paidMinutes.total, 38);
-		// The relay's slip sent that run to GitHub-hosted.
 		assert.equal(clearReport.paidMinutes.byRefusal.slip, 38);
 	});
 	it("H8 breaches over the limit, split by what refused the fleet", () => {
@@ -220,7 +324,7 @@ describe("ci-health signals from recorded pages", () => {
 		assert.equal(result.state, "breach");
 		assert.match(result.summary, /^the relay serves fb885802b700, behind main/);
 		assert.match(result.summary, /hobo ci deploy/);
-		assert.deepEqual(result.evidence, ["packages/ci-vercel/src/entry.ts"]);
+		assert.deepEqual(result.evidence, ["packages/ci/vercel/src/entry.ts"]);
 	});
 
 	it("the clear window breaches nothing; the breach window breaches every signal", () => {
@@ -240,7 +344,6 @@ describe("ci-health readers", () => {
 			{ slip: "fallback", why: "no routing slip", refusedBy: "none" },
 		);
 		assert.equal(parseRouteNotice("not json"), undefined);
-		// The hosted relay's verdict notice (v1) is no longer read.
 		assert.equal(
 			parseRouteNotice(
 				'{"v":1,"workflow":"hobo-ci.yml","tier":"fleet","runner":"hobo","relay":"verdict","why":"","refusedBy":"none"}',
@@ -316,7 +419,6 @@ describe("ci-health readers", () => {
 	});
 });
 
-/** A one-file zip archive, deflated, as upload-artifact writes it. */
 function zipOf(name: string, text: string): Buffer {
 	const data = Buffer.from(text);
 	const packed = deflateRawSync(data);
@@ -466,15 +568,14 @@ async function runMain(
 				fetch: fakeApi(recorded, options, calls),
 				now: () => Date.parse(recorded.now),
 				log: (line) => lines.push(line),
-				relayConfig:
-					'{"defaultEnvironment":"ci","environments":{"ci":{"relayOrigin":"https://hobo-ci.vercel.app"}}}',
-				relayInputs: '["packages/ci-vercel","packages/core"]',
+				relayConfig: '{"defaultEnvironment":"ci","environments":{"ci":{}}}',
+				hoboConfig: '{"relay":{"origin":"https://hobo-ci.vercel.app"}}',
+				relayInputs: '["packages/ci/vercel","packages/foundation/core"]',
 			},
 		);
 		return {
 			code,
 			calls,
-			// SAFETY: main writes the HealthReport it built, as JSON.
 			report: JSON.parse(readFileSync(reportPath, "utf8")) as HealthReport,
 			log: lines.join("\n"),
 		};
@@ -483,7 +584,6 @@ async function runMain(
 	}
 }
 
-/** An issue as the monitor sends it to GitHub. */
 type SentIssue = Readonly<{
 	title: string;
 	labels: readonly string[];
@@ -493,13 +593,9 @@ type SentIssue = Readonly<{
 function issuesOpened(calls: readonly Call[]): SentIssue[] {
 	return calls
 		.filter((call) => call.method === "POST" && call.url.endsWith("/issues"))
-		.map(
-			// SAFETY: raiseIssues sends a SentIssue as the JSON body.
-			(call) => JSON.parse(call.body) as SentIssue,
-		);
+		.map((call) => JSON.parse(call.body) as SentIssue);
 }
 
-/** A window of `count` main-gate runs, each with a route job and a plan job: the most this monitor reads. */
 function largestWindow(count: number): Recorded {
 	const [run] = clear.runs;
 	const [route, plan] = clear.jobs["101"] ?? [];
@@ -595,13 +691,16 @@ describe("ci-health run", () => {
 			relay: {
 				served,
 				aheadBy: 12,
-				files: ["docs/ci/health-monitor.md", "packages/core/src/index.ts"],
+				files: [
+					"docs/ci/health-monitor.md",
+					"packages/foundation/core/src/index.ts",
+				],
 			},
 		});
 		assert.equal(stale.code, 1);
 		assert.equal(stale.report.signals.H11.state, "breach");
 		assert.deepEqual(stale.report.signals.H11.evidence, [
-			"packages/core/src/index.ts",
+			"packages/foundation/core/src/index.ts",
 		]);
 		assert.deepEqual(
 			issuesOpened(stale.calls).map((issue) => issue.title.split(":")[0]),
@@ -695,7 +794,7 @@ describe("ci-health workflow", () => {
 		assert.doesNotMatch(workflow, /id-token/);
 		assert.match(
 			workflow,
-			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
+			/sparse-checkout: \|\n {12}scripts\/ci\/ci-health\.mts\n {12}\.hobo\/ci\.json\n {12}\.hobo\/hobo\.json\n {12}scripts\/ci\/relay-inputs\.mts\n {12}scripts\/lib\/pnpm-lockfile\.mts\n {12}pnpm-lock\.yaml\n/,
 		);
 		assert.match(workflow, /run: node scripts\/ci\/ci-health\.mts$/m);
 		assert.match(

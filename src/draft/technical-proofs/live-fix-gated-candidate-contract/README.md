@@ -14,13 +14,3 @@ policy gate, canary/rollback, and permanent regression-test retention.
 ```powershell
 npm.cmd test -- src/draft/technical-proofs/live-fix-gated-candidate-contract/test/live-fix-gated-candidate.test.ts
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Live Fix Gated Candidate Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

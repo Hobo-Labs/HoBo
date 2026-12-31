@@ -12,8 +12,8 @@ const categoryGlobs = [
 	"src/draft/exp-proofs/*/*/contracts/consumer/*test.ts",
 	"src/draft/*/*/contracts/provider/*test.ts",
 	"src/draft/exp-proofs/*/*/contracts/provider/*test.ts",
-	"packages/runtimes/*/contracts/consumer/*test.ts",
-	"packages/runtimes/*/contracts/provider/*test.ts",
+	"packages/runtime/*/contracts/consumer/*test.ts",
+	"packages/runtime/*/contracts/provider/*test.ts",
 ];
 
 function gitLsFiles(globs: string[]): string[] {

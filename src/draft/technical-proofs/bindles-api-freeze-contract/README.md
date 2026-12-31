@@ -1,6 +1,6 @@
 # HOBO-399 Bindles API Freeze Contract
 
-> **Promoted to `packages/bindles/` (S1-13 / HOBO-602).** The frozen public-API snapshot now lives at `packages/bindles/contracts/bindles-public-api.snapshot.json`.
+> **Promoted to `packages/bindles/core/` (S1-13 / HOBO-602).** The frozen public-API snapshot now lives at `packages/bindles/core/contracts/bindles-public-api.snapshot.json`.
 
 This draft freezes the narrow `@hobo/bindles` public API and representative
 `hobo.manifest/v1` IR contract described by the SDK API and authoring resource
@@ -46,13 +46,3 @@ npm.cmd --prefix src\draft\technical-proofs\bindles-api-freeze-contract test
 
 The test runs through `tsx` because it intentionally imports the neighboring
 `hobo-bindles-resource-catalog` TypeScript source after the draft taxonomy move.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Bindles Api Freeze Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

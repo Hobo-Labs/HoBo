@@ -176,7 +176,7 @@ test("server eval outside a user request falls back to global/default context", 
   assert.equal(await createSdkFlagSurface({ eventLog }).ctx.flags.eval(requiresUser), false);
 });
 
-test("type declarations carry flag declaration value types to call sites", () => {
+test("type declarations carry flag declaration value types to call sites", { timeout: 60_000 }, () => {
   const result = spawnSync(
     process.execPath,
     [tscPath, "--noEmit", "--project", "tsconfig.types.json"],

@@ -7,7 +7,13 @@ const UNITS_PER_SECOND = 13 / 0.05;
 const loopSeconds = (aspect: number, speed: number) =>
 	Math.round(((aspect * 300) / (UNITS_PER_SECOND * speed)) * 100) / 100;
 
-const DEPTH: Record<string, number> = { sky: 1, hills: 3, poles: 5, trail: 10, "trail-front": 40 };
+const DEPTH = new Map([
+	["sky", 1],
+	["hills", 3],
+	["poles", 5],
+	["trail", 10],
+	["trail-front", 40],
+]);
 
 const scene = plates().map((p) => ({
 	...p,
@@ -18,7 +24,7 @@ const scene = plates().map((p) => ({
 		`--speed:${p.speed}`,
 		`--loop:${loopSeconds(p.aspect, p.speed)}s`,
 		`--tone:${p.tone}`,
-		`z-index:${DEPTH[p.key] ?? 10}`,
+		`z-index:${DEPTH.get(p.key) ?? 10}`,
 		`opacity:${p.opacity}`,
 	].join(";"),
 }));

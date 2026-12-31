@@ -149,7 +149,7 @@ export const releaseNotesGaHandoffEvidence: ReleaseNotesGaHandoffEvidenceRecord 
     {
       id: "compatibility-known-limitation-register",
       ownerProject: "Compatibility Matrix",
-      source: "docs/design/compatibility-matrix.md",
+      source: "https://linear.app/quickdeploy-ai/document/supported-browser-device-and-platform-matrix-archived-75c4c61aed00",
       proofMode: "manual-review",
       status: "accepted",
       acceptanceBullet: "Blockers and accepted risks are recorded.",
@@ -173,7 +173,7 @@ export const releaseNotesGaHandoffEvidence: ReleaseNotesGaHandoffEvidenceRecord 
     {
       id: "docs-portal-publication-handoff",
       ownerProject: "Docs Portal",
-      source: "docs/design/docs-portal.md",
+      source: "https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce",
       proofMode: "manual-review",
       status: "accepted",
       acceptanceBullet: "The parent HoBo v1 Release Readiness initiative status is updated if this gate changes launch risk.",
@@ -247,7 +247,7 @@ export const releaseNotesGaHandoffEvidence: ReleaseNotesGaHandoffEvidenceRecord 
       ownerProject: "Compatibility Matrix",
       readinessDomain: "compatibility",
       cutlineCategory: "v1-blocker.productization",
-      source: "docs/design/compatibility-matrix.md",
+      source: "https://linear.app/quickdeploy-ai/document/supported-browser-device-and-platform-matrix-archived-75c4c61aed00",
     },
     {
       id: "upgrade-rollback-ga-readiness",
@@ -281,7 +281,6 @@ export function validateReleaseNotesGaHandoffEvidence(record: JsonValue) {
     return { ok: false, errors: ["release notes GA handoff evidence record is required"] };
   }
 
-  // SAFETY: `const value = record as Partial<ReleaseNotesGaHandoffEvidenceRecord>;` is required at this I/O or test boundary.
   const value = record as Partial<ReleaseNotesGaHandoffEvidenceRecord>;
   const evidence = Array.isArray(value.evidence) ? value.evidence : [];
   const blockers = Array.isArray(value.blockers) ? value.blockers : [];

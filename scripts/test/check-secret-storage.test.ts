@@ -327,7 +327,7 @@ describe("secrets:guard patterns", () => {
 		assert.deepEqual(
 			messages([
 				change(
-					"packages/hobo-ci/src/store.ts",
+					"packages/ci/project/src/store.ts",
 					`run("${words("infisical", "secrets", "set")}")`,
 				),
 			]),
@@ -443,7 +443,7 @@ describe("secrets:guard store coordinates", () => {
 		assert.match(
 			messages([
 				change(
-					"packages/ci-vercel/deploy/secret-store.binding.json",
+					"packages/ci/vercel/deploy/secret-store.binding.json",
 					JSON.stringify({ projectId: syntheticUuid }),
 					true,
 				),
@@ -502,6 +502,29 @@ describe("secrets:guard modes", () => {
 		const result = guard(repository, "--worktree");
 		assert.equal(result.status, 1);
 		assert.match(result.stderr, /^\.env:1: adds a secret or credential file/mu);
+	});
+
+	it("does not count a moved file's existing lines as additions", () => {
+		const repository = fixture();
+		write(
+			repository,
+			"pkg/old/tool.ts",
+			`${envRead("OLD_TOKEN")}\nexport const kept = 1;\n`,
+		);
+		git(repository, ["add", "."]);
+		git(repository, ["commit", "--quiet", "-m", "existing"]);
+		git(repository, ["mv", "pkg/old", "pkg/new"]);
+		assert.equal(guard(repository, "--staged").status, 0);
+		write(
+			repository,
+			"pkg/new/tool.ts",
+			`${envRead("OLD_TOKEN")}\nexport const kept = 1;\n${envRead("NEW_TOKEN")}\n`,
+		);
+		git(repository, ["add", "."]);
+		const result = guard(repository, "--staged");
+		assert.equal(result.status, 1);
+		assert.match(result.stderr, /^pkg\/new\/tool\.ts:3: .*NEW_TOKEN/mu);
+		assert.doesNotMatch(result.stderr, /OLD_TOKEN/u);
 	});
 
 	it("does not count a merged parent's lines as staged additions", () => {

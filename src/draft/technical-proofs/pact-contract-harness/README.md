@@ -2,8 +2,8 @@
 
 Draft technical proof mirror for **HOBO-582 / S0-05**. Production harness and reference boundary live in:
 
-- `packages/contract-harness/` — `@hobo/contract-harness` (`dependencies: {}`)
-- `packages/core/contracts/` — reference `core-contract-surface` boundary
+- `packages/testing/contract-harness/` — `@hobo/contract-harness` (`dependencies: {}`)
+- `packages/foundation/core/contracts/` — reference `core-contract-surface` boundary
 
 ## Per-package `contracts/` convention
 
@@ -48,10 +48,6 @@ pnpm --prefix src/draft/technical-proofs/pact-contract-harness test
 pnpm --prefix src/draft/technical-proofs/pact-contract-harness run test:contract:consumer
 pnpm --prefix src/draft/technical-proofs/pact-contract-harness run test:contract:provider
 ```
-
-## Architecture Evidence
-
-See [`ADR.md`](./ADR.md) and [`data-models/`](./data-models/) for protobuf/CUE, parse-don't-validate, and event-architecture evidence required by `scripts/check-architecture-guardrails.mjs`.
 
 ## Data models
 

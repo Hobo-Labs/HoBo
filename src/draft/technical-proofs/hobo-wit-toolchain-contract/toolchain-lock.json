@@ -21,9 +21,7 @@
     "wasmtime": "46.0.1",
     "componentizeJs": "0.21.0",
     "wrpc": "0.17.0",
-    "wasmCloud": "2.4.0",
-    "policy": "../../../../docs/design/adr/07-portability-extensibility.md#adr-0024",
-    "baselineDecision": "../../../../docs/design/adr/01-architecture-core.md#adr-0085"
+    "wasmCloud": "2.4.0"
   },
   "witDeps": [
     {

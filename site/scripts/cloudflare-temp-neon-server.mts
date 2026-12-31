@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { parseWranglerTemporaryOutput } from "../../packages/providers/provider-cloudflare/src/wrangler-temporary.ts";
+import { parseWranglerTemporaryOutput } from "../../packages/providers/cloudflare/src/wrangler-temporary.ts";
 
 export type CloudflareTempNeonServerResult = {
 	readonly ok: true;

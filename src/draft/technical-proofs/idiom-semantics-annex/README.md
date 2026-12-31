@@ -29,13 +29,3 @@ SDKs. It is the branch-sized executable annex contract for one TS primitive path
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\idiom-semantics-annex test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Idiom Semantics Annex.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

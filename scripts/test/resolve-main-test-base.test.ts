@@ -9,13 +9,6 @@ import {
 	resolveMainTestBase,
 } from "../ci/resolve-main-test-base.mts";
 
-/**
- * `resolveMainTestBase` asks git in the working directory whether a commit
- * exists. The repository's own history is not an input the test controls: a
- * CI checkout with `fetch-depth: 2` has no `HEAD~2`, so the answer changed
- * with the machine. These tests run in a throwaway repository of four commits
- * (oldest first) with the user's git configuration switched off.
- */
 const GIT_ENV: NodeJS.ProcessEnv = {
 	...process.env,
 	GIT_CONFIG_GLOBAL: "/dev/null",
@@ -38,7 +31,6 @@ function git(cwd: string, args: readonly string[]): string {
 let repo = "";
 let commits: readonly string[] = [];
 
-/** Runs `check` with the throwaway repository as the working directory. */
 function inRepo<T>(check: () => T): T {
 	const home = process.cwd();
 	process.chdir(repo);
@@ -99,6 +91,65 @@ describe("resolveMainTestBase", () => {
 		);
 		assert.equal(resolved.source, "push-before");
 		assert.equal(resolved.base, pushBefore);
+	});
+
+	it("continues to a valid last-green run after a malformed row", async () => {
+		const last = commits[0] ?? "";
+		const head = commits[3] ?? "";
+		const previous = process.cwd();
+		process.chdir(repo);
+		try {
+			const valid = {
+				conclusion: "success",
+				path: ".github/workflows/hobo-ci.yml",
+				head_sha: last,
+				event: "push",
+			};
+			const malformed = [
+				null,
+				{},
+				{ conclusion: "success", head_sha: last, event: "push" },
+				{ ...valid, path: 5 },
+				{ ...valid, head_sha: null },
+			];
+			for (const row of malformed) {
+				const found = await fetchLastGreenMainSha({
+					repository: "Hobo-Labs/HoBo",
+					token: "test",
+					workflowBasename: "hobo-ci.yml",
+					head,
+					fetch: async () =>
+						new Response(JSON.stringify({ workflow_runs: [row, valid] }), {
+							status: 200,
+						}),
+				});
+				const resolved = resolveMainTestBase({
+					eventName: "push",
+					pushBefore: commits[2] ?? "",
+					head,
+					lastGreenSha: found ?? "",
+				});
+				assert.equal(
+					resolved.source,
+					"last-green",
+					`malformed row: ${JSON.stringify(row)}`,
+				);
+				assert.equal(resolved.base, last);
+			}
+			const none = await fetchLastGreenMainSha({
+				repository: "Hobo-Labs/HoBo",
+				token: "test",
+				workflowBasename: "hobo-ci.yml",
+				head,
+				fetch: async () =>
+					new Response(JSON.stringify({ workflow_runs: malformed }), {
+						status: 200,
+					}),
+			});
+			assert.equal(none, undefined);
+		} finally {
+			process.chdir(previous);
+		}
 	});
 });
 

@@ -26,9 +26,9 @@ const FORBIDDEN_SCOPE_PATTERNS = [
 
 const REQUIRED_DEPENDENCIES = [
   "docs/design/reliability-observability-cost.md#plan-05",
-  "docs/design/e2e-test-matrix.md",
-  "docs/design/launch-e2e-persona-matrix.md",
-  "docs/design/pre-launch-outcome-contract.md",
+  "https://linear.app/quickdeploy-ai/document/e2e-test-matrix-scope-and-acceptance-archived-599c0572bef7",
+  "https://linear.app/quickdeploy-ai/document/launch-e2e-persona-matrix-archived-3f08fe802ba7",
+  "https://linear.app/quickdeploy-ai/document/pre-launch-outcome-contract-and-value-baseline-archived-fd0978d0f203",
   "docs/design/adr/02-identity-security.md#adr-0045",
   "docs/design/adr/02-identity-security.md#adr-0082",
 ];
@@ -98,15 +98,15 @@ export const PERFORMANCE_LOAD_TESTS_SCOPE = {
       reason: "Defines SLOs, error-budget gates, observability signals, capacity targets, and cost visibility consumed by performance evidence.",
     },
     {
-      source: "docs/design/e2e-test-matrix.md",
+      source: "https://linear.app/quickdeploy-ai/document/e2e-test-matrix-scope-and-acceptance-archived-599c0572bef7",
       reason: "Defines launch journey rows and fixture boundaries that performance scenarios extend with expected-load evidence.",
     },
     {
-      source: "docs/design/launch-e2e-persona-matrix.md",
+      source: "https://linear.app/quickdeploy-ai/document/launch-e2e-persona-matrix-archived-3f08fe802ba7",
       reason: "Defines persona journey thresholds that later performance rows must not silently weaken or override.",
     },
     {
-      source: "docs/design/pre-launch-outcome-contract.md",
+      source: "https://linear.app/quickdeploy-ai/document/pre-launch-outcome-contract-and-value-baseline-archived-fd0978d0f203",
       reason: "Defines outcome and safe-test evidence that performance/load claims compare against before launch.",
     },
     {
@@ -170,35 +170,35 @@ export const PERFORMANCE_LOAD_TESTS_SCOPE = {
       kind: "scenario-inventory",
       owner: "Performance & Load Tests",
       proofMode: "design-record",
-      source: "docs/design/performance-load-tests.md#required-scenario-dimensions",
+      source: "https://linear.app/quickdeploy-ai/document/performance-and-load-tests-archived-16faf7e829d8#required-scenario-dimensions",
       proves: "Every launch-relevant journey names expected load, measured signal, thresholds, owner, and release phase.",
     },
     {
       kind: "workload-model-fixture",
       owner: "Platform engineering",
       proofMode: "reference-fixture",
-      source: "docs/design/performance-load-tests.md#evidence-required-for-m1",
+      source: "https://linear.app/quickdeploy-ai/document/performance-and-load-tests-archived-16faf7e829d8#evidence-required-for-m1",
       proves: "Synthetic workload inputs are deterministic, tenant-safe, and explicit about mocked/live boundaries.",
     },
     {
       kind: "capacity-envelope-schema",
       owner: "SRE operator",
       proofMode: "contract-test",
-      source: "docs/design/performance-load-tests.md#evidence-required-for-m1",
+      source: "https://linear.app/quickdeploy-ai/document/performance-and-load-tests-archived-16faf7e829d8#evidence-required-for-m1",
       proves: "Capacity evidence has stable fields for load, duration, saturation, latency, error budget, and abort state.",
     },
     {
       kind: "threshold-and-abort-policy",
       owner: "Reliability, Observability & Cost",
       proofMode: "contract-test",
-      source: "docs/design/performance-load-tests.md#service-ux-security-and-support-boundaries",
+      source: "https://linear.app/quickdeploy-ai/document/performance-and-load-tests-archived-16faf7e829d8#service-ux-security-and-support-boundaries",
       proves: "Threshold breaches fail closed, preserve raw evidence, and route to owner review instead of silent pass.",
     },
     {
       kind: "evidence-retention-and-support-handoff",
       owner: "Support Workflow",
       proofMode: "support-handoff",
-      source: "docs/design/performance-load-tests.md#owning-initiative-dependencies",
+      source: "https://linear.app/quickdeploy-ai/document/performance-and-load-tests-archived-16faf7e829d8#owning-initiative-dependencies",
       proves: "Support can explain load-test state, limitations, and next owner without owning the runner implementation.",
     },
   ],

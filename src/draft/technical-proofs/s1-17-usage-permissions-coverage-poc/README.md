@@ -5,7 +5,7 @@ usage-inferred permissions, narrow-only `.allow()`, and the static-analysis
 collection-coverage gate.
 
 **Promotion target:** `packages/collector/src/permissions/` and
-`packages/bindles/src/allow.ts` once S1-16 (`@hobo/collector`) lands.
+`packages/bindles/core/src/allow.ts` once S1-16 (`@hobo/collector`) lands.
 
 ## Scope
 
@@ -36,7 +36,6 @@ pnpm run test:file src/draft/technical-proofs/s1-17-usage-permissions-coverage-p
 - `data-models/collection_coverage.proto` + `.cue`
 - `contracts/capability-contract-gate.pact.json`
 - `contracts/collection-coverage-gate.pact.json`
-- `ADR.md`
 
 ## Source proofs promoted
 

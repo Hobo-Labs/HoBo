@@ -135,12 +135,20 @@ describe("the release workflow's fleet service images", () => {
 			condition,
 			/needs\.release-oci-build-tag\.result == 'success'/u,
 		);
+		assert.match(
+			condition,
+			/needs\.release-oci-build-cli\.result == 'success'/u,
+		);
+		assert.match(
+			condition,
+			/needs\.release-oci-build-mcp\.result == 'success'/u,
+		);
 		assert.match(condition, /needs\.release-hobo-cli\.result == 'success'/u);
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/sdk-v'\)/u);
 		assert.match(condition, /!startsWith\(github\.ref, 'refs\/tags\/cli-v'\)/u);
 		assert.match(
 			block,
-			/ {4}needs: \[release-main-train-gate, release-oci-build-tag, release-hobo-cli\]\n/u,
+			/ {4}needs: \[release-main-train-gate, release-oci-build-tag, release-oci-build-cli, release-oci-build-mcp, release-hobo-cli\]\n/u,
 		);
 		assert.equal(shipsServiceImages("v0.1.0"), true);
 		assert.equal(shipsServiceImages("v0.0.0-alpha.12"), true);
@@ -160,7 +168,7 @@ describe("the release workflow's fleet service images", () => {
 
 	it("stages the authority's package for the authority and the witness, and nothing for the relay", () => {
 		const pkg: { name: string; bin: Record<string, string> } = JSON.parse(
-			read("packages/fleet-authority/package.json"),
+			read("packages/fleet/authority/package.json"),
 		);
 		for (const id of ["hobo-fleet-authority", "hobo-fleet-witness"] as const) {
 			const stage = SERVICE_IMAGES[id].stage;

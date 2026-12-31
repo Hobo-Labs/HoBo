@@ -2,7 +2,7 @@
 
 HOBO-118 proof for `hobo new <name> [-t todo|api|agent|fullstack]`.
 
-> **Promotion (S1-20 / HOBO-610):** scaffold behavior is implemented in production package [`packages/cli`](../../../../packages/cli/) (`src/commands/new.ts`, `src/templates/`). This proof remains the contract reference for offline template constraints.
+> **Promotion (S1-20 / HOBO-610):** scaffold behavior is implemented in production package [`packages/surfaces/cli`](../../../../packages/surfaces/cli/) (`src/commands/new.ts`, `src/templates/`). This proof remains the contract reference for offline template constraints.
 
 ## What This Proves
 
@@ -36,13 +36,3 @@ can replace them with production bindings.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\hobo-new-scaffold-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo New Scaffold Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

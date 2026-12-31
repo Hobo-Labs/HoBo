@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 
 repo = Path(__file__).resolve().parents[4]
-source = repo / 'packages/runtime'
+source = repo / 'packages/runtime/core'
 config = repo / '.agents/skills/verify-workflow-replay/models/vitest.config.mts'
 test = 'test/authoring/workflow-id-boundary.test.ts'
 cases = [

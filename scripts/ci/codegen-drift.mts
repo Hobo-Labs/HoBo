@@ -13,14 +13,14 @@ import { fileURLToPath } from "node:url";
 import {
 	checkCodegen,
 	preflightBuf,
-} from "../../packages/schema-tools/src/codegen.ts";
-import { discoverDataModelPackages } from "../../packages/schema-tools/src/discover.ts";
-import { parseCodegenArgv } from "../../packages/schema-tools/src/parse.ts";
+} from "../../tools/schema-tools/src/codegen.ts";
+import { discoverDataModelPackages } from "../../tools/schema-tools/src/discover.ts";
+import { parseCodegenArgv } from "../../tools/schema-tools/src/parse.ts";
 import type {
 	CodegenReport,
 	CodegenStatus,
 	DataModelPackage,
-} from "../../packages/schema-tools/src/types.ts";
+} from "../../tools/schema-tools/src/types.ts";
 
 async function hashTree(
 	hash: Hash,
@@ -53,11 +53,9 @@ async function hashTree(
 
 function resolvedVersion(lockfile: string, dependency: string): string {
 	const lines = lockfile.replaceAll("\r\n", "\n").split("\n");
-	const importer = lines.indexOf("  packages/schema-tools:");
+	const importer = lines.indexOf("  tools/schema-tools:");
 	if (importer === -1)
-		throw new Error(
-			"packages/schema-tools importer missing from pnpm-lock.yaml",
-		);
+		throw new Error("tools/schema-tools importer missing from pnpm-lock.yaml");
 	for (let index = importer + 1; index < lines.length; index += 1) {
 		const line = lines[index] ?? "";
 		if (/^  \S/u.test(line)) break;
@@ -83,7 +81,7 @@ function requiredMatch(
 }
 
 async function hashSharedInputs(hash: Hash, root: string): Promise<void> {
-	await hashTree(hash, root, join(root, "packages/schema-tools/src"));
+	await hashTree(hash, root, join(root, "tools/schema-tools/src"));
 	await hashTree(hash, root, join(root, "buf.gen.yaml"));
 	const lockfile = await readFile(join(root, "pnpm-lock.yaml"), "utf8");
 	const miseToml = await readFile(join(root, "mise.toml"), "utf8");

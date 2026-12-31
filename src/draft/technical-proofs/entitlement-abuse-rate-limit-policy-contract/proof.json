@@ -7,10 +7,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/entitlements-plan-limits.md",
-      "docs/design/proofs/hobo-491-entitlement-abuse-rate-limit-policy/README.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

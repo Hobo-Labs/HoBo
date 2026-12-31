@@ -11,7 +11,7 @@ import {
 	type RunnerTierState,
 	selectRunnerTier,
 	selectRunnerVerification,
-} from "../../packages/ci/src/runner-routing/tiers.ts";
+} from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import {
 	planRunnerVerification,
 	readRunnerOverflowPolicy,
@@ -132,7 +132,7 @@ describe("agent37 pool capacity, pure", () => {
 		assert.deepEqual(committedPool, {
 			labels: ["hobo-agent37"],
 			runnerNamePrefix: "hobo-a37-",
-			maxRunners: 4,
+			maxRunners: 8,
 		});
 		const project = JSON.parse(committedText);
 		const provider = project.environments.ci.policy.providers.find(
@@ -143,7 +143,7 @@ describe("agent37 pool capacity, pure", () => {
 		assert.deepEqual(agent37Capacity(committedPool, { activeRunners: 2 }), {
 			runsOn: "hobo-agent37",
 			runnerNamePrefix: "hobo-a37-",
-			freeRunners: 2,
+			freeRunners: 6,
 		});
 	});
 });
@@ -307,13 +307,13 @@ describe("the PR batch spill to agent37", () => {
 		assert.equal(decision.slip?.kind, "unasked");
 		assert.match(
 			decision.reason,
-			/no verified fleet capacity and Broker claim; the agent37 external pool hobo-agent37 reports 3 free runner\(s\)/u,
+			/no verified fleet capacity and Broker claim; the agent37 external pool hobo-agent37 reports 7 free runner\(s\)/u,
 		);
 		assert.deepEqual(observed, [
 			{
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
-				maxRunners: 4,
+				maxRunners: 8,
 			},
 		]);
 	});
@@ -394,7 +394,7 @@ describe("the PR batch spill to agent37", () => {
 			async () => {
 				throw new Error("pool observation unavailable");
 			},
-			async () => JSON.parse('{"activeRunners": 4}'),
+			async () => JSON.parse('{"activeRunners": 8}'),
 			async () => JSON.parse('{"activeRunners": -1}'),
 			async () => JSON.parse("{}"),
 		];
@@ -625,9 +625,30 @@ describe("the PR batch spill to agent37", () => {
 	});
 });
 
+const COMMITTED_INTEGRATIONS = [
+	{
+		id: "integration:blacksmith:blacksmith-2vcpu-ubuntu-2404",
+		runsOn: "blacksmith-2vcpu-ubuntu-2404",
+		observable: true,
+	},
+	{
+		id: "integration:depot:depot-ubuntu-24.04",
+		runsOn: "depot-ubuntu-24.04",
+		observable: true,
+	},
+	{ id: "integration:jog:jog", runsOn: "jog", observable: true },
+];
+
 describe("the signoff inventory over the agent37 provider", () => {
+	const agent37Inventory = (text: string) =>
+		readRunnerOverflowPolicy(text)?.filter(
+			(member) =>
+				member.runsOn === "hobo-agent37" ||
+				member.id.startsWith("integration:"),
+		);
+
 	it("reads the committed policy and inventories the enabled provider and its pool", () => {
-		assert.deepEqual(readRunnerOverflowPolicy(committedText), [
+		assert.deepEqual(agent37Inventory(committedText), [
 			{
 				id: "ci:agent37-runners",
 				runsOn: "hobo-agent37",
@@ -639,6 +660,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 
@@ -658,15 +680,16 @@ describe("the signoff inventory over the agent37 provider", () => {
 			}
 		delete provider.pool;
 		provider.enabled = false;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+		assert.deepEqual(agent37Inventory(JSON.stringify(source)), [
 			{
 				id: "external-pool:0:hobo-agent37",
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 		provider.enabled = true;
-		assert.deepEqual(readRunnerOverflowPolicy(JSON.stringify(source)), [
+		assert.deepEqual(agent37Inventory(JSON.stringify(source)), [
 			{
 				id: "ci:agent37-runners",
 				runsOn: "hobo-agent37",
@@ -678,6 +701,7 @@ describe("the signoff inventory over the agent37 provider", () => {
 				runsOn: "hobo-agent37",
 				observable: false,
 			},
+			...COMMITTED_INTEGRATIONS,
 		]);
 	});
 

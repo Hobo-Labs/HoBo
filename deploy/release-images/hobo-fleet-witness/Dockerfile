@@ -9,19 +9,19 @@ ARG HOBO_RELEASE_VERSION=dev
 ARG HOBO_RELEASE_REVISION=local
 
 FROM ${HOBO_TOOLCHAIN_IMAGE}
-ARG HOBO_RELEASE_VERSION
-ARG HOBO_RELEASE_REVISION
 ENV NODE_ENV=production
-LABEL org.opencontainers.image.title="HoBo Fleet witness" \
-      org.opencontainers.image.description="Audit and trust-record co-signer for a HoBo fleet (hobo-fleet-witness)" \
-      org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.version="${HOBO_RELEASE_VERSION}" \
-      org.opencontainers.image.revision="${HOBO_RELEASE_REVISION}"
 WORKDIR /app
 USER root
 RUN mkdir -p /etc/hobo-fleet
 COPY --chown=1000:1000 app /app
 USER 1000:1000
+ARG HOBO_RELEASE_VERSION
+ARG HOBO_RELEASE_REVISION
+LABEL org.opencontainers.image.title="HoBo Fleet witness" \
+      org.opencontainers.image.description="Audit and trust-record co-signer for a HoBo fleet (hobo-fleet-witness)" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.version="${HOBO_RELEASE_VERSION}" \
+      org.opencontainers.image.revision="${HOBO_RELEASE_REVISION}"
 STOPSIGNAL SIGTERM
 ENTRYPOINT ["node", "--use-env-proxy", "dist/bin/hobo-fleet-witness.js"]
 CMD ["--config", "/etc/hobo-fleet/witness.json"]

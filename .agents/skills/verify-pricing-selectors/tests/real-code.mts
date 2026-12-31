@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const root=process.env.PRICING_SELECTOR_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/pricing');
+const root=process.env.PRICING_SELECTOR_VERIFY_PACKAGE_ROOT ?? path.resolve('packages/economics/pricing');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 const result=spawnSync(process.execPath,[vitest,'run','test/pricing-selectors.test.ts','test/pricing-tier-coverage.test.ts','test/golden-replay.test.ts','test/adversarial-10.test.ts','contracts/consumer/quote-boundary.test.ts','--root',root,'--config',config,'--maxWorkers=1','--no-file-parallelism'],{stdio:'inherit'});

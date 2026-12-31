@@ -46,9 +46,9 @@ describe("Yard deploy sources", () => {
 		const map = yardDeployByTarget(sources);
 		expect(map.has("cloudflare")).toBe(true);
 		expect(map.has("railway")).toBe(false);
-		expect(map.has("vercel")).toBe(true);
+		expect(map.has("vercel")).toBe(false);
 		expect(map.get("cloudflare")?.source).toContain("@hobo/provider-cloudflare");
-		expect(map.get("vercel")?.source).toContain("@hobo/provider-vercel");
+		expect(map.get("netlify")?.source).toContain("@hobo/provider-netlify");
 	});
 
 	it("maps Pool targets to provider extension package imports", () => {
@@ -83,14 +83,12 @@ describe("Yard deploy sources", () => {
 	});
 
 	it("prerenders yards-deploy.json for the console", async () => {
-		// SAFETY: Astro endpoint tests only need an empty context bag.
 		const response = await GET({} as never);
 		type DeployRow = { targetId: string };
-		// SAFETY: yards-deploy JSON is decoded as target rows at this test boundary.
 		const body = (await response.json()) as DeployRow[];
 		expect(response.headers.get("content-type")).toContain("application/json");
 		expect(body.map((entry) => entry.targetId)).toEqual(
-			expect.arrayContaining(["browser-wasm", "cloudflare", "vercel"]),
+			expect.arrayContaining(["browser-wasm", "cloudflare", "netlify", "lakebed"]),
 		);
 	});
 });

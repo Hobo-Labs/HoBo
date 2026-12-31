@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { After, Before, Given, Then, When } from "@cucumber/cucumber";
-import { runCiInsights } from "../../../packages/hobo/src/ci-insights.js";
+import { runCiInsights } from "../../../apps/hobo/src/ci-insights.js";
 import {
 	githubRestFetch,
 	installationCredentials,
-} from "../../../packages/hobo/test/support/github-app-fake.js";
+} from "../../../apps/hobo/test/support/github-app-fake.js";
+import { handleExtendedRunForItCommand } from "./parity-extended.steps.js";
 
 const REPOSITORY = "octo/app";
 const RUN_ID = 4401;
@@ -127,6 +128,7 @@ Given("a failed job and the tail of its log", () => {
 });
 
 When("{string} runs for it", async (command: string) => {
+	if (await handleExtendedRunForItCommand(command)) return;
 	assert.equal(command, "hobo ci diagnose");
 	const github = githubRestFetch((request) => {
 		world.asked.push(request.path);

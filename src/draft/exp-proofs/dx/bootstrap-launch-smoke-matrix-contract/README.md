@@ -28,14 +28,6 @@ pnpm --filter @hobo/bootstrap-launch-smoke-matrix-contract test
 - Protobuf + CUE: `architecture/bootstrap_launch_smoke_matrix_contract.proto` and
   `architecture/bootstrap_launch_smoke_matrix_contract.cue` define matrix records, stage evidence,
   seed/auth evidence, unsupported states, and result feeds.
-- Parse, don't validate: downstream M1 code must parse these records into derived domain types for
-  path id, stage id, mocked boundary, fixture, unsupported-state, and result-feed target before any
-  workflow consumes them.
-- Event architecture: the command `BootstrapLaunchSmokeMatrixCommand` is submitted by the bootstrap
-  readiness actor, accepted as `BootstrapLaunchSmokeMatrixAccepted` or denied as
-  `BootstrapLaunchSmokeMatrixDenied` events, appended to the bootstrap readiness event store,
-  projected into release, troubleshooting, and support materialized views, captured as launch
-  snapshots, and exposed through read stores for release and support review.
 
 ## Acceptance Mapping
 

@@ -2,6 +2,7 @@ name: HoBo release integration PR
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   merge_group:
 
 permissions:
@@ -18,6 +19,8 @@ env:
     scripts
     test/setup
     packages
+    apps
+    tools
     release
     deploy
     site
@@ -42,6 +45,7 @@ concurrency:
 jobs:
   release-integration:
     name: HoBo release integration shard
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.draft == false }}
     strategy:
       fail-fast: false
       matrix:
@@ -90,8 +94,8 @@ jobs:
           git diff --name-only "$BASE" HEAD \
             | node --experimental-strip-types --no-warnings scripts/ci/job-scope.mts \
               .github/workflows/release-hobo-pr.yml \
-              packages/hobo/vitest.release-integration.config.ts \
-              packages/hobo/test/support/release-integration-test-files.ts \
+              apps/hobo/vitest.release-integration.config.ts \
+              apps/hobo/test/support/release-integration-test-files.ts \
               >> "$GITHUB_OUTPUT"
       - name: Fetch pinned ts-autocode
         if: steps.scope.outputs.run == 'true'
@@ -153,7 +157,7 @@ jobs:
 
   release-integration-gate:
     name: HoBo release integration PR gate
-    if: always() && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+    if: always() && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && github.event.pull_request.draft == false))
     needs: [release-integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

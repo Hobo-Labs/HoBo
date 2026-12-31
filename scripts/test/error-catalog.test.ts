@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import {
 	RELAY_CI_COMMANDS,
 	RELAY_MCP_TOOLS,
-} from "../../packages/ci/src/runner-order/relay-job.ts";
+} from "../../packages/ci/core/src/runner-order/relay-job.ts";
 import {
 	CATALOG_PATH,
 	type CatalogEntry,
@@ -35,7 +35,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/hobo/src/ci-route.ts",
+					"apps/hobo/src/ci-route.ts",
 					`const PROJECT_FILE = ".hobo/ci.json";
 					export function f(problem: string) {
 						return {
@@ -51,7 +51,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		assert.deepEqual(entries, [
 			{
 				code: "HOBO_CI_RUNNER_ORDER_INVALID",
-				files: ["packages/hobo/src/ci-route.ts"],
+				files: ["apps/hobo/src/ci-route.ts"],
 				messages: ["runnerOrder in .hobo/ci.json cannot be used: {problem}."],
 				remediations: ["Fix runnerOrder, or remove it."],
 			},
@@ -62,7 +62,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/hobo/src/ci-runs.ts",
+					"apps/hobo/src/ci-runs.ts",
 					`export function f(failed: boolean, rerun: boolean) {
 						return {
 							ok: !failed,
@@ -87,7 +87,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/hobo/src/ci-relay-yard.ts",
+					"apps/hobo/src/ci-relay-yard.ts",
 					`function refuse(code: string, message: string, remediation: string): never {
 						throw new Error(code + message + remediation);
 					}
@@ -96,7 +96,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 					}`,
 				],
 				[
-					"packages/hobo/src/ci-secret-store.ts",
+					"apps/hobo/src/ci-secret-store.ts",
 					`export class Refusal extends Error {
 						constructor(readonly code: string, message: string) { super(message); }
 					}
@@ -108,7 +108,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		);
 		assert.deepEqual(entry(entries, "HOBO_CI_DEPLOY_NO_CAMP"), {
 			code: "HOBO_CI_DEPLOY_NO_CAMP",
-			files: ["packages/hobo/src/ci-relay-yard.ts"],
+			files: ["apps/hobo/src/ci-relay-yard.ts"],
 			messages: ["No Camp {camp}."],
 			remediations: ["Add a Camp."],
 		});
@@ -122,7 +122,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/hobo/src/a.ts",
+					"apps/hobo/src/a.ts",
 					`export const RELAY_VERIFY_REFUSAL = Object.freeze({
 						relayNotReady: "HOBO_CI_DEPLOY_RELAY_NOT_READY",
 					} as const);
@@ -134,7 +134,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 					export const RELAY_VERIFY_ORIGIN = Object.freeze({ production: "HOBO_CI_RELAY_URL" });`,
 				],
 				[
-					"packages/hobo/src/b.ts",
+					"apps/hobo/src/b.ts",
 					`import { RELAY_ADOPT_REFUSAL } from "./a.js";
 					export function f(repository: string) {
 						return {
@@ -156,7 +156,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		);
 		assert.deepEqual(entry(entries, "HOBO_CI_ADOPT_NOT_FOUND"), {
 			code: "HOBO_CI_ADOPT_NOT_FOUND",
-			files: ["packages/hobo/src/a.ts", "packages/hobo/src/b.ts"],
+			files: ["apps/hobo/src/a.ts", "apps/hobo/src/b.ts"],
 			messages: ["No deployment of {repository}."],
 			remediations: ["Wait for Vercel."],
 		});
@@ -167,7 +167,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/ci-gh-actions/src/main.ts",
+					"packages/ci/gh-actions/src/main.ts",
 					`const WIRING_DB_VARIABLE = "HOBO_CI_WIRING_DB";
 					function required(env: NodeJS.ProcessEnv, name: string): string { return env[name] ?? ""; }
 					function integer(name: string, fallback: number): number { return fallback; }
@@ -184,7 +184,7 @@ describe("S07 error catalog: collecting codes from source", () => {
 		const entries = collectCodes(
 			new Map([
 				[
-					"packages/hobo/src/ci-init.ts",
+					"apps/hobo/src/ci-init.ts",
 					`export function f(lines: string[]) {
 						return { ok: false, code: "HOBO_CI_INIT_NOTHING_APPLIED", message: lines.join("\\n") };
 					}`,
@@ -204,13 +204,13 @@ describe("S07 error catalog: the page", () => {
 		const page = renderCatalog([
 			{
 				code: "HOBO_CI_B",
-				files: ["packages/hobo/src/b.ts"],
+				files: ["apps/hobo/src/b.ts"],
 				messages: ["Second <owner>."],
 				remediations: ["Do the <thing>."],
 			},
 			{
 				code: "HOBO_CI_A",
-				files: ["packages/hobo/src/a.ts"],
+				files: ["apps/hobo/src/a.ts"],
 				messages: ["First."],
 				remediations: [],
 			},
@@ -264,7 +264,7 @@ describe("S07 error catalog: the page", () => {
 	it("--check fails on a stale page and passes after writing it", () => {
 		const root = mkdtempSync(join(tmpdir(), "error-catalog-"));
 		try {
-			const source = join(root, "packages/hobo/src/ci-x.ts");
+			const source = join(root, "apps/hobo/src/ci-x.ts");
 			mkdirSync(dirname(source), { recursive: true });
 			writeFileSync(
 				source,

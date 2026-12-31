@@ -50,16 +50,14 @@ lowest-common-denominator abstraction that hides the provider.
 ## Operating Context
 
 - One CLI: `hobo` (control plane, canonical verb set in
-  `packages/cli/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
+  `packages/surfaces/cli/src/shell/verbs.ts`), with `hobo-mcp` exposing the same verbs
   as MCP tools.
 - The website is landing page + developer docs + agent docs, built from `site/`
   and published to the `gh-pages` branch — deliberately **no GitHub Actions
   dependency** for gates or publish (`pnpm run site:deploy`). Checkin gates
   run only through agent hooks / githooks (`pnpm agent:check`); agents must
   not wait on, cancel, or re-request Action runners.
-- A control-plane UI (`@hobo/control-yard`).
-- Design suite, ADRs and traceability under `docs/design/`; proofs under
-  `src/draft/`; gates run through `pnpm agent:check`.
+- Proofs under `src/draft/`; gates run through `pnpm agent:check`.
 
 ## Delivery goal: CI fleet and owner setup
 
@@ -93,7 +91,7 @@ routing notices, job timings and owner-session status the repository records.
 ## Capabilities and Constraints
 
 - Active design + executable contract/proof repository with a production
-  `packages/` workspace (144 package manifests).
+  `packages/` workspace.
 - The canonical `hobo` verb set dispatches against the local lane.
 - Live Vercel/Cloudflare paths and `HOBO_PULUMI_LIVE=1` are credential- or
   engine-gated, not default.
@@ -110,8 +108,7 @@ routing notices, job timings and owner-session status the repository records.
 - **Bo is the character.** `bo-idle`, `bo-walk`, `bo-walk-left` in
   `site/public/parallax/`, plus five generated action sheets in
   `site/public/bo-actions/` (site-only, geometry in `sheets.json`).
-- This identity was once replaced and then restored by owner decision
-  ([ADR-0149](docs/design/adr/07-portability-extensibility.md#adr-0149)). The
+- This identity was once replaced and then restored by owner decision. The
   governing rule from that reversal: **an implementation problem is never
   grounds to replace a product identity**, and art is authored as art and
   vendored as assets — never assembled from `rect`/`line` primitives in a
@@ -127,7 +124,7 @@ the owner made honest scope binding, and future work must not fabricate these
 away:
 
 - Default deploy uses an **in-memory Pulumi stand-in** (`HONEST SCOPE` in
-  `packages/hobo/src/compose.ts`).
+  `apps/hobo/src/compose.ts`).
 - `@hobo/componentize` has **two lanes**: the offline default emits synthetic
   wasm contract bytes (`buildWasmContractBytes`) for digest/boundary proofs, and
   `HOBO_COMPONENTIZE_REAL=1` drives the real jco/`componentize-js` pipeline

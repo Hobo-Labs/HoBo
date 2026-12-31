@@ -11,7 +11,7 @@ import {
 	type PlacementScenario,
 	type ScenarioCamp,
 	settleFanout,
-} from "../../packages/conformance/src/index.js";
+} from "../../packages/testing/conformance/src/index.js";
 import { referenceDecide, referenceFanout } from "../../examples/cd-conformance-kit/src/reference/fleet.js";
 
 // ── Retail edge fleet ────────────────────────────────────────────────────────

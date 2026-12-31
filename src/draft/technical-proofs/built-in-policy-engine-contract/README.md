@@ -23,13 +23,3 @@ algebra design, or OCSF export.
 ```sh
 npm.cmd --prefix src/draft/technical-proofs/built-in-policy-engine-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Built In Policy Engine Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

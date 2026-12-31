@@ -146,11 +146,14 @@ function scope(
 }
 
 describe("the scripts lane is a pull-request gate", () => {
-	it("runs pnpm run test:scripts on the routed runner for pull requests and merge groups", () => {
+	it("runs pnpm run test:scripts on the routed runner for pull requests and on the auxiliary runner or GitHub-hosted fallback for merge groups", () => {
 		assert.equal(scripts.name, "Scripts tests");
 		assert.ok(scripts.needs.includes("route"));
 		assert.ok(scripts.needs.includes("ci-runner-image"));
-		assert.equal(scripts.runsOn, ROUTED);
+		assert.equal(
+			scripts.runsOn,
+			`\${{ github.event_name == 'merge_group' && (needs.route.outputs.merge-group-aux-runner || 'ubuntu-24.04') || (${ROUTED.slice(4, -3)}) }}`,
+		);
 		assert.match(scripts.if, /!cancelled\(\)/u);
 		assert.match(scripts.if, /github\.event_name == 'pull_request'/u);
 		assert.match(scripts.if, /github\.event_name == 'merge_group'/u);
@@ -168,6 +171,23 @@ describe("the scripts lane is a pull-request gate", () => {
 		assert.ok(preflight >= 0, "the job runs ci-runner-preflight");
 		assert.ok(preflight < names.indexOf(LANE));
 		assert.ok(names.indexOf(SCOPE) < names.indexOf(LANE));
+	});
+
+	it("runs the queue lanes on a focused Boat dispatch", () => {
+		const probe = /inputs\.route == 'boat' && inputs\.boat_queue_probe/u;
+		assert.match(job("pr_gate_plan").if, probe);
+		assert.match(scripts.if, probe);
+		for (const id of [
+			"ci-runner-image",
+			"data-live",
+			"main-gate-plan",
+			"main_gate_finish",
+		]) {
+			assert.match(
+				job(id).if,
+				/!\(inputs\.route == 'boat' && inputs\.boat_queue_probe\)/u,
+			);
+		}
 	});
 
 	it("runs all scripts test files once across the required matrix", () => {
@@ -312,7 +332,7 @@ describe("the scripts lane is a pull-request gate", () => {
 		[["scripts/test/route-runner.test.ts"], "run=true"],
 		[["test/actions-policy.test.ts"], "run=true"],
 		[[".github/workflows/hobo-ci.yml"], "run=true"],
-		[["docs/ci/performance.md", "packages/ci/src/index.ts"], "run=false"],
+		[["docs/ci/performance.md", "packages/ci/core/src/index.ts"], "run=false"],
 		[["scriptsx/a.ts", "testing/a.ts", "x/.github/a.yml"], "run=false"],
 	] as const)
 		it(`decides ${expected} for a merge group that changes ${changed.join(", ")}`, () => {

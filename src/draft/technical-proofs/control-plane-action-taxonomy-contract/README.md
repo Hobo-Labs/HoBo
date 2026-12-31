@@ -19,13 +19,3 @@ Scope intentionally stops before role bindings and the policy engine. Those are 
 ```sh
 npm.cmd --prefix src/draft/technical-proofs/control-plane-action-taxonomy-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Control Plane Action Taxonomy Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

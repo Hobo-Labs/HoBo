@@ -37,16 +37,17 @@ import {
 	readFileSync,
 	writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { camps } from "../../release/hobo-release.delivery.ts";
+import { ociRegistryFailure } from "../lib/release-oci-diagnostic.mts";
 
 // SAFETY: release-contract builds @hobo/cd before plain-node invocation; dist exports match the checked-in TypeScript module.
 const releaseFreightDetail = createRequire(import.meta.url)(
-	"../../packages/cd/dist/reconcile/release-freight-detail.js",
-) as typeof import("../../packages/cd/src/reconcile/release-freight-detail.ts");
+	"../../packages/cd/core/dist/reconcile/release-freight-detail.js",
+) as typeof import("../../packages/cd/core/src/reconcile/release-freight-detail.ts");
 
 const {
 	formatReleaseFreightBlockedReason,
@@ -54,13 +55,13 @@ const {
 	ReleaseFreightBlockedError,
 	releaseFreightLogFragment,
 	releaseFreightStructuredFromFields,
-	sanitizeReleaseFreightVerdictCodes,
+	releaseFreightVerdictCodesForAnnounce,
 } = releaseFreightDetail;
 
 // ── Release Freight ─────────────────────────────────────────────────────────
 
 const repoRoot = join(import.meta.dirname, "..", "..");
-const CORE_DIST = join(repoRoot, "packages/core/dist/index.js");
+const CORE_DIST = join(repoRoot, "packages/foundation/core/dist/index.js");
 
 export type ReleaseHttpTransport = (
 	request: Readonly<{
@@ -98,22 +99,23 @@ function withLatin1MarkerWhenPresent(
 }
 
 /** The built `hobo` package whose `hobo deploy` composition records and promotes. */
-export const HOBO_CLI_DIST = join(
-	repoRoot,
-	"packages",
-	"hobo",
-	"dist",
-	"index.js",
-);
+export const HOBO_CLI_DIST = join(repoRoot, "apps", "hobo", "dist", "index.js");
 const HOBO_CD_RUNTIME_DIST = join(
 	repoRoot,
-	"packages",
+	"apps",
 	"hobo",
 	"dist",
 	"cd-runtime.js",
 );
-const CD_DIST = join(repoRoot, "packages", "cd", "dist", "index.js");
-const BINDLES_DIST = join(repoRoot, "packages", "bindles", "dist", "index.js");
+const CD_DIST = join(repoRoot, "packages", "cd", "core", "dist", "index.js");
+const BINDLES_DIST = join(
+	repoRoot,
+	"packages",
+	"bindles",
+	"core",
+	"dist",
+	"index.js",
+);
 
 /** The release topology (`--yard`): the hobo-release Yard and its pipelines. */
 export const RELEASE_DELIVERY_MODULE = join(
@@ -315,6 +317,13 @@ export function releaseBlockedRealizerMessage(
 		const code = reason.code?.trim() || "unknown";
 		const structured = cdReasonStructured(reason);
 		if (structured) return formatReleaseFreightBlockedReason(code, structured);
+		if (
+			code === "RESOLVER_PROVIDER_REJECTED" ||
+			code === "RESOLVER_OUTPUT_UNPARSEABLE"
+		) {
+			const oci = ociRegistryFailure(reason.message ?? "");
+			if (oci) return `${code}: ${oci}`;
+		}
 		const parsed = parseReleaseFreightAuthorMessage(
 			reason.message ?? "",
 			allowed,
@@ -509,7 +518,7 @@ export function githubApiProbeTransport(
 	inner: ReleaseHttpTransport,
 ): ReleaseHttpTransport {
 	return withLatin1MarkerWhenPresent(inner, async (request) => {
-		if (!request.url.startsWith("https://api.github.com/"))
+		if (request.method !== "GET" || !PAGES_BUILD_LATEST.test(request.url))
 			return inner(request);
 		const authorized = {
 			...request,
@@ -522,9 +531,8 @@ export function githubApiProbeTransport(
 		};
 		if (token)
 			Object.assign(authorized.headers, { authorization: `Bearer ${token}` });
-		if (request.method !== "GET" || !PAGES_BUILD_LATEST.test(request.url))
-			return inner(authorized);
 		const notBuiltForHead = { status: 404, headers: {}, body: "" };
+		if (!token) return notBuiltForHead;
 		const bounded = {
 			...authorized,
 			maxResponseBytes: Math.min(
@@ -590,9 +598,11 @@ export async function openReleaseCd(options: {
 	const baseHttp: ReleaseHttpTransport =
 		options.seams?.http ??
 		core.createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
-	const http = githubApiProbeTransport(
+	const credentials =
+		options.seams?.credentials ?? releaseWorkflowCredentials(options.env);
+	const probeHttp = githubApiProbeTransport(
 		await releaseGithubToken(
-			options.seams?.credentials,
+			credentials,
 			core.githubAppInstallationRef(
 				options.env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo",
 			),
@@ -605,10 +615,10 @@ export async function openReleaseCd(options: {
 		env,
 		home: options.home,
 		topologyFiles: [RELEASE_DELIVERY_MODULE],
-		http,
+		http: baseHttp,
+		probeHttp,
 		...(options.seams?.now ? { now: options.seams.now } : undefined),
-		credentials:
-			options.seams?.credentials ?? releaseWorkflowCredentials(options.env),
+		credentials,
 	});
 	if (!opened.ok)
 		throw new Error(
@@ -1005,11 +1015,16 @@ export function announceVerdict(
 	verdict: ReleaseVerdict,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-	const codes = sanitizeReleaseFreightVerdictCodes(verdict.codes);
+	const fragment = releaseFreightLogFragment(verdict.message);
+	const codes = releaseFreightVerdictCodesForAnnounce(
+		verdict.codes,
+		fragment.length > 0 ? fragment : verdict.message,
+	);
 	const line = `release Freight ${family} ${freightId} -> ${releaseCampId(family, channel)}: ${verdict.outcome} (${codes.join(", ") || "none"})`;
 	const allowed = verdict.outcome === "qualified";
 	if (!allowed) {
-		const detail = releaseFreightLogFragment(verdict.message);
+		const detail =
+			fragment.length > 0 && !codes.includes(fragment) ? fragment : "";
 		console.error(detail ? `::error::${line} ${detail}` : `::error::${line}`);
 	} else console.log(line);
 	if (env.GITHUB_STEP_SUMMARY)

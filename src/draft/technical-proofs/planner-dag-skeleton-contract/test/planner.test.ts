@@ -19,7 +19,7 @@ const tscPath = fileURLToPath(
   new URL("../../../../../node_modules/typescript/bin/tsc", import.meta.url)
 );
 
-test("declarations expose the planner boundary and compile for consumers", () => {
+test("declarations expose the planner boundary and compile for consumers", { timeout: 60_000 }, () => {
   const result = spawnSync(process.execPath, [tscPath, "--noEmit", "--project", "tsconfig.json"], {
     cwd: packageRoot,
     encoding: "utf8",

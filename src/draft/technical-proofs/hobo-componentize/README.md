@@ -2,7 +2,7 @@
 
 Independent draft proof for S0-07: TypeScript service → wasm component → OCI artifact via pinned `jco` + `componentize-js`.
 
-Promotion target: `packages/componentize/` now that S0-06 (`@hobo/wit`) is on `main`.
+Promotion target: `packages/wasm/componentize/` now that S0-06 (`@hobo/wit`) is on `main`.
 
 `parseComponentizeSpec` verifies installed `jco` / `componentize-js` versions by reading each package's local `node_modules` `package.json` (Vitest-safe; no `import.meta.resolve` on export-gated ESM packages).
 
@@ -48,10 +48,7 @@ Node's test runner because root `test:contract:*` executes draft contract lanes 
 Real component builds are skipped only on Windows ARM64, where upstream `wizer`
 does not publish a binary; source validation and fail-closed tests still run on that host.
 
-Scoped CI (`componentize.yml`) installs pinned `wasm-tools@1.235.0` for component validation and double-build digest checks.
-
 ## Architecture evidence
 
 - `data-models/` — protobuf + CUE constraints
 - `contracts/pacts/` — componentize build boundary pact
-- `ADR.md` — parse/event evidence prose

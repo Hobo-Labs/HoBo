@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Shared mise install + PATH for HoBo bootstrap scripts. Source, do not execute.
 set -euo pipefail
 
 mise_ensure_installed() {
@@ -15,9 +14,6 @@ mise_ensure_installed() {
 		return 0
 	fi
 	local installer="${MISE_INSTALL_URL:-https://mise.run}"
-	# The installer downloads the release and its checksum itself, without
-	# retries; one reset connection on a hosted runner fails the whole job.
-	# Retry the whole install, a few times with back-off.
 	local attempt=1 attempts="${MISE_INSTALL_ATTEMPTS:-4}" delay="${MISE_INSTALL_RETRY_DELAY:-2}"
 	until curl -fsSL --retry 3 --retry-all-errors "$installer" | sh; do
 		if ((attempt >= attempts)); then
@@ -69,11 +65,25 @@ mise_trust_hobo_root() {
 	fi
 }
 
+mise_install_tools_with_retry() {
+	local attempt=1 attempts="${MISE_TOOLS_INSTALL_ATTEMPTS:-3}" delay="${MISE_TOOLS_INSTALL_RETRY_DELAY:-5}"
+	until hobo_mise install; do
+		if ((attempt >= attempts)); then
+			echo "mise: tool install failed after ${attempts} attempts" >&2
+			return 1
+		fi
+		echo "mise: tool install attempt ${attempt} failed (lockfile URL probe); retrying the tools that did not install in ${delay}s" >&2
+		sleep "$delay"
+		attempt=$((attempt + 1))
+		delay=$((delay * 2))
+	done
+}
+
 mise_install_project_tools() {
 	local root="${1:-.}"
 	(
 		cd "$root"
 		mise_trust_hobo_root "$root"
-		hobo_mise install
+		mise_install_tools_with_retry
 	)
 }

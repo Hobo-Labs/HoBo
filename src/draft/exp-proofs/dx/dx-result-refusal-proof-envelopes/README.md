@@ -57,12 +57,5 @@ npm.cmd --prefix src\draft\exp-proofs\dx-result-refusal-proof-envelopes test
 
 ## Architecture Evidence
 
-- `architecture/dx_result_refusal_proof_envelopes.proto` defines envelope,
-  example, fixture, and claim-classification records.
-- `architecture/dx_result_refusal_proof_envelopes.cue` constrains required
-  fields, proof modes, redaction classes, and fail-closed outcomes.
-- `architecture/pacts/dx_result_refusal_proof_envelopes.pact.json` records the
-  read contract consumed by SDK, CLI JSON, and MCP tool-result examples.
 - The deterministic fixture set carries a stable SHA-256 digest over the
   unsigned fixture payload for downstream transcript/doc reuse.
-- `ADR.md` records the experience decision and alternatives.

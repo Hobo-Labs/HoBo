@@ -59,7 +59,7 @@ jobs:
           cache="${RUNNER_TEMP}/hobo-sandbox"
           probe() {
             set +e
-            report=$(node --import tsx packages/fleet-agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
+            report=$(node --import tsx packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
             code=$?
             set -e
             echo "$report"
@@ -139,7 +139,7 @@ jobs:
           cache="${RUNNER_TEMP}/hobo-sandbox"
           probe() {
             set +e
-            report=$(node --import tsx packages/fleet-agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
+            report=$(node --import tsx packages/fleet/agent/src/cli/sandbox-provision.ts --cache "$cache" --probe)
             code=$?
             set -e
             echo "$report"
@@ -172,7 +172,7 @@ jobs:
       - name: Every fleet integration test
         run: |
           set -euo pipefail
-          mapfile -t tests < <(git ls-files 'packages/fleet*/**/*.integration.test.ts' 'packages/ci-gh-actions/test/fleet-*.integration.test.ts' 'packages/connectivity/**/*.integration.test.ts')
+          mapfile -t tests < <(git ls-files 'packages/fleet/core*/**/*.integration.test.ts' 'packages/ci/gh-actions/test/fleet-*.integration.test.ts' 'packages/fleet/connectivity/**/*.integration.test.ts')
           if [ "${#tests[@]}" -eq 0 ]; then
             echo "no fleet integration tests yet"
             exit 0

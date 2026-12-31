@@ -7,7 +7,7 @@ secretless-first ladder from [ADR-0027](../../../../docs/design/adr/02-identity-
 
 > **Promotion note (S1-19 / HOBO-609):** local-Camp resolution + redaction-at-capture draft POC at
 > `src/draft/technical-proofs/s1-19-ctx-config-local-resolution/`. Production target:
-> `packages/runtime/src/config/` and `packages/runtimes/runtime-local/src/secrets-dev.ts`.
+> `packages/runtime/core/src/config/` and `packages/runtime/local/src/secrets-dev.ts`.
 
 ## Contract surface
 
@@ -42,13 +42,3 @@ npm.cmd --prefix src\draft\technical-proofs\secretless-config-resolution-contrac
 
 The tests cover ladder paths (a)-(c), event joins, no-plaintext conformance,
 static-hatch routing, and provider adapter swapping.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Secretless Config Resolution Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

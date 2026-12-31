@@ -9,8 +9,8 @@ export interface DocsGap {
 	readonly detail: string;
 }
 
-const EVENTS_FILE = "packages/fleet/src/events.ts";
-const FLEET_README = "packages/fleet/README.md";
+const EVENTS_FILE = "packages/fleet/core/src/events.ts";
+const FLEET_README = "packages/fleet/core/README.md";
 const RUNBOOK_DIR = "docs/maintenance/fleet";
 
 export const RUNBOOK_FILES = [

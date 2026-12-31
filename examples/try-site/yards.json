@@ -29,12 +29,6 @@
 			"campId": "try-netlify"
 		},
 		{
-			"id": "yard:vercel",
-			"targetId": "vercel",
-			"providerId": "vercel",
-			"campId": "try-vercel"
-		},
-		{
 			"id": "yard:lakebed",
 			"targetId": "lakebed",
 			"providerId": "lakebed",

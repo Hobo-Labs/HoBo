@@ -37,13 +37,3 @@ The checks cover cross-cloud domain federation into per-Yard DNS/cert halves,
 per-half validation before any live-zone mutation, failover only to a cleared
 target, rejection of leaked Yard halves, and refusal to front a residency-pinned
 Camp from a forbidden region.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Junction Federated Domain Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

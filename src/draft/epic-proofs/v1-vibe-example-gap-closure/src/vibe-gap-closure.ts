@@ -379,19 +379,19 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-540", "first-run activation rail mockups and state model", "Workspace & Onboarding UX", "M1", 3, [
       "mockups",
       "state model",
-    ], ["docs/design/workspace-onboarding-ux.md", "docs/design/outcome-activation-rail.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35", "https://linear.app/quickdeploy-ai/document/v1-outcome-activation-rail-archived-abae252bf9cc"]),
     child("HOBO-541", "workspace/project empty, blocked, recovery, and value-proof states", "Workspace & Onboarding UX", "M1", 3, [
       "mockups",
       "state model",
-    ], ["docs/design/workspace-onboarding-ux.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35"]),
     child("HOBO-542", "plan review mockups for safe, blocked, destructive, stale, and unknown evidence", "Plan/Diff Viewer", "M1", 3, [
       "mockups",
       "wireframes",
-    ], ["docs/design/plan-diff-viewer.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/plandiff-viewer-scope-and-acceptance-archived-fe33d9561d2f"]),
     child("HOBO-543", "policy, cost, capacity, and approval annotation pseudocode", "Plan/Diff Viewer", "M1", 3, [
       "pseudocode",
       "fixtures",
-    ], ["docs/design/plan-diff-viewer.md", "docs/design/contracts-policy-flags.md#plan-29"]),
+    ], ["https://linear.app/quickdeploy-ai/document/plandiff-viewer-scope-and-acceptance-archived-fe33d9561d2f", "docs/design/contracts-policy-flags.md#plan-29"]),
     child("HOBO-544", "deployment timeline, topology graph, run inspector, and health rollup mockups", "Deployment Dashboard & Topology Explorer", "M1", 3, [
       "mockups",
       "wireframes",
@@ -411,11 +411,11 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-548", "publisher submission, evidence upload, review, rejection, and yank remediation mockups", "Publisher Portal", "M1", 3, [
       "mockups",
       "wireframes",
-    ], ["docs/design/publisher-portal.md", "docs/design/marketplace-publisher-trust-evidence.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/publisher-portal-scope-and-acceptance-archived-a198804cd060", "docs/design/marketplace-publisher-trust-evidence.md"]),
     child("HOBO-549", "first-customer pilot storyboard and script artifacts", "Customer Onboarding", "M1", 3, [
       "storyboard",
       "script",
-    ], ["docs/design/customer-onboarding.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/customer-onboarding-scope-script-and-success-criteria-archived-955b752fbbd3"]),
     child("HOBO-550", "support intake, triage, owner-route, and customer update mockups", "Support Workflow", "M1", 3, [
       "mockups",
       "wireframes",
@@ -423,11 +423,11 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-551", "docs IA, audience paths, search metadata, and stale-content states", "Docs Portal", "M1", 3, [
       "fixtures",
       "state model",
-    ], ["docs/design/docs-portal.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/docs-portal-scope-and-acceptance-archived-e27439feb7ce"]),
     child("HOBO-552", "app developer, platform engineer, GitOps, SecOps, DevOps, and SRE tutorial outlines", "Tutorials & Walkthroughs", "M1", 3, [
       "tutorial outline",
       "fixtures",
-    ], ["docs/design/tutorials-walkthroughs.md", "docs/design/walkthrough.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/tutorials-and-walkthroughs-scope-and-acceptance-archived-08c16563db7f", "docs/design/walkthrough.md"]),
     child("HOBO-553", "diagnostic decision trees for install, auth, plan, deploy, policy, and support failures", "Troubleshooting Guides", "M1", 3, [
       "decision trees",
       "fixtures",
@@ -439,12 +439,12 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-555", "snapshot launch demo storyboard and proof-mode asset map", "V1 Launch Site, Messaging & Demo Assets", "M5", 3, [
       "storyboard",
       "asset map",
-    ], ["docs/design/launch-demo-golden-path.md", "docs/design/launch-messaging-claims.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/launch-demo-golden-path-archived-bf2336f97084", "docs/design/launch-messaging-claims.md"]),
     child("HOBO-556", "screenshot, recording manifest, command transcript, and fixture refresh plan", "V1 Launch Site, Messaging & Demo Assets", "M5", 3, [
       "recording manifest",
       "transcript",
       "fixtures",
-    ], ["docs/design/launch-demo-golden-path.md", "docs/design/launch-messaging-claims.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/launch-demo-golden-path-archived-bf2336f97084", "docs/design/launch-messaging-claims.md"]),
     child("HOBO-557", "CLI transcript and MCP tool pseudocode examples for six role journeys", "CLI, MCP & Developer Experience", "M1", 3, [
       "transcript",
       "pseudocode",
@@ -456,11 +456,11 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-559", "clickable first-run walkthrough with snapshot fixtures", "Workspace & Onboarding UX", "M2", 5, [
       "clickable prototype",
       "fixtures",
-    ], ["docs/design/workspace-onboarding-ux.md", "docs/design/worked-example.md#plan-19"]),
+    ], ["https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35", "docs/design/worked-example.md#plan-19"]),
     child("HOBO-560", "deterministic plan/diff review prototype over golden fixtures", "Plan/Diff Viewer", "M2", 5, [
       "reference prototype",
       "fixtures",
-    ], ["docs/design/plan-diff-viewer.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/plandiff-viewer-scope-and-acceptance-archived-fe33d9561d2f"]),
     child("HOBO-561", "topology/status prototype over projection snapshots", "Deployment Dashboard & Topology Explorer", "M2", 5, [
       "reference prototype",
       "fixtures",
@@ -472,7 +472,7 @@ export const VIBE_GAP_CLOSURE_BACKLOG: VibeGapClosureBacklog = {
     child("HOBO-563", "pilot workspace-to-first-proof walkthrough with blocker routing", "Customer Onboarding", "M2", 5, [
       "clickable prototype",
       "fixtures",
-    ], ["docs/design/customer-onboarding.md", "docs/design/workspace-onboarding-ux.md"]),
+    ], ["https://linear.app/quickdeploy-ai/document/customer-onboarding-scope-script-and-success-criteria-archived-955b752fbbd3", "https://linear.app/quickdeploy-ai/document/workspace-and-onboarding-ux-scope-and-acceptance-archived-2ab506908a35"]),
     child("HOBO-564", "support case prototype with redacted evidence pack", "Support Workflow", "M2", 5, [
       "reference prototype",
       "fixtures",

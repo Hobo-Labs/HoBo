@@ -25,13 +25,3 @@ required obligations and denials at the contract boundary those slices consume.
 ```sh
 npm.cmd --prefix src/draft/exp-proofs/dx/default-role-action-matrix-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Default Role Action Matrix Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

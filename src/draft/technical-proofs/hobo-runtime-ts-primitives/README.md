@@ -12,17 +12,13 @@ Promotes:
 - `src/draft/technical-proofs/replay-live-equivalence-poc/` (replay == live)
 - `src/draft/technical-proofs/choreography-saga-engine-contract/` (saga choreography)
 
-Production target: `packages/runtime/` (`@hobo/runtime`) + `packages/events/` facade when blockers merge.
+Production target: `packages/runtime/core/` (`@hobo/runtime`) + `packages/data/events/` facade when blockers merge.
 
 ## Run
 
 ```bash
 pnpm exec turbo run test --filter ./src/draft/technical-proofs/hobo-runtime-ts-primitives
 ```
-
-## Architecture Evidence
-
-See [`ADR.md`](./ADR.md), [`architecture/`](./architecture), and [`architecture/pacts/`](./architecture/pacts).
 
 ## Event catalog (fixed)
 

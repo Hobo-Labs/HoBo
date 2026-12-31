@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { Before, Given, Then, When } from "@cucumber/cucumber";
 import type { DataTable } from "@cucumber/cucumber";
-import { monthStartMs } from "../../../packages/ci/src/runner-order/spend.js";
+import { monthStartMs } from "../../../packages/ci/core/src/runner-order/spend.js";
 import {
 	type HostedRunnerProvider,
 	isHostedRunnerProvider,
-} from "../../../packages/ci/src/runner-order/providers.js";
-import { InMemorySpendReader } from "../../../packages/ci/src/runner-order/testing.js";
+} from "../../../packages/ci/core/src/runner-order/providers.js";
+import { InMemorySpendReader } from "../../../packages/ci/core/src/runner-order/testing.js";
 import {
 	DepotUsageReader,
 	NamespaceUsageReader,
@@ -21,12 +21,12 @@ import {
 	SyncedSpendReader,
 	type UsageSyncProvider,
 	WarpbuildUsageReader,
-} from "../../../packages/ci-gh-actions/src/provider-usage/index.js";
+} from "../../../packages/ci/gh-actions/src/provider-usage/index.js";
 import {
 	USAGE_PACT_ORIGINS,
 	type UsagePactFake,
 	usagePactFake,
-} from "../../../packages/ci-gh-actions/test/support/provider-usage-pact.js";
+} from "../../../packages/ci/gh-actions/test/support/provider-usage-pact.js";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const ACCOUNT = "acct-1";

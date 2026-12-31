@@ -10,12 +10,6 @@
  *   --provider=vercel      Vercel Rolling Release canary (credential-gated)
  *   --provider=cloudflare  Cloudflare LB pools (credential-gated)
  *
- * The run drives an external uptime probe (default 1 req/s) against the
- * public URL for the whole swap window, injects `budget.ThresholdCrossed`,
- * ramps 10 → 50 → 100 with a health gate between steps, and requires 100%
- * probe success. Evidence (event trace + probe log + verdict) is archived as
- * JSON for docs/design/live-provider-matrix.md.
- *
  * Credential gates (fail closed, exit 2 — nothing is stubbed or simulated):
  *   vercel:      VERCEL_TOKEN, VERCEL_PROJECT, VERCEL_DEPLOYMENT_A/B,
  *                HOBO_STAGING_PROBE_URL
@@ -37,7 +31,7 @@ import {
 	createCloudflareTrafficRouting,
 	createSimpleTrafficRouting,
 	createVercelTrafficRouting,
-} from "../packages/connectivity/src/index.js";
+} from "../packages/fleet/connectivity/src/index.js";
 import {
 	allowDecision,
 	type PolicyDecision,
@@ -45,12 +39,12 @@ import {
 	type RoutingPlan,
 	type RoutingPlanId,
 	type TrafficRoutingPort,
-} from "../packages/core/src/index.js";
+} from "../packages/foundation/core/src/index.js";
 import {
 	createRoutingControlLoop,
 	type RoutingTopology,
 	synthesizeRoutingPlan,
-} from "../packages/stations/src/index.js";
+} from "../packages/cloud/stations/src/index.js";
 
 interface CliOptions {
 	provider: "simple" | "vercel" | "cloudflare";
@@ -77,8 +71,7 @@ function parseCli(): CliOptions {
 		provider,
 		probeIntervalMs: Number(args.get("probe-interval-ms") ?? "1000"),
 		evidenceDir:
-			args.get("evidence-dir") ??
-			path.join("docs", "design", "instances", "staging-cutover"),
+			args.get("evidence-dir") ?? path.join(".hobo", "staging-cutover"),
 	};
 }
 

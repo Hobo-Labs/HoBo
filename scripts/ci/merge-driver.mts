@@ -141,6 +141,8 @@ export function catalogOfTree(
 		merged.tree,
 		"--",
 		"packages",
+		"apps",
+		"tools",
 	]);
 	if (listed.status !== 0) return undefined;
 	const blobs = listed.stdout

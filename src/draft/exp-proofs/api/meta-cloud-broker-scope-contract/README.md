@@ -22,8 +22,6 @@ replacement, or provider Capability Manifest replacement.
 
 ## Architecture Evidence
 
-- `ADR.md` records the parse, don't validate boundary, derived domain types, commands,
-  events, actor, event-store, materialized view/projection, snapshot, and read store.
 - `contracts/pacts/meta-cloud-broker-resolution.pact.json` records the executable PACT contract
   for receipt and rejection outcomes.
 - `proto/meta_cloud_broker.proto` and `cue/meta_cloud_broker.cue` pin the M0 broker artifact shapes

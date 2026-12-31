@@ -69,7 +69,7 @@ Prefer ref-safe messages (“resolution rank failed at provider-federation”) o
 Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet-balancing/) returns one of these for every provider it skips; a pricing or budget refusal carries that engine's own code behind a `pricing.` or `budget.` prefix.
 
 <!-- generated:ci-fleet-codes:start -->
-<!-- Generated from the fleet code by packages/ci/scripts/fleet-docs.ts. Do not edit by hand. -->
+<!-- Generated from the fleet code by packages/ci/core/scripts/fleet-docs.ts. Do not edit by hand. -->
 
 | Code | Meaning | Typical retry |
 | --- | --- | --- |
@@ -87,6 +87,8 @@ Why a runner provider was not chosen for a job. [Fleet balancing](/HoBo/ci/fleet
 | `fleet.agreement.new-denied` | Placing the job would open a new paid plan | No: open the plan, or allow it |
 | `fleet.payer-budget` | The job would exceed the operator's ceiling for that provider account | No: raise the ceiling or wait for the period |
 | `fleet.account-budget` | The job would exceed the account's ceiling | No: raise the ceiling or wait for the period |
+| `fleet.postpaid` | The job would be billed after the fact: neither included minutes nor prepaid credit cover it | Yes, when included minutes renew or prepaid credit is added |
+| `fleet.prepaid-unverified` | The provider's remaining included minutes or prepaid credit is unknown or stale | Yes, once a current balance is read |
 
 <!-- generated:ci-fleet-codes:end -->
 

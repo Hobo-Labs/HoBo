@@ -25,7 +25,7 @@ port catalog.
 
 ## Out of scope
 
-- Production `packages/providers/provider-azure/` (deferred until S4-01 merges)
+- Production `packages/providers/azure/` (deferred until S4-01 merges)
 - Real Azure SDK/Pulumi execution or live keyless Camp runs
 - AWS S4-02 production package or cross-provider Planner negotiation
 
@@ -34,12 +34,6 @@ port catalog.
 ```bash
 pnpm --prefix src/draft/technical-proofs/s4-03-provider-azure-full-capability-manifest test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE constraints
-- `architecture/pacts/` — PACT boundary contract
-- `ADR.md` — parse-don't-validate and event-architecture evidence
 
 ## Maintenance
 

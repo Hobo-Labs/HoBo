@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
+import { packageDirFor, packageDirsByName } from "./workspace-packages.mts";
 
 export function resolveImportSegments(specifier: string): readonly string[] {
 	const parts: string[] = [];
@@ -19,29 +20,32 @@ export function hostLayerEscapeSpecifier(specifier: string): boolean {
 	if (!specifier.includes("..")) return false;
 	const parts = resolveImportSegments(specifier);
 	if (parts[0] === "host") return true;
-	return parts[0] === "ci-gh-actions" || parts.includes("ci-gh-actions");
+	return (
+		parts[0] === "gh-actions" ||
+		parts[0] === "ci-gh-actions" ||
+		parts.includes("ci-gh-actions")
+	);
 }
 
 function packageFolderFromPath(
 	absolutePath: string,
-	packagesDir: string,
+	repoRoot: string,
 ): string | null {
-	const rel = relative(packagesDir, absolutePath);
+	const rel = relative(repoRoot, absolutePath);
 	if (rel.startsWith("..")) return null;
-	const folder = rel.split(/[/\\]/u)[0] ?? "";
-	return folder === "" ? null : folder;
+	return packageDirFor(rel, { root: repoRoot }) ?? null;
 }
 
 export function crossPackageFolderFromRelativeImport(
 	fromFile: string,
 	specifier: string,
-	packagesDir: string,
+	repoRoot: string,
 ): string | null {
 	if (!specifier.startsWith(".")) return null;
-	const fromFolder = packageFolderFromPath(fromFile, packagesDir);
+	const fromFolder = packageFolderFromPath(fromFile, repoRoot);
 	if (fromFolder === null) return null;
 	const resolved = resolve(dirname(fromFile), specifier);
-	const targetFolder = packageFolderFromPath(resolved, packagesDir);
+	const targetFolder = packageFolderFromPath(resolved, repoRoot);
 	if (targetFolder === null || targetFolder === fromFolder) return null;
 	return targetFolder;
 }
@@ -61,16 +65,10 @@ function readWorkspaceManifest(manifestPath: string): WorkspacePackageManifest {
 	return parsed.success ? parsed.data : {};
 }
 
-function loadPackageNameByFolder(packagesDir: string): Map<string, string> {
+function loadPackageNameByFolder(repoRoot: string): Map<string, string> {
 	const nameByFolder = new Map<string, string>();
-	for (const folder of readdirSync(packagesDir)) {
-		const manifestPath = join(packagesDir, folder, "package.json");
-		if (!existsSync(manifestPath)) continue;
-		const manifest = readWorkspaceManifest(manifestPath);
-		if (manifest.name !== undefined) {
-			nameByFolder.set(folder, manifest.name);
-		}
-	}
+	for (const [name, folder] of packageDirsByName(repoRoot))
+		if (folder !== undefined) nameByFolder.set(folder, name);
 	return nameByFolder;
 }
 
@@ -96,11 +94,9 @@ function workspaceDeps(manifestPath: string): readonly string[] {
 export function buildCiNeutralImportAllowlist(
 	repoRoot: string,
 ): ReadonlySet<string> {
-	const packagesDir = join(repoRoot, "packages");
-	const nameByFolder = loadPackageNameByFolder(packagesDir);
-	const seedFolder = "ci";
-	const seedName = nameByFolder.get(seedFolder);
-	if (seedName === undefined) {
+	const nameByFolder = loadPackageNameByFolder(repoRoot);
+	const seedName = "@hobo/ci";
+	if (![...nameByFolder.values()].includes(seedName)) {
 		return new Set();
 	}
 
@@ -116,9 +112,7 @@ export function buildCiNeutralImportAllowlist(
 		if (name === undefined) continue;
 		const folder = folderByName.get(name);
 		if (folder === undefined) continue;
-		for (const dep of workspaceDeps(
-			join(packagesDir, folder, "package.json"),
-		)) {
+		for (const dep of workspaceDeps(join(repoRoot, folder, "package.json"))) {
 			if (!allow.has(dep)) {
 				allow.add(dep);
 				queue.push(dep);
@@ -138,14 +132,13 @@ export function neutralCiCrossPackageImportViolation(
 	if (hostLayerEscapeSpecifier(specifier)) {
 		return `forbidden host or ci-gh-actions escape via "${specifier}"`;
 	}
-	const packagesDir = join(repoRoot, "packages");
 	const targetFolder = crossPackageFolderFromRelativeImport(
 		fromFile,
 		specifier,
-		packagesDir,
+		repoRoot,
 	);
 	if (targetFolder === null) return null;
-	const nameByFolder = loadPackageNameByFolder(packagesDir);
+	const nameByFolder = loadPackageNameByFolder(repoRoot);
 	const pkgName = nameByFolder.get(targetFolder);
 	if (pkgName === undefined) {
 		return `unresolved cross-package target folder "${targetFolder}"`;

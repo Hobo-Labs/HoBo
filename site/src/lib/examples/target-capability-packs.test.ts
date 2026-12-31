@@ -25,15 +25,18 @@ describe("Matching-honest target capability packs", () => {
 		expect(pack.preferDegrades.container).toMatch(/not native/);
 	});
 
-	it("does not advertise account-backed Vercel CLI as anonymous temporary hosting", () => {
-		expect(TARGET_CAPABILITY_PACKS.vercel.canHostNow).toBe(false);
-		expect("railway" in TARGET_CAPABILITY_PACKS).toBe(false);
-		expect(
-			TARGET_CAPABILITY_PACKS.vercel.supportsAnonymousTemporaryDeploy,
-		).toBe(false);
-		expect(TARGET_CAPABILITY_PACKS.vercel.unavailableReason).toMatch(
-			/anonymous temporary deployment API/,
-		);
+	it("offers only providers with a working anonymous temporary deploy", () => {
+		expect(Object.keys(TARGET_CAPABILITY_PACKS).sort()).toEqual([
+			"browser-wasm",
+			"cloudflare",
+			"lakebed",
+			"netlify",
+			"webernetes",
+		]);
+		for (const pack of Object.values(TARGET_CAPABILITY_PACKS)) {
+			expect(pack.supportsAnonymousTemporaryDeploy).toBe(true);
+			expect(pack.canHostNow).toBe(true);
+		}
 	});
 
 	it("preferDegradesFromNative mirrors Matching prefer lowers", () => {

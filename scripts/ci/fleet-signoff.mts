@@ -8,7 +8,7 @@ import {
 	type RunnerTierState,
 	type RunnerVerificationSelection,
 	selectRunnerVerification,
-} from "../../packages/ci/src/runner-routing/tiers.ts";
+} from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import { trustedGithubTarget } from "./github-target.mts";
 import {
 	askSlip,
@@ -181,12 +181,16 @@ export async function planRunnerVerification(input: {
 	}
 	if (
 		slip.ok &&
+		slip.decision.tier !== "boat" &&
 		slip.decision.slip?.kind === "used" &&
 		slip.decision.slip.reason === "pinned"
 	)
 		return {
 			kind: "runner",
-			tier: slip.decision.tier === "agent37" ? "overflow" : slip.decision.tier,
+			tier:
+				slip.decision.tier === "agent37" || slip.decision.tier === "external"
+					? "overflow"
+					: slip.decision.tier,
 			runner: slip.decision.runner,
 		};
 	if (!Number.isFinite(input.nowMs))
@@ -490,7 +494,14 @@ export function readRunnerOverflowPolicy(
 	for (const [index, pool] of routing.externalPools.entries()) {
 		if (pool.maxRunners === 0) continue;
 		for (const runsOn of pool.labels)
-			add(`external-pool:${index}:${runsOn}`, runsOn, false);
+			if (
+				!extras.some(
+					(entry) =>
+						entry.observable &&
+						entry.runsOn.toLowerCase() === runsOn.toLowerCase(),
+				)
+			)
+				add(`external-pool:${index}:${runsOn}`, runsOn, false);
 	}
 	if (root.integrations !== undefined) {
 		if (!Array.isArray(root.integrations) || root.integrations.length > 16)
@@ -520,7 +531,7 @@ export function readRunnerOverflowPolicy(
 				const runsOn = asText(rawLabel);
 				if (!runsOn || !label.test(runsOn)) return undefined;
 				// The connect command omits this optional flag; omission is not off.
-				if (integration.enabled !== false)
+				if (integration.enabled !== false && provider !== "boat")
 					add(`integration:${id}:${runsOn}`, runsOn, true);
 			}
 		}

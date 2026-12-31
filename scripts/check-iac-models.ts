@@ -20,7 +20,7 @@ const actual = createHash("sha256").update(readFileSync(jar)).digest("hex");
 if (actual !== expected)
 	throw new Error("TLA+ tool digest does not match the pinned release");
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const modelDirectory = join(root, "packages/pricing/model");
+const modelDirectory = join(root, "packages/economics/pricing/model");
 const scratch = mkdtempSync(join(tmpdir(), "hobo-iac-models-"));
 
 function check(name: string, directory: string, stateDirectory: string) {
@@ -42,7 +42,7 @@ function check(name: string, directory: string, stateDirectory: string) {
 }
 
 try {
-	const transitionDirectory = join(root, "packages/cloud/model");
+	const transitionDirectory = join(root, "packages/cloud/core/model");
 	const transitionSource = readFileSync(
 		join(transitionDirectory, "IacTransitions.tla"),
 		"utf8",
@@ -89,7 +89,7 @@ try {
 			`IacTransitions mutation ${index + 1}: counterexample found\n`,
 		);
 	}
-	const routeDirectory = join(root, "packages/dispatcher/model");
+	const routeDirectory = join(root, "packages/economics/dispatcher/model");
 	const routeSource = readFileSync(
 		join(routeDirectory, "IacRouting.tla"),
 		"utf8",
@@ -146,7 +146,7 @@ try {
 		process.stderr.write(result.stderr);
 		if (result.status !== 0) throw new Error(`${name} model checking failed`);
 	}
-	const budgetDirectory = join(root, "packages/broker/model");
+	const budgetDirectory = join(root, "packages/economics/broker/model");
 	const budgetSource = readFileSync(
 		join(budgetDirectory, "IacBudget.tla"),
 		"utf8",
@@ -391,7 +391,7 @@ try {
 		process.stdout.write(`${invariant}: witness found\n`);
 	}
 
-	const receiptDirectory = join(root, "packages/broker/model");
+	const receiptDirectory = join(root, "packages/economics/broker/model");
 	const receiptSource = readFileSync(
 		join(receiptDirectory, "IacPricedReceipt.tla"),
 		"utf8",
@@ -471,7 +471,7 @@ try {
 			throw new Error(`${invariant} witness was not reached`);
 		process.stdout.write(`${invariant}: witness found\n`);
 	}
-	const grantDirectory = join(root, "packages/iac/iac-alchemy/model");
+	const grantDirectory = join(root, "packages/iac/alchemy/model");
 	const grantSource = readFileSync(
 		join(grantDirectory, "IacGrant.tla"),
 		"utf8",
@@ -660,7 +660,7 @@ try {
 		concurrencyWitness("NoPartialConcurrentDrain"),
 		"NoPartialConcurrentDrain",
 	);
-	const sharedDirectory = join(root, "packages/iac/iac-alchemy/model");
+	const sharedDirectory = join(root, "packages/iac/alchemy/model");
 	const sharedSource = readFileSync(
 		join(sharedDirectory, "SharedMapping.tla"),
 		"utf8",
@@ -690,14 +690,14 @@ try {
 		],
 		[
 			"undeclared",
-			"/\\ declared /\\ exact /\\ writes = 0",
+			"/\\ (declared \\/ graphValidated) /\\ exact /\\ writes = 0",
 			"/\\ exact /\\ writes = 0",
 			"ShareExactAndDeclared",
 		],
 		[
 			"hidden",
-			"/\\ declared /\\ exact /\\ writes = 0",
-			"/\\ declared /\\ exact",
+			"/\\ (declared \\/ graphValidated) /\\ exact /\\ writes = 0",
+			"/\\ (declared \\/ graphValidated) /\\ exact",
 			"InventoryComplete",
 		],
 	] as const;
@@ -742,6 +742,475 @@ try {
 	)
 		throw new Error("SharedMapping shared-resource state is unreachable");
 	process.stdout.write("SharedMapping: shared-resource witness found\n");
+	writeFileSync(
+		join(witness, "SharedMapping.cfg"),
+		`${sharedConfig}\nINVARIANT NeverGraphShared\n`,
+	);
+	const graphWitness = check(
+		"SharedMapping",
+		witness,
+		join(witness, "graph-states"),
+	);
+	if (
+		graphWitness.status === 0 ||
+		!graphWitness.stdout.includes("Invariant NeverGraphShared is violated")
+	)
+		throw new Error("SharedMapping graph-validated sharing is unreachable");
+	process.stdout.write(
+		"SharedMapping: graph-validated sharing witness found\n",
+	);
+	const awsKvSource = readFileSync(
+		join(sharedDirectory, "AwsKvRuntime.tla"),
+		"utf8",
+	);
+	const awsKvResult = check(
+		"AwsKvRuntime",
+		sharedDirectory,
+		join(scratch, "aws-kv"),
+	);
+	if (
+		awsKvResult.status !== 0 ||
+		!awsKvResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsKvRuntime model checking failed:\n${awsKvResult.stdout}\n${awsKvResult.stderr}`,
+		);
+	process.stdout.write(awsKvResult.stdout);
+	const awsKvMutations = [
+		[
+			"start-without-authorization",
+			'/\\ state[c] = "idle" /\\ permit /\\ Cardinality(slots) < Limit',
+			'/\\ state[c] = "idle" /\\ Cardinality(slots) < Limit',
+			"StartedAuthorized",
+		],
+		[
+			"release-on-timeout",
+			"/\\ UNCHANGED <<slots, permit, op, admitted, verified>>",
+			"/\\ slots' = slots \\ {c} /\\ UNCHANGED <<permit, op, admitted, verified>>",
+			"OutstandingRetainsSlot",
+		],
+		[
+			"skip-revalidation",
+			'IF permit /\\ verified[c] THEN "success" ELSE IF op[c] = "write" THEN "unknown" ELSE "unavailable"',
+			'"success"',
+			"SuccessReverified",
+		],
+	] as const;
+	for (const [label, before, after, invariant] of awsKvMutations) {
+		if (awsKvSource.split(before).length !== 2)
+			throw new Error(`AwsKvRuntime ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-kv-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsKvRuntime.tla"),
+			awsKvSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsKvRuntime.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Calls = {c1, c2, c3}\n          Limit = 2\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsKvRuntime", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsKvRuntime ${label} did not violate ${invariant}`);
+		process.stdout.write(
+			`AwsKvRuntime ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const awsWitness = join(scratch, "aws-kv-witness");
+	mkdirSync(awsWitness);
+	writeFileSync(join(awsWitness, "AwsKvRuntime.tla"), awsKvSource);
+	writeFileSync(
+		join(awsWitness, "AwsKvRuntime.cfg"),
+		`SPECIFICATION Spec\nCONSTANTS Calls = {c1, c2, c3}\n          Limit = 2\nCHECK_DEADLOCK FALSE\nINVARIANT NeverReadyAfterRevocation\n`,
+	);
+	const awsWitnessResult = check(
+		"AwsKvRuntime",
+		awsWitness,
+		join(awsWitness, "states"),
+	);
+	if (
+		awsWitnessResult.status === 0 ||
+		!awsWitnessResult.stdout.includes(
+			"Invariant NeverReadyAfterRevocation is violated",
+		)
+	)
+		throw new Error("AwsKvRuntime revocation after transport is unreachable");
+	process.stdout.write(
+		"AwsKvRuntime: revocation after transport witness found\n",
+	);
+	const s3Source = readFileSync(
+		join(sharedDirectory, "AwsS3Objects.tla"),
+		"utf8",
+	);
+	const s3Result = check(
+		"AwsS3Objects",
+		sharedDirectory,
+		join(scratch, "aws-s3"),
+	);
+	if (
+		s3Result.status !== 0 ||
+		!s3Result.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsS3Objects model checking failed:\n${s3Result.stdout}\n${s3Result.stderr}`,
+		);
+	process.stdout.write(s3Result.stdout);
+	const s3Cases = [
+		[
+			"skip-size-check",
+			"Size(body) <= MaxBytes /\\ metadata = Digest(body)",
+			"metadata = Digest(body)",
+			"SuccessfulReadsAreBounded",
+		],
+		[
+			"skip-digest-check",
+			"Size(body) <= MaxBytes /\\ metadata = Digest(body)",
+			"Size(body) <= MaxBytes",
+			"SuccessfulReadsMatchDigest",
+		],
+		["empty-object-witness", undefined, undefined, "NeverReadEmpty"],
+		["corrupt-object-witness", undefined, undefined, "NeverReadCorruption"],
+	] as const;
+	for (const [label, before, after, invariant] of s3Cases) {
+		if (before !== undefined && s3Source.split(before).length !== 2)
+			throw new Error(`AwsS3Objects ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-s3-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsS3Objects.tla"),
+			before === undefined ? s3Source : s3Source.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsS3Objects.cfg"),
+			`SPECIFICATION Spec\nCONSTANT MaxBytes = 1\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsS3Objects", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsS3Objects ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsS3Objects ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const awsHttpSource = readFileSync(
+		join(sharedDirectory, "AwsHttpBindings.tla"),
+		"utf8",
+	);
+	const awsHttpResult = check(
+		"AwsHttpBindings",
+		sharedDirectory,
+		join(scratch, "aws-http"),
+	);
+	if (
+		awsHttpResult.status !== 0 ||
+		!awsHttpResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsHttpBindings model checking failed:\n${awsHttpResult.stdout}\n${awsHttpResult.stderr}`,
+		);
+	process.stdout.write(awsHttpResult.stdout);
+	const awsHttpCases = [
+		[
+			"begin-without-grant",
+			'/\\ state[r] = "running" /\\ grant /\\ operation[r] = "none"',
+			'/\\ operation[r] = "none"',
+			"OperationStartedAuthorized",
+		],
+		[
+			"release-on-timeout",
+			"/\\ UNCHANGED <<slots, grant, operation, opResult, opVerified, opAdmitted, responseVerified>>",
+			"/\\ slots' = slots \\ {r} /\\ UNCHANGED <<grant, operation, opResult, opVerified, opAdmitted, responseVerified>>",
+			"OutstandingRetainsSlot",
+		],
+		[
+			"skip-operation-revalidation",
+			'IF state[r] = "running" /\\ grant THEN "success" ELSE "unknown"',
+			'"success"',
+			"OperationSuccessVerified",
+		],
+		[
+			"skip-response-revalidation",
+			'IF grant THEN "success" ELSE "unavailable"',
+			'"success"',
+			"ResponseSuccessVerified",
+		],
+		[
+			"in-flight-after-timeout",
+			undefined,
+			undefined,
+			"NeverPendingAfterTimeout",
+		],
+		["successful-response", undefined, undefined, "NeverSuccessfulResponse"],
+	] as const;
+	for (const [label, before, after, invariant] of awsHttpCases) {
+		if (before !== undefined && awsHttpSource.split(before).length !== 2)
+			throw new Error(`AwsHttpBindings ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-http-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsHttpBindings.tla"),
+			before === undefined
+				? awsHttpSource
+				: awsHttpSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsHttpBindings.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Requests = {r1, r2}\n          Limit = 1\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsHttpBindings", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsHttpBindings ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsHttpBindings ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const ingressSource = readFileSync(
+		join(sharedDirectory, "AwsHttpIngress.tla"),
+		"utf8",
+	);
+	const ingressResult = check(
+		"AwsHttpIngress",
+		sharedDirectory,
+		join(scratch, "aws-ingress"),
+	);
+	if (
+		ingressResult.status !== 0 ||
+		!ingressResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsHttpIngress model checking failed:\n${ingressResult.stdout}\n${ingressResult.stderr}`,
+		);
+	process.stdout.write(ingressResult.stdout);
+	const ingressCases = [
+		[
+			"dispatch-oversized",
+			'/\\ state[r] = "reading" /\\ ~timedOut[r] /\\ units[r] <= MaxUnits',
+			'/\\ state[r] = "reading" /\\ ~timedOut[r]',
+			"NoOversizedDispatch",
+		],
+		[
+			"release-on-read-timeout",
+			'TimeoutRead(r) ==\n  /\\ state[r] = "reading"\n  /\\ state\' = [state EXCEPT ![r] = "canceling"]\n  /\\ timedOut\' = [timedOut EXCEPT ![r] = TRUE]\n  /\\ response\' = [response EXCEPT ![r] = "timeout"]\n  /\\ UNCHANGED <<slots, units, dispatched>>',
+			'TimeoutRead(r) ==\n  /\\ state[r] = "reading"\n  /\\ state\' = [state EXCEPT ![r] = "canceling"]\n  /\\ timedOut\' = [timedOut EXCEPT ![r] = TRUE]\n  /\\ response\' = [response EXCEPT ![r] = "timeout"]\n  /\\ slots\' = slots \\ {r} /\\ UNCHANGED <<units, dispatched>>',
+			"OutstandingRetainsSlot",
+		],
+		["timeout-witness", undefined, undefined, "NeverTimedOut"],
+		["dispatch-witness", undefined, undefined, "NeverDispatched"],
+	] as const;
+	for (const [label, before, after, invariant] of ingressCases) {
+		if (before !== undefined && ingressSource.split(before).length !== 2)
+			throw new Error(`AwsHttpIngress ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-ingress-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsHttpIngress.tla"),
+			before === undefined
+				? ingressSource
+				: ingressSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsHttpIngress.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Requests = {r1, r2}\n          Limit = 1\n          MaxUnits = 1\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsHttpIngress", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsHttpIngress ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsHttpIngress ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const secretSource = readFileSync(
+		join(sharedDirectory, "AwsSecretVersions.tla"),
+		"utf8",
+	);
+	const secretResult = check(
+		"AwsSecretVersions",
+		sharedDirectory,
+		join(scratch, "aws-secret"),
+	);
+	if (
+		secretResult.status !== 0 ||
+		!secretResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsSecretVersions model checking failed:\n${secretResult.stdout}\n${secretResult.stderr}`,
+		);
+	process.stdout.write(secretResult.stdout);
+	const secretCases = [
+		[
+			"overwrite-version",
+			'/\\ state \\in {"running", "timedout"} /\\ versions[token] = "none"',
+			'/\\ state \\in {"running", "timedout"}',
+			"OneVersionPerToken",
+		],
+		[
+			"release-on-timeout",
+			"/\\ UNCHANGED <<slot, grant, token, payload, versions, writes, responseVerified>>",
+			"/\\ slot' = FALSE /\\ UNCHANGED <<grant, token, payload, versions, writes, responseVerified>>",
+			"TimeoutRetainsSlot",
+		],
+		[
+			"skip-grant-check",
+			'IF grant THEN "success" ELSE "unknown"',
+			'"success"',
+			"SuccessIsConfirmed",
+		],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+		["timeout-witness", undefined, undefined, "NeverTimeout"],
+	] as const;
+	for (const [label, before, after, invariant] of secretCases) {
+		if (before !== undefined && secretSource.split(before).length !== 2)
+			throw new Error(`AwsSecretVersions ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-secret-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsSecretVersions.tla"),
+			before === undefined ? secretSource : secretSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsSecretVersions.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Tokens = {t1, t2}\n          Payloads = {p1, p2}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check(
+			"AwsSecretVersions",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsSecretVersions ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsSecretVersions ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const orderingSource = readFileSync(
+		join(sharedDirectory, "AwsSecretOrdering.tla"),
+		"utf8",
+	);
+	const orderingResult = check(
+		"AwsSecretOrdering",
+		sharedDirectory,
+		join(scratch, "aws-secret-ordering"),
+	);
+	if (
+		orderingResult.status !== 0 ||
+		!orderingResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsSecretOrdering model checking failed:\n${orderingResult.stdout}\n${orderingResult.stderr}`,
+		);
+	process.stdout.write(orderingResult.stdout);
+	const orderingCases = [
+		["ignore-order", "Unique(o) /\\ Sorted(o)", "Unique(o)", "NewestFirst"],
+		[
+			"accept-tie",
+			'IF Distinct THEN "success" ELSE "unavailable"',
+			'"success"',
+			"TieRejected",
+		],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+		["unavailable-witness", undefined, undefined, "NeverUnavailable"],
+	] as const;
+	for (const [label, before, after, invariant] of orderingCases) {
+		if (before !== undefined && orderingSource.split(before).length !== 2)
+			throw new Error(`AwsSecretOrdering ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-secret-ordering-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsSecretOrdering.tla"),
+			before === undefined
+				? orderingSource
+				: orderingSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsSecretOrdering.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Versions = {v1, v2, v3}\n          Times = {1, 2, 3}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check(
+			"AwsSecretOrdering",
+			isolated,
+			join(isolated, "states"),
+		);
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsSecretOrdering ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsSecretOrdering ${label}: ${invariant} counterexample found\n`,
+		);
+	}
+	const httpSecretSource = readFileSync(
+		join(sharedDirectory, "AwsHttpSecret.tla"),
+		"utf8",
+	);
+	const httpSecretResult = check(
+		"AwsHttpSecret",
+		sharedDirectory,
+		join(scratch, "aws-http-secret"),
+	);
+	if (
+		httpSecretResult.status !== 0 ||
+		!httpSecretResult.stdout.includes("No error has been found")
+	)
+		throw new Error(
+			`AwsHttpSecret model checking failed:\n${httpSecretResult.stdout}\n${httpSecretResult.stderr}`,
+		);
+	process.stdout.write(httpSecretResult.stdout);
+	const httpSecretCases = [
+		[
+			"skip-recheck",
+			'IF request = "active" /\\ grant THEN "success" ELSE "unknown"',
+			'"success"',
+			"SuccessVerified",
+		],
+		[
+			"lose-write-id",
+			'THEN "none" ELSE token',
+			'THEN "none" ELSE "none"',
+			"UnknownIdentifiesWrite",
+		],
+		["unknown-witness", undefined, undefined, "NeverUnknown"],
+		["success-witness", undefined, undefined, "NeverSuccess"],
+	] as const;
+	for (const [label, before, after, invariant] of httpSecretCases) {
+		if (before !== undefined && httpSecretSource.split(before).length !== 2)
+			throw new Error(`AwsHttpSecret ${label} mutation target changed`);
+		const isolated = join(scratch, `aws-http-secret-${label}`);
+		mkdirSync(isolated);
+		writeFileSync(
+			join(isolated, "AwsHttpSecret.tla"),
+			before === undefined
+				? httpSecretSource
+				: httpSecretSource.replace(before, after),
+		);
+		writeFileSync(
+			join(isolated, "AwsHttpSecret.cfg"),
+			`SPECIFICATION Spec\nCONSTANTS Tokens = {t1, t2}\nCHECK_DEADLOCK FALSE\nINVARIANT TypeOK\nINVARIANT ${invariant}\n`,
+		);
+		const result = check("AwsHttpSecret", isolated, join(isolated, "states"));
+		if (
+			result.status === 0 ||
+			!result.stdout.includes(`Invariant ${invariant} is violated`)
+		)
+			throw new Error(`AwsHttpSecret ${label} did not reach ${invariant}`);
+		process.stdout.write(
+			`AwsHttpSecret ${label}: ${invariant} counterexample found\n`,
+		);
+	}
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }

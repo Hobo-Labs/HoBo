@@ -75,6 +75,9 @@ describe("merge-group required gate", () => {
 			verification,
 			/verify:state-machines -- "--jobs=\$\(nproc\)"/u,
 		);
+		assert.match(verification, /prefetch-formal-verification-tools\.mts/u);
+		assert.match(verification, /FORMAL_MODEL_TIMEOUT_SEC: 600/u);
+		assert.match(verification, /FORMAL_SKILL_TIMEOUT_SEC: 900/u);
 		assert.match(
 			verification,
 			/--concurrency=\$\{HOBO_TURBO_BUILD_CONCURRENCY:-100%\}/u,
@@ -251,6 +254,48 @@ describe("merge-group required gate", () => {
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
+	});
+
+	it("rejects fully skipped pull request checks even for a draft", () => {
+		const script = shellForStep(
+			gate,
+			"Require successful validation and workspace tests",
+		);
+		const skipped = {
+			EVENT_NAME: "pull_request",
+			ROUTE_RESULT: "skipped",
+			PLAN_RESULT: "skipped",
+			VALIDATION_RESULT: "skipped",
+			WORKSPACE_RESULT: "skipped",
+			AFFECTED_RESULT: "skipped",
+			SCRIPTS_RESULT: "skipped",
+			FORMAL_RESULT: "skipped",
+			ATTESTED: "",
+			ATTESTED_JOBS: "",
+			PR_FABRIC: "",
+			STATE_MACHINES: "",
+		};
+		const run = (draft: string, extra: Record<string, string> = {}) =>
+			spawnSync("bash", ["-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					...skipped,
+					PULL_REQUEST_DRAFT: draft,
+					...extra,
+				},
+			});
+		for (const draft of ["true", "false", ""]) {
+			const rejected = run(draft);
+			assert.notEqual(rejected.status, 0, draft);
+			assert.match(rejected.stderr, /PR impact plan did not succeed: skipped/u);
+		}
+		const failedPlan = run("true", { PLAN_RESULT: "failure" });
+		assert.notEqual(failedPlan.status, 0);
+		assert.match(failedPlan.stderr, /PR impact plan did not succeed: failure/u);
+		const mergeGroup = run("true", { EVENT_NAME: "merge_group" });
+		assert.notEqual(mergeGroup.status, 0);
+		assert.match(mergeGroup.stderr, /PR impact plan did not succeed: skipped/u);
 	});
 
 	it("requires the plan, validation, all workspace shards, and the PR package lanes", () => {
@@ -729,7 +774,7 @@ describe("merge-group required gate", () => {
 		try {
 			writeFileSync(
 				join(directory, "git"),
-				'#!/bin/sh\n[ "$1" != diff ] || echo packages/ci/src/x.ts\n',
+				'#!/bin/sh\n[ "$1" != diff ] || echo packages/ci/core/src/x.ts\n',
 				{ mode: 0o755 },
 			);
 			writeFileSync(join(directory, "node"), "#!/bin/sh\nexit 42\n", {
@@ -853,6 +898,67 @@ describe("main S0 gate set", () => {
 		assert.equal(
 			stepTimeoutMinutes(job("main-gate"), "S0 gate set"),
 			stepTimeoutMinutes(job("pr_gate_validation"), "S0 gate set"),
+		);
+	});
+});
+
+describe("merge-group S0 gate set scope", () => {
+	const script = shellForStep(job("pr_gate_validation"), "S0 gate set");
+
+	function runGate(scope: string): string[] {
+		const directory = mkdtempSync(join(tmpdir(), "hobo-s0-"));
+		try {
+			const bin = join(directory, "bin");
+			const log = join(directory, "calls.log");
+			mkdirSync(bin);
+			for (const tool of ["node", "pnpm"]) {
+				const stub = join(bin, tool);
+				writeFileSync(
+					stub,
+					`#!/usr/bin/env bash\nprintf '%s %s\\n' ${tool} "$*" >> "${log}"\ncase "$*" in *proven-tree.mts*) printf '%s\\n' "$PROVEN_OUT" ;; esac\n`,
+				);
+				spawnSync("chmod", ["+x", stub]);
+			}
+			const base = "a".repeat(40);
+			const result = spawnSync("bash", ["-c", script], {
+				cwd: directory,
+				encoding: "utf8",
+				env: {
+					PATH: `${bin}:${process.env.PATH ?? ""}`,
+					SCOPE: scope,
+					BASE: base,
+					TREE: "b".repeat(40),
+					MERGE_GROUP_BASE: "c".repeat(40),
+					PROVEN_OUT: base,
+				},
+			});
+			assert.equal(result.status, 0, result.stderr);
+			return readFileSync(log, "utf8").trim().split("\n");
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it("keeps the checked-out group head for a repo-wide check", () => {
+		const calls = runGate("repo-wide");
+		assert.equal(
+			calls.some((call) => call.includes("proven-tree.mts")),
+			false,
+			calls.join("\n"),
+		);
+		assert.ok(calls.includes("pnpm run agent-plugin:build"), calls.join("\n"));
+		assert.ok(calls.includes("pnpm run check:all"), calls.join("\n"));
+	});
+
+	it("diffs an affected check from the proven tree", () => {
+		const calls = runGate("affected");
+		assert.ok(
+			calls.some((call) => call.includes("proven-tree.mts")),
+			calls.join("\n"),
+		);
+		assert.ok(
+			calls.some((call) => call.startsWith("pnpm agent:check -- --base=")),
+			calls.join("\n"),
 		);
 	});
 });
@@ -1232,5 +1338,38 @@ describe("release required gate", () => {
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
+	});
+
+	it("rejects a fully skipped release gate even for a draft", () => {
+		const skipped = {
+			EVENT_NAME: "pull_request",
+			ROUTE_RESULT: "skipped",
+			CONTRACT_RESULT: "skipped",
+			REALIZE_RESULT: "skipped",
+			BROWSER_WIT_SMOKE_RESULT: "skipped",
+			ATTESTED: "",
+			ATTESTED_JOBS: "",
+		};
+		const run = (draft: string, extra: Record<string, string> = {}) =>
+			spawnSync("bash", ["-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					...skipped,
+					PULL_REQUEST_DRAFT: draft,
+					...extra,
+				},
+			});
+		for (const draft of ["true", "false", ""]) {
+			const rejected = run(draft);
+			assert.notEqual(rejected.status, 0, draft);
+			assert.match(rejected.stdout, /Runner routing did not succeed/u);
+		}
+		const failedRoute = run("true", { ROUTE_RESULT: "failure" });
+		assert.notEqual(failedRoute.status, 0);
+		assert.match(failedRoute.stdout, /Runner routing did not succeed/u);
+		const mergeGroup = run("true", { EVENT_NAME: "merge_group" });
+		assert.notEqual(mergeGroup.status, 0);
+		assert.match(mergeGroup.stdout, /Runner routing did not succeed/u);
 	});
 });

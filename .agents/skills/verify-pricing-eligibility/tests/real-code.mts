@@ -1,8 +1,8 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-const pricing=process.env.PRICING_ELIGIBILITY_PRICING_ROOT ?? path.resolve('packages/pricing');
-const dispatcher=process.env.PRICING_ELIGIBILITY_DISPATCHER_ROOT ?? path.resolve('packages/dispatcher');
+const pricing=process.env.PRICING_ELIGIBILITY_PRICING_ROOT ?? path.resolve('packages/economics/pricing');
+const dispatcher=process.env.PRICING_ELIGIBILITY_DISPATCHER_ROOT ?? path.resolve('packages/economics/dispatcher');
 const config=fileURLToPath(new URL('../models/vitest.config.mts',import.meta.url));
 const vitest=path.resolve('node_modules/vitest/vitest.mjs');
 let failed=false;

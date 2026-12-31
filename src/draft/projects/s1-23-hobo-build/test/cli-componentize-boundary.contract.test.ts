@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "vitest";
 
-import { PINNED_TOOLCHAIN, componentizeHelloBindle } from "../../../../../packages/componentize/src/index.js";
+import { PINNED_TOOLCHAIN, componentizeHelloBindle } from "../../../../../packages/wasm/componentize/src/index.js";
 import { defaultComponentize } from "../src/componentize-adapter.js";
 
 const pactPath = join(
@@ -22,7 +22,7 @@ test("cli-componentize boundary pact satisfies success and fail-closed interacti
 
   const success = await defaultComponentize({
     sourceRoot: fileURLToPath(
-      new URL("../../../../../packages/componentize/test/fixtures/hello-bindle", import.meta.url),
+      new URL("../../../../../packages/wasm/componentize/test/fixtures/hello-bindle", import.meta.url),
     ),
     sourceDateEpoch: "2026-01-01T00:00:00.000Z",
   });
@@ -35,7 +35,7 @@ test("cli-componentize boundary pact satisfies success and fail-closed interacti
     () =>
       componentizeHelloBindle({
         sourceRoot: new URL(
-          "../../../../../packages/componentize/test/fixtures/hello-bindle",
+          "../../../../../packages/wasm/componentize/test/fixtures/hello-bindle",
           import.meta.url,
         ),
         sourceDateEpoch: "2026-01-01T00:00:00.000Z",

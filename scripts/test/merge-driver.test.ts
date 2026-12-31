@@ -137,7 +137,7 @@ function repository(registerDrivers: boolean): string {
 	put(repo, PINS_PATH, pinsFile(ZERO, ZERO));
 	put(
 		repo,
-		"packages/ci/src/a.ts",
+		"packages/ci/core/src/a.ts",
 		codeSource("HOBO_CI_ALPHA", "Alpha failed."),
 	);
 	pinCurrent(repo);
@@ -146,7 +146,10 @@ function repository(registerDrivers: boolean): string {
 		CATALOG_PATH,
 		catalogOf(
 			new Map([
-				["packages/ci/src/a.ts", codeSource("HOBO_CI_ALPHA", "Alpha failed.")],
+				[
+					"packages/ci/core/src/a.ts",
+					codeSource("HOBO_CI_ALPHA", "Alpha failed."),
+				],
 			]),
 		),
 	);
@@ -176,15 +179,25 @@ function divergeOnWorkflow(repo: string): void {
 	const theirs = [...BASE_WORKFLOW];
 	theirs[7] = "    runs-on: ubuntu-24.04-arm";
 	put(repo, SHADOW_WORKFLOW_PATH, workflow(theirs));
-	put(repo, "packages/ci/src/b.ts", codeSource("HOBO_CI_BETA", "Beta failed."));
+	put(
+		repo,
+		"packages/ci/core/src/b.ts",
+		codeSource("HOBO_CI_BETA", "Beta failed."),
+	);
 	pinCurrent(repo);
 	put(
 		repo,
 		CATALOG_PATH,
 		catalogOf(
 			new Map([
-				["packages/ci/src/a.ts", codeSource("HOBO_CI_ALPHA", "Alpha failed.")],
-				["packages/ci/src/b.ts", codeSource("HOBO_CI_BETA", "Beta failed.")],
+				[
+					"packages/ci/core/src/a.ts",
+					codeSource("HOBO_CI_ALPHA", "Alpha failed."),
+				],
+				[
+					"packages/ci/core/src/b.ts",
+					codeSource("HOBO_CI_BETA", "Beta failed."),
+				],
 			]),
 		),
 	);
@@ -195,7 +208,7 @@ function divergeOnWorkflow(repo: string): void {
 	put(repo, SHADOW_WORKFLOW_PATH, workflow(ours));
 	put(
 		repo,
-		"packages/ci/src/c.ts",
+		"packages/ci/core/src/c.ts",
 		codeSource("HOBO_CI_GAMMA", "Gamma failed."),
 	);
 	pinCurrent(repo);
@@ -204,8 +217,14 @@ function divergeOnWorkflow(repo: string): void {
 		CATALOG_PATH,
 		catalogOf(
 			new Map([
-				["packages/ci/src/a.ts", codeSource("HOBO_CI_ALPHA", "Alpha failed.")],
-				["packages/ci/src/c.ts", codeSource("HOBO_CI_GAMMA", "Gamma failed.")],
+				[
+					"packages/ci/core/src/a.ts",
+					codeSource("HOBO_CI_ALPHA", "Alpha failed."),
+				],
+				[
+					"packages/ci/core/src/c.ts",
+					codeSource("HOBO_CI_GAMMA", "Gamma failed."),
+				],
 			]),
 		),
 	);
@@ -267,8 +286,8 @@ describe("merge drivers for the attestation pins and the error catalog", () => {
 			catalogOf(
 				new Map(
 					["a", "b", "c"].map((name) => [
-						`packages/ci/src/${name}.ts`,
-						read(repo, `packages/ci/src/${name}.ts`),
+						`packages/ci/core/src/${name}.ts`,
+						read(repo, `packages/ci/core/src/${name}.ts`),
 					]),
 				),
 			),

@@ -17,7 +17,7 @@ Linear: [HOBO-619](https://linear.app/quickdeploy-ai/issue/HOBO-619)
 - Fails closed with `deployment.PlanRejected` and a precise reason for
   unsatisfiable `require` (FR-032, `docs/design/control-plane.md` Plan 04).
 
-Production promotion target: `packages/cloud/src/planner/` after S2-03 Yard
+Production promotion target: `packages/cloud/core/src/planner/` after S2-03 Yard
 shell lands.
 
 ## Fixtures
@@ -34,12 +34,6 @@ shell lands.
 ```bash
 pnpm exec turbo run test --filter ./src/draft/technical-proofs/s2-04-planner-deployment-plan-dag-poc
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE guard evidence
-- `architecture/pacts/` — boundary PACT stub
-- `ADR.md` — parse-don't-validate + event vocabulary
 
 ## Maintenance
 

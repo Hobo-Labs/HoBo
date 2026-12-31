@@ -23,17 +23,12 @@ production load path, autoscaling implementation, chaos experiment, or launch de
 
 ## Architecture Evidence
 
-Per the repository architecture guardrails, this package documents how its scope record is
-schematized, parsed, and consumed:
-
 - [`proto/performance_load_tests_scope.proto`](./proto/performance_load_tests_scope.proto) — protobuf
   data shapes for the scope record.
 - [`cue/performance_load_tests_scope.cue`](./cue/performance_load_tests_scope.cue) — CUE constraints for
   every protobuf type.
 - [`contracts/pacts/m0-scope-acceptance-gate.pact.json`](./contracts/pacts/m0-scope-acceptance-gate.pact.json)
   — PACT contract for the M0 follow-up gate and evidence-gap routing boundary.
-- [`ADR.md`](./ADR.md) — parse-don't-validate discipline and the command/event/actor/
-  event-store/projection/snapshot/read-store framing for an accepted scope record.
 
 ## Verification
 

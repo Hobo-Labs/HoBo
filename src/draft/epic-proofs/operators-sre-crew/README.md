@@ -86,15 +86,8 @@ Provider verification is documented as unavailable because no real providers exi
 
 Policy-gated flag changes are absorbed without changing operator safety, rollback, or fail-closed behavior.
 
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Operators Sre Crew.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `architecture.md` — parse-don't-validate and event-architecture evidence.
-
 ## Cascade reconciliation (83d9b5c92)
 
 The runbook-execution, SRE-diagnose, SRE-postmortem, and SRE-operator technical proof refreshes are absorbed without changing operator or incident-response evidence.
+
+The `SAFETY:` type-assertion notes restored from main in `alertmanager-routing-contract`, `autonomous-drift-remediation-contract`, `chaos-experiment-orchestration-contract`, `crew-event-contract`, `delivery-orchestrator-skeleton-contract`, `disaster-recovery-failover-contract`, `dr-failover-integrity-contract`, `endpoint-monitor-operator-contract`, `failure-taxonomy-safe-fix-classifier`, `gated-autonomous-remediation-contract`, `hobo-remediation-action-contract`, `human-operator-console-contract`, `incident-aggregate-contract`, `on-call-escalation-contract`, `operator-integration-ports-contract`, `policy-engine-port-contract`, `policy-gated-flag-flips-contract`, `remediation-safety-gate-contract`, `runaway-remediation-guard-contract`, `runbook-contract`, `runbook-execution-engine-contract`, `slo-as-code-contract`, `sre-decision-tree-contract`, `sre-diagnose-projection-contract`, `sre-drift-remediation-journey-contract`, `sre-mttd-mttr-postmortem-contract`, `sre-operator-skeleton-contract` are absorbed without changing this rollup's evidence.

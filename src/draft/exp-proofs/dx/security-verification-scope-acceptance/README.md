@@ -22,9 +22,6 @@ bug bounty, CVE workflow, or runtime security engine.
 
 ## Architecture Evidence
 
-- `ADR.md` records the parse, don't validate boundary, derived domain
-  types, commands, events, actor, event-store, materialized view/projection,
-  snapshot, and read store.
 - `contracts/pacts/security-verification-scope.pact.json` records the PACT
   boundary for release cutline consumption.
 - `proto/security_verification_scope.proto` and

@@ -27,7 +27,7 @@ test("HOBO-514 parent scope has concrete M0 acceptance, design refs, and initiat
   assert.ok(DX_SDK_RESILIENCE_SCOPE_CONTRACT.designRefs.includes("docs/design/README.md"));
   assert.ok(
     DX_SDK_RESILIENCE_SCOPE_CONTRACT.designRefs.includes(
-      "docs/design/dx-sdk-resilience-semantics.md",
+      "https://linear.app/quickdeploy-ai/document/dx-sdk-resilience-semantics-archived-112e69714185",
     ),
   );
   assert.ok(DX_SDK_RESILIENCE_SCOPE_CONTRACT.designRefs.includes("docs/design/sdk-contracts.md"));
@@ -185,7 +185,7 @@ test("inspection must derive from replayable event facts instead of process memo
   );
 });
 
-test("architecture guardrail artifacts describe PACT, protobuf, CUE, parsed types, and event architecture", async () => {
+test("architecture guardrail artifacts describe PACT, protobuf, and CUE", async () => {
   const pact = JSON.parse(
     await readFile(new URL("../contracts/dx-sdk-resilience-scope.pact.json", import.meta.url)),
   );
@@ -197,7 +197,6 @@ test("architecture guardrail artifacts describe PACT, protobuf, CUE, parsed type
     new URL("../cue/dx_sdk_resilience_scope.cue", import.meta.url),
     "utf8",
   );
-  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
 
   assert.equal(pact.consumer.name, "dx-sdk-resilience-scope-consumer");
   assert.equal(pact.provider.name, "dx-sdk-resilience-scope-contract");
@@ -210,13 +209,4 @@ test("architecture guardrail artifacts describe PACT, protobuf, CUE, parsed type
   assert.match(cue, /^ChildIssue:/m);
   assert.match(cue, /^AdversarialRule:/m);
   assert.match(cue, /^Phase:/m);
-  assert.match(readme, /Parse, don't validate/);
-  assert.match(readme, /parsed domain types/);
-  assert.match(readme, /commands/);
-  assert.match(readme, /events/);
-  assert.match(readme, /actor/);
-  assert.match(readme, /event-store/);
-  assert.match(readme, /materialized view\/projection/);
-  assert.match(readme, /snapshots/);
-  assert.match(readme, /read store/);
 });

@@ -16,7 +16,7 @@ import {
 	sessionKeys,
 	signEnvelope,
 	streamPair,
-} from "../../../packages/fleet-authority/acceptance/index.js";
+} from "../../../packages/fleet/authority/acceptance/index.js";
 import { device, fleet, world } from "./state.js";
 
 const CLI_IDENTITY = "cli-dev-laptop";

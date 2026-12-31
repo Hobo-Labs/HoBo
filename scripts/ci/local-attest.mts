@@ -986,6 +986,10 @@ export function localContext(state: {
 		event === when ? value : "";
 	return (path) => {
 		if (path === "github.event_name") return event;
+		if (path === "inputs.route") return "";
+		if (path === "inputs.boat_queue_probe") return false;
+		if (path === "needs.route.outputs.tier") return "local";
+		if (path === "needs.route.outputs.merge-group-aux-runner") return "";
 		if (path === "github.sha") return target.mergeCommit;
 		if (path === "github.base_ref")
 			return eventValue("pull_request", target.baseBranch);
@@ -999,11 +1003,11 @@ export function localContext(state: {
 		// Not known on a developer's machine: no pull request number, no
 		// repository variables, no secrets.
 		if (path === "github.event.pull_request.number") return "";
+		if (path === "runner.environment") return "github-hosted";
 		if (path.startsWith("vars.") || path.startsWith("secrets.")) return "";
 		// A local run is what produces an attestation; it never has one.
-		// The remote route is checked separately by the required gate; locally,
-		// evaluate covered jobs as if that prerequisite succeeded.
 		if (path === "needs.route.result") return "success";
+		if (path === "needs.agent-plugin-provenance.result") return "success";
 		if (path === "needs.route.outputs.attested") return "false";
 		if (path === "needs.route.outputs.attested-jobs") return "[]";
 		if (path === "needs.route.outputs.pr-fabric-green") return "false";
@@ -1349,6 +1353,15 @@ export async function runAttestedJobs(input: {
 									CI: "true",
 									GITHUB_ACTIONS: "true",
 									GITHUB_EVENT_NAME: event,
+									GITHUB_JOB: job.id,
+									GITHUB_REF:
+										event === "pull_request"
+											? "refs/pull/1/merge"
+											: `refs/heads/gh-readonly-queue/${target.baseBranch}/pr-1-${target.base}`,
+									GITHUB_REPOSITORY: "Hobo-Labs/HoBo",
+									GITHUB_RUN_ATTEMPT: "1",
+									GITHUB_RUN_ID: String(startedAt.getTime()),
+									GITHUB_SERVER_URL: "https://github.com",
 									GITHUB_SHA: target.mergeCommit,
 									GITHUB_WORKSPACE: root,
 									RUNNER_TEMP: scratch,
@@ -1535,7 +1548,7 @@ const HOSTED_TOOLCHAIN_DEPENDENCIES = [
 	"scripts/lib/mise-path.sh",
 	"mise.toml",
 	"mise.lock",
-	"packages/ci-gh-actions/deploy/ci-runner",
+	"packages/ci/gh-actions/deploy/ci-runner",
 ] as const;
 const SKIPPED_ACTION_DEPENDENCIES = {
 	"ci-runner-preflight": [
@@ -1544,7 +1557,9 @@ const SKIPPED_ACTION_DEPENDENCIES = {
 		"scripts/lib/ci-runner-contract.mts",
 		"scripts/ci/memory-env.mts",
 		"scripts/ci/data-live-servers.mts",
-		"packages/ci-gh-actions/src/isolated-worker/job-memory-config.ts",
+		"scripts/ci/runner-job-disk-prune.mts",
+		"scripts/lib/runner-job-disk-prune.mts",
+		"packages/ci/gh-actions/src/isolated-worker/job-memory-config.ts",
 		".mise/locks/turbo",
 	],
 	"hobo-checkout": [

@@ -17,7 +17,7 @@ without waiting for S2-04 Planner production code.
 
 ## Out of scope
 
-- Production `packages/cloud/src/orchestrator/` (blocked on S2-04 merge)
+- Production `packages/cloud/core/src/orchestrator/` (blocked on S2-04 merge)
 - Live EventStore, real Pulumi/Terraform executors, drift refresh loop
 - Planner IR ingestion (uses local fixture DeploymentPlan)
 
@@ -36,10 +36,9 @@ pnpm run test:file src/draft/technical-proofs/orchestrator-reconciliation-fsm-co
 
 ## Architecture evidence
 
-- `architecture/` — protobuf + CUE + PACT boundary
-- `ADR.md` — parse-don't-validate and event replay evidence
+- [Architecture record](https://linear.app/quickdeploy-ai/document/hobo-620-architecture-record-archived-472174bd5772) — parse-don't-validate and event replay evidence
 
 ## Promotion path
 
-When S2-04 Planner merges, promote this POC into `packages/cloud/src/orchestrator/` with
+When S2-04 Planner merges, promote this POC into `packages/cloud/core/src/orchestrator/` with
 protobuf/CUE contracts lifted from the draft package.

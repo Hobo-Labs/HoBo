@@ -19,7 +19,7 @@ const workflow = readFileSync(
 describe("main workspace affected-only", () => {
 	it("runs repo-wide workspace tests only when the gate widens", () => {
 		assert.deepEqual(
-			mainGateScope(["packages/core/src/x.ts"]).mode,
+			mainGateScope(["packages/foundation/core/src/x.ts"]).mode,
 			"affected",
 		);
 		assert.deepEqual(mainGateScope(["pnpm-lock.yaml"]).mode, "repo-wide");
@@ -45,13 +45,13 @@ describe("main workspace affected-only", () => {
 	it("intersects a fat planner closure with turbo affected directories", () => {
 		const repo = readRepo();
 		const fat = planDependentTests(
-			["packages/redaction-test-harness/test/linear-time.test.ts"],
+			["tools/redaction-test-harness/test/linear-time.test.ts"],
 			repo,
 		);
 		assert.equal(fat.mode, "scoped");
 		const narrow = intersectScopedPlanWithTurboAffected(
 			fat,
-			new Set(["packages/redaction-test-harness", "packages/hobo"]),
+			new Set(["tools/redaction-test-harness", "apps/hobo"]),
 			repo.workspaces,
 		);
 		assert.ok(
@@ -60,18 +60,18 @@ describe("main workspace affected-only", () => {
 		);
 		assert.equal(narrow.mode, "scoped");
 		if (narrow.mode !== "scoped") return;
-		assert.deepEqual(narrow.full, ["packages/redaction-test-harness"]);
-		assert.ok(narrow.subsets.has("packages/hobo"));
+		assert.deepEqual(narrow.full, ["tools/redaction-test-harness"]);
+		assert.ok(narrow.subsets.has("apps/hobo"));
 	});
 
 	it("plans one package and turbo dependents for a single-package test edit", () => {
 		const repo = readRepo();
-		const path = "packages/ci-agent/test/daemon-config.test.ts";
+		const path = "packages/ci/agent/test/daemon-config.test.ts";
 		const raw = planDependentTests([path], repo);
 		assert.equal(raw.mode, "scoped");
 		if (raw.mode !== "scoped") return;
-		assert.ok(raw.full.includes("packages/ci-agent"));
-		const affected = new Set(["packages/ci-agent", "packages/hobo"]);
+		assert.ok(raw.full.includes("packages/ci/agent"));
+		const affected = new Set(["packages/ci/agent", "apps/hobo"]);
 		const aligned = intersectScopedPlanWithTurboAffected(
 			raw,
 			affected,
@@ -79,7 +79,7 @@ describe("main workspace affected-only", () => {
 		);
 		assert.deepEqual(
 			[...planUnits(aligned, repo.workspaces)].sort(),
-			["packages/ci-agent", "packages/hobo"].sort(),
+			["packages/ci/agent", "apps/hobo"].sort(),
 		);
 	});
 

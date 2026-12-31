@@ -13,4 +13,4 @@ Pull requests run **`npm pack --dry-run` only** (no npm credentials). Tag pushes
 
 Each job runs **`pnpm run pins:fetch ts-autocode`** (SHA-pinned gitlink in **`tools/pins/siblings.json`**) before **`pnpm install`**, so root **`prepare`** can link the ts-autocode workspace cone the same way **`release-hobo.yml`** does.
 
-Dedicated integration CI lives in **`.github/workflows/pricing-ci.yml`** (path-filtered to `packages/pricing/**` and pricing integration surfaces).
+Dedicated integration CI lives in **`.github/workflows/pricing-ci.yml`** (path-filtered to `packages/economics/pricing/**` and pricing integration surfaces).

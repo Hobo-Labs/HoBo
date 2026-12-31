@@ -36,7 +36,7 @@ generation-pipeline epic proof
 
 ## Scope Boundaries
 
-This POC does not implement production `packages/cli` wiring, LLM-fill,
+This POC does not implement production `packages/surfaces/cli` wiring, LLM-fill,
 sandbox validation, repair loops, certification, or Registry publish. Those
 remain S5-04+ slices. Production promotion waits on S5-02 conformance coverage.
 
@@ -46,9 +46,3 @@ remain S5-04+ slices. Production promotion waits on S5-02 conformance coverage.
 pnpm --prefix src/draft/technical-proofs/s5-03-forge-ingestion-contract test
 pnpm --prefix src/draft/technical-proofs/s5-03-forge-ingestion-contract run forge -- fixture://mock-postgres-backend
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE contract artifacts.
-- `architecture/pacts/` — PACT boundary for forge ingestion.
-- `ADR.md` — parse-don't-validate and event-flow evidence.

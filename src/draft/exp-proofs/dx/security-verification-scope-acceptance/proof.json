@@ -8,10 +8,7 @@
     "technicalProofs": [],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/proofs/hobo-441-security-verification/README.md",
-      "docs/design/security-verification.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

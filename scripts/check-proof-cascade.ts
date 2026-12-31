@@ -87,6 +87,19 @@ function scanFiles(dir: string): string[] {
 	return out;
 }
 
+export function cascadingLeaves(files: readonly string[]): string[] {
+	const leaves = new Set<string>();
+	for (const file of files) {
+		const workspace = workspaceForDraftFile(file);
+		if (!workspace) continue;
+		if (!/^src\/draft\/(technical-proofs|exp-proofs)\//u.test(workspace))
+			continue;
+		if (file.replaceAll("\\", "/").startsWith(`${workspace}/test/`)) continue;
+		leaves.add(workspace);
+	}
+	return [...leaves];
+}
+
 function cascadeWaived(workspace: string): boolean {
 	const manifestPath = path.join(repoRoot, workspace, "proof.json");
 	if (!existsSync(manifestPath)) return false;
@@ -108,9 +121,7 @@ function main() {
 	const changedWorkspaces = new Set(
 		files.map(workspaceForDraftFile).filter((w): w is string => Boolean(w)),
 	);
-	const changedLeaves = [...changedWorkspaces].filter((w) =>
-		/^src\/draft\/(technical-proofs|exp-proofs)\//u.test(w),
-	);
+	const changedLeaves = cascadingLeaves(files);
 	if (changedLeaves.length === 0) {
 		console.log("proof cascade OK: no changed technical/exp proofs.");
 		return;

@@ -29,13 +29,3 @@ npm.cmd --prefix src\draft\technical-proofs\hobo-build-cli-contract test
 
 The Stage Gate S0 runner exercises this proof with `SOURCE_DATE_EPOCH=1704067200`
 so Windows and CI use the same reproducible timestamp input.
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Build Cli Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

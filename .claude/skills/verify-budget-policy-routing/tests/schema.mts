@@ -1,7 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import path from 'node:path';
 const cue=process.env.HOBO_CUE_BIN ?? 'cue';
-const root=path.resolve('packages/dispatcher/data-models');
+const root=path.resolve('packages/economics/dispatcher/data-models');
 const schema=path.join(root,'dispatch.cue');
 const validate=(fixture:string,definition='#CreditLedgerViewRecord')=>spawnSync(cue,['vet','-c',schema,path.join(root,'fixtures',fixture),'-d',definition],{encoding:'utf8'});
 const valid=validate('valid/credit-ledger-max-sequence.json');

@@ -24,9 +24,26 @@ inputs:
       that use it.
     required: false
     default: ""
+  save-playwright-cache:
+    description: >-
+      When `true` on a GitHub-hosted or Boat browser job, persist the Playwright
+      headless-shell install after a cache miss. Matrix shards should set this
+      on shard 0 only so parallel saves do not race on a cold key.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
+    - name: >-
+        Prune job disk on self-hosted when the docker data root or workspace
+        has less than HOBO_CI_RUNNER_DISK_HEADROOM_GB free (default 12 GiB)
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        RUNNER_ENVIRONMENT: ${{ runner.environment }}
+      run: |
+        set -euo pipefail
+        node --experimental-strip-types --no-warnings scripts/ci/runner-job-disk-prune.mts
     # The daemon deletes the host-mounted work dir at job teardown; /tmp goes with
     # the --rm container. Only untagged images over a day old are pruned here: the
     # base build's layer cache and every tagged image stay, and so does a build in
@@ -58,8 +75,40 @@ runs:
       shell: bash
       env:
         RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        HOBO_CI_HOSTED_BROWSER: ${{ inputs.browser }}
+        MISE_GITHUB_TOKEN: ${{ github.token }}
       run: bash "${GITHUB_ACTION_PATH}/hosted-toolchain.sh"
+    - name: Stop when the merge group left the queue
+      if: github.event_name == 'merge_group'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: bash "${GITHUB_ACTION_PATH}/merge-group-live.sh"
+    - name: Restore Playwright headless shell (hosted)
+      if: inputs.browser == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true')
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      id: playwright_browser_cache
+      with:
+        path: ${{ runner.temp }}/hobo-pw-browsers
+        key: playwright-chromium-headless-shell-${{ hashFiles('pnpm-lock.yaml', 'scripts/lib/ci-runner-contract.mts', 'scripts/lib/playwright-headless-shell-install.mts', 'scripts/lib/playwright-headless-shell-archive.mts', 'scripts/ci/install-hosted-playwright-browser.mts') }}-${{ runner.arch }}-v2
+        restore-keys: |
+          playwright-chromium-headless-shell-${{ hashFiles('pnpm-lock.yaml', 'scripts/lib/ci-runner-contract.mts', 'scripts/lib/playwright-headless-shell-install.mts', 'scripts/lib/playwright-headless-shell-archive.mts', 'scripts/ci/install-hosted-playwright-browser.mts') }}-${{ runner.arch }}-
+    - name: Install Playwright headless shell (hosted)
+      if: inputs.browser == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true')
+      shell: bash
+      env:
+        HOBO_CI_PLAYWRIGHT_BROWSERS_ROOT: ${{ runner.temp }}/hobo-pw-browsers
+      run: |
+        set -euo pipefail
+        export PLAYWRIGHT_BROWSERS_PATH="${HOBO_CI_PLAYWRIGHT_BROWSERS_ROOT}"
+        node --experimental-strip-types --no-warnings scripts/ci/install-hosted-playwright-browser.mts
+        echo "PLAYWRIGHT_BROWSERS_PATH=${PLAYWRIGHT_BROWSERS_PATH}" >> "$GITHUB_ENV"
+        echo "hosted toolchain: Playwright headless shell at ${PLAYWRIGHT_BROWSERS_PATH}"
+    - name: Save Playwright headless shell (hosted)
+      if: inputs.browser == 'true' && inputs.save-playwright-cache == 'true' && (runner.environment == 'github-hosted' || env.HOBO_CI_BOAT_DISPATCH == 'true') && steps.playwright_browser_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/hobo-pw-browsers
+        key: playwright-chromium-headless-shell-${{ hashFiles('pnpm-lock.yaml', 'scripts/lib/ci-runner-contract.mts', 'scripts/lib/playwright-headless-shell-install.mts', 'scripts/lib/playwright-headless-shell-archive.mts', 'scripts/ci/install-hosted-playwright-browser.mts') }}-${{ runner.arch }}-v2
     - name: Scope the job's mise tools
       shell: bash
       env:
@@ -73,13 +122,26 @@ runs:
         fi
     - shell: bash
       if: inputs.install-toolchain == 'true'
+      env:
+        MISE_GITHUB_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
         export MISE_EXPERIMENTAL=1
         if command -v mise >/dev/null 2>&1; then
           mise trust ./mise.toml
           mapfile -t tools < <(node --no-warnings scripts/ci-runner-preflight.mts --print-job-tools)
-          mise install --locked "${tools[@]}"
+          attempt=1
+          delay=5
+          until mise install --locked "${tools[@]}"; do
+            if [ "$attempt" -ge 3 ]; then
+              echo "::error::mise install --locked failed after ${attempt} attempts"
+              exit 1
+            fi
+            echo "::warning::mise install --locked attempt ${attempt} failed; retrying in ${delay}s"
+            sleep "$delay"
+            attempt=$((attempt + 1))
+            delay=$((delay * 2))
+          done
         fi
     - shell: bash
       run: |

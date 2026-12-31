@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -42,11 +43,43 @@ function mainGateSparsePaths(): string[] {
 		.map((line) => line.slice(8));
 }
 
+function actionRootFilePaths(): string[] {
+	const match = action.match(/root_files=\(\n((?:          .+\n)+?)        \)/);
+	if (!match?.[1]) throw new Error("hobo-checkout missing root_files list");
+	return match[1]
+		.split("\n")
+		.filter(Boolean)
+		.map((line) => line.trim());
+}
+
+function gitTreeKind(path: string): string {
+	const result = spawnSync("git", ["cat-file", "-t", `HEAD:${path}`], {
+		cwd: root,
+		encoding: "utf8",
+	});
+	return result.status === 0 ? result.stdout.trim() : "";
+}
+
 describe("Main full gate S0 sparse checkout", () => {
 	it("keeps the workflow env block identical to the canonical cone", () => {
 		expect(`${mainGateSparsePaths().join("\n")}\n`).toBe(
 			s0SparsePathsBlock(root),
 		);
+	});
+
+	it("requires every listed S0 file to exist in the git tree", () => {
+		const listed = [
+			...new Set([
+				...S0_FILE_PATHS,
+				...mainGateSparsePaths(),
+				...actionRootFilePaths(),
+			]),
+		];
+		const files = listed.filter((path) => gitTreeKind(path) !== "tree");
+		const missing = files.filter(
+			(path) => !existsSync(join(root, path)) || gitTreeKind(path) === "",
+		);
+		expect(missing).toEqual([]);
 	});
 
 	it("bootstraps local actions before using hobo-checkout", () => {
@@ -107,10 +140,6 @@ describe("Main full gate S0 sparse checkout", () => {
 	});
 
 	it("would have failed job 127191339479 without the pin cone + pins:fetch", () => {
-		// Exact prepare error from Main Fabric 42011481177 / job 127191339479:
-		// ". prepare: Error: ts-autocode sibling packages are not linked
-		//  (packages/runtime/node_modules/ts-autocode-grounding and
-		//  ts-autocode-training cone); run `pnpm run pins:fetch` then `pnpm install`"
 		const linker = readFileSync(
 			join(root, "scripts/ensure-ts-autocode-links.mts"),
 			"utf8",
@@ -218,10 +247,10 @@ describe("hobo-checkout mirror and partial clone contract", () => {
 	it("retains the pinned blobless, tag-free, non-cleaning checkout", () => {
 		expect(
 			action.match(new RegExp(`actions/checkout@${checkoutSha}`, "g")),
-		).toHaveLength(3);
+		).toHaveLength(4);
 		expect(action.match(/filter: blob:none/g)).toHaveLength(3);
-		expect(action.match(/fetch-tags: false/g)).toHaveLength(3);
-		expect(action.match(/clean: false/g)).toHaveLength(3);
+		expect(action.match(/fetch-tags: false/g)).toHaveLength(4);
+		expect(action.match(/clean: false/g)).toHaveLength(4);
 	});
 
 	it("probes the box mirror before any checkout attempt", () => {
@@ -234,9 +263,20 @@ describe("hobo-checkout mirror and partial clone contract", () => {
 		expect(action).toContain('echo "GIT_CONFIG_SYSTEM=$cfg" >> "$GITHUB_ENV"');
 	});
 
+	it("falls back to a full non-partial sparse checkout before failing", () => {
+		expect(action).toContain("Sparse checkout (full clone fallback)");
+		expect(action).toContain(
+			"Partial sparse checkout failed after 3 promisor attempts",
+		);
+		expect(action).toMatch(
+			/Sparse checkout \(full clone fallback\)[\s\S]*?sparse-checkout-cone-mode: true/,
+		);
+		expect(action).not.toMatch(
+			/Sparse checkout \(full clone fallback\)[\s\S]*?filter: blob:none/,
+		);
+	});
+
 	it("leaves the box mirror after the first failed attempt", () => {
-		// Three attempts through a mirror that cannot serve the fetch are one
-		// failure three times (finding 110). The later attempts go to GitHub.
 		const drop = action.indexOf(
 			"Disable box git mirror after transport errors",
 		);

@@ -109,6 +109,7 @@ const repo: Repo = {
 		{ dir: "packages/conf", name: "@t/conf", dependencies: ["@t/lib"] },
 		{ dir: "packages/none", name: "@t/none", dependencies: [] },
 	],
+	laneGlobs: ["packages/*"],
 };
 
 describe("planHasWorkspaceWork", () => {
@@ -126,7 +127,7 @@ describe("planHasWorkspaceWork", () => {
 		assert.equal(
 			planHasWorkspaceWork({
 				mode: "scoped",
-				full: ["packages/ci"],
+				full: ["packages/ci/core"],
 				subsets: new Map(),
 				skipped: [],
 			}),
@@ -160,9 +161,6 @@ describe("workspace test shards", () => {
 
 	it("partitions every workspace that has a test task for a repo-wide plan and rejects invalid shards", () => {
 		const plan: TestPlan = { mode: "all", reason: "global input" };
-		// The fixture tree's own task graph. A repo-wide plan is partitioned
-		// from the graph, not from the workspace list: packages/none has no
-		// test task here, so no shard carries it.
 		const tested = repo.workspaces
 			.map((ws) => ws.dir)
 			.filter((dir) => dir !== "packages/none");
@@ -175,8 +173,6 @@ describe("workspace test shards", () => {
 			{ taskId: "@t/lib#build", task: "build", directory: "packages/lib" },
 		];
 		const durations = { defaultSeconds: 1, seconds: new Map<string, number>() };
-		// Main plans past the parallel cap when a shard would outrun its time
-		// limit (finding 117), so the split must hold at those counts too.
 		for (const count of [4, 8, 16]) {
 			const shards: ReturnType<typeof shardTestPlan>[] = [];
 			for (let index = 0; index < count; index++)
@@ -189,9 +185,6 @@ describe("workspace test shards", () => {
 			assert.deepEqual([...full].sort(), [...tested].sort(), `${count} shards`);
 			assert.equal(new Set(full).size, full.length, `${count} shards`);
 		}
-		// A test task in a directory the workspace list does not know would be
-		// dropped from every shard; the plan is refused instead. So is a graph
-		// with no test task at all.
 		for (const broken of [
 			() => [
 				...graph([]),
@@ -234,9 +227,6 @@ describe("workspace test shards", () => {
 
 describe("workspace test shards on this repository", () => {
 	it("carries every workspace turbo would test in exactly one shard", () => {
-		// The real workspace list against the real task graph: the pair main's
-		// repo-wide shards are planned from. A package whose test task turbo
-		// knows but workspace discovery does not would fail the plan on main.
 		const tasks = turboTestGraph([]);
 		const tested = [
 			...new Set(
@@ -272,7 +262,7 @@ describe("workspace test shards on this repository", () => {
 				part.mode === "scoped" ? [...(part.vitestShards?.keys() ?? [])] : [],
 			),
 		);
-		assert.ok(sliceDirs.size > 0, "expected packages/hobo to be sliced");
+		assert.ok(sliceDirs.size > 0, "expected apps/hobo to be sliced");
 		const seen = new Map<string, number>();
 		for (const part of parts) {
 			if (part.mode !== "scoped") continue;
@@ -304,28 +294,24 @@ describe("workspace test shards on this repository", () => {
 describe("vitest file shards of a heavy whole suite", () => {
 	const heavy: Repo = {
 		...extend(repo, {
-			"packages/hobo/package.json": manifest("@t/hobo", "vitest run"),
-			"packages/hobo/test/h1.test.ts":
-				'import { strict } from "node:assert";\n',
-			"packages/hobo/test/h2.test.ts":
-				'import { strict } from "node:assert";\n',
-			"packages/hobo/test/h3.test.ts":
-				'import { strict } from "node:assert";\n',
-			"packages/hobo/test/h4.test.ts":
-				'import { strict } from "node:assert";\n',
+			"apps/hobo/package.json": manifest("@t/hobo", "vitest run"),
+			"apps/hobo/test/h1.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/hobo/test/h2.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/hobo/test/h3.test.ts": 'import { strict } from "node:assert";\n',
+			"apps/hobo/test/h4.test.ts": 'import { strict } from "node:assert";\n',
 		}),
 		workspaces: [
 			...repo.workspaces,
-			{ dir: "packages/hobo", name: "@t/hobo", dependencies: [] },
+			{ dir: "apps/hobo", name: "@t/hobo", dependencies: [] },
 		],
 	};
 	const durations = {
 		defaultSeconds: 1,
-		seconds: new Map<string, number>([["packages/hobo", 180]]),
+		seconds: new Map<string, number>([["apps/hobo", 180]]),
 	};
 	const plan: TestPlan = {
 		mode: "scoped",
-		full: ["packages/hobo"],
+		full: ["apps/hobo"],
 		subsets: new Map(),
 		skipped: [],
 	};
@@ -345,23 +331,23 @@ describe("vitest file shards of a heavy whole suite", () => {
 		const indexes = parts.flatMap(
 			(part) =>
 				(part.mode === "scoped"
-					? part.vitestShards?.get("packages/hobo")
+					? part.vitestShards?.get("apps/hobo")
 					: undefined
 				)?.indexes ?? [],
 		);
 		assert.deepEqual(indexes.sort(), [0, 1, 2, 3]);
 		for (const part of parts) {
 			if (part.mode !== "scoped") continue;
-			const spec = part.vitestShards?.get("packages/hobo");
+			const spec = part.vitestShards?.get("apps/hobo");
 			assert.ok(spec, "every shard carries a file shard of the heavy suite");
 			assert.equal(spec.count, 4);
-			assert.ok(!part.full.includes("packages/hobo"));
+			assert.ok(!part.full.includes("apps/hobo"));
 		}
 	});
 
 	it("keeps the heavy suite whole when its script is not plain vitest", () => {
 		const custom = extend(heavy, {
-			"packages/hobo/package.json": manifest(
+			"apps/hobo/package.json": manifest(
 				"@t/hobo",
 				"pnpm run build && vitest run",
 			),
@@ -377,14 +363,14 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.full, ["packages/hobo"]);
+		assert.deepEqual(part.full, ["apps/hobo"]);
 		assert.equal(part.vitestShards, undefined);
 	});
 
 	it("keeps the heavy suite whole under its target weight", () => {
 		const light = {
 			defaultSeconds: 1,
-			seconds: new Map(durations.seconds).set("packages/hobo", 45),
+			seconds: new Map(durations.seconds).set("apps/hobo", 45),
 		};
 		const part = shardTestPlan(
 			plan,
@@ -397,14 +383,14 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.full, ["packages/hobo"]);
+		assert.deepEqual(part.full, ["apps/hobo"]);
 	});
 
 	it("does not slice a dependent subset of the heavy package", () => {
 		const subset: TestPlan = {
 			mode: "scoped",
 			full: [],
-			subsets: new Map([["packages/hobo", ["test/h1.test.ts"]]]),
+			subsets: new Map([["apps/hobo", ["test/h1.test.ts"]]]),
 			skipped: [],
 		};
 		const part = shardTestPlan(
@@ -418,7 +404,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 		);
 		assert.equal(part.mode, "scoped");
 		if (part.mode !== "scoped") return;
-		assert.deepEqual(part.subsets.get("packages/hobo"), ["test/h1.test.ts"]);
+		assert.deepEqual(part.subsets.get("apps/hobo"), ["test/h1.test.ts"]);
 		assert.equal(part.vitestShards, undefined);
 	});
 
@@ -426,13 +412,13 @@ describe("vitest file shards of a heavy whole suite", () => {
 		assert.equal(planShardCount(plan, 8, { durations, repo: heavy }), 4);
 		const light = {
 			mode: "scoped",
-			full: ["packages/hobo"],
+			full: ["apps/hobo"],
 			subsets: new Map(),
 			skipped: [],
 		} satisfies TestPlan;
 		const lightDurations = {
 			defaultSeconds: 1,
-			seconds: new Map<string, number>([["packages/hobo", 45]]),
+			seconds: new Map<string, number>([["apps/hobo", 45]]),
 		};
 		assert.equal(
 			planShardCount(light, 8, { durations: lightDurations, repo: heavy }),
@@ -442,18 +428,18 @@ describe("vitest file shards of a heavy whole suite", () => {
 
 	it("runs one --only test task per vitest file shard", () => {
 		const graph: TestGraph = (dirs) => [
-			{ taskId: "@t/hobo#build", task: "build", directory: "packages/hobo" },
+			{ taskId: "@t/hobo#build", task: "build", directory: "apps/hobo" },
 			{
 				taskId: "@t/adapter#build",
 				task: "build",
 				directory: "packages/adapter",
 			},
-			...(dirs.includes("packages/hobo")
+			...(dirs.includes("apps/hobo")
 				? [
 						{
 							taskId: "@t/hobo#test",
 							task: "test",
-							directory: "packages/hobo",
+							directory: "apps/hobo",
 						},
 					]
 				: []),
@@ -462,9 +448,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 			{
 				mode: "scoped",
 				full: [],
-				vitestShards: new Map([
-					["packages/hobo", { count: 4, indexes: [2, 0] }],
-				]),
+				vitestShards: new Map([["apps/hobo", { count: 4, indexes: [2, 0] }]]),
 				subsets: new Map(),
 				skipped: [],
 			},
@@ -487,7 +471,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"turbo",
 				"run",
 				"test",
-				"--filter=./packages/hobo",
+				"--filter=./apps/hobo",
 				"--only",
 				"--concurrency=1",
 				"--",
@@ -499,7 +483,7 @@ describe("vitest file shards of a heavy whole suite", () => {
 				"turbo",
 				"run",
 				"test",
-				"--filter=./packages/hobo",
+				"--filter=./apps/hobo",
 				"--only",
 				"--concurrency=1",
 				"--",
@@ -584,8 +568,6 @@ describe("--plan-shards", () => {
 			},
 		);
 
-	// The workflow takes stdout as the matrix and falls back to eight shards
-	// on anything else, so a stray line here would go unnoticed.
 	it("prints the shard list alone on stdout and the plan on stderr", () => {
 		const scopedPlan = plan("--plan-shards=8", "docs/ci/performance.md\n");
 		assert.equal(scopedPlan.status, 0, scopedPlan.stderr);
@@ -622,7 +604,6 @@ function scoped(plan: TestPlan) {
 	};
 }
 
-/** `repo` with more files: each case adds only what it is about. */
 function extend(base: Repo, more: Readonly<Record<string, string>>): Repo {
 	const added = new Map(Object.entries(more));
 	return {
@@ -632,11 +613,6 @@ function extend(base: Repo, more: Readonly<Record<string, string>>): Repo {
 	};
 }
 
-/**
- * A root vitest config with setup files, merged by a package whose `test`
- * script builds first. Neither package depends on what changes, so both are
- * bystanders, asked only whether their config reaches the path.
- */
 const rootConfigRepo: Repo = {
 	...extend(repo, {
 		"vitest.config.ts": [
@@ -686,7 +662,6 @@ describe("a bystander whose test script is not plain vitest", () => {
 			subsets: { "packages/none": ["test/x.test.ts"] },
 			skipped: [],
 		});
-		// `packages/tool` (`node --test`) reaches neither and stays out.
 		assert.deepEqual(
 			scoped(planDependentTests(["docs/other.md"], rootConfigRepo)),
 			{ full: [], subsets: {}, skipped: [] },
@@ -725,11 +700,6 @@ describe("a bare ./ or ../ literal", () => {
 		);
 	});
 
-	/**
-	 * Whether a test importing a lib module made of `source` runs when a lib
-	 * file changes that nothing imports: `src/feat/a.ts` sits under both `./`
-	 * and `../` of the module, and `src/index.ts` does not import it.
-	 */
 	const reads = (source: string) => {
 		const tree = extend(repo, {
 			"packages/lib/src/feat/form.ts": `${source}\n`,
@@ -755,16 +725,13 @@ describe("a bare ./ or ../ literal", () => {
 		'spawnSync("node", ["x"], { cwd: "../" });',
 		'const path = (n: string) => "../" + n;',
 		"const root = path.resolve(here, `../`);",
-		// A replacement is a value, and the value may be a path.
 		'const t = (s: string) => s.replace(/^src/u, "./");',
 		'const t = (s: string) => s.replaceAll(sep, "../");',
 		'const t = (s: string) => s.replace("@/", "../");',
 		'const t = (s: string) =>\n\ts.replace(\n\t\t"@/",\n\t\t"../",\n\t);',
 		'const text = readFileSync(new URL(s.replace("@/", "../"), import.meta.url));',
-		// A trailing comment is not code: it cannot make a string test.
 		'const root = join(here, // was: root ===\n\t"../");',
 		'const root = join(here, // not s.startsWith(\n\t"../");',
-		// A path call inside a string test still reads the directory.
 		'const inside = (p: string) => p.startsWith(resolve(here, "../"));',
 		'const listed = (n: string) => readdirSync("./").includes(n);',
 		'const roots = ["./", "../"].map((dir) => readdirSync(join(here, dir)));',
@@ -790,19 +757,16 @@ describe("a bare ./ or ../ literal", () => {
 			'switch (s) {\n\tcase "./":\n\tcase "../":\n\t\tbreak;\n}',
 		])
 			assert.equal(reads(source), false, source);
-		// A trailing comment between the call and its argument hides nothing.
 		for (const source of [
 			'const t = (s: string) => s.startsWith( // relative\n\t"./");',
 			'const t = (s: string) =>\n\ts === // the root\n\t"../";',
 			'const t = (s: string) => "../" // the root\n\t=== s;',
 		])
 			assert.equal(reads(source), false, source);
-		// `//` inside a string is not a comment.
 		assert.equal(
 			reads('const roots = [\n\t"compared with === //",\n\t"../",\n];'),
 			true,
 		);
-		// The same literal one token away from a string test is kept.
 		for (const source of [
 			'const t = (s: string) => s.startsWith(join(here, "../"));',
 			'const t = (s: string) => s.replace(readFileSync(a, "utf8"), "../");',
@@ -814,8 +778,6 @@ describe("a bare ./ or ../ literal", () => {
 	});
 
 	it("stays a directory edge where the directory holds an index file", () => {
-		// `packages/lib/src/index.ts` exists and does not import `feat/a.ts`:
-		// an edge to it would lose every other file under `src/`.
 		const tree = extend(repo, {
 			"packages/lib/src/feat/root.ts":
 				'export const root = new URL("../", import.meta.url);\n',
@@ -836,8 +798,6 @@ describe("a bare ./ or ../ literal", () => {
 });
 
 describe("a package's manifest and build config", () => {
-	// `@t/top` imports `@t/app`, which imports `@t/lib/client`; `packages/none`
-	// imports lib's source by relative path and declares nothing.
 	const built: Repo = {
 		...extend(repo, {
 			"packages/lib/package.json": manifest("@t/lib", "vitest run", {
@@ -892,7 +852,6 @@ describe("a package's manifest and build config", () => {
 				scoped(planDependentTests([path], built)),
 				importersOfLib,
 			);
-			// A tsconfig no script builds with is the package's own business.
 			assert.deepEqual(
 				scoped(
 					planDependentTests(["packages/lib/tsconfig.unused.json"], built),
@@ -919,7 +878,6 @@ describe("a package's manifest and build config", () => {
 					"./feat/*": "./dist/feat/*.js",
 				},
 			}),
-			// JSONC, as tsconfig files are.
 			"packages/lib/tsconfig.json":
 				'{\n\t// shared options\n\t"extends": "./config/tsconfig.shared.json",\n}\n',
 			"packages/lib/config/tsconfig.shared.json":
@@ -929,7 +887,6 @@ describe("a package's manifest and build config", () => {
 			"packages/lib/config/tsconfig.unused.json": "{}\n",
 			"packages/lib/turbo.json": '{ "extends": ["//"] }\n',
 			"packages/lib/tsup.config.ts": "export default {};\n",
-			// No lib script runs vite: `vitest run` is not it.
 			"packages/lib/vite.config.ts": "export default {};\n",
 			"packages/app/package.json": manifest("@t/app", "vitest run", {
 				scripts: { test: "vitest run", build: "tsc -b && vite build" },
@@ -950,7 +907,6 @@ describe("a package's manifest and build config", () => {
 		] as const)
 			it(`runs everything that imports the package when ${what} changes`, () => {
 				assert.deepEqual(plan(`packages/lib/${path}`), importersOfLib);
-				// Neither named nor extended, and a bundler no script runs.
 				for (const own of ["config/tsconfig.unused.json", "vite.config.ts"])
 					assert.deepEqual(
 						plan(`packages/lib/${own}`).subsets["packages/top"],
@@ -969,7 +925,6 @@ describe("a package's manifest and build config", () => {
 	});
 
 	it("does not count a directory read as entering the package", () => {
-		// `data.test.ts` reads `../../lib/fixtures`: lib's data, not its build.
 		const plan = (path: string) =>
 			scoped(planDependentTests([path], built)).subsets["packages/app"] ?? [];
 		assert.ok(
@@ -996,9 +951,6 @@ describe("a package's manifest and build config", () => {
 });
 
 describe("the walk's cost", () => {
-	// The planner reads stdin under a 20 s guard in read-stdin.test.ts, on a
-	// runner that is also type-checking: its work has to stay proportional to
-	// the tree, not to tree × workspaces.
 	const packages = Array.from(
 		{ length: 40 },
 		(_, index) => `packages/p${index}`,
@@ -1028,7 +980,6 @@ describe("the walk's cost", () => {
 				return super.has(path);
 			}
 		}
-		// Each read of a workspace's `dir` is one comparison against a path.
 		const workspaces = packages.map((dir) => ({
 			get dir() {
 				workspaceReads++;
@@ -1049,7 +1000,6 @@ describe("the walk's cost", () => {
 		const { tree, workspaceReads } = counting();
 		const plan = scoped(planDependentTests(["docs/other.md"], tree));
 		assert.deepEqual(plan, { full: [], subsets: {}, skipped: [] });
-		// 2 081 files in 40 packages: a scan per path is over 40 000 reads.
 		assert.ok(workspaceReads() < 20_000, `${workspaceReads()} workspace reads`);
 	});
 
@@ -1057,7 +1007,6 @@ describe("the walk's cost", () => {
 		const { tree, lookups } = counting();
 		const plan = scoped(planDependentTests(["docs/guide.md"], tree));
 		assert.equal(plan.full.length, 40);
-		// 2 000 tests name `docs/guide.md`; each package's 50 name its index.
 		assert.ok((lookups.get("docs/guide.md") ?? 0) < 20, "docs/guide.md");
 		assert.ok(
 			(lookups.get("packages/p0/src/index.ts") ?? 0) < 10,
@@ -1141,8 +1090,6 @@ describe("planDependentTests", () => {
 	});
 
 	it("runs a changed package whole even when only a test or a doc changed", () => {
-		// Its tests read siblings by names the walk cannot follow, such as
-		// `readPackageFile("README.md")` or a scan of the test directory.
 		for (const changed of [
 			"packages/app/test/pure.test.ts",
 			"packages/conf/README.md",
@@ -1154,8 +1101,6 @@ describe("planDependentTests", () => {
 
 	it("runs the whole workspace for a workspace-wide input or an empty diff", () => {
 		assert.equal(planDependentTests(["pnpm-lock.yaml"], repo).mode, "all");
-		// Beside a package path the lockfile widens nothing: that rule is
-		// affected-lanes.mts's.
 		assert.deepEqual(
 			planDependentTests(
 				["pnpm-lock.yaml", "packages/lib/src/worker.ts"],
@@ -1177,7 +1122,6 @@ describe("planDependentTests", () => {
 			scriptsOnly,
 		);
 		assert.equal(plan.mode, "scoped");
-		// Without the reader the same diff widens, as it did in merge groups.
 		assert.equal(
 			planDependentTests(["package.json", "docs/guide.md"], repo).mode,
 			"all",
@@ -1231,6 +1175,49 @@ describe("exportTarget", () => {
 });
 
 describe("planCommands", () => {
+	it("passes the empty-suite option only when the package test script does not", () => {
+		const commands = planCommands(
+			{
+				mode: "scoped",
+				full: [],
+				subsets: new Map([["packages/a", ["test/a.test.ts"]]]),
+				vitestShards: new Map([["packages/b", { count: 2, indexes: [0] }]]),
+				skipped: [],
+			},
+			[],
+			"1",
+			() => [],
+			undefined,
+			(dir) =>
+				dir === "packages/a"
+					? "vitest run test/ --passWithNoTests"
+					: "vitest run test/",
+		);
+		assert.deepEqual(commands[0]?.slice(-1), ["test/a.test.ts"]);
+		assert.equal(commands[0]?.includes("--passWithNoTests"), false);
+		assert.deepEqual(commands[1]?.slice(-2), [
+			"--passWithNoTests",
+			"--shard=1/2",
+		]);
+		const reversed = planCommands(
+			{
+				mode: "scoped",
+				full: [],
+				subsets: new Map([["packages/a", ["test/a.test.ts"]]]),
+				vitestShards: new Map([["packages/b", { count: 2, indexes: [0] }]]),
+				skipped: [],
+			},
+			[],
+			"1",
+			() => [],
+			undefined,
+			(dir) =>
+				dir === "packages/b" ? "vitest run --passWithNoTests" : undefined,
+		);
+		assert.equal(reversed[0]?.includes("--passWithNoTests"), true);
+		assert.equal(reversed[1]?.includes("--passWithNoTests"), false);
+	});
+
 	const plan: TestPlan = {
 		mode: "scoped",
 		full: ["packages/lib"],
@@ -1250,11 +1237,6 @@ describe("planCommands", () => {
 	};
 
 	it("builds once from turbo's test graph, then runs each subset's test task alone", () => {
-		// A subset that built with `turbo run build` and then ran vitest itself
-		// skipped `@hobo/hobo#test`'s `@hobo/adapter-hono#build`, and main failed
-		// tests the PR run passed. One that passed its files through `turbo run
-		// test` rebuilt its whole graph uncached, because turbo hashes the
-		// pass-through into every task of the run.
 		assert.deepEqual(
 			planCommands(plan, ["--anon-profile=p.json"], "1", graph),
 			[
@@ -1363,7 +1345,7 @@ describe("planCommands", () => {
 						{
 							taskId: "@t/core#build",
 							task: "build",
-							directory: "packages/core",
+							directory: "packages/foundation/core",
 						},
 						{
 							taskId: "@t/lib#build",
@@ -1462,7 +1444,7 @@ describe("planCommands", () => {
 			{
 				mode: "scoped",
 				full: [],
-				subsets: new Map([["packages/hobo", ["test/a.test.ts"]]]),
+				subsets: new Map([["apps/hobo", ["test/a.test.ts"]]]),
 				skipped: [],
 			},
 			[],
@@ -1474,6 +1456,20 @@ describe("planCommands", () => {
 		assert.ok(build.includes("@hobo/hobo#build"));
 		assert.ok(!build.includes("@hobo/hobo#test"));
 		assert.ok(!build.includes("--"));
+	});
+
+	it("builds the hello-bindle adapter in the HoBo build closure", () => {
+		const run = spawnSync(
+			"pnpm",
+			["exec", "turbo", "run", "build", "--filter=@hobo/hobo", "--dry=json"],
+			{ encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+		);
+		assert.equal(run.status, 0, run.stderr);
+		const tasks: unknown = JSON.parse(run.stdout).tasks;
+		assert.ok(Array.isArray(tasks));
+		const build = tasks.find((task) => task.taskId === "@hobo/hobo#build");
+		assert.ok(build && Array.isArray(build.dependencies));
+		assert.ok(build.dependencies.includes("@hobo/adapter-hono#build"));
 	});
 });
 
@@ -1504,35 +1500,32 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	const plan = (path: string) =>
 		scoped(planDependentTests([path], (tree ??= readRepo())));
 
-	// The packages whose `vitest.config.ts` merges the root config to leave the
-	// `*.deep.test.ts` tier out of `test` (docs/design/provider-redaction.md).
 	const tiered = [
-		"packages/auth-md",
-		"packages/claims",
-		"packages/conformance",
-		"packages/packs/pack-framework",
-		"packages/provider-redaction",
-		"packages/providers/provider-aws",
-		"packages/providers/provider-browser-wasm",
-		"packages/providers/provider-kubernetes",
-		"packages/providers/provider-neon",
-		"packages/providers/provider-netlify",
-		"packages/providers/provider-prisma-postgres",
-		"packages/providers/provider-ttl-sh",
-		"packages/providers/provider-upstash",
-		"packages/providers/provider-vercel",
-		"packages/recipes",
-		"packages/redaction-test-harness",
+		"packages/identity/auth-md",
+		"packages/cloud/claims",
+		"packages/testing/conformance",
+		"packages/packs/framework",
+		"packages/foundation/redaction",
+		"packages/providers/aws",
+		"packages/providers/browser-wasm",
+		"packages/providers/kubernetes",
+		"packages/providers/neon",
+		"packages/providers/netlify",
+		"packages/providers/prisma-postgres",
+		"packages/providers/ttl-sh",
+		"packages/providers/upstash",
+		"packages/providers/vercel",
+		"packages/capability/recipes",
+		"tools/redaction-test-harness",
 	];
 	const withTiered = (...others: string[]) => [...tiered, ...others].sort();
 
-	// Suites that merge the root config without a deep tier to leave out:
 	const merging = [
-		"packages/cli",
-		"packages/hobo",
-		"packages/iac/iac-alchemy",
-		"packages/providers/provider-agent37",
-		"packages/secret-store-claim",
+		"packages/surfaces/cli",
+		"apps/hobo",
+		"packages/iac/alchemy",
+		"packages/runners/agent37",
+		"packages/secrets/store-claim",
 		"src/draft/technical-proofs/hobo-auth-authoring-surface",
 	];
 	for (const [path, full] of [
@@ -1542,8 +1535,6 @@ describe("the repository's own plans", { concurrency: true }, () => {
 	] as const)
 		it(`runs the suites whose config reaches ${path}`, () => {
 			const planned = plan(path);
-			// A list of names, not a count: it changes only when a package starts
-			// or stops reaching the root config, and then this says what to edit.
 			assert.deepEqual(
 				planned,
 				{ full, subsets: {}, skipped: [] },
@@ -1552,18 +1543,19 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("runs a test that imports another package's source by relative path", () => {
-		// `packages/stations` imports `../../broker/src/budget-signals.js` and
-		// declares no dependency on @hobo/broker.
 		assert.ok(
-			plan("packages/broker/src/budget-signals.ts").subsets[
-				"packages/stations"
+			plan("packages/economics/broker/src/budget-signals.ts").subsets[
+				"packages/cloud/stations"
 			]?.includes("test/ci-routing.test.ts"),
 		);
 	});
 
-	for (const dir of ["packages/core", "packages/cli", "packages/policy"])
+	for (const dir of [
+		"packages/foundation/core",
+		"packages/surfaces/cli",
+		"packages/governance/policy",
+	])
 		it(`runs the dependents of ${dir} when its manifest or tsconfig changes`, () => {
-			// What importing the package selects: a change to its source entry.
 			const manifestOf = JSON.parse(
 				(tree ??= readRepo()).read(`${dir}/package.json`) ?? "{}",
 			);
@@ -1587,12 +1579,8 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		});
 
 	it("plans a generated @hobo/core leaf by what imports it, not by core's `./`", () => {
-		// No module of @hobo/core imports this generated file. `startsWith("./")`
-		// in core's plugin-manifest.ts once read as an edge to all of
-		// `packages/core/src`, so core's entry reached the file and every
-		// importer of @hobo/core ran. No package is counted here: the workspace
-		// grows, and a count went red on every unrelated addition.
-		const leaf = "packages/core/src/_generated/actor_host_port_pb.ts";
+		const leaf =
+			"packages/foundation/core/src/_generated/actor_host_port_pb.ts";
 		const repo = (tree ??= readRepo());
 		assert.ok(
 			repo.files.has(leaf),
@@ -1602,7 +1590,7 @@ describe("the repository's own plans", { concurrency: true }, () => {
 		const through = [...repo.files]
 			.filter(
 				(file) =>
-					file.startsWith("packages/core/src/") &&
+					file.startsWith("packages/foundation/core/src/") &&
 					file !== leaf &&
 					reaches(file, new Set([leaf]), true) === leaf,
 			)
@@ -1613,12 +1601,11 @@ describe("the repository's own plans", { concurrency: true }, () => {
 			`these modules of @hobo/core reach ${leaf}: ${through.join(", ")}. If one now imports it, the file is no longer a leaf: list its importers here or use another leaf. If none does, a string literal is read as a path again (the bare \`./\` edge).`,
 		);
 		const { full, skipped } = plan(leaf);
-		assert.ok(full.includes("packages/core"));
-		// Dependents that import @hobo/core and whose tests name nothing wider.
+		assert.ok(full.includes("packages/foundation/core"));
 		for (const dir of [
-			"packages/broker",
-			"packages/contracts",
-			"packages/events",
+			"packages/economics/broker",
+			"packages/governance/contracts",
+			"packages/data/events",
 		])
 			assert.ok(
 				skipped.includes(dir),

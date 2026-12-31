@@ -19,7 +19,9 @@ export function packagesScriptsTestsImport(): readonly string[] {
 			RELATIVE_IMPORT,
 		)) {
 			const target = normalize(join(dirname(file), specifier));
-			const owner = /^packages\/(.+?)\/(?:src|dist)\//u.exec(target)?.[1];
+			const owner = /^((?:packages|apps|tools)\/.+?)\/(?:src|dist)\//u.exec(
+				target,
+			)?.[1];
 			if (owner !== undefined) directories.add(owner);
 			else if (target.startsWith("scripts/")) {
 				const source = [
@@ -33,10 +35,10 @@ export function packagesScriptsTestsImport(): readonly string[] {
 	}
 	return [...directories].sort().map((directory) => {
 		const parsed: JsonValue = JSON.parse(
-			readFileSync(join("packages", directory, "package.json"), "utf8"),
+			readFileSync(join(directory, "package.json"), "utf8"),
 		);
 		const name = asText(asObject(parsed)?.name);
-		assert.ok(name, `packages/${directory}/package.json has no name`);
+		assert.ok(name, `${directory}/package.json has no name`);
 		return name;
 	});
 }

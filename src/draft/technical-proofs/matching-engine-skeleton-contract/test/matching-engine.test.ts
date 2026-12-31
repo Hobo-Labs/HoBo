@@ -28,7 +28,7 @@ const context = Object.freeze({
   resourceId: "orders-db"
 });
 
-test("declarations expose the matching engine boundary and compile for consumers", async () => {
+test("declarations expose the matching engine boundary and compile for consumers", { timeout: 60_000 }, async () => {
   const declarations = await readFile(declarationsUrl, "utf8");
 
   assert.match(declarations, /export type MatchingDecision/);

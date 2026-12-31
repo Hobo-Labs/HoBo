@@ -17,9 +17,7 @@
       "src/draft/epic-proofs/reliability-observability-cost-finops"
     ],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/reliability-observability-cost.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

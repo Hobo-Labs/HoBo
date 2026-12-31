@@ -61,16 +61,20 @@ function repository(): string {
 	put(dir, "scripts/emit-fleet-contracts.mts", STUB);
 	put(
 		dir,
-		"packages/fleet/contracts/api.snapshot.d.ts",
+		"packages/fleet/core/contracts/api.snapshot.d.ts",
 		"export declare const a: 1;\n",
 	);
 	put(
 		dir,
-		"packages/fleet-nats/contracts/api.snapshot.d.ts",
+		"packages/fleet/nats/contracts/api.snapshot.d.ts",
 		"export declare const b: 1;\n",
 	);
-	put(dir, "packages/fleet/data-models/fleet.proto", 'syntax = "proto3";\n');
-	put(dir, "packages/fleet/src/index.ts", "export const a = 1;\n");
+	put(
+		dir,
+		"packages/fleet/core/data-models/fleet.proto",
+		'syntax = "proto3";\n',
+	);
+	put(dir, "packages/fleet/core/src/index.ts", "export const a = 1;\n");
 	git(dir, "add", "-A");
 	git(
 		dir,
@@ -92,7 +96,7 @@ describe("checkFleetContracts", () => {
 		const dir = repository();
 		put(
 			dir,
-			"packages/fleet/src/index.ts",
+			"packages/fleet/core/src/index.ts",
 			"export const a = 1;\nconst b = 2;\n",
 		);
 		commit(dir, "feat(fleet): implementation only");
@@ -114,14 +118,14 @@ describe("checkFleetContracts", () => {
 		const dir = repository();
 		put(
 			dir,
-			"packages/fleet-nats/contracts/api.snapshot.d.ts",
+			"packages/fleet/nats/contracts/api.snapshot.d.ts",
 			"export declare const b: 2;\n",
 		);
 		commit(dir, "feat(fleet-nats): sneak a contract change");
 		const report = checkFleetContracts(dir);
 		expect(report.pass).toBe(false);
 		expect(report.provenance.changed).toEqual([
-			"packages/fleet-nats/contracts/api.snapshot.d.ts",
+			"packages/fleet/nats/contracts/api.snapshot.d.ts",
 		]);
 	});
 
@@ -129,13 +133,13 @@ describe("checkFleetContracts", () => {
 		const dir = repository();
 		put(
 			dir,
-			"packages/fleet/data-models/fleet.proto",
+			"packages/fleet/core/data-models/fleet.proto",
 			'syntax = "proto3";\nmessage X {}\n',
 		);
 		const report = checkFleetContracts(dir);
 		expect(report.pass).toBe(false);
 		expect(report.provenance.changed).toEqual([
-			"packages/fleet/data-models/fleet.proto",
+			"packages/fleet/core/data-models/fleet.proto",
 		]);
 	});
 
@@ -143,7 +147,7 @@ describe("checkFleetContracts", () => {
 		const dir = repository();
 		put(
 			dir,
-			"packages/fleet/contracts/api.snapshot.d.ts",
+			"packages/fleet/core/contracts/api.snapshot.d.ts",
 			"export declare const a: 2;\n",
 		);
 		commit(
@@ -172,7 +176,7 @@ describe("fleet:contracts command", () => {
 		const dir = repository();
 		put(
 			dir,
-			"packages/fleet/contracts/api.snapshot.d.ts",
+			"packages/fleet/core/contracts/api.snapshot.d.ts",
 			"export declare const a: 3;\n",
 		);
 		const result = spawnSync(
@@ -188,7 +192,7 @@ describe("fleet:contracts command", () => {
 		);
 		expect(result.status).toBe(1);
 		expect(result.stderr).toContain(
-			"packages/fleet/contracts/api.snapshot.d.ts",
+			"packages/fleet/core/contracts/api.snapshot.d.ts",
 		);
 	});
 });
@@ -242,12 +246,14 @@ describe("fleet:outcome", () => {
 	});
 
 	it("passes when every command exits zero and nothing skipped", () => {
-		const dir = root(new Map([["packages/fleet/test/keys/trust.test.ts", ""]]));
+		const dir = root(
+			new Map([["packages/fleet/core/test/keys/trust.test.ts", ""]]),
+		);
 		const exec = runner(passing);
 		const result = runOutcome(spec("O14"), { root: dir, fallbacks: [], exec });
 		expect(result).toMatchObject({ id: "O14", pass: true, fallbacks: [] });
 		expect(result.command).toBe(
-			"pnpm exec vitest run packages/fleet/test/keys/trust.test.ts",
+			"pnpm exec vitest run packages/fleet/core/test/keys/trust.test.ts",
 		);
 		expect(result.measured).toMatchObject({ tests: 1, skipped: 0 });
 		expect(exec.ran[0]).toMatch(/--reporter=json --outputFile=\S+$/u);
@@ -256,19 +262,23 @@ describe("fleet:outcome", () => {
 	it("fails an outcome whose named test file is missing, without running it", () => {
 		const exec = runner(passing);
 		const result = runOutcome(spec("O13"), {
-			root: root(new Map([["packages/fleet/test/audit/chain.test.ts", ""]])),
+			root: root(
+				new Map([["packages/fleet/core/test/audit/chain.test.ts", ""]]),
+			),
 			fallbacks: [],
 			exec,
 		});
 		expect(result.pass).toBe(false);
 		expect(result.evidence).toContain(
-			"missing: packages/fleet/test/audit/witness.test.ts",
+			"missing: packages/fleet/core/test/audit/witness.test.ts",
 		);
 		expect(exec.ran).toEqual([]);
 	});
 
 	it("fails an outcome with a skipped or todo test", () => {
-		const dir = root(new Map([["packages/fleet/test/keys/trust.test.ts", ""]]));
+		const dir = root(
+			new Map([["packages/fleet/core/test/keys/trust.test.ts", ""]]),
+		);
 		for (const status of ["skipped", "todo", "pending"]) {
 			const result = runOutcome(spec("O14"), {
 				root: dir,
@@ -284,7 +294,7 @@ describe("fleet:outcome", () => {
 	it("fails on a nonzero exit and runs nothing after it", () => {
 		const dir = root(
 			new Map([
-				["packages/fleet-authority/test/status/status-feed.test.ts", ""],
+				["packages/fleet/authority/test/status/status-feed.test.ts", ""],
 			]),
 		);
 		const exec = runner(passing, new Map([["pnpm run fleet:soak", 1]]));
@@ -307,7 +317,7 @@ describe("fleet:outcome", () => {
 		};
 		const files = (figures: Readonly<Record<string, number>>) =>
 			new Map([
-				["packages/fleet-authority/test/status/status-feed.test.ts", ""],
+				["packages/fleet/authority/test/status/status-feed.test.ts", ""],
 				["fleet-soak.json", JSON.stringify(figures)],
 			]);
 		const met = runOutcome(spec("O20"), {
@@ -338,7 +348,7 @@ describe("fleet:outcome", () => {
 		const unwritten = runOutcome(spec("O20"), {
 			root: root(
 				new Map([
-					["packages/fleet-authority/test/status/status-feed.test.ts", ""],
+					["packages/fleet/authority/test/status/status-feed.test.ts", ""],
 				]),
 			),
 			fallbacks: [],
@@ -351,8 +361,8 @@ describe("fleet:outcome", () => {
 	it("applies the fallback threshold only for an assumption listed in fleet-fallbacks.json", () => {
 		const dir = root(
 			new Map([
-				["packages/connectivity/test/minters/minters.test.ts", ""],
-				["packages/connectivity/test/minters/minters.pact.test.ts", ""],
+				["packages/fleet/connectivity/test/minters/minters.test.ts", ""],
+				["packages/fleet/connectivity/test/minters/minters.pact.test.ts", ""],
 			]),
 		);
 		const assertions: readonly Assertion[] = [
@@ -407,9 +417,9 @@ describe("fleet:outcome", () => {
 	it("reads the files a check names, and only from commands that name files", () => {
 		expect(
 			namedFiles(
-				"pnpm exec vitest run packages/fleet/test/assignment packages/x/y.test.ts",
+				"pnpm exec vitest run packages/fleet/core/test/assignment packages/x/y.test.ts",
 			),
-		).toEqual(["packages/fleet/test/assignment", "packages/x/y.test.ts"]);
+		).toEqual(["packages/fleet/core/test/assignment", "packages/x/y.test.ts"]);
 		expect(
 			namedFiles(
 				"pnpm run test:behavior -- features/fleet/enroll-and-run.feature",
@@ -420,7 +430,7 @@ describe("fleet:outcome", () => {
 		).toEqual(["deploy/fleet/compose.ha.yml"]);
 		expect(
 			namedFiles(
-				"test ! -d packages/ci/src/mesh && test ! -d packages/ci/src/fleet",
+				"test ! -d packages/ci/core/src/mesh && test ! -d packages/ci/core/src/fleet",
 			),
 		).toEqual([]);
 		expect(namedFiles("pnpm exec turbo run test --filter @hobo/ci")).toEqual(

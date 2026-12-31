@@ -1,0 +1,8 @@
+{
+	"servers": {
+		"hobo-relay": {
+			"type": "http",
+			"url": "https://hobo-ci.vercel.app/mcp"
+		}
+	}
+}

@@ -1,5 +1,5 @@
 import { After, Before, setDefaultTimeout } from "@cucumber/cucumber";
-import { createFleetWorld, type Enrolled, type FleetWorld, type Signer } from "../../../packages/fleet-authority/acceptance/index.js";
+import { createFleetWorld, type Enrolled, type FleetWorld, type Signer } from "../../../packages/fleet/authority/acceptance/index.js";
 
 setDefaultTimeout(60_000);
 

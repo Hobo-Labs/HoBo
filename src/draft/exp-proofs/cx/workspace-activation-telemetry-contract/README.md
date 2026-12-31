@@ -22,13 +22,3 @@ analytics vendor integration, customer-success profiling, or a telemetry pipelin
 ```powershell
 npm.cmd --prefix src\draft\exp-proofs\cx\workspace-activation-telemetry-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Workspace Activation Telemetry Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

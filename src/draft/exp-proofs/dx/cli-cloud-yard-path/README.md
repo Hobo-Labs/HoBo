@@ -17,7 +17,7 @@ HOBO-625 proof for the CLI cloud command path against a mocked Yard Gateway.
 ## Fixture
 
 Reference fixture id: `dx.lifecycle.hello-bindle.v1`. Bindle path: `examples/hello-bindle`.
-All Gateway calls are mocked in-process; no production `packages/cli` binary, live Yard, or cloud
+All Gateway calls are mocked in-process; no production `packages/surfaces/cli` binary, live Yard, or cloud
 provider is required.
 
 ## Verification
@@ -26,17 +26,9 @@ provider is required.
 pnpm.cmd --prefix src\draft\exp-proofs\cli-cloud-yard-path test
 ```
 
-## Architecture Evidence
-
-- `architecture/cli_cloud_yard_path.proto` — protobuf record shapes.
-- `architecture/cli_cloud_yard_path.cue` — parse-time constraints including NFR-017 remediation
-  minimum.
-- `architecture/pacts/cli_cloud_yard_path.pact.json` — Gateway boundary interactions.
-- `ADR.md` — event flow and parse-don't-validate evidence.
-
 ## Scope Out
 
-- Production `packages/cli` implementation (promotion target for a later slice).
-- Merged `packages/cloud` Yard shell from HOBO-618.
+- Production `packages/surfaces/cli` implementation (promotion target for a later slice).
+- Merged `packages/cloud/core` Yard shell from HOBO-618.
 - Gatekeeper engines from HOBO-624.
 - Real OIDC login, credential storage, or provider apply.

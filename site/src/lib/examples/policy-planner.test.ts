@@ -101,16 +101,16 @@ describe("resolveDeployPlan", () => {
 	});
 
 	it("composes only yard-allowed targets into a mirror Junction", () => {
-		const vercel: StationTarget = {
-			id: "vercel",
-			yardId: "yard-vercel",
-			providerId: "vercel",
+		const netlify: StationTarget = {
+			id: "netlify",
+			yardId: "yard-netlify",
+			providerId: "netlify",
 			resourceClass: "local",
 			canHostNow: true,
 			estimatedMonthlySpendUsd: 0,
 		};
 		const plan = resolveDeployPlan(
-			[...targets, vercel],
+			[...targets, netlify],
 			mergeBudgetPolicy({ redundancy: "mirror", maxReplicas: 3 }),
 			["yard-browser-wasm", "yard-webernetes", "yard-cloudflare"],
 		);
@@ -122,7 +122,7 @@ describe("resolveDeployPlan", () => {
 		]);
 		expect(plan.skipped).toEqual([
 			expect.objectContaining({
-				target: vercel,
+				target: netlify,
 				reason: "yard-blocked",
 			}),
 		]);

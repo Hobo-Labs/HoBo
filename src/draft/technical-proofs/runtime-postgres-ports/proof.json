@@ -13,10 +13,7 @@
     ],
     "epicProofs": [],
     "expProofs": [],
-    "designDocs": [
-      "docs/design/data-plane.md",
-      "docs/design/sdk-api.md"
-    ]
+    "designDocs": []
   },
   "artifacts": {
     "examples": "examples",

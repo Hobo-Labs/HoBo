@@ -18,7 +18,7 @@ unless every claimed interface passes.
 ## Contract Surface
 
 - `loadWitCapabilityCatalog()` / `parseWitCapabilityCatalog()`: fixture catalog
-  of `hobo:capability/*` interfaces representing `packages/wit/` inventory.
+  of `hobo:capability/*` interfaces representing `packages/wasm/wit/` inventory.
 - `createSuiteRegistry()`: one conformance suite per catalog interface (reuses
   `conformance-port-suite-contract` harness).
 - `buildCoverageReport()`: machine-readable `hobo.conformance.wit-coverage-report/v1`.
@@ -38,8 +38,8 @@ unless every claimed interface passes.
 
 ## Scope Boundary
 
-Does **not** implement production `packages/conformance/` expansion, real WIT
-files in `packages/wit/`, Registry runtime, signing, or CI wiring. Those land
+Does **not** implement production `packages/testing/conformance/` expansion, real WIT
+files in `packages/wasm/wit/`, Registry runtime, signing, or CI wiring. Those land
 after S5-01 merges. This is the executable contract slice for that work.
 
 ## Verification
@@ -47,9 +47,3 @@ after S5-01 merges. This is the executable contract slice for that work.
 ```bash
 pnpm --prefix src/draft/technical-proofs/s5-02-wit-interface-conformance-coverage test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf + CUE evidence for the coverage report boundary.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate derived types plus command/event/actor/event-store/projection/snapshot/read-store naming for CQRS promotion.

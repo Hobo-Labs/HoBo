@@ -65,7 +65,7 @@ Every package declaring `Domain.Model(...)` and a `src/host/` layer MUST cover:
    - Test over real HTTP using `NodeHttpServer.layerTest` + `HttpServer.serve()(api.fetch)` + `Domain.protocolHttp("")` + `Api.client` (the same HTTP protocol used by `@alchemy.run/domain/Rivet`).
    - Test restart durability against `@hobo/storage-sqlite` (`createSqliteDomainPlatform` + `createNodeSqliteDriver({ path })`).
 5. **Rivet hosting & RivetKit actor tests (`https://alchemy.run/domain/rivet`, `https://rivet.dev/actors/docs/testing/`):**
-   - Keep Rivet composition in `packages/<pkg>/src/host/` (exported as `./host`) with `@alchemy.run/rivet` and `rivetkit` as optional `peerDependencies` + `devDependencies` (never `dependencies` on publishable packages, preserving license hygiene and lean installs).
+   - Keep Rivet composition in `packages/<family>/<member>/src/host/` (exported as `./host`) with `@alchemy.run/rivet` and `rivetkit` as optional `peerDependencies` + `devDependencies` (never `dependencies` on publishable packages, preserving license hygiene and lean installs).
    - Compose `Model.layer(Handlers)` over `DomainRivet.layerDurableObjects({ name, main, handler, pool })` alongside `Domain.InMemory` and `createSqliteDomainPlatform`.
    - Test RivetKit SQLite actors using official `setupTest(testCtx, registry)` from `rivetkit/test` against an ephemeral loopback Rivet engine (`@rivetkit/engine-cli`, pinned with `/usr/bin/taskset -c 0` on Linux to avoid virtualized multi-core `CLOCK_BOOTTIME` monotonic jitter).
    - Call actions on the open connection (`conn`) before asserting `conn.on(...)` broadcasts with `vi.waitFor`.

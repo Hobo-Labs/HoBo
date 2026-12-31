@@ -111,13 +111,11 @@ describe("Examples catalog", () => {
 			"yard:webernetes",
 			"yard:lakebed",
 			"yard:cloudflare",
-			"yard:vercel",
 		]);
 		expect(swag?.ui).toBe("saas");
 		expect(swag?.appPolicy).toMatchObject({ preferLocal: false, maxReplicas: 1 });
 		expect(swag?.topology.allowedYardIds).toEqual([
 			"yard:cloudflare",
-			"yard:vercel",
 			"yard:netlify",
 			"yard:webernetes",
 			"yard:lakebed",

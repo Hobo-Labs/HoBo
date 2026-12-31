@@ -200,22 +200,22 @@ const VISUAL_SURFACE_PATH = /(^|\/)(site|web|ui|tui|frontend|dashboard|control-y
 const VISUAL_FILE_PATH = /(^|\/)DESIGN\.md$|\.(tsx|jsx|html|vue|svelte|svg|png|jpe?g|gif|webp|avif|apng|ico|tiff?|woff2?|ttf|otf|eot|mp4|webm|mov|css|scss|sass|less|mdx)$/i;
 const TECHNICAL_PATH = /(^|\/)(contracts?|data-models)(\/|$)|(^|\/)(package\.json|tsconfig(?:\.[^/]*)?\.json)$|\.md$/i;
 const EMBEDDED_VISUAL_SOURCES = new Set([
-	"packages/status-page/src/render.ts",
-	"packages/status-page/src/site.ts",
-	"packages/status-page/src/tokens.ts",
-	"packages/connect-ui/src/server.ts",
-	"packages/connect-ui/src/steps.ts",
-	"packages/connect-ui/src/view.ts",
-	"packages/ci-gh-actions/src/onboarding-pages.ts",
-	"packages/mcp/src/secret-capture/html.ts",
-	"packages/mcp/src/secret-capture/loopback.ts",
-	"packages/hobo/src/mcp-store-choice.ts",
-	"packages/hobo/src/ci-app-create.ts",
-	"packages/providers/provider-vercel/src/temporary-station.ts",
-	"packages/providers/provider-lakebed/src/temporary-station.ts",
-	"packages/providers/provider-netlify/src/temporary-station.ts",
-	"packages/providers/provider-cloudflare/src/station-worker-source.ts",
-	"packages/providers/provider-cloudflare/src/cors-relay-source.ts",
+	"packages/observability/status-page/src/render.ts",
+	"packages/observability/status-page/src/site.ts",
+	"packages/observability/status-page/src/tokens.ts",
+	"packages/surfaces/connect-ui/src/server.ts",
+	"packages/surfaces/connect-ui/src/steps.ts",
+	"packages/surfaces/connect-ui/src/view.ts",
+	"packages/ci/gh-actions/src/onboarding-pages.ts",
+	"packages/surfaces/mcp/src/secret-capture/html.ts",
+	"packages/surfaces/mcp/src/secret-capture/loopback.ts",
+	"apps/hobo/src/mcp-store-choice.ts",
+	"apps/hobo/src/ci-app-create.ts",
+	"packages/providers/vercel/src/temporary-station.ts",
+	"packages/providers/lakebed/src/temporary-station.ts",
+	"packages/providers/netlify/src/temporary-station.ts",
+	"packages/providers/cloudflare/src/station-worker-source.ts",
+	"packages/providers/cloudflare/src/cors-relay-source.ts",
 ]);
 const DESIGN_TAGS = new Set(["ux", "design", "brand", "accessibility", "journey", "interaction"]);
 

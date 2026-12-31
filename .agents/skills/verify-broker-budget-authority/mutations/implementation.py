@@ -8,7 +8,7 @@ import tempfile
 
 skill = Path(__file__).resolve().parent.parent
 root = skill.parents[2]
-package = root / "packages/broker"
+package = root / "packages/economics/broker"
 vitest = root / "node_modules/vitest/vitest.mjs"
 config = skill / "models/vitest.config.mts"
 properties = "test/budget-authority.property.test.ts"
@@ -37,7 +37,7 @@ cases = [
     ("commit before state", authority, "\t\tcommitting = true;", "\t\tcurrent = clone(BudgetLedgerSnapshotSchema, next);\n\t\treservations = new Map(rows);\n\t\tcommitting = true;", properties, commit, True),
     ("reentrant commit", authority, 'if (committing) throw new Error("budget authority mutation during commit");', 'if (false) throw new Error("budget authority mutation during commit");', properties, reentry, True),
     ("zero-unit configuration", authority, "active().some((row) =>\n\t\t\t\t\t\t\trow.entitlementClaims.some((claim) =>\n\t\t\t\t\t\t\t\tsameEntitlementScope(claim, old),\n\t\t\t\t\t\t\t),\n\t\t\t\t\t\t)", "false", properties, scope, True),
-    ("replayed unit", authority, "row.bucketId,\n\t\trow.unit,\n\t]);", "row.bucketId,\n\t]);", properties, scope, True),
+    ("replayed unit", authority, "[row.kind, row.bucketId, row.unit]);", "[row.kind, row.bucketId]);", properties, scope, True),
     ("replayed period", authority, "(row.identity === undefined ||\n\t\t\t\t\t\t\t\t\tbucket.periodId === row.identity.periodId),", "true,", properties, scope, True),
     ("receiver signature", settlement, "!verify(\n\t\t\t\tnull,\n\t\t\t\tBuffer.from(canonicalFenceOperationReceipt(body)),", "false && !verify(\n\t\t\t\tnull,\n\t\t\t\tBuffer.from(canonicalFenceOperationReceipt(body)),", fenced, signed, True),
     ("finance signature", settlement, "!verify(\n\t\t\t\tnull,\n\t\t\t\tBuffer.from(payload),", "false && !verify(\n\t\t\t\tnull,\n\t\t\t\tBuffer.from(payload),", fenced, signed, True),
@@ -51,9 +51,9 @@ def killed(property_run, output: str) -> bool:
 
 
 with tempfile.TemporaryDirectory(prefix="hobo-broker-code-mutants-") as directory:
-    scratch = Path(directory) / "packages/broker"
+    scratch = Path(directory) / "packages/economics/broker"
     cache = Path(directory) / "vitest-cache"
-    scratch.parent.mkdir()
+    scratch.parent.mkdir(parents=True)
     cache.mkdir()
     shutil.copy2(root / "tsconfig.base.json", Path(directory) / "tsconfig.base.json")
     shutil.copytree(package, scratch, ignore=shutil.ignore_patterns("node_modules", "dist", ".turbo"))

@@ -1,5 +1,5 @@
 ---
-type: Architecture Decision Record
+type: Reference
 title: "A Runner Order Is Committed Configuration, Walked First-Fit"
 description: "A repository's ordered preference of runner types (the HoBo fleet, connected machines, GitHub-hosted, hosted providers) is a RunnerOrder record committed as runnerOrder in .hobo/ci.json. One pure walk decides a job with a runner label, a label to queue on, or a reason. CI insight reports are pure functions over run history."
 tags: [hobo, design, adr, ci, relay, routing, fleet]
@@ -15,10 +15,10 @@ dashboard. Proven in production: failure diagnosis only. Relay mode stays off
 by default ("Relay-mode default" below); what is still owed is in "Not built
 or not proven".
 **Date:** 2026-11-16; revised 2026-11-17
-**Builds on:** [ADR-0181](../design/adr/routing-slips.md#adr-0181) (routing policy is
+**Builds on:** ADR-0181 (routing policy is
 committed configuration; the relay decides; unknown changes nothing).
-**Relates to:** [CI fleet balancing](../design/ci-fleet-balancing.md) (cost-ranked
-admission), the [RelayRunner capture](../competitors/relayrunner.md).
+**Relates to:** [CI fleet balancing](https://github.com/Hobo-Labs/HoBo/blob/3e96e0a51e5f0d286cd9639898913ae0d304c8ba/docs/design/ci-fleet-balancing.md) (cost-ranked
+admission).
 
 ## Context
 
@@ -35,14 +35,12 @@ reason left in a log.
 RelayRunner, read on 2026-11-16, is built on exactly that preference: an
 ordered list walked first-fit, a relay job that names the runner types it
 allows, a recorded reason for every step passed over, and a failure with the
-reason when nothing fits. The comparison is in the
-[capture](../competitors/relayrunner.md#parity-scorecard), and the
-cases are scored on the generated [parity scorecard](parity-scorecard.md).
+reason when nothing fits. The cases are scored on the generated [parity scorecard](parity-scorecard.md).
 
 ## Decision
 
 1. **The runner order is a record.** `RunnerOrder`
-   (`packages/ci/data-models/runner_route.proto`) holds the ordered steps, a
+   (`packages/ci/core/data-models/runner_route.proto`) holds the ordered steps, a
    retry policy, whether unhealthy runner types are skipped, and the size
    `auto` means. A step is `fleet`, `machine`, `github` or a hosted provider.
    `github` may carry a share of the included Actions minutes; a hosted
@@ -121,9 +119,7 @@ production state, so it was not done from the build session.
 
 The [parity scorecard](parity-scorecard.md) is the record; on
 2026-11-17 it shows 27 of 57 cases `pass`, two built but not proven and
-one met differently. The
-[capture](../competitors/relayrunner.md#parity-scorecard) lists every
-owed case with the run that would prove it. In short:
+one met differently. In short:
 
 - **Owed production runs.** Relay mode (R01) and the runner-less title check
   (C01) need relay mode turned on for one repository on a deployed relay.
@@ -176,7 +172,7 @@ reports another job's result has no pattern of its own yet.
 - **Events:** the command `runner.route.Requested` and the event
   `runner.route.Decided` name the boundary a host implements; the decision
   record is the event payload and the read model's row.
-- **PACT:** `packages/hobo/contracts/ci-insights-github.pact.json` pins the
+- **PACT:** `apps/hobo/contracts/ci-insights-github.pact.json` pins the
   GitHub reads of the insight commands. The relay's GitHub boundary is pinned
-  by the pacts under `packages/ci-gh-actions/contracts/` (relay answer,
+  by the pacts under `packages/ci/gh-actions/contracts/` (relay answer,
   webhooks, billing, runner labels, read API, MCP tools).

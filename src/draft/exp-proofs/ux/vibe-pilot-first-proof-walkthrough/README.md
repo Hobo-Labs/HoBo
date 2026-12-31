@@ -46,10 +46,6 @@ npm.cmd --prefix src\draft\exp-proofs\vibe-pilot-first-proof-walkthrough test
 
 ## Architecture Evidence
 
-- `architecture/` - protobuf data shapes and CUE constraints for the walkthrough
-  record.
-- `architecture/pacts/` - Pact-style package boundary fixture.
-- `ADR.md` - parse-don't-validate and event/projection architecture note.
 - `pnpm-lock.yaml` - workspace importer registration for this proof package and
   the current rebased draft workspace set so `install:check` remains
   deterministic.

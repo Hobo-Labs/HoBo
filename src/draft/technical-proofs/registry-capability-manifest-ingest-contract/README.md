@@ -59,7 +59,7 @@ In scope:
 
 Out of scope:
 
-- Production `packages/registry/` transport, persistence, or HTTP server.
+- Production `packages/cloud/registry/` transport, persistence, or HTTP server.
 - OCI artifact push/pull (see [`oci-artifact-storage-contract`](../oci-artifact-storage-contract/README.md)).
 - Live provider crawlers or external registry egress.
 
@@ -68,15 +68,6 @@ Out of scope:
 ```bash
 pnpm --prefix src/draft/technical-proofs/registry-capability-manifest-ingest-contract test
 ```
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.
 
 ## Maintenance
 

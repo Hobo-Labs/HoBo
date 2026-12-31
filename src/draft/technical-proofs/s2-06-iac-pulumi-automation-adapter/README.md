@@ -25,7 +25,7 @@ bindings.
 
 ## Scope boundaries
 
-Draft POC only — production promotion to `packages/iac/iac-pulumi/` is a
+Draft POC only — production promotion to `packages/iac/pulumi/` is a
 follow-up after this proof merges (HOBO-616 S2-01 M0 record is Done). No real
 Pulumi SDK calls, Firecracker execution, or provider cloud APIs.
 
@@ -34,12 +34,6 @@ Pulumi SDK calls, Firecracker execution, or provider cloud APIs.
 ```bash
 pnpm --prefix src/draft/technical-proofs/s2-06-iac-pulumi-automation-adapter test
 ```
-
-## Architecture Evidence
-
-- `architecture/` — protobuf data shapes and CUE constraints.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and per-resource stack evidence.
 
 ## Maintenance
 

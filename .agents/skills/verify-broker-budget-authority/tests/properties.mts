@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const skillRoot = fileURLToPath(new URL('..', import.meta.url));
 const repoRoot = path.resolve(skillRoot, '../../..');
 const root =
-	process.env.BROKER_BUDGET_VERIFY_PACKAGE_ROOT ?? path.join(repoRoot, 'packages/broker');
+	process.env.BROKER_BUDGET_VERIFY_PACKAGE_ROOT ?? path.join(repoRoot, 'packages/economics/broker');
 const config = fileURLToPath(new URL('../models/vitest.config.mts', import.meta.url));
 const vitest = path.join(repoRoot, 'node_modules/vitest/vitest.mjs');
 const result = spawnSync(

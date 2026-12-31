@@ -6,12 +6,12 @@ import {
 	type RelayMode,
 	type RouteFacts,
 	type RunnerRouteEvent,
-} from "../../../packages/ci/src/index.js";
+} from "../../../packages/ci/core/src/index.js";
 import {
 	InMemoryRouteFactsSource,
 	InMemoryRouteJournal,
 	InMemoryRunnerOrderSource,
-} from "../../../packages/ci/src/runner-order/testing.js";
+} from "../../../packages/ci/core/src/runner-order/testing.js";
 
 export interface ParityDriver {
 	commitOrder(repository: string, runnerOrderJson: string): void;

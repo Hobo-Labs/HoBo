@@ -5,9 +5,9 @@ and [HOBO-596](https://linear.app/quickdeploy-ai/issue/HOBO-596), pinning the
 runtime-local `Queue` and `Clock` ports required by ADR-0002 and Plan 2 / Plan
 11.
 
-> **Promotion (S1-07 / HOBO-596):** production ports landed in `packages/core`
-> (`Queue`/`VirtualClock` interfaces + proto/CUE), `packages/runtimes/runtime-local`
-> (`createRuntimeLocalQueueClock`, `replayClockTrace`), and `packages/conformance/`
+> **Promotion (S1-07 / HOBO-596):** production ports landed in `packages/foundation/core`
+> (`Queue`/`VirtualClock` interfaces + proto/CUE), `packages/runtime/local`
+> (`createRuntimeLocalQueueClock`, `replayClockTrace`), and `packages/testing/conformance/`
 > (`runQueueClockConformance` + `fixtures/runtime-ports/*`). This draft POC is
 > retained for historical contract evidence; use production packages for new work.
 
@@ -83,13 +83,3 @@ Excluded:
 ```bash
 pnpm exec turbo run test --filter ./src/draft/technical-proofs/queue-clock-runtime-port-contract
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Queue Clock Runtime Port Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

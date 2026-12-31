@@ -5,11 +5,11 @@ import { z } from "zod";
 import {
 	parseSecretRef,
 	SecretValue,
-} from "../../packages/bindings/dist/index.js";
+} from "../../packages/capability/bindings/dist/index.js";
 import {
 	createFetchTransport,
 	createGuardedTransport,
-} from "../../packages/providers/provider-vercel/dist/index.js";
+} from "../../packages/providers/vercel/dist/index.js";
 
 const repository = "Hobo-Labs/HoBo";
 const workflowRef = `${repository}/.github/workflows/vercel-credential-evidence.yml@refs/heads/main`;

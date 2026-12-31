@@ -4,24 +4,25 @@ import { describe, it } from "node:test";
 import {
 	DEFAULT_GITHUB_MACHINE_TYPE,
 	LOCAL_HOST_RUNNER_LABEL,
-} from "../../packages/ci/src/runner-routing/tiers.ts";
+} from "../../packages/ci/core/src/runner-routing/tiers.ts";
 import {
 	DEFAULT_CAPACITY_VOLATILITY_MB,
 	DEFAULT_FLEET_MIN_FREE_RUNNERS,
 	DEFAULT_ROUTING_STALL_MS,
 	DEFAULT_RUNNER_ROUTING,
+	DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
 	DEFAULT_TRUNK_HEADROOM_FLEET_DEFER_MS,
-} from "../../packages/ci-gh-actions/src/isolated-worker/box-routing-policy.ts";
+} from "../../packages/ci/gh-actions/src/isolated-worker/box-routing-policy.ts";
 import {
 	ROUTING_HOLD_ENTER_MS,
 	ROUTING_HOLD_EXIT_MS,
-} from "../../packages/ci-gh-actions/src/isolated-worker/routing-slip-state.ts";
-import { resolveWorkerSlotConfig } from "../../packages/ci-gh-actions/src/isolated-worker/worker-slots.ts";
-import { resolveWorkerStorePlan } from "../../packages/ci-gh-actions/src/isolated-worker/worker-store.ts";
-import { parseCiRunnerRouting } from "../../packages/ci-gh-actions/src/relay-routing.ts";
-import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/ci-gh-actions/src/routing-slip.ts";
-import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/ci-gh-actions/src/runner-labels.ts";
-import { parseRunnerRouting as parseWithZod } from "../../packages/ci-gh-actions/src/runner-routing.ts";
+} from "../../packages/ci/gh-actions/src/isolated-worker/routing-slip-state.ts";
+import { resolveWorkerSlotConfig } from "../../packages/ci/gh-actions/src/isolated-worker/worker-slots.ts";
+import { resolveWorkerStorePlan } from "../../packages/ci/gh-actions/src/isolated-worker/worker-store.ts";
+import { parseCiRunnerRouting } from "../../packages/ci/gh-actions/src/relay-routing.ts";
+import { judgeRoutingSlip as judgeWithProtobuf } from "../../packages/ci/gh-actions/src/routing-slip.ts";
+import { BOX_ISOLATED_RUNNER_LABEL } from "../../packages/ci/gh-actions/src/runner-labels.ts";
+import { parseRunnerRouting as parseWithZod } from "../../packages/ci/gh-actions/src/runner-routing.ts";
 import { DEFAULT_REUSE_MERGE_QUEUE } from "../ci/merge-queue-reuse.mts";
 import {
 	DEFAULT_MAIN_WORKSPACE_PARALLEL_CAP,
@@ -48,7 +49,7 @@ const ci = (...parts: string[]): string => ["HOBO", "CI", ...parts].join("_");
 
 const repoFile = (path: string) =>
 	readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
-const FIXTURES = "packages/ci-gh-actions/data-models/fixtures";
+const FIXTURES = "packages/ci/gh-actions/data-models/fixtures";
 const fixtureNames = (kind: "valid" | "invalid", prefix: string) =>
 	readdirSync(new URL(`../../${FIXTURES}/${kind}`, import.meta.url))
 		.filter((name) => name.startsWith(prefix))
@@ -111,13 +112,14 @@ describe("the dependency-free routing reader", () => {
 			{ ...base, extra: true },
 			{ ...base, localRunner: "false" },
 			{ ...base, queue: { ...base.queue, maxQueued: 0 } },
+			{ ...base, queue: { ...base.queue, maxQueued: 1001 } },
 			{ ...base, queue: { ...base.queue, maxWaitSeconds: 1.5 } },
 			{ ...base, labels: { ...base.labels, github: "Ubuntu-24.04" } },
 			{ ...base, box: { ...base.box, trunkLend: true } },
 			{ ...base, box: { ...base.box, jobAdmission: "poll" } },
-			{ ...base, mainWorkspaceParallelCap: 9 },
+			{ ...base, box: { ...base.box, slots: 65 } },
+			{ ...base, mainWorkspaceParallelCap: 33 },
 			{ ...base, mergeGroup: { reusePrFabric: "false" } },
-			{ ...base, mergeGroup: {} },
 			{ ...base, mergeGroup: null },
 			{
 				...base,
@@ -138,6 +140,24 @@ describe("the dependency-free routing reader", () => {
 		assert.equal(readRunnerRouting("{}"), undefined);
 		assert.equal(readRunnerRouting("not json"), undefined);
 		assert.equal(readRunnerRouting(undefined), undefined);
+	});
+
+	it("accepts minimal and partial runnerRouting configs identically in both parsers", () => {
+		const samples = [
+			{},
+			{ mergeGroup: {} },
+			{ box: { slots: 16, trunkSlots: 4, mergeGroupLeases: 8 } },
+			{ box: { slots: 1 } },
+			{ queue: { maxQueued: 64 }, mainWorkspaceParallelCap: 16 },
+		];
+		for (const sample of samples) {
+			const mine = parseRunnerRouting(sample);
+			const theirs = parseWithZod(sample);
+			assert.ok(mine);
+			assert.deepEqual(mine, theirs);
+		}
+		assert.equal(parseRunnerRouting({ box: { slots: 1 } })?.box.trunkSlots, 0);
+		assert.equal(parseRunnerRouting({ box: { slots: 16 } })?.box.trunkSlots, 1);
 	});
 
 	it("reads mergeGroup.reusePrFabric in both parsers, on when absent", () => {
@@ -275,13 +295,11 @@ describe("the routing slip, read without dependencies (M4)", () => {
 });
 
 describe("committed runnerRouting against the code's defaults (M8)", () => {
-	// The box daemon reads runnerRouting from its checkout (ADR-0181, decision 4)
-	// and falls back to DEFAULT_RUNNER_ROUTING when the block is absent.
 	const daemon = repoFile(
-		"packages/ci-gh-actions/scripts/isolated-worker-daemon-main.mts",
+		"packages/ci/gh-actions/scripts/isolated-worker-daemon-main.mts",
 	);
 
-	it("box: the daemon reads it from its checkout, and its fallback differs only in the agent37 pool", () => {
+	it("box: the daemon reads it from its checkout, and its fallback differs only in the external pools", () => {
 		assert.ok(committed);
 		assert.match(daemon, /readBoxRoutingPolicy\(checkoutRoot\)/u);
 		const { externalPools: committedPools, ...committedRest } = committed;
@@ -293,6 +311,11 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 			{
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
 				maxRunners: 4,
 			},
 		]);
@@ -313,11 +336,8 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 			box: BOX_ISOLATED_RUNNER_LABEL,
 		});
 		assert.equal(committed.labels.box, DEFAULT_RUNNER_LABELS.box);
-		// Pull requests' deps-image job keeps the fleet label, as the unset
-		// HOBO_CI_BOX_RUNNER variable left it.
 		assert.equal(committed.boxRunner, DEFAULT_BOX_RUNNER);
 		assert.equal(committed.boxRunner, false);
-		// The route job enrolls a local box only when the policy says so.
 		assert.match(
 			repoFile("scripts/ci/route-runner.mts"),
 			/const localEnrolled = settings\.localRunner;/u,
@@ -328,7 +348,6 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 
 	it("main gate: the plan's parallel cap and merge-queue reuse", () => {
 		assert.ok(committed);
-		// Reuse is on, as the unset HOBO_CI_MAIN_REUSE_MERGE_QUEUE variable left it.
 		assert.equal(committed.mainGate.reuseMergeQueue, DEFAULT_REUSE_MERGE_QUEUE);
 		assert.equal(
 			committed.mainWorkspaceParallelCap,
@@ -338,7 +357,6 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 			committed.mainWorkspaceParallelCap,
 			mainWorkspaceParallelCap(undefined),
 		);
-		// The plan reads the cap from the committed policy, not an environment variable.
 		assert.equal(
 			mainWorkspaceParallelCap(committed),
 			committed.mainWorkspaceParallelCap,
@@ -357,11 +375,15 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 			{
 				labels: ["hobo-agent37"],
 				runnerNamePrefix: "hobo-a37-",
+				maxRunners: 8,
+			},
+			{
+				labels: ["hobo-arc"],
+				runnerNamePrefix: "hobo-arc-",
 				maxRunners: 4,
 			},
 		]);
 		assert.equal(committed.verdict.stallMs, DEFAULT_ROUTING_STALL_MS);
-		// ADR-0181 sets the stall limit at ten minutes.
 		assert.equal(committed.verdict.stallMs, 10 * 60_000);
 	});
 
@@ -405,5 +427,14 @@ describe("committed runnerRouting against the code's defaults (M8)", () => {
 			"HOBO_CI_ROUTE_MAX_WAIT_SECONDS",
 			"HOBO_CI_TRUNK_RUNNER",
 		]);
+	});
+
+	it("self-update: on, every three hours (ADR-0181, 3.8)", () => {
+		assert.ok(committed);
+		assert.deepEqual(committed.selfUpdate, {
+			enabled: true,
+			intervalHours: DEFAULT_SELF_UPDATE_INTERVAL_HOURS,
+		});
+		assert.equal(DEFAULT_SELF_UPDATE_INTERVAL_HOURS, 3);
 	});
 });

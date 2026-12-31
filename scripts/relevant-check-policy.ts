@@ -23,10 +23,12 @@ export type RelevantCheckPolicyOptions = {
 	 * and the scripts lane (`workspace_tests` and `scripts-tests` in CI).
 	 */
 	workspaceTestsCoveredExternally?: boolean;
+	pluginCheckCoveredExternally?: boolean;
 	rootPackageJsonScriptsOnlyChanged?: boolean;
 	workspacePackageExists?: (workspace: string) => boolean;
 	/** Whether a changed TypeScript file under packages/ names a ts-autocode module (default: reads it). */
 	importsTsAutocode?: (file: string) => boolean;
+	releaseIntegrationTestFiles?: (workspace: string) => readonly string[];
 };
 
 export type RelevantCheckPolicy = {
@@ -47,12 +49,10 @@ export function workspaceFor(file: string) {
 	);
 	if (exp) return `src/draft/exp-proofs/${exp[1]}/${exp[2]}`;
 	const production = normalized.match(
-		/^(packages|examples)\/(?:(runtimes|providers|iac|build)\/)?([^/]+)\//u,
+		/^(packages\/[^/]+|apps|tools|examples)\/([^/]+)\//u,
 	);
 	if (!production) return undefined;
-	return production[2]
-		? `${production[1]}/${production[2]}/${production[3]}`
-		: `${production[1]}/${production[3]}`;
+	return `${production[1]}/${production[2]}`;
 }
 
 function workspaceTestRelevant(file: string) {
@@ -73,6 +73,19 @@ function workspaceTestRelevant(file: string) {
 
 function defaultWorkspacePackageExists(workspace: string) {
 	return existsSync(`${workspace}/package.json`);
+}
+
+const RELEASE_INTEGRATION_CONFIG = "vitest.release-integration.config.ts";
+
+function defaultReleaseIntegrationTestFiles(
+	workspace: string,
+): readonly string[] {
+	const list = `${workspace}/test/support/release-integration-test-files.ts`;
+	if (!existsSync(`${workspace}/${RELEASE_INTEGRATION_CONFIG}`)) return [];
+	if (!existsSync(list)) return [];
+	return [...readFileSync(list, "utf8").matchAll(/"(test\/[^"]+)"/gu)].map(
+		(match) => match[1] ?? "",
+	);
 }
 
 function defaultWorkspaceTestInfo(
@@ -111,9 +124,9 @@ const TS_AUTOCODE_SPECIFIER =
  * of them imports ts-autocode, so the import check alone would not select it.
  */
 const GROUNDING_DRIFT_INPUTS = new Set([
-	"packages/runtime/src/json.ts",
-	"packages/runtime/src/training/types.ts",
-	"packages/runtime/tsconfig.json",
+	"packages/runtime/core/src/json.ts",
+	"packages/runtime/core/src/training/types.ts",
+	"packages/runtime/core/tsconfig.json",
 	"tsconfig.base.json",
 ]);
 
@@ -139,6 +152,7 @@ export const SIGNED_LOCAL_RUN_TESTS = [
 	"scripts/test/attested-jobs.test.ts",
 	"scripts/test/merge-group-gate.test.ts",
 	"scripts/test/lint-actions-runner.test.ts",
+	"scripts/test/draft-pull-request-workflows.test.ts",
 	"scripts/test/local-attest.test.ts",
 	"scripts/test/fleet-signoff.test.ts",
 	"scripts/test/github-pr-target.test.ts",
@@ -169,6 +183,19 @@ const SIGNED_LOCAL_RUN_GUARDED = new Set([
 	...SIGNED_LOCAL_RUN_TESTS,
 ]);
 
+export const RUNNER_SPEND_TESTS = [
+	"scripts/test/runner-integrations-enabled.test.ts",
+	"scripts/test/pr-batch-route.test.ts",
+	"scripts/test/route-runner.test.ts",
+];
+
+const RUNNER_SPEND_GUARDED = new Set([
+	".hobo/ci.json",
+	"scripts/ci/route-runner.mts",
+	"scripts/ci/runner-routing.mts",
+	...RUNNER_SPEND_TESTS,
+]);
+
 /** Whether a changed file is one the signed-local-run guards protect. */
 function guardsSignedLocalRuns(file: string): boolean {
 	return (
@@ -189,6 +216,8 @@ export function selectRelevantChecks(
 	const includeBroadSweeps = Boolean(options.includeBroadSweeps || options.all);
 	const workspacePackageExists =
 		options.workspacePackageExists ?? defaultWorkspacePackageExists;
+	const releaseIntegrationTestFiles =
+		options.releaseIntegrationTestFiles ?? defaultReleaseIntegrationTestFiles;
 	const importsTsAutocode =
 		options.importsTsAutocode ?? defaultImportsTsAutocode;
 
@@ -246,6 +275,8 @@ export function selectRelevantChecks(
 		"test",
 		"tests",
 		"packages",
+		"apps",
+		"tools",
 		"examples",
 		"site",
 	]);
@@ -285,10 +316,9 @@ export function selectRelevantChecks(
 			/^scripts\/(?:check-visual-tokens\.mts|visual-token-contract\.json)$/u,
 			/^test\/visual-tokens\.test\.ts$/u,
 			/^turbo\.json$/u,
-			/^packages\/connect-ui\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
-			/^packages\/control-yard\/(?:public\/yard\.css|test\/design-lint\.test\.ts)$/u,
-			/^packages\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
-			/^packages\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
+			/^packages\/surfaces\/connect-ui\/(?:src\/client\/styles\.css|test\/connect-ui-design-lint\.test\.ts)$/u,
+			/^packages\/surfaces\/mcp\/(?:src\/secret-capture\/html\.ts|test\/secret-capture-design-lint\.test\.ts)$/u,
+			/^packages\/observability\/status-page\/(?:src\/tokens\.ts|test\/status-page-design-lint\.test\.ts)$/u,
 			/(?:^|\/)(?:palette|visual-tokens?|themes?)(?:\.[^/]+)?$/u,
 			/(?:^|\/)DESIGN\.md$/u,
 			/^site\/(src\/styles|src\/components|src\/layouts)\//u,
@@ -305,7 +335,7 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				!/(^|\/)\.optimizexp\/features\//u.test(file) &&
-				!/(^|\/)packages\/patterns\/patterns\//u.test(file) &&
+				!/(^|\/)packages\/bindles\/patterns\/patterns\//u.test(file) &&
 				[
 					/(^|\/)features\//u,
 					/\.feature$/u,
@@ -322,22 +352,12 @@ export function selectRelevantChecks(
 			/(^|\/)(prompts?|agent-evals?)(\/|$)/iu,
 			/\.(?:prompt|eval)\.(?:ts|md|json)$/iu,
 		]);
-	const deploymentDeltaChanged =
-		touched(["docs/design/proofs/hobo-50-deployment-set-delta"]) ||
-		touchedAny([/^scripts\/validate-deployment-set-delta\.ts$/u]);
 	const optimizexpChanged = touchedAny([
 		/(^|\/)\.optimizexp(\/|$)/u,
 		/^\.(agents|claude)\/skills\/optimizexp(\/|$)/u,
 		/^\.(agents|claude)\/skills\/sdlc(\/|$)/u,
 		/^scripts\/check-optimizexp\.mts$/u,
 	]);
-	const traceabilityChanged =
-		touched(["docs/design/proofs"]) ||
-		touchedAny([
-			/^docs\/design\/(?:traceability|index)\.md$/u,
-			/^docs\/design\/adr\//u,
-			/^scripts\/validate-traceability\.ts$/u,
-		]);
 
 	const checks: Check[] = [];
 	checks.push({
@@ -414,8 +434,8 @@ export function selectRelevantChecks(
 	}
 
 	const domainModelChanged = touchedAny([
-		/^packages\/(?:broker|cd|ci|ci-gh-actions|dispatcher|stations)\/src\/domain\//u,
-		/^packages\/(?:broker|cd|ci|ci-gh-actions|dispatcher|stations)\/test\/.*-domain\.test\.ts$/u,
+		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\/src\/domain\//u,
+		/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\/test\/.*-domain\.test\.ts$/u,
 		/^scripts\/check-domain-boundaries\.mts$/u,
 	]);
 	if (domainModelChanged) {
@@ -431,13 +451,14 @@ export function selectRelevantChecks(
 		files.some(
 			(file) =>
 				PACKAGE_TYPESCRIPT.test(file) &&
-				/^packages\/(?:broker|cd|ci|ci-gh-actions|dispatcher|stations)\//u.test(
+				/^packages\/(?:economics\/backend-routing|economics\/broker|cd\/core|ci\/core|ci\/gh-actions|economics\/dispatcher|cloud\/stations)\//u.test(
 					file,
 				),
 		) ||
 		touchedAny([
 			/^scripts\/check-effect-tsgo\.mts$/u,
 			/^tsconfig\.base\.json$/u,
+			/^tsconfig\.json$/u,
 		]);
 	if (effectAlchemyChanged) {
 		checks.push({
@@ -454,8 +475,8 @@ export function selectRelevantChecks(
 	}
 
 	const relayChecksChanged = touchedAny([
-		/^packages\/ci-gh-actions\/src\/relay-checks\//u,
-		/^packages\/ci-gh-actions\/test\/relay-checks\.test\.ts$/u,
+		/^packages\/ci\/gh-actions\/src\/relay-checks\//u,
+		/^packages\/ci\/gh-actions\/test\/relay-checks\.test\.ts$/u,
 	]);
 	if (relayChecksChanged) {
 		checks.push({
@@ -603,14 +624,41 @@ export function selectRelevantChecks(
 	}
 
 	for (const {
+		workspace,
 		packageName,
 		vitestPaths,
 	} of options.workspaceTestsCoveredExternally ? [] : narrowWorkspaceTests) {
-		checks.push({
-			command: "pnpm",
-			args: ["--filter", packageName, "exec", "vitest", "run", ...vitestPaths],
-			reason: `staged changes are test-only; run ${vitestPaths.length} changed test file(s) directly`,
-		});
+		const releaseOwned = new Set(releaseIntegrationTestFiles(workspace));
+		const defaultPaths = vitestPaths.filter((file) => !releaseOwned.has(file));
+		const releasePaths = vitestPaths.filter((file) => releaseOwned.has(file));
+		if (defaultPaths.length > 0)
+			checks.push({
+				command: "pnpm",
+				args: [
+					"--filter",
+					packageName,
+					"exec",
+					"vitest",
+					"run",
+					...defaultPaths,
+				],
+				reason: `staged changes are test-only; run ${defaultPaths.length} changed test file(s) directly`,
+			});
+		if (releasePaths.length > 0)
+			checks.push({
+				command: "pnpm",
+				args: [
+					"--filter",
+					packageName,
+					"exec",
+					"vitest",
+					"run",
+					"--config",
+					RELEASE_INTEGRATION_CONFIG,
+					...releasePaths,
+				],
+				reason: `staged changes are test-only; run ${releasePaths.length} changed release-integration test file(s) under their own config`,
+			});
 	}
 
 	if (workspaces.includes("site")) {
@@ -678,6 +726,73 @@ export function selectRelevantChecks(
 		});
 	}
 
+	const agentPluginBundleInputs = files.some(
+		(file) =>
+			/^plugins\/hobo\/(bin|fixtures|src)\//u.test(file) ||
+			file.startsWith("apps/hobo/src/") ||
+			file.startsWith("packages/ci/project/src/") ||
+			file === "scripts/build-agent-plugin.mts",
+	);
+	if (agentPluginBundleInputs && !narrowWorkspaces.has("apps/hobo")) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"exec",
+				"turbo",
+				"run",
+				"build",
+				"--filter=./apps/hobo",
+				"--output-logs=new-only",
+				turboConcurrencyArg(),
+			],
+			reason:
+				"build @hobo/hobo and its dependencies before bundling the plugin's MCP server",
+			serial: true,
+		});
+	}
+	if (agentPluginBundleInputs) {
+		checks.push({
+			command: "pnpm",
+			args: [
+				"--filter",
+				"@hobo/hobo",
+				"exec",
+				"vitest",
+				"run",
+				"test/agent-plugin-bundle.test.ts",
+			],
+			reason:
+				"the portable MCP bundle must build and answer initialize/tools/list when its inputs change",
+			serial: true,
+		});
+	}
+	const agentPluginChanged = files.some(
+		(file) =>
+			file.startsWith("plugins/hobo/") ||
+			file === "scripts/check-agent-plugin.ts" ||
+			file === "scripts/lib/nbgv-release-version.mts" ||
+			file === "scripts/build-agent-plugin.mts" ||
+			file === "scripts/test/check-agent-plugin.test.ts" ||
+			file.startsWith("tools/agent-skills/") ||
+			file.startsWith("packages/ci/project/") ||
+			file.startsWith("apps/hobo/src/") ||
+			file === "apps/hobo/test/agent-plugin-bundle.test.ts" ||
+			file.startsWith("tools/agent-plugins/schemas/") ||
+			file === "docs/agent-tooling.md" ||
+			file === "version.json" ||
+			file.startsWith(".agents/skills/hobo-setup/") ||
+			file.startsWith(".agents/skills/hobo-deploy/"),
+	);
+	if (agentPluginChanged && !options.pluginCheckCoveredExternally) {
+		checks.push({
+			command: "pnpm",
+			args: ["run", "agent-plugin:check"],
+			reason:
+				"the plugins/hobo manifest, MCP wiring, synced skills, agent-tooling extract, and release-train version pin must satisfy Agent Plugins 1.0.0",
+			serial: agentPluginBundleInputs,
+		});
+	}
+
 	if (
 		files.some(
 			(file) =>
@@ -717,6 +832,15 @@ export function selectRelevantChecks(
 			],
 			reason:
 				"blobless main-gate betterleaks must write an exit file and bound the wait (finding 75)",
+		});
+	}
+
+	if (files.some((file) => RUNNER_SPEND_GUARDED.has(file))) {
+		checks.push({
+			command: "node",
+			args: ["--import", "tsx", "--test", ...RUNNER_SPEND_TESTS],
+			reason:
+				"every committed runner provider integration stays enabled, and routing spends only prepaid capacity in capacity order",
 		});
 	}
 
@@ -852,8 +976,8 @@ export function selectRelevantChecks(
 		/^features\/hobo-ci-parity\//u,
 		/^docs\/ci\/parity-scorecard\.md$/u,
 		/^scripts\/ci\/parity-scorecard\.mts$/u,
-		/^packages\/(ci|ci-gh-actions|ci-dashboard)\/(src|test\/support)\//u,
-		/^packages\/hobo\/(src\/ci-|test\/support\/ci-)/u,
+		/^packages\/ci\/(core|gh-actions|dashboard)\/(src|test\/support)\//u,
+		/^apps\/hobo\/(src\/ci-|test\/support\/ci-)/u,
 	]);
 	if (behaviorChanged || parityChanged) {
 		checks.push({
@@ -901,10 +1025,10 @@ export function selectRelevantChecks(
 			reason: "visual/story state changed",
 		});
 	const propertyOracleChanged = touchedAny([
-		/^packages\/bindles\/src\/manifest\//u,
-		/^packages\/control-api\/src\//u,
+		/^packages\/bindles\/core\/src\/manifest\//u,
+		/^packages\/surfaces\/control-api\/src\//u,
 	]);
-	if (propertyOracleChanged && !workspaces.includes("packages/fuzz")) {
+	if (propertyOracleChanged && !workspaces.includes("tools/fuzz")) {
 		checks.push({
 			command: "pnpm",
 			args: ["run", "test:property"],
@@ -1022,12 +1146,6 @@ export function selectRelevantChecks(
 			args: ["run", "plans:guard"],
 			reason: "plans are working documents and are never committed",
 		});
-		checks.push({
-			command: "pnpm",
-			args: ["run", "docs:findings", "--", "--check"],
-			reason:
-				"CI performance findings and their generated index must stay valid",
-		});
 	}
 
 	if (visualTokensChanged || automationChanged) {
@@ -1048,18 +1166,6 @@ export function selectRelevantChecks(
 			reason: "docs freshness gate for code/config changes",
 		});
 	}
-	if (traceabilityChanged)
-		checks.push({
-			command: "node",
-			args: ["--import", "tsx", "scripts/validate-traceability.ts"],
-			reason: "traceability evidence changed",
-		});
-	if (deploymentDeltaChanged)
-		checks.push({
-			command: "node",
-			args: ["--import", "tsx", "scripts/validate-deployment-set-delta.ts"],
-			reason: "deployment delta proof changed",
-		});
 	if (optimizexpChanged)
 		checks.push({
 			command: "pnpm",

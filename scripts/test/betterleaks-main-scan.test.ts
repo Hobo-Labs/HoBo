@@ -246,6 +246,26 @@ describe("range scan blob prefetch", () => {
 		}
 	});
 
+	it("fetches the range's missing blobs in one request, not one lazy fetch per blob", () => {
+		const f = fixture();
+		try {
+			const trace = join(f.root, "trace.json");
+			const env = {
+				...f.env,
+				GIT_NO_LAZY_FETCH: "1",
+				GIT_TRACE2_EVENT: trace,
+			};
+			assert.ok(prefetchRangeBlobs(f.range, 30_000, f.clone, env) >= 3);
+			const fetches = readFileSync(trace, "utf8")
+				.split("\n")
+				.filter((line) => line.includes('"event":"start"'))
+				.filter((line) => line.includes('"fetch"'));
+			assert.equal(fetches.length, 1, fetches.join("\n"));
+		} finally {
+			rmSync(f.root, { recursive: true, force: true });
+		}
+	});
+
 	it("fails closed if a required blob cannot be fetched", () => {
 		const f = fixture();
 		try {

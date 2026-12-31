@@ -22,7 +22,7 @@ cloud credentials, or production deployment behavior.
 ## Promotion path
 
 > **Promotion (S1-22 / HOBO-612):** production-shaped modules and stage-gate timing live in
-> `src/draft/technical-proofs/hobo-612-dev-local-loop-poc/` ahead of `packages/cli/` promotion.
+> `src/draft/technical-proofs/hobo-612-dev-local-loop-poc/` ahead of `packages/surfaces/cli/` promotion.
 > This contract (HOBO-122) remains the behavioral reference; do not delete until production parity lands.
 
 ## Verification
@@ -30,13 +30,3 @@ cloud credentials, or production deployment behavior.
 ```powershell
 npm.cmd --prefix src\draft\technical-proofs\hobo-dev-loop-contract test
 ```
-
-
-## Architecture Evidence
-
-This package ships the architecture-guard evidence required by
-`scripts/check-architecture-guardrails.mjs`:
-
-- `architecture/` — protobuf data shapes and CUE constraints for Hobo Dev Loop Contract.
-- `architecture/pacts/` — PACT contract for the package boundary.
-- `ADR.md` — parse-don't-validate and event-architecture evidence.

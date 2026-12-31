@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import {
+	listPackageDirs,
+	packageDirFor,
+	packageNameOf,
+} from "./lib/workspace-packages.mts";
 
 export type PackageManifestSummary = Readonly<{
 	name?: string;
@@ -19,6 +24,16 @@ export type EffectTsgoTarget = Readonly<{
 }>;
 
 const EFFECT_DEPENDENCY_PREFIXES = ["effect", "@effect/", "@alchemy.run/"];
+
+export const ROOT_EFFECT_TSCONFIG_FILES = [
+	"tsconfig.base.json",
+	"tsconfig.json",
+] as const;
+
+export function isRootEffectTsconfigPath(filePath: string): boolean {
+	const normalized = toPosix(filePath).replace(/^\.\//u, "");
+	return ROOT_EFFECT_TSCONFIG_FILES.some((entry) => entry === normalized);
+}
 
 function toPosix(pathValue: string): string {
 	return pathValue.replaceAll("\\", "/");
@@ -42,34 +57,86 @@ export function packageUsesEffect(packageJsonPath: string): boolean {
 	return depNames.some(isEffectDependency);
 }
 
-export function workspaceDirForPath(filePath: string): string | undefined {
-	const normalized = toPosix(filePath);
-	const nested = normalized.match(
-		/^(packages|examples)\/(runtimes|providers|iac|build)\/([^/]+)(?:\/|$)/u,
-	);
-	if (nested?.[1] && nested[2] && nested[3]) {
-		return `${nested[1]}/${nested[2]}/${nested[3]}`;
-	}
-	const direct = normalized.match(/^(packages|examples)\/([^/]+)(?:\/|$)/u);
-	if (direct?.[1] && direct[2]) {
-		return `${direct[1]}/${direct[2]}`;
-	}
-	return undefined;
+const DEFAULT_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const WORKSPACE_PACKAGE_ROOTS = [
+	"packages",
+	"examples",
+	"apps",
+	"tools",
+] as const;
+
+export function workspaceDirForPath(
+	filePath: string,
+	rootDir: string = DEFAULT_ROOT,
+): string | undefined {
+	const normalized = toPosix(filePath).replace(/^\.\//u, "");
+	if (
+		!WORKSPACE_PACKAGE_ROOTS.some((root) => normalized.startsWith(`${root}/`))
+	)
+		return undefined;
+	return packageDirFor(normalized, { root: rootDir });
 }
 
-export function selectEffectTsgoTargets(
-	rootDir: string,
-	changedFiles: readonly string[],
-): readonly EffectTsgoTarget[] {
+function walkWorkspacePackageDirs(
+	absDir: string,
+	relDir: string,
+	packageDirs: Set<string>,
+): void {
+	const pkgJson = join(absDir, "package.json");
+	if (existsSync(pkgJson)) {
+		packageDirs.add(relDir);
+		return;
+	}
+	let entries: string[];
+	try {
+		entries = readdirSync(absDir);
+	} catch {
+		return;
+	}
+	for (const name of entries) {
+		if (name === "node_modules" || name.startsWith(".")) continue;
+		const childAbs = join(absDir, name);
+		try {
+			if (!statSync(childAbs).isDirectory()) continue;
+		} catch {
+			continue;
+		}
+		walkWorkspacePackageDirs(childAbs, `${relDir}/${name}`, packageDirs);
+	}
+}
+
+function discoverWorkspacePackageDirs(rootDir: string): readonly string[] {
 	const packageDirs = new Set<string>();
-	for (const file of changedFiles) {
-		const pkgDir = workspaceDirForPath(file);
-		if (pkgDir !== undefined) {
-			packageDirs.add(pkgDir);
+	for (const relRoot of WORKSPACE_PACKAGE_ROOTS) {
+		const absRoot = join(rootDir, relRoot);
+		if (!existsSync(absRoot)) continue;
+		let entries: string[];
+		try {
+			entries = readdirSync(absRoot);
+		} catch {
+			continue;
+		}
+		for (const name of entries) {
+			if (name === "node_modules" || name.startsWith(".")) continue;
+			const childAbs = join(absRoot, name);
+			try {
+				if (!statSync(childAbs).isDirectory()) continue;
+			} catch {
+				continue;
+			}
+			walkWorkspacePackageDirs(childAbs, `${relRoot}/${name}`, packageDirs);
 		}
 	}
+	return [...packageDirs].sort();
+}
+
+function effectTsgoTargetsForPackageDirs(
+	rootDir: string,
+	packageDirs: readonly string[],
+): readonly EffectTsgoTarget[] {
 	const targets: EffectTsgoTarget[] = [];
-	for (const packageDir of [...packageDirs].sort()) {
+	for (const packageDir of packageDirs) {
 		const absPkgDir = join(rootDir, packageDir);
 		const pkgJson = join(absPkgDir, "package.json");
 		const tsconfig = join(absPkgDir, "tsconfig.json");
@@ -81,6 +148,32 @@ export function selectEffectTsgoTargets(
 		});
 	}
 	return targets;
+}
+
+export function listAllEffectTsgoTargets(
+	rootDir: string,
+): readonly EffectTsgoTarget[] {
+	return effectTsgoTargetsForPackageDirs(
+		rootDir,
+		discoverWorkspacePackageDirs(rootDir),
+	);
+}
+
+export function selectEffectTsgoTargets(
+	rootDir: string,
+	changedFiles: readonly string[],
+): readonly EffectTsgoTarget[] {
+	if (changedFiles.some((file) => isRootEffectTsconfigPath(file))) {
+		return listAllEffectTsgoTargets(rootDir);
+	}
+	const packageDirs = new Set<string>();
+	for (const file of changedFiles) {
+		const pkgDir = workspaceDirForPath(file, rootDir);
+		if (pkgDir !== undefined) {
+			packageDirs.add(pkgDir);
+		}
+	}
+	return effectTsgoTargetsForPackageDirs(rootDir, [...packageDirs].sort());
 }
 
 export type ChangedFilesRead =
@@ -169,20 +262,21 @@ export function resolveExplicitPackagePaths(
 	rootDir: string,
 	rawNames: readonly string[],
 ): readonly string[] {
+	const packageDirs = listPackageDirs(rootDir).filter((dir) =>
+		/^(?:packages|apps|tools)\//u.test(dir),
+	);
+	const names = new Map(
+		packageDirs.map((dir) => [dir, packageNameOf(dir, rootDir)] as const),
+	);
 	return rawNames.map((entry) => {
 		const normalized = toPosix(entry).replace(/^\.\//u, "");
-		if (workspaceDirForPath(normalized) !== undefined) return normalized;
-		for (const candidate of [
-			`packages/${normalized}`,
-			`packages/iac/${normalized}`,
-			`packages/providers/${normalized}`,
-			`packages/runtimes/${normalized}`,
-			`packages/build/${normalized}`,
-		]) {
-			if (existsSync(join(rootDir, candidate, "package.json"))) {
-				return candidate;
-			}
-		}
+		if (workspaceDirForPath(normalized, rootDir) === normalized)
+			return normalized;
+		const byName =
+			packageDirs.find((dir) => names.get(dir) === normalized) ??
+			packageDirs.find((dir) => names.get(dir) === `@hobo/${normalized}`) ??
+			packageDirs.find((dir) => dir.split("/").at(-1) === normalized);
+		if (byName !== undefined) return byName;
 		return normalized;
 	});
 }
@@ -212,11 +306,20 @@ function main(argv: readonly string[]): number {
 		return 2;
 	}
 	const targets = selectEffectTsgoTargets(rootDir, changed.files);
+	const rootTsconfigTouched = changed.files.some((file) =>
+		isRootEffectTsconfigPath(file),
+	);
 
 	if (targets.length === 0) {
 		if (explicitPackages.length > 0) {
 			console.error(
 				`effect-tsgo: explicit --packages matched no Effect/Alchemy package(s): ${explicitPackages.join(", ")}`,
+			);
+			return 1;
+		}
+		if (rootTsconfigTouched) {
+			console.error(
+				"effect-tsgo: root TypeScript config changed but no Effect/Alchemy workspace targets were found",
 			);
 			return 1;
 		}
