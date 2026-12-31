@@ -1,0 +1,116 @@
+diff --git a/scripts/ci/README.md b/scripts/ci/README.md
+index 2d32bc0764c..c2920866347 100644
+--- a/scripts/ci/README.md
++++ b/scripts/ci/README.md
+@@ -110,7 +110,9 @@ plus the fleet probe's newest runs. When the newest fleet probe run is more
+ than five minutes old it dispatches one on the default branch
+ (`workflow_dispatch`, which the probe workflow's lint allows), so pool health
+ evidence stays fresh at no more than one probe per five minutes and never one
+-per pull request. A run is stranded when a job of it has
++per pull request. Its reads of the Actions API retry up to four attempts, waiting 1, 2 and
++4 seconds, on a 5xx or 429 answer or a dropped connection, so one 502 does not fail the job;
++any other 4xx answer fails at once, and writes are never retried. A run is stranded when a job of it has
+ waited on a swept label (`runnerRouting.labels` except GitHub-hosted, and every
+ external candidate) for ten minutes while no job on that label started in the
+ last ten minutes, or for thirty minutes on any swept label. The sweep cancels
+diff --git a/scripts/ci/reroute-stranded.mts b/scripts/ci/reroute-stranded.mts
+index 9843dff012e..d330f593ae8 100644
+--- a/scripts/ci/reroute-stranded.mts
++++ b/scripts/ci/reroute-stranded.mts
+@@ -198,6 +198,12 @@ export type RerouteIo = Readonly<{
+ 	config: string | undefined;
+ }>;
+ 
++const isTransient = (message: string) =>
++	/ answered (429|5\d\d)$/u.test(message);
++
++export const READ_ATTEMPTS = 4;
++export const READ_BACKOFF_SECONDS = 1;
++
+ const escapeCommand = (message: string) =>
+ 	message.replace(/%/gu, "%25").replace(/\r/gu, "%0D").replace(/\n/gu, "%0A");
+ 
+@@ -234,11 +240,22 @@ export async function main(
+ 		"x-github-api-version": "2022-11-28",
+ 	};
+ 	const get = async (path: string): Promise<JsonValue> => {
+-		const response = await io.fetch(`${api}/repos/${repository}${path}`, {
+-			headers,
+-		});
+-		if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+-		return parseJson(await response.text()) ?? null;
++		for (let attempt = 1; ; attempt += 1) {
++			let failure: Error | undefined;
++			try {
++				const response = await io.fetch(`${api}/repos/${repository}${path}`, {
++					headers,
++				});
++				if (response.ok) return parseJson(await response.text()) ?? null;
++				failure = new Error(`${path} answered ${response.status}`);
++				if (response.status < 500 && response.status !== 429) throw failure;
++			} catch (error) {
++				if (failure !== undefined && !isTransient(failure.message)) throw error;
++				failure = error instanceof Error ? error : new Error(String(error));
++			}
++			if (attempt >= READ_ATTEMPTS) throw failure;
++			await io.sleep(READ_BACKOFF_SECONDS * 2 ** (attempt - 1));
++		}
+ 	};
+ 	const post = (path: string, body?: Readonly<Record<string, string>>) => {
+ 		const init: RequestInit = { method: "POST", headers };
+diff --git a/scripts/test/reroute-stranded.test.ts b/scripts/test/reroute-stranded.test.ts
+index af30b2e21e6..3388cd0d356 100644
+--- a/scripts/test/reroute-stranded.test.ts
++++ b/scripts/test/reroute-stranded.test.ts
+@@ -260,6 +260,51 @@ describe("keeping the fleet probe fresh without GitHub's schedule", () => {
+ 		assert.equal(probeIsStale(null, NOW), true);
+ 	});
+ 
++	it("retries a read that answers 502 or drops, with growing waits, and gives up after the bound", async () => {
++		const waits: number[] = [];
++		let calls = 0;
++		const io = (answer: (call: number) => Response) => ({
++			fetch: async () => answer(++calls),
++			now: () => NOW,
++			sleep: async (seconds: number) => {
++				waits.push(seconds);
++			},
++			log: () => {},
++			config: COMMITTED,
++		});
++		const env = { GITHUB_TOKEN: "token", GITHUB_REPOSITORY: "Hobo-Labs/HoBo" };
++		const code = await main(
++			env,
++			io((call) => {
++				if (call === 1) throw new TypeError("fetch failed");
++				if (call === 2) return new Response(null, { status: 502 });
++				return Response.json({ workflow_runs: [] });
++			}),
++		);
++		assert.equal(code, 0);
++		assert.deepEqual(waits.slice(0, 2), [1, 2]);
++		waits.length = 0;
++		calls = 0;
++		await assert.rejects(
++			main(
++				env,
++				io(() => new Response(null, { status: 502 })),
++			),
++			/answered 502/u,
++		);
++		assert.deepEqual(waits, [1, 2, 4]);
++		waits.length = 0;
++		calls = 0;
++		await assert.rejects(
++			main(
++				env,
++				io(() => new Response(null, { status: 404 })),
++			),
++			/answered 404/u,
++		);
++		assert.deepEqual(waits, []);
++	});
++
+ 	const sweepWithProbe = async (agoSeconds: number) => {
+ 		const posts: { path: string; body: string | undefined }[] = [];
+ 		await main(
