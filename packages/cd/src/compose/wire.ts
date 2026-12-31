@@ -160,6 +160,7 @@ export type CdComposeInput = Readonly<{
 	factories: CdFactories;
 	adapters: CdComposeAdapters;
 	http: HttpTransport;
+	probeHttp?: HttpTransport;
 	credentials: CredentialResolver;
 	/** Webhook HMAC secrets for nudges; defaults to `credentials`. */
 	webhookSecrets?: CredentialResolver;
@@ -376,7 +377,7 @@ export function wireContinuousDelivery(
 			...base,
 			sources: healthSources,
 			suites,
-			http: input.http,
+			http: input.probeHttp ?? input.http,
 		}),
 	);
 

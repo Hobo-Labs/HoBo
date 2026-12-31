@@ -9,7 +9,11 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { parseReleaseFreightAuthorMessage } from "../../packages/cd/src/reconcile/release-freight-detail.ts";
+import {
+	formatReleaseFreightBlockedReason,
+	parseReleaseFreightAuthorMessage,
+	releaseFreightStructuredFromFields,
+} from "../../packages/cd/src/reconcile/release-freight-detail.ts";
 import { camps, pipelines } from "../../release/hobo-release.delivery.ts";
 import { RELEASE_CONTRACT_SCRIPT_BUILD_FILTERS } from "../lib/release-contract-script-build.mts";
 import {
@@ -206,7 +210,7 @@ describe("release topology names", () => {
 			probe({
 				method: "GET",
 				url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-				headers: {},
+				headers: { "user-agent": "hobo-cd-probe" },
 				timeoutMs: 5_000,
 				maxResponseBytes: 1_048_576,
 			});
@@ -247,7 +251,7 @@ describe("release topology names", () => {
 		const response = await probe({
 			method: "GET",
 			url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
-			headers: {},
+			headers: { "user-agent": "hobo-cd-probe" },
 			timeoutMs: 5_000,
 			maxResponseBytes: 1_048_576,
 		});
@@ -257,6 +261,33 @@ describe("release topology names", () => {
 		expect(seen[0]?.headers.authorization).toBeUndefined();
 		expect(seen[0]?.headers.accept).toBe("application/vnd.github+json");
 		expect(seen[0]?.maxResponseBytes).toBeLessThan(64 * 1024);
+	});
+
+	it.each([
+		"queued",
+		"building",
+		"errored",
+	])("rejects a %s Pages build as unhealthy in the probe transport", async (status) => {
+		const seen: TransportRequest[] = [];
+		const inner = async (request: TransportRequest) => {
+			seen.push(request);
+			return {
+				status: 200,
+				headers: {},
+				body: JSON.stringify({ status, commit: COMMIT }),
+			};
+		};
+		const request: TransportRequest = {
+			method: "GET",
+			url: "https://api.github.com/repos/Hobo-Labs/HoBo/pages/builds/latest",
+			headers: { "user-agent": "hobo-cd-probe" },
+			timeoutMs: 5_000,
+			maxResponseBytes: 1_048_576,
+		};
+		const result = await githubApiProbeTransport("probe-token", inner)(request);
+		expect(result.status).toBe(404);
+		expect(seen).toHaveLength(1);
+		expect(seen[0]?.headers.authorization).toBe("Bearer probe-token");
 	});
 
 	it("binds the GitHub Camps to HoBo's GitHub App installation on the release repository", () => {
@@ -540,6 +571,60 @@ describe("announceVerdict", () => {
 				expect(line).not.toContain(opaque);
 				expect(line).not.toMatch(/Bearer\s+\S+/u);
 			}
+		} finally {
+			error.mockRestore();
+		}
+	});
+
+	it("keeps resolver codes and structured pages detail on blocked announce lines", () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			const structured = releaseFreightStructuredFromFields({
+				credentialRef: "github-app://Hobo-Labs/HoBo",
+				requestedScope: "cd-realize:hobo-release/pages-candidate",
+				detailKind: "github-permission-missing",
+			});
+			const message = formatReleaseFreightBlockedReason(
+				"RESOLVER_PROVIDER_REJECTED",
+				structured,
+			);
+			announceVerdict(
+				"pages",
+				"candidate",
+				"sha256:16c0e556b941adea70a6f24569e8059c79dff6098acd780b2369ce1c32804bb4",
+				{
+					outcome: "blocked",
+					codes: ["RESOLVER_PROVIDER_REJECTED"],
+					message,
+				},
+				{},
+			);
+			const line = String(error.mock.calls.at(-1)?.[0] ?? "");
+			expect(line).toContain("blocked (RESOLVER_PROVIDER_REJECTED)");
+			expect(line).toContain("pages-reason=github-permission-missing");
+			expect(line).not.toContain("blocked (none)");
+		} finally {
+			error.mockRestore();
+		}
+	});
+
+	it("recovers resolver code when verdict codes were sanitized empty", () => {
+		const error = vi.spyOn(console, "error").mockImplementation(() => {});
+		try {
+			announceVerdict(
+				"pages",
+				"candidate",
+				"f",
+				{
+					outcome: "blocked",
+					codes: [],
+					message: "RESOLVER_PROVIDER_REJECTED",
+				},
+				{},
+			);
+			const line = String(error.mock.calls[0]?.[0] ?? "");
+			expect(line).toContain("RESOLVER_PROVIDER_REJECTED");
+			expect(line).not.toContain("(none)");
 		} finally {
 			error.mockRestore();
 		}
@@ -983,5 +1068,15 @@ describe("release-hobo.yml publishes through the release Camps' realizers", () =
 		);
 		expect(job("release-tag")).toMatch(/permissions:\n\s+contents: write\n/u);
 		expect(workflow).not.toMatch(/secrets\.HOBO_RELEASE_CD/u);
+	});
+
+	it("binds Pages deploy to the job GITHUB_TOKEN with contents:write", () => {
+		const block = job("release-pages");
+		expect(block).toMatch(
+			/Record, promote and publish the Pages site[\s\S]*?GITHUB_TOKEN: \$\{\{ github\.token \}\}/u,
+		);
+		expect(block).not.toMatch(
+			/Record, promote and publish the Pages site[\s\S]*?GITHUB_TOKEN: \$\{\{ secrets\.GITHUB_TOKEN \}\}/u,
+		);
 	});
 });

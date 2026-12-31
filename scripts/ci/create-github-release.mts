@@ -54,7 +54,7 @@ const {
 	ReleaseFreightBlockedError,
 	releaseFreightLogFragment,
 	releaseFreightStructuredFromFields,
-	sanitizeReleaseFreightVerdictCodes,
+	releaseFreightVerdictCodesForAnnounce,
 } = releaseFreightDetail;
 
 // ── Release Freight ─────────────────────────────────────────────────────────
@@ -509,7 +509,7 @@ export function githubApiProbeTransport(
 	inner: ReleaseHttpTransport,
 ): ReleaseHttpTransport {
 	return withLatin1MarkerWhenPresent(inner, async (request) => {
-		if (!request.url.startsWith("https://api.github.com/"))
+		if (request.method !== "GET" || !PAGES_BUILD_LATEST.test(request.url))
 			return inner(request);
 		const authorized = {
 			...request,
@@ -522,8 +522,6 @@ export function githubApiProbeTransport(
 		};
 		if (token)
 			Object.assign(authorized.headers, { authorization: `Bearer ${token}` });
-		if (request.method !== "GET" || !PAGES_BUILD_LATEST.test(request.url))
-			return inner(authorized);
 		const notBuiltForHead = { status: 404, headers: {}, body: "" };
 		const bounded = {
 			...authorized,
@@ -590,9 +588,11 @@ export async function openReleaseCd(options: {
 	const baseHttp: ReleaseHttpTransport =
 		options.seams?.http ??
 		core.createBoundedFetchTransport({ fetchImpl: globalThis.fetch });
-	const http = githubApiProbeTransport(
+	const credentials =
+		options.seams?.credentials ?? releaseWorkflowCredentials(options.env);
+	const probeHttp = githubApiProbeTransport(
 		await releaseGithubToken(
-			options.seams?.credentials,
+			credentials,
 			core.githubAppInstallationRef(
 				options.env.GITHUB_REPOSITORY?.trim() || "Hobo-Labs/HoBo",
 			),
@@ -605,10 +605,10 @@ export async function openReleaseCd(options: {
 		env,
 		home: options.home,
 		topologyFiles: [RELEASE_DELIVERY_MODULE],
-		http,
+		http: baseHttp,
+		probeHttp,
 		...(options.seams?.now ? { now: options.seams.now } : undefined),
-		credentials:
-			options.seams?.credentials ?? releaseWorkflowCredentials(options.env),
+		credentials,
 	});
 	if (!opened.ok)
 		throw new Error(
@@ -1005,11 +1005,16 @@ export function announceVerdict(
 	verdict: ReleaseVerdict,
 	env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-	const codes = sanitizeReleaseFreightVerdictCodes(verdict.codes);
+	const fragment = releaseFreightLogFragment(verdict.message);
+	const codes = releaseFreightVerdictCodesForAnnounce(
+		verdict.codes,
+		fragment.length > 0 ? fragment : verdict.message,
+	);
 	const line = `release Freight ${family} ${freightId} -> ${releaseCampId(family, channel)}: ${verdict.outcome} (${codes.join(", ") || "none"})`;
 	const allowed = verdict.outcome === "qualified";
 	if (!allowed) {
-		const detail = releaseFreightLogFragment(verdict.message);
+		const detail =
+			fragment.length > 0 && !codes.includes(fragment) ? fragment : "";
 		console.error(detail ? `::error::${line} ${detail}` : `::error::${line}`);
 	} else console.log(line);
 	if (env.GITHUB_STEP_SUMMARY)
