@@ -1,0 +1,101 @@
+diff --git a/packages/internal/providers/data/prisma-postgres/README.md b/packages/internal/providers/data/prisma-postgres/README.md
+index 2899b0b599..93aa6da594 100644
+--- a/packages/internal/providers/data/prisma-postgres/README.md
++++ b/packages/internal/providers/data/prisma-postgres/README.md
+@@ -28,30 +28,25 @@ the real `selectCapabilityImplementation`.
+ 
+ ## Verified against official documentation
+ 
+-Everything below was read on the date shown. The npm row is the strongest of
+-them: the published `create-db@1.2.1` tarball was downloaded and its type
+-declarations and bundled CLI source read directly, so the JSON contract this
+-package parses is taken from the program that will actually run, not from prose
+-about it. The two web pages were retrieved through a search index rather than a
+-direct fetch (both direct fetches timed out from this environment); the quoted
+-output blocks, flag tables, and claim steps below are verbatim from that
+-retrieval, and every fact they contribute is independently corroborated by the
+-tarball or by the `prisma/create-db` repository README.
++The rows dated 2026-12-24 were fetched directly. The npm webpage for the pinned
++version returned HTTP 403, so the exact-version registry metadata and published
++`create-db@1.2.1` tarball were read instead. Its type declarations and bundled
++CLI source define the JSON contract this package parses and show `deletionDate`
++being computed with `new Date(Date.now() + ttlMsToUse)`.
+ 
+ | Source | Checked | What it confirmed |
+ |---|---|---|
+-| <https://www.prisma.io/docs/postgres/npx-create-db> (the `docs.prisma.io/docs/postgres/npx-create-db` path redirects here) | 2026-08-08 | No sign-up required; **24-hour default lifetime**; the claim URL printed as `https://create-db.prisma.io?projectID=proj_…`; the connection string form `postgresql://<username>:<password>@db.prisma.io:5432/postgres`; the six-step claim ceremony (open URL → sign in to the Prisma Data Platform → **choose a workspace with capacity** → *Authorize Prisma Create DB*); post-claim the database moves into the workspace, stops auto-deleting, and stays usable; the pretty output's `Your database will be deleted on <date> if not claimed.` sentence, in locale format |
+-| <https://github.com/prisma/create-db> | 2026-08-08 | The CLI flag set (`--region/-r`, `--json/-j`, `--ttl/-t`, `--env/-e`, `--copy/-c`, `--quiet/-q`, `--open/-o`, `--interactive/-i`); the worker rate-limits at 100 requests/minute; unclaimed databases are deleted on a 24-hour schedule; the claim flow is OAuth into the Prisma Data Platform |
+-| <https://www.npmjs.com/package/create-db/v/1.2.1> | 2026-08-08 | The pinned version, and the `DatabaseResult`/`DatabaseError` shapes this package parses: `success`, `connectionString`, `claimUrl`, `deletionDate`, `region`, `name`, `projectId`, and on failure `error`, `message`, `status`, `rateLimitInfo.retryAfterMs`. **`deletionDate` is computed by the CLI from the local clock**, which is why this package labels the expiry source `cli-local-clock` |
++| <https://docs.prisma.io/docs/postgres/npx-create-db> | 2026-12-24 | No sign-up required; **72-hour default lifetime** for current `create-db`; the claim URL form `https://create-db.prisma.io/claim?projectID=proj_…`; the direct connection string form `postgres://<username>:<password>@db.prisma.io:5432/postgres`; the claim ceremony (open URL → sign in → **choose a workspace with capacity** → **Authorize**); post-claim the database moves into the workspace, stops auto-deleting, and stays usable |
++| <https://github.com/prisma/create-db> | 2026-12-24 | The CLI flag set (`--region/-r`, `--json/-j`, `--ttl/-t`, `--env/-e`, `--copy/-c`, `--quiet/-q`, `--open/-o`, `--interactive/-i`); the worker rate-limits at 100 requests/minute; the repository README still describes a 24-hour deletion schedule; the claim flow is OAuth into the Prisma Data Platform |
++| <https://registry.npmjs.org/create-db/1.2.1> | 2026-12-24 | The pinned version, and the `DatabaseResult`/`DatabaseError` shapes this package parses: `success`, `connectionString`, `claimUrl`, `deletionDate`, `region`, `name`, `projectId`, and on failure `error`, `message`, `status`, `rateLimitInfo.retryAfterMs`. **`deletionDate` is computed by the pinned CLI from the local clock**, which is why this package labels the expiry source `cli-local-clock` |
+ | <https://www.prisma.io/blog/give-your-agent-a-database> | 2026-08-08 | `--json` is the supported machine-readable path for agents, with a sample document matching the field names above |
+ 
+ ### What the page says now, and what the pin supports
+ 
+-The rows above keep the date of the last human check. The
+-[create-db page](https://www.prisma.io/docs/postgres/npx-create-db) has changed
+-since then, and it describes `create-db@latest`, not the pinned version. An
+-agent compared the page, the npm registry and the published `1.2.1` and `1.10.0`
+-packages on 2026-12-23. That comparison is not a human check and moves no date.
++The [create-db page](https://docs.prisma.io/docs/postgres/npx-create-db)
++describes `create-db@latest`, not the pinned version. The page, npm registry and
++published `1.2.1` artifact were compared again on 2026-12-24. The registry reports
++`1.10.0`, published 2026-12-23, as latest; this package keeps its reviewed pin.
+ 
+ | Fact | The page, or `create-db@1.10.0` | The pinned `create-db@1.2.1` |
+ |---|---|---|
+diff --git a/packages/internal/providers/data/prisma-postgres/src/definition.ts b/packages/internal/providers/data/prisma-postgres/src/definition.ts
+index e7d95eeebb..a25d0ec53f 100644
+--- a/packages/internal/providers/data/prisma-postgres/src/definition.ts
++++ b/packages/internal/providers/data/prisma-postgres/src/definition.ts
+@@ -29,7 +29,7 @@ import {
+ 	PRISMA_PROVIDER_ID,
+ } from "./driver.js";
+ 
+-export const PRISMA_EVIDENCE_CHECKED_AT = "2026-08-08";
++export const PRISMA_EVIDENCE_CHECKED_AT = "2026-12-24";
+ 
+ export const PRISMA_CONFORMANCE_REF =
+ 	"hobo.conformance/data.postgres/v1#prisma.claimable-postgres@2026-08-08";
+@@ -141,11 +141,11 @@ export const PRISMA_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	{
+ 		url: "https://docs.prisma.io/docs/postgres/npx-create-db",
+ 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
+-		note: "create-db CLI: no signup, 24-hour default lifetime, claim URL https://create-db.prisma.io?projectID=proj_…, --json machine-readable output, --region/-r with six documented regions, connection string postgresql://<user>:<password>@db.prisma.io:5432/postgres. The page has since changed the default to 72 hours; the pinned CLI still computes 24",
++		note: "Current create-db CLI: no signup, 72-hour default lifetime, claim URL https://create-db.prisma.io/claim?projectID=proj_…, --json machine-readable output, six documented regions, direct connection string postgres://<user>:<password>@db.prisma.io:5432/postgres. The pinned 1.2.1 CLI instead computes a 24-hour deadline locally",
+ 	},
+ 	{
+-		url: "https://www.npmjs.com/package/create-db/v/1.2.1",
++		url: "https://registry.npmjs.org/create-db/1.2.1",
+ 		checkedAt: PRISMA_EVIDENCE_CHECKED_AT,
+-		note: "Pinned CLI version 1.2.1 (also the published `latest` at review time); its type declarations define the DatabaseResult/DatabaseError JSON contract this package parses, and show deletionDate being computed from the local clock",
++		note: "Pinned CLI version 1.2.1; registry latest is 1.10.0 (published 2026-12-23). The pinned artifact's type declarations define the DatabaseResult/DatabaseError JSON contract, and its bundled source computes deletionDate from the local clock",
+ 	},
+ ];
+diff --git a/packages/internal/providers/data/prisma-postgres/src/driver.ts b/packages/internal/providers/data/prisma-postgres/src/driver.ts
+index 9261b0dbc3..6ea3b17b59 100644
+--- a/packages/internal/providers/data/prisma-postgres/src/driver.ts
++++ b/packages/internal/providers/data/prisma-postgres/src/driver.ts
+@@ -289,7 +289,7 @@ export function createPrismaClaimableDatabaseDriver(
+ ): PrismaClaimableDatabaseDriver {
+ 	const producerEvidenceRef =
+ 		options.producerEvidenceRef ??
+-		"hobo.evidence/provider-prisma-postgres/create-db@1.2.1#2026-08-08";
++		"hobo.evidence/provider-prisma-postgres/create-db@1.2.1#2026-12-24";
+ 
+ 	function associatedResourceFrom(fields: {
+ 		readonly projectId: string;
+diff --git a/packages/internal/providers/data/prisma-postgres/src/semantics.ts b/packages/internal/providers/data/prisma-postgres/src/semantics.ts
+index 24c6719ea9..8c70998d70 100644
+--- a/packages/internal/providers/data/prisma-postgres/src/semantics.ts
++++ b/packages/internal/providers/data/prisma-postgres/src/semantics.ts
+@@ -187,7 +187,7 @@ export function createPrismaClaimablePostgresSemantics(
+ 		trustEvidenceRef: PRISMA_TRUST_EVIDENCE_REF,
+ 		sourceEvidenceRefs: [
+ 			"https://docs.prisma.io/docs/postgres/npx-create-db",
+-			`https://www.npmjs.com/package/create-db/v/${PINNED_CREATE_DB_VERSION}`,
++			`https://registry.npmjs.org/create-db/${PINNED_CREATE_DB_VERSION}`,
+ 			"https://github.com/prisma/create-db",
+ 		],
+ 		remediation: PRISMA_REMEDIATION,
