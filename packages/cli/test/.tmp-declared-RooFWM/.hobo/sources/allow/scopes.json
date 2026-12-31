@@ -1,0 +1,16 @@
+{
+  "scopes": {
+    "incident:read": {
+      "grants": [
+        "incident.query",
+        "incident.subscribe"
+      ]
+    },
+    "ticket:read": {
+      "grants": [
+        "ticket.query",
+        "ticket.subscribe"
+      ]
+    }
+  }
+}

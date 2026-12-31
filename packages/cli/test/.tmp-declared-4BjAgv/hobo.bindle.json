@@ -1,0 +1,30 @@
+{
+  "bindles": [
+    {
+      "name": "support",
+      "provider": "camp",
+      "resources": [
+        "incident",
+        "ticket"
+      ],
+      "steps": [
+        "incident.classify",
+        "ticket.validate"
+      ],
+      "with": {
+        "region": [
+          "eu",
+          "us"
+        ],
+        "tier": [
+          "free",
+          "pro"
+        ]
+      },
+      "workflows": [
+        "incident.restore",
+        "ticket.triage"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "npm",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.mutation.config.ts"
+  },
+  "reporters": [
+    "html",
+    "clear-text",
+    "progress"
+  ],
+  "htmlReporter": {
+    "fileName": "test/output/mutation/index.html"
+  },
+  "coverageAnalysis": "perTest",
+  "timeoutMS": 60000,
+  "concurrency": 4,
+  "tempDirName": ".stryker-tmp",
+  "mutate": [
+    "packages/training/src/promotion.ts",
+    "packages/training/src/token.ts",
+    "packages/training/src/optional.ts",
+    "packages/training/src/digest.ts",
+    "packages/training/src/builders.ts",
+    "packages/rewrite/src/apply.ts",
+    "packages/rewrite/src/canonical.ts",
+    "packages/rewrite/src/emit.ts",
+    "packages/harness/src/policy.ts",
+    "src/evolve.ts"
+  ],
+  "thresholds": {
+    "high": 100,
+    "low": 100,
+    "break": 100
+  },
+  "_comment": [
+    "Scoped to the modules where a surviving mutant is alarming rather than merely untidy.",
+    "Each one decides something the library does to a user's machine, not merely something",
+    "it computes: the promotion gate decides whether generated code is written to a source",
+    "file at all; the rewrite guard decides whether it lands on the body it was verified",
+    "against; evolve.ts is the kill switch deciding whether the library may rewrite that",
+    "source without being asked, and must fail closed on a value it does not recognize;",
+    "policy.ts is the sandbox's filesystem and network confinement, where the allowlist",
+    "failing open would be the worst outcome available; emit.ts appends generated code to",
+    "the user's own module, where a name that is not an identifier turns a valid file into",
+    "a syntax error at load time.",
+    "A mutant that survives in any of these means a test asserts the happy path without",
+    "pinning the decision. Mutating everything would take hours and mostly re-measure line",
+    "coverage, which vitest already enforces.",
+    "The break threshold is a ratchet, like the coverage thresholds: raise it as suites",
+    "improve, never lower it to get a build green. It reached 100 by killing the last",
+    "survivors in the rewrite formatter; a genuinely equivalent mutant (one no test",
+    "could distinguish) is excluded at the line with a `// Stryker disable next-line",
+    "<mutator>: <reason>` comment, which is reviewable, rather than by lowering this.",
+    "Holding it at 100 is also the only thing that notices a test file dropping out of",
+    "the run. `npm run test:mutation` builds the sibling packages first because several",
+    "of these tests import them by name, through their dist/; without that build the",
+    "files fail to collect, and Stryker scores their mutants as survivors rather than",
+    "as an error. At a threshold of 95 that was invisible, and had been for a while."
+  ],
+  "ignorePatterns": [
+    "test/output",
+    "dist",
+    "packages/*/dist",
+    ".stryker-tmp",
+    "node_modules"
+  ]
+}

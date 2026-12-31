@@ -1,0 +1,40 @@
+{
+  "resources": {
+    "incident": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "severity": {
+          "type": "enum",
+          "values": [
+            "sev1",
+            "sev2",
+            "sev3"
+          ]
+        }
+      }
+    },
+    "ticket": {
+      "fields": {
+        "id": {
+          "type": "string"
+        },
+        "priority": {
+          "type": "enum",
+          "values": [
+            "high",
+            "low",
+            "normal"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

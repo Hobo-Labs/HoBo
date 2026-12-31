@@ -1,0 +1,13 @@
+Router.route   router.ts
+               route(input: string): string
+Router.enrich  router.ts
+               enrich(id: string, deep?: boolean): Promise<string>
+normalize      router.ts
+               normalize(input: string): string
+
+3 trainables.
+
+Bind evals with your own symbol key:
+  export const route: unique symbol = Symbol("route");
+  // @trainable(route) on Router.route, then:
+  await training.train(route, { /* ... */ });
