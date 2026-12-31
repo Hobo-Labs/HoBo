@@ -486,8 +486,8 @@ describe("verified OCI handoff", () => {
 			rmSync(missing.dir, { recursive: true, force: true });
 		}
 	});
-	it("rejects a reused registry tag whose digest differs from the verified image", async () => {
-		const { buildReleaseGhcrImages } = await import(
+	it("qualifies a matching published tag from the verified handoff and refuses tag drift", async () => {
+		const { buildReleaseGhcrImages, publishReleaseGhcrImages } = await import(
 			"../release/push-release-ghcr-images.mts"
 		);
 		const { rmSync } = await import("node:fs");
@@ -513,12 +513,46 @@ describe("verified OCI handoff", () => {
 			);
 			if (!fixture.root?.digest) throw new Error("fixture has no root digest");
 			const digest = fixture.root.digest;
-			expect(
+			const line = `${repository}@${digest}`;
+			expect(() =>
 				buildReleaseGhcrImages({
 					...options,
-					reusePublishedTag: () => `${repository}@${digest}`,
+					reusePublishedTag: () => `ghcr.io/other/hobo/hobo-sdk@${digest}`,
 				}),
-			).toEqual([{ id: expected.imageId, line: `${repository}@${digest}` }]);
+			).toThrow(/does not match verified OCI handoff/u);
+			const retry = { ...options, reusePublishedTag: () => line };
+			const images = buildReleaseGhcrImages(retry);
+			expect(images).toEqual(
+				buildReleaseGhcrImages({
+					...options,
+					reusePublishedTag: () => undefined,
+				}),
+			);
+			await publishReleaseGhcrImages(
+				{ ...options, buildHome: fixture.dir, images },
+				async ({ registry, blobs }) => {
+					expect(registry).toEqual([
+						{
+							name: expected.imageId,
+							kind: "ARTIFACT_KIND_OCI_IMAGE",
+							digest,
+							coordinate: line,
+							ecosystem: "store",
+							mediaType: OCI_MANIFEST,
+							sizeBytes: String(fixture.root?.size),
+						},
+					]);
+					expect([...(blobs ?? [])]).toHaveLength(3);
+					return {
+						buildId: "f",
+						verdict: { outcome: "qualified", codes: [], message: "" },
+					};
+				},
+			);
+			delete process.env.HOBO_RELEASE_OCI_LAYOUT_DIR;
+			expect(buildReleaseGhcrImages(retry)).toEqual([
+				{ id: expected.imageId, line },
+			]);
 		} finally {
 			if (oldDir === undefined) delete process.env.HOBO_RELEASE_OCI_LAYOUT_DIR;
 			else process.env.HOBO_RELEASE_OCI_LAYOUT_DIR = oldDir;
