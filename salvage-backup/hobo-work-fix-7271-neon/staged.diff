@@ -1,0 +1,123 @@
+diff --git a/packages/internal/providers/data/neon/README.md b/packages/internal/providers/data/neon/README.md
+index a77f9baac4..e8c726fa74 100644
+--- a/packages/internal/providers/data/neon/README.md
++++ b/packages/internal/providers/data/neon/README.md
+@@ -15,7 +15,8 @@ no new databases:
+   request, journal claim or custody write. The message says "Neon is retiring
+   neon.new" and names `neon.managed-postgres/v1` as the alternative.
+ - `NEON_CLAIMABLE_POSTGRES_CANDIDATE` has no registered driver, so selection
+-  rejects it with `NO_REGISTERED_DRIVER`.
++  rejects it with `NO_REGISTERED_DRIVER`. Its evidence is also unsigned: the
++  current reference documents the replacement API, not a renewed legacy contract.
+ - Databases created earlier keep working. `provision()` adopts a database the
+   idempotency store recorded, and `observe()`, `verifyOwnership()`,
+   `verifyClaim()`, `attestRotation()`, the resolver's `read`, and the `pg_dump`
+@@ -103,19 +104,22 @@ A relational-only product (Cloudflare D1) satisfies `data.relational/v1` and
+ **never** `data.postgres/v1`; `test/selection.test.ts` pins that asymmetry with
+ the real `selectCapabilityImplementation`.
+ 
+-## Verified against official documentation
++## Documentation reviewed
+ 
+-Everything below was read on the date shown. Nothing in this package was
+-inferred from a blog aggregator or a model's memory.
++The current pages were read on 2026-12-24. They confirm that Claimable Neon is a
++replacement, not fresh evidence for the legacy `neon.new` creation contract.
+ 
+-| Source | Checked | What it confirmed |
+-|---|---|---|
+-| <https://neon.com/docs/reference/claimable-postgres> | 2026-08-08 | `POST https://neon.new/api/v1/database` with `{ref, enable_logical_replication?}` and **no authentication**; `GET /api/v1/database/:id`; response fields `id` (UUID v7), `status` ∈ `UNCLAIMED\|CLAIMING\|CLAIMED`, `neon_project_id`, `connection_string` (**null after claim**), `claim_url`, `expires_at`, `created_at`, `updated_at`; documented errors 400 `Missing referrer`, 400 `Database not found`, 500 `Failed to create the database.`; unclaimed limits 100 MB storage / 1 GB transfer / no branches / 72 h; databases run **Postgres 17 on AWS us-east-2**; the direct endpoint is the pooled hostname with `-pooler` removed |
+-| <https://neon.com/blog/neon-launchpad> | 2026-08-08 | Claiming is instant and zero-downtime, **"your connection strings will continue to work"**, and password rotation is an explicitly post-claim owner action |
+-| <https://neon.new/> | 2026-08-08 | The same unauthenticated create call and response fields on the product page |
++| Source | What it confirmed |
++|---|---|
++| <https://neon.com/docs/reference/claimable-neon> | The replacement uses `claimable.neon.tech` identity and project endpoints, Postgres 18, 72-hour project expiry, 15-minute claim codes, 100 MB storage and 1 GB transfer. Its default region is `aws-us-east-2`, and other regions are accepted. Continuing a claim revokes the project key, access tokens and database password; reconciliation revokes the identity assertion. |
++| <https://neon.com/blog/neon-launchpad> | The legacy Launchpad post still says connection strings continue working across a claim and describes password rotation as a post-claim owner action. It does not describe the replacement's current revocation ceremony. |
++| <https://neon.new/> | The landing page says "We are sunsetting neon.new in favor of Claimable Neon." It no longer verifies the legacy create endpoint or response fields. |
+ 
+-The documented path this package uses — `POST https://neon.new/api/v1/database`
+-— is therefore **verified, not assumed**.
++The legacy `POST https://neon.new/api/v1/database` driver remains covered by
++fixtures for existing databases. Its exported candidate sets
++`evidenceSignatureValid: false`; its old evidence dates are not advanced, and the
++provider-evidence monitor excludes it as unsigned. A future Claimable Neon driver
++needs its own API contract and evidence.
+ 
+ ### Not verified, and treated as unknown
+ 
+@@ -131,16 +135,13 @@ a `required` feature gate while an optimistic one passes it.
+ - **Conformance is fixture-based.** `NEON_CONFORMANCE_REF` points at an offline
+   suite driven by the sanitized fixtures in `test/fixtures/`. No live
+   provisioning has been executed from this repository.
+-- **The default candidate ships `evidenceSignatureValid: true`.** The catalog
+-  owner is expected to re-sign; pass `createNeonClaimablePostgresCandidate({
+-  evidenceSignatureValid: false })` until then.
+-
+-## Why a claim is not "done" when Neon says `CLAIMED`
++## Why a legacy claim is not "done" when Neon says `CLAIMED`
+ 
+-Neon documents that connection strings keep working across a claim. So at the
+-moment `status` flips to `CLAIMED`, the party that *created* the database still
+-holds a live credential. Reporting that as a completed claim would be a lie of
+-exactly the sort that ends up in a compliance answer.
++The legacy Launchpad documentation says connection strings keep working across a
++claim. So at the moment `status` flips to `CLAIMED`, the party that *created* the
++database still holds a live credential. Reporting that as a completed claim would
++be a lie of exactly the sort that ends up in a compliance answer. This does not
++describe the replacement Claimable Neon flow, which revokes those credentials.
+ 
+ The claim plan therefore carries two **blocking** actions:
+ 
+diff --git a/packages/internal/providers/data/neon/src/definition.ts b/packages/internal/providers/data/neon/src/definition.ts
+index 5b19e69962..362121b8eb 100644
+--- a/packages/internal/providers/data/neon/src/definition.ts
++++ b/packages/internal/providers/data/neon/src/definition.ts
+@@ -122,7 +122,7 @@ export function createNeonClaimablePostgresCandidate(
+ }
+ 
+ export const NEON_CLAIMABLE_POSTGRES_CANDIDATE: SelectionCandidate =
+-	createNeonClaimablePostgresCandidate();
++	createNeonClaimablePostgresCandidate({ evidenceSignatureValid: false });
+ 
+ export type ProviderSourceRef = {
+ 	readonly url: string;
+@@ -132,18 +132,18 @@ export type ProviderSourceRef = {
+ 
+ export const NEON_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	{
+-		url: "https://neon.com/docs/reference/claimable-postgres",
+-		checkedAt: NEON_EVIDENCE_CHECKED_AT,
+-		note: "REST reference: POST /api/v1/database, GET /api/v1/database/:id, response fields, 72h expiry, unclaimed limits, AWS us-east-2, Postgres 17",
++		url: "https://neon.com/docs/reference/claimable-neon",
++		checkedAt: "2026-12-24",
++		note: "Current replacement API: claimable.neon.tech identity and project endpoints, 72h project expiry, 15-minute claim codes, 100 MB storage and 1 GB transfer, Postgres 18, aws-us-east-2 default with configurable regions; this is not the legacy neon.new API",
+ 	},
+ 	{
+ 		url: "https://neon.com/blog/neon-launchpad",
+-		checkedAt: NEON_EVIDENCE_CHECKED_AT,
+-		note: "Launch post: connection strings keep working across a claim, password rotation is a post-claim owner action",
++		checkedAt: "2026-12-24",
++		note: "Legacy Launchpad post: connection strings keep working across a claim, password rotation is a post-claim owner action; the current Claimable Neon reference documents a different claim flow",
+ 	},
+ 	{
+ 		url: "https://neon.new/",
+-		checkedAt: NEON_EVIDENCE_CHECKED_AT,
+-		note: "Product page repeating the unauthenticated create call and response fields",
++		checkedAt: "2026-12-24",
++		note: "Landing page says it is sunsetting neon.new in favor of Claimable Neon; it no longer verifies the legacy create contract",
+ 	},
+ ];
+diff --git a/packages/internal/providers/data/neon/test/selection.test.ts b/packages/internal/providers/data/neon/test/selection.test.ts
+index d8ea7ba466..a9b567bf09 100644
+--- a/packages/internal/providers/data/neon/test/selection.test.ts
++++ b/packages/internal/providers/data/neon/test/selection.test.ts
+@@ -67,6 +67,9 @@ const driven = (overrides: NeonCandidateOverrides = {}): SelectionCandidate =>
+ 
+ describe("data.postgres/v1 selection", () => {
+ 	it("refuses the shipped product because nothing provisions neon.new any more", () => {
++		expect(NEON_CLAIMABLE_POSTGRES_CANDIDATE.evidenceSignatureValid).toBe(
++			false,
++		);
+ 		const result = selectCapabilityImplementation({
+ 			requirement: parseCapabilityRequirement({
+ 				requiredProfiles: [{ profileId: "data.postgres/v1" }],
