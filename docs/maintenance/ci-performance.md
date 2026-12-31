@@ -9,6 +9,7 @@ tags: [hobo, ci, performance, maintenance]
 
 How the self-hosted HoBo CI keeps PR gates fast, and where to look when it slows down.
 
+- **Draft pull requests run CI on request.** Draft entry jobs normally skip expensive work. After reviewing a draft head, apply `ci:run-draft-checks` to trigger its applicable checks without changing draft status; if the label is already present, remove and reapply it after each new head. The release-integration workflow has no branch or path filters, so its PR shards also run on request. For PRs targeting main, an untested draft's required PR impact gate fails when its route is skipped. Mark the PR ready only after the current head's actual checks pass; `ready_for_review` starts them again. Non-PR workflows keep their existing triggers.
 - **Online overflow only.** After the queue rule or a fleet slip selects `hobo`, a saturated pool overflows to `hobo-agent37` only when the runner page fetched for that decision shows at least one online Agent37 runner. Absent, offline-only, or unreadable overflow runners keep the prior route, with the reason recorded in the fallback warning and route notice. A saturated same-repository PR batch diverts through the fleet ladder (`hobo-trunk` only when `runnerRouting.box.trunkLend` is `1`, then `hobo`, `hobo-agent37`) before falling back to `ubuntu-24.04`; with the committed `trunkLend: 0` it never lands on the cold trunk pool ([finding 167](../ci/findings/0167-pr-batches-diverted-to-a-cold-trunk-pool.md)); the fallback reason records why no fleet tier was verified. Merge-group Fabric never uses the general pool or Agent37 overflow. See the [runner queue guide](../../packages/ci/RUNNER-QUEUE.md#hosted-saturation-and-hobo-overflow-agent37-on-demand).
 - **Box-only Docker build.** The job that runs `deps/build-deps.sh` can ask for `runs-on: hobo-box` on
   pull requests, so fleet overflow (ARC pods under the shared `hobo` label) never builds a deps image that
@@ -804,6 +805,19 @@ few `node:test` files with `node --import tsx --test`, `release-hobo.yml` runs i
 with `pnpm exec vitest run`, and `scripts/relevant-check-policy.ts` selects four sets by changed path.
 `scripts/test/script-test-runners.test.ts` holds each of those invocations to the runner
 `test:scripts` gives the same file.
+
+GitHub's native `.github/workflows/actions.lock` must be regenerated with
+`gh actions-lock` when verify fails: apply the CI `actions-lock-patch` artifact
+(do not hand-add `actions/cache/restore` or `actions/cache/save` lock keys;
+composites pin restore/save in YAML under the existing `actions/cache@` entry).
+
+Hosted Fabric workspace shards pass `save-playwright-cache: true` on
+`matrix.shard == 0` only so parallel shards do not race on a cold Playwright
+browser cache save (the same pattern as Turbo cache save on shard 0).
+
+`release-ts-autocode.yml` uses `hobo-checkout` with `TS_AUTOCODE_SPARSE_PATHS`
+so root manifest files are materialized outside cone-mode sparse-checkout (cone
+mode alone cannot list `package.json` alongside directory cones).
 
 ## Checks that went stale on main
 
