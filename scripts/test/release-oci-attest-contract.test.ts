@@ -18,6 +18,14 @@ function parseReleaseJobBlock(workflowText: string, jobId: string): string {
 		: workflowText.slice(start, start + 1 + nextJob);
 }
 
+function parseCompositeStep(actionText: string, name: string): string {
+	const marker = `    - name: ${name}\n`;
+	const start = actionText.indexOf(marker);
+	if (start === -1) throw new Error(`action missing step ${name}`);
+	const nextStep = actionText.indexOf("\n    - name:", start + marker.length);
+	return actionText.slice(start, nextStep === -1 ? undefined : nextStep);
+}
+
 /** Mirrors release-oci-attest composite digest grep (grep -F "/${imageId}@"). */
 export function selectDigestRefFromList(
 	listText: string,
@@ -105,6 +113,31 @@ describe("release-oci-attest composite action", () => {
 		expect(block).toMatch(
 			/sbom-path:\s*\$\{\{\s*steps\.sbom\.outputs\.path\s*\}\}/u,
 		);
+	});
+
+	it("retries rejected SBOM registry uploads but preserves persistent failure", () => {
+		const initial = parseCompositeStep(actionYml, "SBOM attestation");
+		const retry = parseCompositeStep(actionYml, "SBOM attestation retry 1");
+		const finalRetry = parseCompositeStep(
+			actionYml,
+			"SBOM attestation retry 2",
+		);
+
+		for (const attempt of [initial, retry, finalRetry]) {
+			expect(attempt).toContain(
+				"uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e",
+			);
+			expect(attempt).toContain("sbom-path: ${{ steps.sbom.outputs.path }}");
+		}
+		expect(initial).toContain("id: sbom-attest");
+		expect(initial).toContain("continue-on-error: true");
+		expect(retry).toContain("if: steps.sbom-attest.outcome == 'failure'");
+		expect(retry).toContain("id: sbom-attest-retry");
+		expect(retry).toContain("continue-on-error: true");
+		expect(finalRetry).toContain(
+			"if: steps.sbom-attest-retry.outcome == 'failure'",
+		);
+		expect(finalRetry).not.toContain("continue-on-error: true");
 	});
 });
 
