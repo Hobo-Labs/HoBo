@@ -1,0 +1,13 @@
+M  .agents/skills/ci-change/SKILL.md
+M  .agents/skills/gh-stack/SKILL.md
+M  .agents/skills/sdlc/SKILL.md
+M  .agents/skills/verify-ci-impact-gate/VERIFY.md
+M  .agents/skills/verify-ci-impact-gate/models/SkipPropagation.tla
+M  .agents/skills/verify-ci-impact-gate/tests/skip-propagation.mts
+M  .github/workflows/hobo-ci.yml
+M  CONTRIBUTING.md
+M  docs/ci/lanes.md
+M  scripts/checks/lint-actions.ts
+M  scripts/test/draft-pull-request-workflows.test.ts
+M  scripts/test/lint-actions-runner.test.ts
+M  scripts/test/pr-batch-route.test.ts
