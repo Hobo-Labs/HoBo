@@ -526,7 +526,7 @@ jobs:
             packages/internal/core/kernel/src
             packages/internal/providers/ci/gh-actions
           persist-credentials: false
-      - uses: ./.github/actions/ci-runner-preflight
+      - uses: $/.github/actions/ci-runner-preflight
         if: env.HOBO_CI_EVIDENCE == 'true'
         with:
           install-toolchain: "false"
