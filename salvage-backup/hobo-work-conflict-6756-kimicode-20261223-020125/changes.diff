@@ -1,0 +1,1585 @@
+diff --git a/.hobo/dagger.json b/.hobo/dagger.json
+index b4aec27613..a5a512ee57 100644
+--- a/.hobo/dagger.json
++++ b/.hobo/dagger.json
+@@ -1,6 +1,6 @@
+ {
+   "engine": "local",
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": [],
+   "skip": [],
+diff --git a/AGENTS.md b/AGENTS.md
+index f2abc2a2e8..66728859c6 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -257,7 +257,10 @@ financial contract, exercise the public entry point, and inspect admission,
+ spend and held funds after retries. From the repository root,
+ `pnpm test:oracles --sample 5 --seed 4728` replays a small fixed sample.
+ `pnpm test:oracles` checks every mutation in the configured sources and
+-requires an owning law for each one. Run `pnpm lint:oracles` after editing an
++requires an owning law for each one. The oracle tool expects the TypeScript 5
++compiler API; `scripts/ci/oracle-typescript.mts` adapts the workspace's
++TypeScript 7 to it. A package that adds a `test:oracles` script joins the root
++command's filters. Run `pnpm lint:oracles` after editing an
+ oracle or the production code it covers. Read the installed
+ `@tanstack/oracles/skills/oracles-design/SKILL.md` when adding or changing a
+ law. Keep a reproducible case for every defect the oracle exposes.
+diff --git a/apps/cd/package.json b/apps/cd/package.json
+index 2f416287d0..87988db670 100644
+--- a/apps/cd/package.json
++++ b/apps/cd/package.json
+@@ -25,7 +25,7 @@
+ 		"@hobo/ui-connect": "workspace:*",
+ 		"@hobo/data-postgres": "workspace:*",
+ 		"@hobo/ci": "workspace:*",
+-		"zod": "4.3.6",
++		"zod": "4.6.7",
+ 		"@hobo/secrets-claim-adapters": "workspace:*",
+ 		"@hobo/iac-alchemy-contracts": "workspace:*",
+ 		"effect": "4.2.1",
+diff --git a/apps/ci/README.md b/apps/ci/README.md
+index 8b0c35d006..cd4c8fe6c1 100644
+--- a/apps/ci/README.md
++++ b/apps/ci/README.md
+@@ -229,9 +229,9 @@ synthetic tests only, `allowInsecureLoopback` permits HTTP to the literal
+ loopback address `127.0.0.1` or `::1` without a proxy, with redirects limited
+ to that same origin. An HTTPS request cannot be downgraded to HTTP.
+ Configured proxies with URL credentials must use HTTPS, even when a bypass
+-list is present; unauthenticated HTTP CONNECT proxies remain supported. Each
+-private request permits at most 32 proxy connection attempts; exhaustion after
+-dispatch has an uncertain outcome.
++list is present; unauthenticated HTTP CONNECT proxies remain supported. A
++private request does not reconnect to a proxy that drops its CONNECT socket; the
++request fails, and after dispatch its outcome is uncertain.
+ The `env` argument is read when the transport is constructed. A proxy value that
+ is not a valid HTTP(S) URL throws `HOBO_SETTING_INVALID` synchronously during
+ construction. Proxy selection uses the first nonempty `HTTPS_PROXY`,
+diff --git a/apps/ci/package.json b/apps/ci/package.json
+index 260bc0a14b..4e7e67d8e4 100644
+--- a/apps/ci/package.json
++++ b/apps/ci/package.json
+@@ -44,8 +44,8 @@
+ 		"@hobo/ci-gh-actions": "workspace:*",
+ 		"@hobo/ui-connect": "workspace:*",
+ 		"@hobo/identity-core": "workspace:*",
+-		"undici": "7.29.0",
+-		"zod": "4.3.6",
++		"undici": "7.30.5",
++		"zod": "4.6.7",
+ 		"@hobo/secrets-claim-adapters": "workspace:*",
+ 		"@hobo/cli-shell": "workspace:*",
+ 		"@hobo-labs/core": "workspace:*",
+diff --git a/apps/ci/src/egress.ts b/apps/ci/src/egress.ts
+index d625369aac..70fa21fd5f 100644
+--- a/apps/ci/src/egress.ts
++++ b/apps/ci/src/egress.ts
+@@ -2,14 +2,11 @@ import { readFileSync } from "node:fs";
+ import * as tls from "node:tls";
+ import {
+ 	Agent,
+-	buildConnector,
+-	Client,
+ 	Dispatcher,
+ 	EnvHttpProxyAgent,
+ 	setGlobalDispatcher,
+ } from "undici";
+ 
+-import { OWNER_PROXY_CONNECTION_LIMIT } from "./isolated-owner-origin.js";
+ import { type ProxyUrl, parseProxyUrl } from "./parsed-values.js";
+ import { withoutSecretEnv } from "./secret-custody.js";
+ 
+@@ -78,7 +75,6 @@ export function egressFrom(
+ function egressDispatcher(
+ 	egress: Egress,
+ 	trustedCertificates?: readonly string[],
+-	proxyConnectionLimit?: number,
+ ): Agent | EnvHttpProxyAgent | undefined {
+ 	const tls =
+ 		egress.caFile === undefined && trustedCertificates === undefined
+@@ -100,46 +96,12 @@ function egressDispatcher(
+ 				// An absent bypass list is an empty snapshot, not permission to
+ 				// inherit a different NO_PROXY from the ambient process.
+ 				noProxy: egress.noProxy ?? "",
+-				...(proxyConnectionLimit === undefined
+-					? undefined
+-					: {
+-							clientFactory: limitedProxyClientFactory(
+-								tls,
+-								proxyConnectionLimit,
+-							),
+-						}),
+ 				...(tls !== undefined
+ 					? { connect: tls, requestTls: tls, proxyTls: tls }
+ 					: undefined),
+ 			});
+ }
+ 
+-function limitedProxyClientFactory(
+-	tls: Parameters<typeof buildConnector>[0],
+-	limit: number,
+-): (origin: URL) => Client {
+-	const connect = buildConnector(tls ?? {});
+-	let attempts = 0;
+-	return (origin) => {
+-		let client: Client;
+-		client = new Client(origin, {
+-			connect(options, callback) {
+-				if (attempts >= limit) {
+-					const error = new Error(
+-						"Private owner proxy connection limit reached.",
+-					);
+-					void client.destroy(error).catch(() => undefined);
+-					callback(error, null);
+-					return;
+-				}
+-				attempts += 1;
+-				connect(options, callback);
+-			},
+-		});
+-		return client;
+-	};
+-}
+-
+ const TRUST_CONTEXT_LIMIT = 16;
+ const trustContexts = new Map<string, tls.SecureContext>();
+ 
+@@ -181,12 +143,7 @@ export function isolatedOwnerEgressFetch(
+ 	trustedCertificates: readonly string[],
+ 	allowedOrigin: string,
+ ): typeof fetch {
+-	const target =
+-		egressDispatcher(
+-			egress,
+-			trustedCertificates,
+-			OWNER_PROXY_CONNECTION_LIMIT,
+-		) ?? new Agent();
++	const target = egressDispatcher(egress, trustedCertificates) ?? new Agent();
+ 	return fetchWithDispatcher(new OriginDispatcher(target, allowedOrigin));
+ }
+ 
+diff --git a/apps/ci/src/isolated-owner-origin.ts b/apps/ci/src/isolated-owner-origin.ts
+index 24f23b7781..9aedd984ca 100644
+--- a/apps/ci/src/isolated-owner-origin.ts
++++ b/apps/ci/src/isolated-owner-origin.ts
+@@ -1,5 +1,3 @@
+-export const OWNER_PROXY_CONNECTION_LIMIT = 32;
+-
+ export function isolatedOwnerOrigin(
+ 	input: string,
+ 	allowInsecureLoopback: boolean,
+diff --git a/apps/ci/test/spec/isolated-owner-origin.spec.test.ts b/apps/ci/test/spec/isolated-owner-origin.spec.test.ts
+index ffc8f926c9..5c7fdbfafe 100644
+--- a/apps/ci/test/spec/isolated-owner-origin.spec.test.ts
++++ b/apps/ci/test/spec/isolated-owner-origin.spec.test.ts
+@@ -22,7 +22,6 @@ import {
+ 	createIsolatedOwnerFetch,
+ 	isolatedOwnerFetch,
+ } from "../../src/isolated-owner-fetch.js";
+-import { OWNER_PROXY_CONNECTION_LIMIT } from "../../src/isolated-owner-origin.js";
+ import { OWNER_RUN_FD, ownerRequest } from "../../src/isolated-owner-wire.js";
+ import { writeLoopbackCertificate } from "../support/loopback-certificate.js";
+ 
+@@ -146,12 +145,12 @@ it("revalidates proxy credentials in the child before connecting", async () => {
+ 	}
+ }, 30_000);
+ 
+-it("bounds a proxy that repeatedly drops its CONNECT socket", async () => {
++it("does not reconnect to a proxy that drops its CONNECT socket", async () => {
+ 	let connects = 0;
+ 	const proxy = createServer();
+ 	proxy.on("connect", (_request, socket) => {
+ 		connects += 1;
+-		if (connects > OWNER_PROXY_CONNECTION_LIMIT) {
++		if (connects > 1) {
+ 			socket.end(
+ 				"HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 0\r\n\r\n",
+ 			);
+@@ -171,7 +170,7 @@ it("bounds a proxy that repeatedly drops its CONNECT socket", async () => {
+ 		}).catch((error) => error);
+ 		expect(failure).toBeInstanceOf(PrivateOwnerDispatchError);
+ 		expect(String(failure)).not.toContain(marker);
+-		expect(connects).toBe(OWNER_PROXY_CONNECTION_LIMIT);
++		expect(connects).toBe(1);
+ 		expect(signal.aborted).toBe(false);
+ 	} finally {
+ 		proxy.closeAllConnections();
+diff --git a/apps/relay/SANDBOX-EGRESS.md b/apps/relay/SANDBOX-EGRESS.md
+index eeecd165cc..5d688a4a18 100644
+--- a/apps/relay/SANDBOX-EGRESS.md
++++ b/apps/relay/SANDBOX-EGRESS.md
+@@ -86,7 +86,7 @@ WebSockets and IPv6-only hosts. Redirect targets must independently satisfy
+ the network policy. Workflows requiring unsupported protocols or hosts cannot
+ run through it.
+ 
+-The pinned GitHub runner archive is about 218 MiB. The relay buffers and hashes
++The pinned GitHub runner archive is about 136 MiB. The relay buffers and hashes
+ it before upload, and the SDK also buffers a compressed transfer. The quote
+ must include Function memory, CPU and transfer costs. Once both VMs have stopped
+ and the runner is deleted, the controller settles their measured usage even if
+@@ -108,11 +108,13 @@ and Debian packaging notices. The relay needs HTTPS access to the Ubuntu
+ snapshot host; the guest does not need that host in its egress allowlist. The
+ quote must include this additional package transfer and installation time.
+ 
+-A live, nonpersistent Vercel Sandbox verified the pinned runner 2.338.2 archive
++A live, nonpersistent Vercel Sandbox verified the runner 2.338.2 archive
+ digest and its native library dependencies, and `Runner.Listener --version`
+ returned `2.338.2`. Its default user was `vercel-sandbox` and `/home/ubuntu`
+ was absent, so preparation creates a private home in the guest and startup
+ uses the current account name. A second live nonpersistent Sandbox verified
+ the private home's permissions and writability and the current `USER` value.
+-This does not verify GitHub JIT registration or execution of an actual workflow
++The pin has since moved to 2.339.1, whose
++archive digest and version were checked on Linux x64 outside a Sandbox. This
++does not verify GitHub JIT registration or execution of an actual workflow
+ job.
+diff --git a/apps/relay/src/sandbox-runner-archive.ts b/apps/relay/src/sandbox-runner-archive.ts
+index f4ca07d766..b2305a143e 100644
+--- a/apps/relay/src/sandbox-runner-archive.ts
++++ b/apps/relay/src/sandbox-runner-archive.ts
+@@ -1,10 +1,10 @@
+ import { createHash } from "node:crypto";
+ 
+ // public-contract: bootstrap and its contract tests share the pinned runner version.
+-export const SANDBOX_RUNNER_VERSION = "2.338.2";
++export const SANDBOX_RUNNER_VERSION = "2.339.1";
+ // public-contract: both host and sandbox verify the same pinned release digest.
+ export const SANDBOX_RUNNER_SHA256 =
+-	"baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40";
++	"54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f";
+ export const SANDBOX_RUNNER_MAX_BYTES = 256 * 1024 * 1024;
+ // public-contract: archive verification tests pin the official release URL.
+ export const SANDBOX_RUNNER_URL = `https://github.com/actions/runner/releases/download/v${SANDBOX_RUNNER_VERSION}/actions-runner-linux-x64-${SANDBOX_RUNNER_VERSION}.tar.gz`;
+diff --git a/apps/site/README.md b/apps/site/README.md
+index 4692c6af77..4ded35c3f5 100644
+--- a/apps/site/README.md
++++ b/apps/site/README.md
+@@ -200,6 +200,8 @@ parts, because GitHub refuses large files. The guest loads and verifies each
+ part when it first reads from it. The downloadable examples leave the parts out;
+ their local server fetches the pinned image the first time Nod starts. The site
+ build fails when a file is over the size GitHub accepts in one upload.
++The script tries the Nod source and Debian image downloads up to four times,
++waiting 2, 10 and 30 seconds between attempts, before it fails the build.
+ `scripts/nod-check.mts` runs the same deployment headless in Node: install,
+ automatic sign-in, a chat through Nod and a reboot.
+ 
+diff --git a/apps/site/scripts/nod-assets.mts b/apps/site/scripts/nod-assets.mts
+index cd0ccb8c55..7b7a2a3d77 100644
+--- a/apps/site/scripts/nod-assets.mts
++++ b/apps/site/scripts/nod-assets.mts
+@@ -19,6 +19,7 @@ import {
+ 	splitImage,
+ } from "../src/lib/examples/browser/nod/image.ts";
+ import { harnesses } from "../src/lib/examples/browser/nod/models.ts";
++import { retryDownload } from "./retry-download.mts";
+ 
+ const revision = "3ff582d06657b438ef8c2ad2f496290e8f0e4fc5";
+ const pnpm = "pnpm@10.34.5";
+@@ -47,9 +48,12 @@ mkdirSync(cache, { recursive: true });
+ async function pinned(name: string, asset: { url: string; sha256: string }) {
+ 	const cached = join(cache, name);
+ 	if (!existsSync(cached)) {
+-		const response = await fetch(asset.url);
+-		if (!response.ok) throw new Error(`Could not download ${name}`);
+-		const bytes = new Uint8Array(await response.arrayBuffer());
++		const bytes = await retryDownload(name, async () => {
++			const response = await fetch(asset.url);
++			if (!response.ok)
++				throw new Error(`The server answered ${response.status}`);
++			return new Uint8Array(await response.arrayBuffer());
++		});
+ 		if (sha256(bytes) !== asset.sha256)
+ 			throw new Error(`Could not verify ${name}`);
+ 		writeFileSync(cached, bytes);
+@@ -205,17 +209,19 @@ async function buildApp(target: string) {
+ 	const work = mkdtempSync(join(tmpdir(), "hobo-nod-"));
+ 	try {
+ 		run("git", ["init", "-q"], work);
+-		run(
+-			"git",
+-			[
+-				"fetch",
+-				"-q",
+-				"--depth",
+-				"1",
+-				"https://github.com/n8n-io/nod.git",
+-				revision,
+-			],
+-			work,
++		await retryDownload("the Nod source", () =>
++			run(
++				"git",
++				[
++					"fetch",
++					"-q",
++					"--depth",
++					"1",
++					"https://github.com/n8n-io/nod.git",
++					revision,
++				],
++				work,
++			),
+ 		);
+ 		run("git", ["checkout", "-q", "FETCH_HEAD"], work);
+ 		run(
+diff --git a/apps/site/scripts/retry-download.mts b/apps/site/scripts/retry-download.mts
+new file mode 100644
+index 0000000000..3a6ac4e0fb
+--- /dev/null
++++ b/apps/site/scripts/retry-download.mts
+@@ -0,0 +1,22 @@
++import { setTimeout as sleep } from "node:timers/promises";
++
++export const retryDelaysMs = [2_000, 10_000, 30_000] as const;
++
++export async function retryDownload<T>(
++	name: string,
++	download: () => T | Promise<T>,
++	wait: (ms: number) => Promise<void> = sleep,
++): Promise<T> {
++	for (const delay of retryDelaysMs) {
++		try {
++			return await download();
++		} catch (error) {
++			const reason = error instanceof Error ? error.message : String(error);
++			console.warn(
++				`Could not download ${name}. Trying again in ${delay / 1000}s. ${reason}`,
++			);
++			await wait(delay);
++		}
++	}
++	return download();
++}
+diff --git a/apps/site/src/lib/examples/browser/nod/retry-download.test.ts b/apps/site/src/lib/examples/browser/nod/retry-download.test.ts
+new file mode 100644
+index 0000000000..62f65b5131
+--- /dev/null
++++ b/apps/site/src/lib/examples/browser/nod/retry-download.test.ts
+@@ -0,0 +1,45 @@
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import {
++	retryDelaysMs,
++	retryDownload,
++} from "../../../../../scripts/retry-download.mts";
++
++const wait = vi.fn(async (_ms: number) => {});
++
++beforeEach(() => {
++	wait.mockClear();
++	vi.spyOn(console, "warn").mockImplementation(() => {});
++});
++afterEach(() => {
++	vi.restoreAllMocks();
++});
++
++it("returns a first success without waiting", async () => {
++	expect(await retryDownload("Nod", () => "source", wait)).toBe("source");
++	expect(wait).not.toHaveBeenCalled();
++});
++
++it("recovers when a download is refused and then works", async () => {
++	const download = vi
++		.fn<() => string>()
++		.mockImplementationOnce(() => {
++			throw new Error("returned error: 403");
++		})
++		.mockReturnValue("source");
++	expect(await retryDownload("Nod", download, wait)).toBe("source");
++	expect(download).toHaveBeenCalledTimes(2);
++	expect(wait.mock.calls).toEqual([[retryDelaysMs[0]]]);
++	expect(console.warn).toHaveBeenCalledWith(
++		expect.stringContaining("returned error: 403"),
++	);
++});
++
++it("fails with the last error when every attempt fails", async () => {
++	const download = vi.fn(async () => {
++		throw new Error(`attempt ${download.mock.calls.length}`);
++	});
++	await expect(retryDownload("Nod", download, wait)).rejects.toThrow(
++		`attempt ${retryDelaysMs.length + 1}`,
++	);
++	expect(wait.mock.calls).toEqual(retryDelaysMs.map((ms) => [ms]));
++});
+diff --git a/package.json b/package.json
+index 76be3ecbd2..18e86b5e10 100644
+--- a/package.json
++++ b/package.json
+@@ -205,7 +205,7 @@
+ 		"validate:final": "pnpm run standards:check -- --base=origin/main && pnpm run test:unit",
+ 		"validate:local": "sh scripts/dev/with-pinned-node.sh node scripts/dev/validate-local.mts",
+ 		"lint:oracles": "node --experimental-strip-types --no-warnings scripts/checks/oracles-lint.mts",
+-		"test:oracles": "pnpm --workspace-concurrency=1 --filter @hobo/economics-dispatcher --filter @hobo/control-plane --filter @hobo/ci-core --filter @hobo/commands run test:oracles",
++		"test:oracles": "pnpm --workspace-concurrency=1 --filter @hobo/economics-dispatcher --filter @hobo/control-plane --filter @hobo/ci-core --filter @hobo/deployment-client --filter @hobo/economics-broker run test:oracles",
+ 		"agent-plugin:build": "pnpm exec turbo run build --filter=@hobo/cli... && HOBO_AGENT_PLUGIN_LOCAL_BUILD=1 node --import ./scripts/lib/ts-loader.mts scripts/agent/build-plugin.mts",
+ 		"desktop-extension:build": "pnpm exec turbo run build --filter=@hobo/cli... && node --import ./scripts/lib/ts-loader.mts scripts/agent/build-desktop-extensions.mts",
+ 		"agent-plugin:check": "pnpm exec turbo run build --filter=@hobo/agent-skills && HOBO_AGENT_PLUGIN_LOCAL_CHECK=1 node scripts/agent/check-plugin.ts",
+diff --git a/packages/internal/core/deployment-client/README.md b/packages/internal/core/deployment-client/README.md
+index 9909aab0d0..8efca99820 100644
+--- a/packages/internal/core/deployment-client/README.md
++++ b/packages/internal/core/deployment-client/README.md
+@@ -30,7 +30,8 @@ The fixture session request is modelled in
+ - `build` compiles with `tsrs`; `typecheck` uses `tsconfig.oracles.json`.
+ - `test` runs Vitest; `pretest` ensures workspace dependencies are built.
+ - `test:oracles` runs the oracle check for `src/hosting-custody.ts` with `vitest.oracle.config.ts`,
+-  which resolves `@hobo/policy` from that package's manifest found with `repoPath` from `@hobo/repo-root`.
++  which resolves `@hobo/policy`, and the SQLite event store `@hobo/patterns` depends on, from the
++  manifests that declare them, found with `repoPath` from `@hobo/repo-root`.
+ - `lint` runs the repository Biome lint on this package.
+ 
+ ## Related
+diff --git a/packages/internal/core/deployment-client/vitest.oracle.config.ts b/packages/internal/core/deployment-client/vitest.oracle.config.ts
+index f61f42cd7d..17d62ad132 100644
+--- a/packages/internal/core/deployment-client/vitest.oracle.config.ts
++++ b/packages/internal/core/deployment-client/vitest.oracle.config.ts
+@@ -6,6 +6,9 @@ import core from "../../../../vitest.core.config.ts";
+ const fromContracts = createRequire(
+ 	repoPath(import.meta.url, "packages/internal/core/policy/package.json"),
+ );
++const fromPatterns = createRequire(
++	repoPath(import.meta.url, "packages/internal/core/patterns/package.json"),
++);
+ const fromCli = createRequire(import.meta.url);
+ 
+ export default mergeConfig(
+@@ -13,6 +16,10 @@ export default mergeConfig(
+ 	defineConfig({
+ 		resolve: {
+ 			alias: [
++				{
++					find: /^@hobo\/data-eventstore-sqlite$/,
++					replacement: fromPatterns.resolve("@hobo/data-eventstore-sqlite"),
++				},
+ 				{
+ 					find: /^@hobo\/policy$/,
+ 					replacement: fromContracts.resolve("@hobo/policy"),
+diff --git a/packages/internal/providers/ci/dagger/README.md b/packages/internal/providers/ci/dagger/README.md
+index f60619f3ca..0320661d15 100644
+--- a/packages/internal/providers/ci/dagger/README.md
++++ b/packages/internal/providers/ci/dagger/README.md
+@@ -8,7 +8,7 @@ pinned upstream SDK is `@dagger.io/dagger` 0.21.11.
+ 
+ ## Native Dagger CI checks without Cloud execution
+ 
+-The new Dagger 1.0 beta uses `dagger.toml`, `dagger.lock`, and `dagger check`.
++Dagger 1.x uses `dagger.toml`, `dagger.lock`, and `dagger check`.
+ Checks can run on a laptop with a Linux container runtime or on an engine your
+ team operates, without a Dagger Cloud account. HoBo uses the installed native
+ CLI for this surface; the older SDK adapter below remains a separate API.
+@@ -20,7 +20,7 @@ in the consuming repository from [`examples/local-checks.json`](examples/local-c
+ ```json
+ {
+   "engine": "local",
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": [],
+   "skip": [],
+@@ -32,7 +32,11 @@ in the consuming repository from [`examples/local-checks.json`](examples/local-c
+ ```
+ 
+ Set `cliVersion` to the exact installed 1.x version from `dagger version`.
+-Version 1.0.0-beta.21 is exercised by this package's live Linux acceptance lane.
++Version 1.0.0 is exercised by this package's live Linux acceptance lane.
++HoBo runs checks with `--progress=report`: when the run ends, Dagger lists each
++check with its result and the output of each failed container. It prints nothing
++before that. The `plain` mode of 1.0.0 can drop the last lines that a failed
++container printed.
+ Install it using the [upstream installation guide](https://docs.dagger.io/getting-started/install/).
+ HoBo checks the version before
+ starting checks and never downloads or upgrades a CLI. Run from the repository
+diff --git a/packages/internal/providers/ci/dagger/acceptance/README.md b/packages/internal/providers/ci/dagger/acceptance/README.md
+index 9eb1bb695f..8c9a0cd35a 100644
+--- a/packages/internal/providers/ci/dagger/acceptance/README.md
++++ b/packages/internal/providers/ci/dagger/acceptance/README.md
+@@ -6,7 +6,7 @@ It is separate from the default offline unit/consumer-contract suite, following
+ the repository's manual live-service testing policy.
+ 
+ Prerequisites: Node 22+, installed workspace dependencies, Git, Dagger
+-1.0.0-beta.21, and a Linux container runtime or an existing compatible engine.
++1.0.0, and a Linux container runtime or an existing compatible engine.
+ The Dang runtime is built into this engine; the fixture needs no downloaded
+ language SDK. Its Alpine toolchain is digest-pinned. The harness copies the
+ fixture into an owned temporary Git repository and deletes that repository after
+@@ -25,10 +25,13 @@ pnpm --filter @hobo/ci-dagger test:acceptance \
+ ```
+ 
+ `--version` changes the exact CLI version pin; the fixture declares a minimum
+-engine version of v1.0.0-beta.21. `--engine` accepts the same non-Cloud transports
++engine version of v1.0.0. `--engine` accepts the same non-Cloud transports
+ as production configuration. The pretest shim builds the package with Turbo.
+ The harness passes the Dagger path to the compiled CLI as `--dagger=<path>`, so
+ a path that starts with `-` stays the option's value.
++Dagger 1.0.0 prints a container's output only when its check fails, so the
++harness reads `HOBO_DAGGER_FAIL` from the failing check and the summary from
++the passing one.
+ The scenarios read the output of the checks, so the harness sets `NO_COLOR` for
+ Dagger. Dagger prints nothing when it detects a coding agent's session: run the
+ lane there with `env -i HOME="$HOME" PATH="$PATH"` in front.
+diff --git a/packages/internal/providers/ci/dagger/acceptance/run.ts b/packages/internal/providers/ci/dagger/acceptance/run.ts
+index 827bf594a0..7926d36d27 100644
+--- a/packages/internal/providers/ci/dagger/acceptance/run.ts
++++ b/packages/internal/providers/ci/dagger/acceptance/run.ts
+@@ -15,7 +15,7 @@ const { values } = parseArgs({
+ 	options: {
+ 		dagger: { type: "string", default: "dagger" },
+ 		engine: { type: "string", default: "local" },
+-		version: { type: "string", default: "1.0.0-beta.21" },
++		version: { type: "string", default: "1.0.0" },
+ 		output: { type: "string" },
+ 	},
+ });
+@@ -72,23 +72,17 @@ try {
+ 				},
+ 			);
+ 			let output = "";
+-			let signalled = false;
+ 			let escalation: ReturnType<typeof setTimeout> | undefined;
+ 			const watchdog = setTimeout(() => {
+ 				child.kill("SIGTERM");
+ 				escalation = setTimeout(() => child.kill("SIGKILL"), 10_000);
+ 			}, 180_000);
++			const interruption = interrupt
++				? setTimeout(() => child.kill(interrupt), 5_000)
++				: undefined;
+ 			const observe = (chunk: Buffer) => {
+ 				output += chunk.toString();
+ 				if (output.length > 8 * 1024 * 1024) child.kill("SIGTERM");
+-				if (
+-					interrupt &&
+-					!signalled &&
+-					/\|\s*HOBO_DAGGER_SLOW(?:\r?\n|$)/.test(output)
+-				) {
+-					signalled = true;
+-					child.kill(interrupt);
+-				}
+ 			};
+ 			child.stdout.on("data", observe);
+ 			child.stderr.on("data", observe);
+@@ -96,15 +90,8 @@ try {
+ 			child.once("close", (code) => {
+ 				clearTimeout(watchdog);
+ 				clearTimeout(escalation);
+-				if (interrupt && !signalled) {
+-					reject(
+-						new Error(
+-							`slow check did not start before interruption: ${output.slice(-4000)}`,
+-						),
+-					);
+-				} else {
+-					done({ code: code ?? 1, output });
+-				}
++				clearTimeout(interruption);
++				done({ code: code ?? 1, output });
+ 			});
+ 		});
+ 	}
+@@ -164,12 +151,13 @@ try {
+ 		{},
+ 		0,
+ 	);
+-	assert.match(passing, /HOBO_DAGGER_PASS/);
+-	await check(
++	assert.match(passing, /^✔ Smoke\.passing /m);
++	const failing = await check(
+ 		"failing container check preserves Dagger failure",
+ 		{ filters: ["dag://smoke/failing"] },
+ 		1,
+ 	);
++	assert.match(failing, /^\s*┃ HOBO_DAGGER_FAIL$/m);
+ 	await check(
+ 		"excluded failures do not execute",
+ 		{
+@@ -202,18 +190,20 @@ try {
+ 		{ timeoutSeconds: 2, filters: ["dag://smoke/slow"] },
+ 		124,
+ 	);
+-	await check(
++	const interrupted = await check(
+ 		"SIGINT forwards cancellation",
+ 		{ timeoutSeconds: 30, filters: ["dag://smoke/slow"] },
+ 		130,
+ 		"SIGINT",
+ 	);
+-	await check(
++	assert.match(interrupted, /^✘ Smoke\.slow .*ERROR$/m);
++	const terminated = await check(
+ 		"SIGTERM forwards cancellation",
+ 		{ timeoutSeconds: 30, filters: ["dag://smoke/slow"] },
+ 		143,
+ 		"SIGTERM",
+ 	);
++	assert.match(terminated, /^✘ Smoke\.slow .*ERROR$/m);
+ 	await writeFile(join(workspace, "dagger.toml"), "[modules]\n");
+ 	await check("workspace without checks fails closed", { filters: [] }, 1);
+ 	assert.equal(
+diff --git a/packages/internal/providers/ci/dagger/acceptance/workspace/.dagger/modules/smoke/dagger-module.toml b/packages/internal/providers/ci/dagger/acceptance/workspace/.dagger/modules/smoke/dagger-module.toml
+index d0df317113..ef980b98e3 100644
+--- a/packages/internal/providers/ci/dagger/acceptance/workspace/.dagger/modules/smoke/dagger-module.toml
++++ b/packages/internal/providers/ci/dagger/acceptance/workspace/.dagger/modules/smoke/dagger-module.toml
+@@ -1,5 +1,5 @@
+ name = "smoke"
+-engineVersion = "v1.0.0-beta.21"
++engineVersion = "v1.0.0"
+ 
+ [runtime]
+ source = "dang"
+diff --git a/packages/internal/providers/ci/dagger/contracts/checks-cli.pact.json b/packages/internal/providers/ci/dagger/contracts/checks-cli.pact.json
+index 813f05aecf..b80f3b2366 100644
+--- a/packages/internal/providers/ci/dagger/contracts/checks-cli.pact.json
++++ b/packages/internal/providers/ci/dagger/contracts/checks-cli.pact.json
+@@ -10,14 +10,14 @@
+       "description": "pin the CLI before starting native checks",
+       "type": "Synchronous/Messages",
+       "request": { "contents": { "argv": ["version"] } },
+-      "response": [{ "contents": { "stdout": "version:     v1.0.0-beta.21\ncommit:      fixture\nplatform:    linux/amd64\n", "exitCode": 0 } }]
++      "response": [{ "contents": { "stdout": "version:     v1.0.0\ncommit:      fixture\nplatform:    linux/amd64\n", "exitCode": 0 } }]
+     },
+     {
+       "description": "run configured checks on a local engine without a Cloud login",
+       "type": "Synchronous/Messages",
+       "request": {
+         "contents": {
+-          "argv": ["check", "--engine=image://registry.dagger.io/engine:v1.0.0-beta.21", "--workspace=WORKSPACE", "--progress=plain", "--parallel=4", "--fail-fast", "--skip=dag://go/lint", "--", "dag://go/packages/tests/test"],
++          "argv": ["check", "--engine=image://registry.dagger.io/engine:v1.0.0", "--workspace=WORKSPACE", "--progress=report", "--parallel=4", "--fail-fast", "--skip=dag://go/lint", "--", "dag://go/packages/tests/test"],
+           "removedEnvironment": ["DAGGER_ENGINE", "DAGGER_CLOUD_ENGINE", "DAGGER_CLOUD_TOKEN", "DAGGER_SESSION_PORT", "DAGGER_SESSION_TOKEN", "_EXPERIMENTAL_DAGGER_RUNNER_HOST"]
+         }
+       },
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/cloud-checks.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/cloud-checks.json
+index c65a829ba3..d3d0fd1d8e 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/cloud-checks.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/cloud-checks.json
+@@ -1,6 +1,6 @@
+ {
+   "engine": "cloud",
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": [],
+   "skip": [],
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/excessive-check-timeout.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/excessive-check-timeout.json
+index 5f9955ef4a..558071b699 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/excessive-check-timeout.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/excessive-check-timeout.json
+@@ -1,4 +1,4 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "timeoutSeconds": 86401
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/invalid-check-environment.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/invalid-check-environment.json
+index e642ac14a8..81b6db6d68 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/invalid-check-environment.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/invalid-check-environment.json
+@@ -1,4 +1,4 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "environment": "--engine=cloud"
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-engine.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-engine.json
+index 0abb822abd..6ecdae6b99 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-engine.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-engine.json
+@@ -1,5 +1,5 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "engine": "tcp://host\u0000",
+   "workspace": "."
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-filter.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-filter.json
+index f2a5a3d3ce..a5d2334a16 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-filter.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-filter.json
+@@ -1,5 +1,5 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": ["dag://go/a\u0000b"]
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-skip.json b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-skip.json
+index aec1fd221a..c6d84bf383 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-skip.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/invalid/nul-skip.json
+@@ -1,5 +1,5 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "skip": ["dag://go/a\u0000b"]
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/local-checks.json b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/local-checks.json
+index e9b47783a6..9da39e7c78 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/local-checks.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/local-checks.json
+@@ -1,6 +1,6 @@
+ {
+   "engine": "local",
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": ["dag://go/packages/tests/test"],
+   "skip": [],
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/minimal-checks.json b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/minimal-checks.json
+index 9a03456d94..665eca95c0 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/minimal-checks.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/minimal-checks.json
+@@ -1,3 +1,3 @@
+ {
+-  "cliVersion": "1.0.0-beta.21"
++  "cliVersion": "1.0.0"
+ }
+diff --git a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/podman-ci-checks.json b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/podman-ci-checks.json
+index b0ecfeb33d..5a777d7cd5 100644
+--- a/packages/internal/providers/ci/dagger/data-models/fixtures/valid/podman-ci-checks.json
++++ b/packages/internal/providers/ci/dagger/data-models/fixtures/valid/podman-ci-checks.json
+@@ -1,6 +1,6 @@
+ {
+-  "cliVersion": "1.0.0-beta.21",
+-  "engine": "image+podman://registry.dagger.io/engine:v1.0.0-beta.21",
++  "cliVersion": "1.0.0",
++  "engine": "image+podman://registry.dagger.io/engine:v1.0.0",
+   "environment": "ci",
+   "timeoutSeconds": 300
+ }
+diff --git a/packages/internal/providers/ci/dagger/examples/local-checks.json b/packages/internal/providers/ci/dagger/examples/local-checks.json
+index 7b45982ad0..efc2ba7f3c 100644
+--- a/packages/internal/providers/ci/dagger/examples/local-checks.json
++++ b/packages/internal/providers/ci/dagger/examples/local-checks.json
+@@ -1,6 +1,6 @@
+ {
+   "engine": "local",
+-  "cliVersion": "1.0.0-beta.21",
++  "cliVersion": "1.0.0",
+   "workspace": ".",
+   "filters": [],
+   "skip": [],
+diff --git a/packages/internal/providers/ci/dagger/src/checks.ts b/packages/internal/providers/ci/dagger/src/checks.ts
+index a51df61e1c..6c159d2b8f 100644
+--- a/packages/internal/providers/ci/dagger/src/checks.ts
++++ b/packages/internal/providers/ci/dagger/src/checks.ts
+@@ -62,7 +62,7 @@ export function daggerCheckArgs(
+ 		"check",
+ 		`--engine=${engine}`,
+ 		`--workspace=${resolve(cwd, config.workspace)}`,
+-		"--progress=plain",
++		"--progress=report",
+ 		`--parallel=${config.parallel}`,
+ 		...(config.environment ? [`--env=${config.environment}`] : []),
+ 		...(config.failFast ? ["--fail-fast"] : []),
+diff --git a/packages/internal/providers/ci/dagger/test/checks.test.ts b/packages/internal/providers/ci/dagger/test/checks.test.ts
+index 507d3407a7..a4ea8bb8f9 100644
+--- a/packages/internal/providers/ci/dagger/test/checks.test.ts
++++ b/packages/internal/providers/ci/dagger/test/checks.test.ts
+@@ -22,7 +22,7 @@ import {
+ } from "../src/checks.js";
+ 
+ const configJson = {
+-	cliVersion: "1.0.0-beta.21",
++	cliVersion: "1.0.0",
+ 	filters: ["dag://go/packages/tests/test"],
+ 	skip: ["dag://go/lint"],
+ 	parallel: 4,
+@@ -135,7 +135,7 @@ describe("native Dagger checks configuration", () => {
+ 		expect(minimal).toMatchObject({
+ 			engine: "local",
+ 			workspace: ".",
+-			cliVersion: "1.0.0-beta.21",
++			cliVersion: "1.0.0",
+ 			parallel: 0,
+ 			timeoutSeconds: 900,
+ 			filters: [],
+@@ -194,11 +194,11 @@ describe("native Dagger checks configuration", () => {
+ 	});
+ 	it.each([
+ 		"container://dagger-engine",
+-		"image+podman://registry.dagger.io/engine:v1.0.0-beta.21",
++		"image+podman://registry.dagger.io/engine:v1.0.0",
+ 		"container+docker://dagger-engine",
+-		"image+apple://registry.dagger.io/engine:v1.0.0-beta.21",
++		"image+apple://registry.dagger.io/engine:v1.0.0",
+ 		"container+finch://dagger-engine",
+-		"image+nerdctl://registry.dagger.io/engine:v1.0.0-beta.21",
++		"image+nerdctl://registry.dagger.io/engine:v1.0.0",
+ 		"unix:///run/dagger/engine.sock",
+ 		"tcp://engine.internal:1234",
+ 		"tls://engine.internal:1234?ca_path=ca&cert_path=cert&key_path=key",
+@@ -340,7 +340,7 @@ it("runs legacy version output and a named workspace overlay with successful exi
+ 				env: {
+ 					...process.env,
+ 					FIXTURE_EXIT_CODE: "0",
+-					FIXTURE_VERSION_OUTPUT: "dagger v1.0.0-beta.21 (legacy)\n",
++					FIXTURE_VERSION_OUTPUT: "dagger v1.0.0 (legacy)\n",
+ 				},
+ 			}),
+ 		).toBe(0);
+@@ -360,7 +360,7 @@ it("rejects unrecognized version output even if its second token matches the pin
+ 				executable,
+ 				env: {
+ 					...process.env,
+-					FIXTURE_VERSION_OUTPUT: "unrelated v1.0.0-beta.21\n",
++					FIXTURE_VERSION_OUTPUT: "unrelated v1.0.0\n",
+ 				},
+ 			}),
+ 		).rejects.toThrow(/unrecognized version/);
+diff --git a/packages/internal/providers/ci/dagger/test/fixtures/native-cli.ts b/packages/internal/providers/ci/dagger/test/fixtures/native-cli.ts
+index d5cc57813a..f65865b90e 100644
+--- a/packages/internal/providers/ci/dagger/test/fixtures/native-cli.ts
++++ b/packages/internal/providers/ci/dagger/test/fixtures/native-cli.ts
+@@ -49,7 +49,7 @@ if (process.argv[2] === "transport-child") {
+ 		writeSync(
+ 			1,
+ 			process.env.FIXTURE_VERSION_OUTPUT ??
+-				`version:     v${process.env.FIXTURE_VERSION ?? "1.0.0-beta.21"}\ncommit:      fixture\nplatform:    linux/amd64\n`,
++				`version:     v${process.env.FIXTURE_VERSION ?? "1.0.0"}\ncommit:      fixture\nplatform:    linux/amd64\n`,
+ 		);
+ 	} else if (process.env.FIXTURE_CHILD) {
+ 		const child = spawn(
+diff --git a/packages/internal/providers/ci/gh-actions/README.md b/packages/internal/providers/ci/gh-actions/README.md
+index 245846cfbd..a7aa5f401a 100644
+--- a/packages/internal/providers/ci/gh-actions/README.md
++++ b/packages/internal/providers/ci/gh-actions/README.md
+@@ -424,7 +424,7 @@ so an agent can read job state, be told when it
+ changes, and act on it without polling the account API or setting itself a
+ reminder. It is one module, `createRelayMcp` (`src/relay-mcp.ts`, tools and
+ resources in `src/relay-mcp-server.ts`, views in `src/relay-mcp-views.ts`),
+-built on the official `@modelcontextprotocol/sdk` (`McpServer` over
++built on the official `@modelcontextprotocol/sdk` 1.32 (`McpServer` over
+ `WebStandardStreamableHTTPServerTransport`) and mounted by every HTTP host
+ through `HostedRelayApplication.mcp`. A host that mounts none answers 404.
+ The MCP transport sees the request headers after `stripReservedHeaders` from
+diff --git a/packages/internal/providers/ci/gh-actions/package.json b/packages/internal/providers/ci/gh-actions/package.json
+index 138b7c5968..88f3b893f9 100644
+--- a/packages/internal/providers/ci/gh-actions/package.json
++++ b/packages/internal/providers/ci/gh-actions/package.json
+@@ -172,7 +172,7 @@
+ 		"@hobo/fleet-nats": "workspace:*",
+ 		"@hobo/redaction": "workspace:*",
+ 		"@hobo/data-eventstore-sqlite": "workspace:*",
+-		"@modelcontextprotocol/sdk": "1.30.0",
++		"@modelcontextprotocol/sdk": "1.32.2",
+ 		"effect": "4.2.1",
+ 		"protobufjs": "8.8.1",
+ 		"yaml": "2.9.0",
+diff --git a/packages/internal/ui/connect/package.json b/packages/internal/ui/connect/package.json
+index 04637f2cd3..d51e7fe55f 100644
+--- a/packages/internal/ui/connect/package.json
++++ b/packages/internal/ui/connect/package.json
+@@ -20,7 +20,7 @@
+ 	},
+ 	"dependencies": {
+ 		"@hobo/core": "workspace:*",
+-		"zod": "4.3.6"
++		"zod": "4.6.7"
+ 	},
+ 	"devDependencies": {
+ 		"@testing-library/dom": "10.4.2",
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 9544f9ebea..cee8a5a7d7 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -275,8 +275,8 @@ importers:
+         specifier: 4.2.1
+         version: 4.2.1
+       zod:
+-        specifier: 4.3.6
+-        version: 4.3.6
++        specifier: 4.6.7
++        version: 4.6.7
+     devDependencies:
+       '@hobo/bindles':
+         specifier: workspace:*
+@@ -357,11 +357,11 @@ importers:
+         specifier: workspace:*
+         version: link:../../packages/internal/ui/connect
+       undici:
+-        specifier: 7.29.0
+-        version: 7.29.0
++        specifier: 7.30.5
++        version: 7.30.5
+       zod:
+-        specifier: 4.3.6
+-        version: 4.3.6
++        specifier: 4.6.7
++        version: 4.6.7
+     devDependencies:
+       '@hobo/bindles':
+         specifier: workspace:*
+@@ -436,7 +436,7 @@ importers:
+         version: link:../../packages/internal/ui/widgets
+       '@openuidev/react-lang':
+         specifier: 1.3.1
+-        version: 1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
++        version: 1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
+       react:
+         specifier: 19.2.3
+         version: 19.2.3
+@@ -768,7 +768,7 @@ importers:
+     devDependencies:
+       '@anthropic-ai/claude-agent-sdk':
+         specifier: 0.3.337
+-        version: 0.3.337(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7)
++        version: 0.3.337(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7)
+       '@antithesishq/bombadil':
+         specifier: 0.7.10
+         version: 0.7.10
+@@ -1128,7 +1128,7 @@ importers:
+         version: 2.0.9(@aws-sdk/credential-provider-web-identity@3.972.90)(@cloudflare/workers-types@5.20261117.1)(@effect/sql-pg@4.2.1(effect@4.2.1))(@electric-sql/pglite@0.4.3)(@libsql/client@0.18.0)(@opentelemetry/api@1.9.1)(@opentelemetry/semantic-conventions@1.43.0)(@opentui/core@0.9.4(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(web-tree-sitter@0.25.10))(@types/pg@8.23.1)(graphql@16.14.2)(pg@8.22.0)(redis@6.3.1(@opentelemetry/api@1.9.1))(sql.js@1.14.1)(supports-color@10.2.2)(typebox@1.3.27)(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d))(valibot@1.4.2(typescript@7.1.2(patch_hash=0e1afa78a1522a103948c596e9796d22210526bb880274ec3ce0176e31084b1d)))(vite@8.4.1(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(web-tree-sitter@0.25.10)(ws@8.23.2)(zod@4.6.7)
+       '@ai-sdk/harness-pi':
+         specifier: 2.0.9
+-        version: 2.0.9(@aws-sdk/credential-provider-node@3.972.96)(@aws-sdk/credential-provider-web-identity@3.972.90)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
++        version: 2.0.9(@aws-sdk/credential-provider-node@3.972.96)(@aws-sdk/credential-provider-web-identity@3.972.90)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+       '@ai-sdk/openai':
+         specifier: 4.0.142
+         version: 4.0.142(zod@4.6.7)
+@@ -1487,7 +1487,7 @@ importers:
+     dependencies:
+       '@agentv/core':
+         specifier: ^4.42.4
+-        version: 4.42.4(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)
++        version: 4.42.4(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)
+       '@arizeai/openinference-semantic-conventions':
+         specifier: ^2.5.0
+         version: 2.5.0
+@@ -4037,8 +4037,8 @@ importers:
+         specifier: workspace:*
+         version: link:../../secrets/locators
+       '@modelcontextprotocol/sdk':
+-        specifier: 1.30.0
+-        version: 1.30.0(supports-color@10.2.2)(zod@4.6.7)
++        specifier: 1.32.2
++        version: 1.32.2(supports-color@10.2.2)(zod@4.6.7)
+       effect:
+         specifier: 4.2.1
+         version: 4.2.1
+@@ -4120,7 +4120,7 @@ importers:
+         version: 1.0.183(zod@4.6.7)
+       '@ai-sdk/harness-pi':
+         specifier: ^1.0.183
+-        version: 1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
++        version: 1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
+       '@bufbuild/protobuf':
+         specifier: 2.17.0
+         version: 2.17.0
+@@ -6401,7 +6401,7 @@ importers:
+     dependencies:
+       '@agentv/core':
+         specifier: 4.42.4
+-        version: 4.42.4(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)
++        version: 4.42.4(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)
+       '@bufbuild/protobuf':
+         specifier: 2.17.0
+         version: 2.17.0
+@@ -6761,8 +6761,8 @@ importers:
+         specifier: workspace:*
+         version: link:../../core/kernel
+       zod:
+-        specifier: 4.3.6
+-        version: 4.3.6
++        specifier: 4.6.7
++        version: 4.6.7
+     devDependencies:
+       '@testing-library/dom':
+         specifier: 10.4.2
+@@ -6842,7 +6842,7 @@ importers:
+         version: link:../../core/kernel
+       '@openuidev/react-lang':
+         specifier: 1.3.1
+-        version: 1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
++        version: 1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
+       react:
+         specifier: 19.2.3
+         version: 19.2.3
+@@ -11034,8 +11034,8 @@ packages:
+       react-dom:
+         optional: true
+ 
+-  '@modelcontextprotocol/sdk@1.30.0':
+-    resolution: {integrity: sha512-xKd8OIzlqNzcqcNumGAa6g+PW2kjD5vrpcKOnfldAUPP3j7lnqMPwlTXQm8gF+UwH72z0lqaRbjr9hqGz0eITA==}
++  '@modelcontextprotocol/sdk@1.32.2':
++    resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
+     engines: {node: '>=18'}
+     peerDependencies:
+       '@cfworker/json-schema': ^4.1.1
+@@ -20721,10 +20721,10 @@ snapshots:
+     dependencies:
+       zod: 4.6.7
+ 
+-  '@agentv/core@4.42.4(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)':
++  '@agentv/core@4.42.4(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)(ws@8.23.2)':
+     dependencies:
+       '@agentclientprotocol/sdk': 0.14.1(zod@3.25.76)
+-      '@earendil-works/pi-ai': 0.74.2(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(supports-color@10.2.2)(ws@8.23.2)(zod@3.25.76)
++      '@earendil-works/pi-ai': 0.74.2(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(supports-color@10.2.2)(ws@8.23.2)(zod@3.25.76)
+       fast-glob: 3.3.3
+       json5: 2.2.3
+       micromatch: 4.0.8
+@@ -20906,11 +20906,11 @@ snapshots:
+       - web-tree-sitter
+       - ws
+ 
+-  '@ai-sdk/harness-pi@1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)':
++  '@ai-sdk/harness-pi@1.0.183(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)':
+     dependencies:
+       '@ai-sdk/harness': 1.0.180(ws@8.21.0)(zod@4.6.7)
+       '@ai-sdk/provider-utils': 5.0.79(zod@4.6.7)
+-      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
++      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)
+       typebox: 1.3.27
+       zod: 4.6.7
+     transitivePeerDependencies:
+@@ -20924,14 +20924,14 @@ snapshots:
+       - utf-8-validate
+       - ws
+ 
+-  '@ai-sdk/harness-pi@2.0.9(@aws-sdk/credential-provider-node@3.972.96)(@aws-sdk/credential-provider-web-identity@3.972.90)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
++  '@ai-sdk/harness-pi@2.0.9(@aws-sdk/credential-provider-node@3.972.96)(@aws-sdk/credential-provider-web-identity@3.972.90)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+       '@ai-sdk/harness': 2.0.9(@aws-sdk/credential-provider-web-identity@3.972.90)(@opentelemetry/api@1.9.1)(ws@8.23.2)(zod@4.6.7)
+       '@ai-sdk/provider': 4.0.43
+       '@ai-sdk/provider-utils': 5.0.97(zod@4.6.7)
+-      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+-      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-coding-agent': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(ws@8.23.2)(zod@4.6.7)
+       '@earendil-works/pi-mcp': 1.5.2
+       zod: 4.6.7
+     transitivePeerDependencies:
+@@ -21480,10 +21480,10 @@ snapshots:
+   '@anthropic-ai/claude-agent-sdk-win32-x64@0.3.337':
+     optional: true
+ 
+-  '@anthropic-ai/claude-agent-sdk@0.3.337(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7)':
++  '@anthropic-ai/claude-agent-sdk@0.3.337(@anthropic-ai/sdk@0.129.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(zod@4.6.7)':
+     dependencies:
+       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+-      '@modelcontextprotocol/sdk': 1.30.0(supports-color@10.2.2)(zod@4.6.7)
++      '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.6.7)
+       zod: 4.6.7
+     optionalDependencies:
+       '@anthropic-ai/claude-agent-sdk-darwin-arm64': 0.3.337
+@@ -23193,9 +23193,9 @@ snapshots:
+ 
+   '@drizzle-team/brocli@0.10.2': {}
+ 
+-  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
++  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
+     dependencies:
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
+       '@earendil-works/pi-schema': 1.5.2
+     transitivePeerDependencies:
+       - '@aws-sdk/credential-provider-node'
+@@ -23210,9 +23210,9 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)':
++  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
+       '@earendil-works/pi-schema': 1.5.2
+     transitivePeerDependencies:
+       - '@aws-sdk/credential-provider-node'
+@@ -23227,9 +23227,9 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
++  '@earendil-works/pi-agent-core@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)
+       '@earendil-works/pi-schema': 1.5.2
+     transitivePeerDependencies:
+       - '@aws-sdk/credential-provider-node'
+@@ -23244,11 +23244,11 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-ai@0.74.2(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(supports-color@10.2.2)(ws@8.23.2)(zod@3.25.76)':
++  '@earendil-works/pi-ai@0.74.2(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@opentelemetry/api@1.9.1)(supports-color@10.2.2)(ws@8.23.2)(zod@3.25.76)':
+     dependencies:
+       '@anthropic-ai/sdk': 0.91.1(zod@3.25.76)
+       '@aws-sdk/client-bedrock-runtime': 3.1127.0
+-      '@google/genai': 1.52.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
++      '@google/genai': 1.52.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
+       '@mistralai/mistralai': 2.4.1(@opentelemetry/api@1.9.1)
+       http-proxy-agent: 7.0.2(supports-color@10.2.2)
+       https-proxy-agent: 7.0.6(supports-color@10.2.2)
+@@ -23264,13 +23264,13 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
++  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)':
+     dependencies:
+       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+       '@aws-sdk/client-bedrock-runtime': 3.1127.0
+       '@earendil-works/pi-schema': 1.5.2
+       '@earendil-works/pi-telemetry': 1.5.2
+-      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
++      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
+       '@smithy/node-http-handler': 4.12.1
+       http-proxy-agent: 9.1.0(supports-color@10.2.2)
+       https-proxy-agent: 9.1.0(supports-color@10.2.2)
+@@ -23289,13 +23289,13 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)':
++  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+       '@aws-sdk/client-bedrock-runtime': 3.1127.0
+       '@earendil-works/pi-schema': 1.5.2
+       '@earendil-works/pi-telemetry': 1.5.2
+-      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
++      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
+       '@smithy/node-http-handler': 4.12.1
+       http-proxy-agent: 9.1.0(supports-color@10.2.2)
+       https-proxy-agent: 9.1.0(supports-color@10.2.2)
+@@ -23314,13 +23314,13 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
++  '@earendil-works/pi-ai@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.14.1)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+       '@anthropic-ai/sdk': 0.129.0(zod@4.6.7)
+       '@aws-sdk/client-bedrock-runtime': 3.1127.0
+       '@earendil-works/pi-schema': 1.5.2
+       '@earendil-works/pi-telemetry': 1.5.2
+-      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
++      '@google/genai': 2.21.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)
+       '@smithy/node-http-handler': 4.12.1
+       http-proxy-agent: 9.1.0(supports-color@10.2.2)
+       https-proxy-agent: 9.1.0(supports-color@10.2.2)
+@@ -23343,10 +23343,10 @@ snapshots:
+     dependencies:
+       quickjs-wasi: 3.6.2
+ 
+-  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)':
++  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(ws@8.21.0)(zod@4.6.7)':
+     dependencies:
+-      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
++      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@10.2.2)(undici@8.12.3)(ws@8.21.0)(zod@4.6.7)
+       '@earendil-works/pi-codemode': 1.5.2
+       '@earendil-works/pi-mcp': 1.5.2
+       '@earendil-works/pi-tui': 1.5.2
+@@ -23379,10 +23379,10 @@ snapshots:
+       - ws
+       - zod
+ 
+-  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(ws@8.23.2)(zod@4.6.7)':
++  '@earendil-works/pi-coding-agent@1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(ws@8.23.2)(zod@4.6.7)':
+     dependencies:
+-      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
+-      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-agent-core': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
++      '@earendil-works/pi-ai': 1.5.2(@aws-sdk/credential-provider-node@3.972.96)(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(@smithy/signature-v4@5.7.6)(supports-color@10.2.2)(undici@8.12.3)(ws@8.23.2)(zod@4.6.7)
+       '@earendil-works/pi-codemode': 1.5.2
+       '@earendil-works/pi-mcp': 1.5.2
+       '@earendil-works/pi-tui': 1.5.2
+@@ -23981,27 +23981,27 @@ snapshots:
+ 
+   '@gar/promise-retry@1.0.3': {}
+ 
+-  '@google/genai@1.52.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
++  '@google/genai@1.52.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
+     dependencies:
+       google-auth-library: 10.9.0(supports-color@10.2.2)
+       p-retry: 4.6.2
+       protobufjs: 7.6.6
+       ws: 8.23.2
+     optionalDependencies:
+-      '@modelcontextprotocol/sdk': 1.30.0(supports-color@10.2.2)(zod@4.6.7)
++      '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.6.7)
+     transitivePeerDependencies:
+       - bufferutil
+       - supports-color
+       - utf-8-validate
+ 
+-  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
++  '@google/genai@2.21.0(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7))(supports-color@10.2.2)':
+     dependencies:
+       google-auth-library: 10.9.0(supports-color@10.2.2)
+       p-retry: 4.6.2
+       protobufjs: 7.6.6
+       ws: 8.23.2
+     optionalDependencies:
+-      '@modelcontextprotocol/sdk': 1.30.0(supports-color@10.2.2)(zod@4.6.7)
++      '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.6.7)
+     transitivePeerDependencies:
+       - bufferutil
+       - supports-color
+@@ -24570,7 +24570,7 @@ snapshots:
+       react: 19.2.8
+       react-dom: 19.2.8(react@19.2.8)
+ 
+-  '@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6)':
++  '@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6)':
+     dependencies:
+       '@hono/node-server': 2.1.13(hono@4.13.27)
+       ajv: 8.20.0
+@@ -24583,7 +24583,7 @@ snapshots:
+       express: 5.2.1(supports-color@10.2.2)
+       express-rate-limit: 8.6.1(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)
+       hono: 4.13.27
+-      jose: 6.2.4
++      jose: 6.2.18
+       json-schema-typed: 8.0.2
+       pkce-challenge: 5.0.1
+       raw-body: 3.0.2
+@@ -24593,7 +24593,7 @@ snapshots:
+       - supports-color
+     optional: true
+ 
+-  '@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.6.7)':
++  '@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.6.7)':
+     dependencies:
+       '@hono/node-server': 2.1.13(hono@4.13.27)
+       ajv: 8.20.0
+@@ -24606,7 +24606,7 @@ snapshots:
+       express: 5.2.1(supports-color@10.2.2)
+       express-rate-limit: 8.6.1(express@5.2.1(supports-color@10.2.2))(supports-color@10.2.2)
+       hono: 4.13.27
+-      jose: 6.2.4
++      jose: 6.2.18
+       json-schema-typed: 8.0.2
+       pkce-challenge: 5.0.1
+       raw-body: 3.0.2
+@@ -26157,32 +26157,32 @@ snapshots:
+     transitivePeerDependencies:
+       - typescript
+ 
+-  '@openuidev/devtools@0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
++  '@openuidev/devtools@0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)':
+     dependencies:
+       '@openuidev/observability': 0.0.4
+       lucide-react: 0.575.0(react@19.2.3)
+       react: 19.2.3
+       react-dom: 19.2.3(react@19.2.3)
+     optionalDependencies:
+-      '@openuidev/react-lang': 1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
++      '@openuidev/react-lang': 1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)
+ 
+-  '@openuidev/lang-core@1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(zod@4.3.6)':
++  '@openuidev/lang-core@1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(zod@4.3.6)':
+     dependencies:
+       zod: 4.3.6
+     optionalDependencies:
+-      '@modelcontextprotocol/sdk': 1.30.0(supports-color@10.2.2)(zod@4.3.6)
++      '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.3.6)
+ 
+   '@openuidev/observability@0.0.4': {}
+ 
+-  '@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)':
++  '@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6)':
+     dependencies:
+-      '@openuidev/devtools': 0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
+-      '@openuidev/lang-core': 1.3.1(@modelcontextprotocol/sdk@1.30.0(supports-color@10.2.2)(zod@4.3.6))(zod@4.3.6)
++      '@openuidev/devtools': 0.3.2(@openuidev/observability@0.0.4)(@openuidev/react-lang@1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)(zod@4.3.6))(react-dom@19.2.3(react@19.2.3))(react@19.2.3)
++      '@openuidev/lang-core': 1.3.1(@modelcontextprotocol/sdk@1.32.2(supports-color@10.2.2)(zod@4.3.6))(zod@4.3.6)
+       '@openuidev/observability': 0.0.4
+       react: 19.2.3
+       zod: 4.3.6
+     optionalDependencies:
+-      '@modelcontextprotocol/sdk': 1.30.0(supports-color@10.2.2)(zod@4.3.6)
++      '@modelcontextprotocol/sdk': 1.32.2(supports-color@10.2.2)(zod@4.3.6)
+       react-dom: 19.2.3(react@19.2.3)
+ 
+   '@oslojs/encoding@1.1.0': {}
+@@ -28347,7 +28347,7 @@ snapshots:
+       tar-stream: 3.1.7
+       undici: 7.30.5
+       xdg-app-paths: 5.1.0
+-      zod: 4.1.11
++      zod: 4.6.7
+     transitivePeerDependencies:
+       - bare-abort-controller
+       - react-native-b4a
+@@ -33549,7 +33549,7 @@ snapshots:
+       async-retry: 1.3.3
+       debug: 4.4.3(supports-color@10.2.2)
+       ws: 8.23.2
+-      zod: 4.1.11
++      zod: 4.6.7
+     transitivePeerDependencies:
+       - bare-abort-controller
+       - bufferutil
+diff --git a/scripts/ci/check-oracles.mts b/scripts/ci/check-oracles.mts
+index 2f4bad3c30..81f702720f 100644
+--- a/scripts/ci/check-oracles.mts
++++ b/scripts/ci/check-oracles.mts
+@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
+ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import { join, resolve } from "node:path";
++import { pathToFileURL } from "node:url";
+ 
+ interface OracleReport {
+ 	readonly provisional: boolean;
+@@ -15,6 +16,13 @@ const npmExecPath = process.env.npm_execpath;
+ if (!npmExecPath) throw new Error("Run this check with pnpm test:oracles.");
+ const pnpm = resolve(npmExecPath);
+ 
++const nodeOptions = [
++	process.env.NODE_OPTIONS,
++	`--import=${pathToFileURL(join(import.meta.dirname, "oracle-typescript.mts")).href}`,
++]
++	.filter(Boolean)
++	.join(" ");
++
+ const args = process.argv.slice(2);
+ const partitionIndex = args.indexOf("--partition-sources");
+ const partition = partitionIndex !== -1;
+@@ -43,7 +51,13 @@ function check(runArgs: string[], reportOutput: string): number {
+ 			["exec", "oracle-gaps", ...runArgs, "--out", output],
+ 			{
+ 				stdio: "inherit",
+-				env: { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch },
++				env: {
++					...process.env,
++					NODE_OPTIONS: nodeOptions,
++					TMPDIR: scratch,
++					TEMP: scratch,
++					TMP: scratch,
++				},
+ 			},
+ 		);
+ 	} finally {
+diff --git a/scripts/ci/oracle-typescript.mts b/scripts/ci/oracle-typescript.mts
+new file mode 100644
+index 0000000000..1ccd524804
+--- /dev/null
++++ b/scripts/ci/oracle-typescript.mts
+@@ -0,0 +1,158 @@
++import { createRequire } from "node:module";
++import { join, posix } from "node:path";
++
++interface ParsedFile {
++	readonly fileName: string;
++	readonly text: string;
++	getOrCreateNodeAtIndex(index: number): ParsedNode;
++}
++
++interface ParsedNode {
++	readonly index: number;
++	getSourceFile(): ParsedFile;
++}
++
++interface DeclarationHandle {
++	resolve(): ParsedNode;
++}
++
++interface CheckedSymbol {
++	readonly flags: number;
++	readonly declarations: readonly DeclarationHandle[];
++	readonly valueDeclaration?: DeclarationHandle;
++}
++
++interface ResolvedSymbol {
++	readonly checked: CheckedSymbol;
++	readonly flags: number;
++	readonly declarations: readonly ParsedNode[];
++	readonly valueDeclaration: ParsedNode | undefined;
++}
++
++interface HandleChecker {
++	getSymbolAtLocation(node: ParsedNode): CheckedSymbol | undefined;
++	getShorthandAssignmentValueSymbol(
++		node: ParsedNode,
++	): CheckedSymbol | undefined;
++	getAliasedSymbol(symbol: CheckedSymbol): CheckedSymbol | undefined;
++}
++
++interface Program {
++	getSourceFile(name: string): ParsedFile | undefined;
++	getTypeChecker(): HandleChecker;
++}
++
++interface Host {
++	getSourceFile(name: string): ParsedFile | undefined;
++}
++
++interface ProgramOptions {
++	readonly allowJs?: boolean;
++	readonly noEmit?: boolean;
++	readonly noLib?: boolean;
++	readonly noResolve?: boolean;
++}
++
++type NodeTest = (node: ParsedNode) => boolean;
++
++export interface CompilerModule {
++	readonly isClassDeclaration: NodeTest;
++	readonly isClassExpression: NodeTest;
++	readonly isGetAccessorDeclaration: NodeTest;
++	readonly isSetAccessorDeclaration: NodeTest;
++	createProgram(
++		roots: readonly string[],
++		options: ProgramOptions,
++		host: Host & { overlay?: ReadonlyMap<string, string> },
++	): Program;
++}
++
++export function nodeChecker(program: Program) {
++	const checker = program.getTypeChecker();
++	const callerFiles = new Map<string, ParsedFile>();
++	const resolved = new WeakMap<CheckedSymbol, ResolvedSymbol>();
++
++	const toProgram = (node: ParsedNode): ParsedNode => {
++		const callerFile = node.getSourceFile();
++		const programFile = program.getSourceFile(callerFile.fileName);
++		if (programFile === undefined || programFile === callerFile) return node;
++		if (programFile.text !== callerFile.text)
++			throw new Error(
++				`${callerFile.fileName} differs between the caller and the program.`,
++			);
++		callerFiles.set(callerFile.fileName, callerFile);
++		return programFile.getOrCreateNodeAtIndex(node.index);
++	};
++	const toCaller = (handle: DeclarationHandle): ParsedNode => {
++		const node = handle.resolve();
++		const callerFile = callerFiles.get(node.getSourceFile().fileName);
++		return callerFile?.getOrCreateNodeAtIndex(node.index) ?? node;
++	};
++	const resolveSymbol = (
++		checked: CheckedSymbol | undefined,
++	): ResolvedSymbol | undefined => {
++		if (checked === undefined) return undefined;
++		const known = resolved.get(checked);
++		if (known) return known;
++		const symbol = {
++			checked,
++			flags: checked.flags,
++			declarations: checked.declarations.map(toCaller),
++			valueDeclaration:
++				checked.valueDeclaration && toCaller(checked.valueDeclaration),
++		};
++		resolved.set(checked, symbol);
++		return symbol;
++	};
++
++	return {
++		getSymbolAtLocation: (node: ParsedNode) =>
++			resolveSymbol(checker.getSymbolAtLocation(toProgram(node))),
++		getShorthandAssignmentValueSymbol: (node: ParsedNode) =>
++			resolveSymbol(checker.getShorthandAssignmentValueSymbol(toProgram(node))),
++		getAliasedSymbol: (symbol: ResolvedSymbol) =>
++			resolveSymbol(checker.getAliasedSymbol(symbol.checked)),
++	};
++}
++
++export function withNodeChecker(compiler: CompilerModule) {
++	return (
++		...[roots, options, host]: Parameters<CompilerModule["createProgram"]>
++	) => {
++		const overlay = new Map<string, string>();
++		for (const name of roots) {
++			const file = host.getSourceFile(name);
++			if (file) overlay.set(name, file.text);
++		}
++		const program = compiler.createProgram(roots, options, {
++			...host,
++			overlay,
++		});
++		const checker = nodeChecker(program);
++		return { ...program, getTypeChecker: () => checker };
++	};
++}
++
++export function forOracles(compiler: CompilerModule) {
++	return {
++		createProgram: withNodeChecker(compiler),
++		isClassLike: (node: ParsedNode) =>
++			compiler.isClassDeclaration(node) || compiler.isClassExpression(node),
++		isAccessor: (node: ParsedNode) =>
++			compiler.isGetAccessorDeclaration(node) ||
++			compiler.isSetAccessorDeclaration(node),
++		normalizePath: (path: string) =>
++			posix.normalize(path.replaceAll("\\", "/")),
++	};
++}
++
++if (process.argv[1]?.includes("oracle-gaps")) {
++	const packageRequire = createRequire(join(process.cwd(), "package.json"));
++	const oraclesRequire = createRequire(
++		packageRequire.resolve("@tanstack/oracles/package.json"),
++	);
++	const compiler: CompilerModule = oraclesRequire(
++		"typescript-for-tanstack-oracles",
++	);
++	Object.assign(compiler, forOracles({ ...compiler }));
++}
+diff --git a/scripts/test/oracle-typescript.test.ts b/scripts/test/oracle-typescript.test.ts
+new file mode 100644
+index 0000000000..7e9d471df7
+--- /dev/null
++++ b/scripts/test/oracle-typescript.test.ts
+@@ -0,0 +1,56 @@
++import assert from "node:assert/strict";
++import { createRequire } from "node:module";
++import { join } from "node:path";
++import { test } from "node:test";
++import { forOracles } from "../ci/oracle-typescript.mts";
++
++const dispatcher = createRequire(
++	join(
++		import.meta.dirname,
++		"../../packages/internal/economics/dispatcher/package.json",
++	),
++);
++const compiler = createRequire(
++	dispatcher.resolve("@tanstack/oracles/package.json"),
++)("typescript-for-tanstack-oracles");
++
++const NAME = "/virtual/limit.ts";
++const file = compiler.createSourceFile(
++	NAME,
++	"function within(limit: number) { return limit; }",
++	compiler.ScriptTarget.Latest,
++	true,
++);
++const [declared] = file.statements[0].parameters;
++const used = file.statements[0].body.statements[0].expression;
++const host = {
++	getSourceFile: (name: string) => (name === NAME ? file : undefined),
++};
++const options = { noLib: true, noResolve: true, noEmit: true };
++
++test("the oracle checker resolves a name in the caller's own parse to its declaration there", () => {
++	const { createProgram } = forOracles(compiler);
++	const symbol = createProgram([NAME], options, host)
++		.getTypeChecker()
++		.getSymbolAtLocation(used);
++	assert.equal(symbol?.valueDeclaration, declared);
++	assert.deepEqual(symbol?.declarations, [declared]);
++});
++
++test("the oracle checker refuses a caller's parse whose text is not the program's", () => {
++	const { createProgram } = forOracles(compiler);
++	const checker = createProgram([NAME], options, host).getTypeChecker();
++	const edited = compiler.createSourceFile(
++		NAME,
++		"function within(cap: number) { return cap; }",
++		compiler.ScriptTarget.Latest,
++		true,
++	);
++	assert.throws(
++		() =>
++			checker.getSymbolAtLocation(
++				edited.statements[0].body.statements[0].expression,
++			),
++		/differs between the caller and the program/,
++	);
++});
