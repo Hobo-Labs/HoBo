@@ -86,6 +86,26 @@ runs:
         fi
         echo "path=${sbom_path}" >> "$GITHUB_OUTPUT"
     - name: SBOM attestation
+      id: sbom-attest
+      uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+      continue-on-error: true
+      with:
+        subject-name: ${{ steps.meta.outputs.subject-name }}
+        subject-digest: ${{ steps.meta.outputs.subject-digest }}
+        sbom-path: ${{ steps.sbom.outputs.path }}
+        push-to-registry: true
+    - name: SBOM attestation retry 1
+      id: sbom-attest-retry
+      if: steps.sbom-attest.outcome == 'failure'
+      uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
+      continue-on-error: true
+      with:
+        subject-name: ${{ steps.meta.outputs.subject-name }}
+        subject-digest: ${{ steps.meta.outputs.subject-digest }}
+        sbom-path: ${{ steps.sbom.outputs.path }}
+        push-to-registry: true
+    - name: SBOM attestation retry 2
+      if: steps.sbom-attest-retry.outcome == 'failure'
       uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e
       with:
         subject-name: ${{ steps.meta.outputs.subject-name }}
