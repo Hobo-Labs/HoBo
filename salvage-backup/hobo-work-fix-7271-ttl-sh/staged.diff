@@ -1,0 +1,105 @@
+diff --git a/packages/internal/providers/cloud/ttl-sh/README.md b/packages/internal/providers/cloud/ttl-sh/README.md
+index a23c6cea96..3b920c003a 100644
+--- a/packages/internal/providers/cloud/ttl-sh/README.md
++++ b/packages/internal/providers/cloud/ttl-sh/README.md
+@@ -21,21 +21,20 @@ and the clock is a number you pass in.
+ 
+ | Aspect | Value | Source | Checked |
+ |---|---|---|---|
+-| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-08-08 |
+-| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-08-08 |
+-| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-08-08 |
+-| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-08-08 |
+-| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-08-08 |
+-| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-08-08 |
+-| Claim | Does not exist | same | 2026-08-08 |
+-| Cost | Free, on the service's own allowance | same | 2026-08-08 |
++| Push | `ttl.sh/<name>:<ttl>`, OCI distribution API over HTTPS | [ttl.sh](https://ttl.sh) | 2026-12-24 |
++| Signup required | No — anonymous in both directions | [ttl.sh](https://ttl.sh) | 2026-12-24 |
++| Credential | None issued, none accepted | [ttl.sh](https://ttl.sh) | 2026-12-24 |
++| Read access | Anyone holding the reference can pull | [ttl.sh](https://ttl.sh) | 2026-12-24 |
++| Lifetime | The TTL in the tag, `1m`–`24h` | [replicatedhq/ttl.sh](https://github.com/replicatedhq/ttl.sh) | 2026-12-24 |
++| Delete | No public delete is documented, so HoBo relies on expiry | same | 2026-12-24 |
++| Claim | Does not exist | same | 2026-12-24 |
++| Cost | Free, on the service's own allowance | same | 2026-12-24 |
+ 
+ The rows citing [ttl.sh](https://ttl.sh) were read off the live landing page on
+-2026-08-08, which is where the wording "set your TTL from minutes to 24 hours"
+-and the `:5m | :1h | :24h` examples come from, and `TTL_SH_SOURCE_REFS` marks that
+-source `verified: true`. Nobody recorded a review of the `replicatedhq/ttl.sh`
+-repository on that date, so it stays `verified: false`, and a catalog owner can
+-see that before signing the evidence.
++2026-12-24, which is where the wording "set your TTL from minutes to 24 hours"
++and the `:5m | :1h | :24h` examples come from. The `replicatedhq/ttl.sh`
++repository was also fetched and read on that date. `TTL_SH_SOURCE_REFS` marks both
++sources `verified: true`.
+ 
+ ### What the published source shows, but nobody promises
+ 
+diff --git a/packages/internal/providers/cloud/ttl-sh/src/definition.ts b/packages/internal/providers/cloud/ttl-sh/src/definition.ts
+index b9e39fd390..9c10691b41 100644
+--- a/packages/internal/providers/cloud/ttl-sh/src/definition.ts
++++ b/packages/internal/providers/cloud/ttl-sh/src/definition.ts
+@@ -45,7 +45,7 @@ export const TTL_SH_DEFINITION_ID = "ttl-sh.ephemeral-oci-artifact/v1" as const;
+ 
+ /** Date a human read the sources listed in the README. */
+ // public-contract: the evidence date a catalog owner audits before signing.
+-export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-08-08";
++export const TTL_SH_EVIDENCE_CHECKED_AT = "2026-12-24";
+ 
+ /**
+  * The capability profile this product implements.
+@@ -133,7 +133,7 @@ export const TTL_SH_PERMISSION_PROFILE_REF =
+ 	"permission.ttl-sh.anonymous/v1" as const;
+ // public-contract: the trust-evidence ref, dated so a re-check is visible as a new value.
+ export const TTL_SH_TRUST_EVIDENCE_REF =
+-	"trust.ttl-sh.ephemeral-oci-artifact@2026-08-08" as const;
++	"trust.ttl-sh.ephemeral-oci-artifact@2026-12-24" as const;
+ 
+ /**
+  * The bootstrap class.
+@@ -400,8 +400,8 @@ export const TTL_SH_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	{
+ 		url: "https://github.com/replicatedhq/ttl.sh",
+ 		checkedAt: TTL_SH_EVIDENCE_CHECKED_AT,
+-		note: "deployment source for the registry, built on zot: anonymous, TTL supplied as the image tag, no public delete documented",
+-		verified: false,
++		note: "repository describes an anonymous, expiring registry built on zot and its host configuration; no public delete endpoint is documented",
++		verified: true,
+ 	},
+ 	{
+ 		url: "https://github.com/opencontainers/distribution-spec",
+diff --git a/packages/internal/providers/cloud/ttl-sh/test/definition.test.ts b/packages/internal/providers/cloud/ttl-sh/test/definition.test.ts
+index 378bc7bbba..d51a678e8d 100644
+--- a/packages/internal/providers/cloud/ttl-sh/test/definition.test.ts
++++ b/packages/internal/providers/cloud/ttl-sh/test/definition.test.ts
+@@ -163,27 +163,23 @@ describe("evidence and shape", () => {
+ 		assert.equal(candidate.providerId, "ttl-sh");
+ 	});
+ 
+-	it("dates every source and marks the ones nobody re-fetched", () => {
++	it("dates every source and records which were fetched", () => {
+ 		assert.ok(TTL_SH_SOURCE_REFS.length >= 2);
+ 		for (const source of TTL_SH_SOURCE_REFS) {
+ 			assert.equal(source.checkedAt, TTL_SH_EVIDENCE_CHECKED_AT);
+ 			assert.match(source.url, /^https:\/\//u);
+ 			assert.ok(source.verified === true || source.verified === false);
+ 		}
+-		// The landing page was fetched on the checked date, which is where the
+-		// 24-hour ceiling and the zero-credential rule come from.
+ 		assert.equal(
+ 			TTL_SH_SOURCE_REFS.find((source) => source.url === "https://ttl.sh")
+ 				?.verified,
+ 			true,
+ 		);
+-		// The implementation repository was not re-read, and the definition says so
+-		// rather than implying a verification nobody performed.
+ 		assert.equal(
+ 			TTL_SH_SOURCE_REFS.find(
+ 				(source) => source.url === "https://github.com/replicatedhq/ttl.sh",
+ 			)?.verified,
+-			false,
++			true,
+ 		);
+ 	});
+ 
