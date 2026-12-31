@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Publish this leg's release image to GHCR through HoBo itself.
- *
- * A release tag already on GHCR for this build (same revision and version
- * labels, finding 143) is reused: its registry digest is recorded and
- * verified at the registry instead, and nothing is rebuilt.
- */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -199,7 +192,6 @@ export type ReleaseImage = Readonly<{
 	id: string;
 	/** `<GHCR repo>@sha256:…`; the attest step selects it by `/<id>@`. */
 	line: string;
-	/** Built here: the OCI layout the realizer pushes. Reused: absent. */
 	layout?: ReleaseOciLayout;
 	/** Directory holding the layout, removed once the leg is done. */
 	layoutDir?: string;
@@ -248,21 +240,18 @@ export function buildReleaseGhcrImages(options: {
 			revision,
 			releaseVersion: parsed.semver,
 		});
-		if (reused) {
-			if (handoff && !reused.endsWith(`@${handoff.digest}`))
+		if (handoff) {
+			const repository = tag.slice(0, tag.lastIndexOf(":"));
+			const line = `${repository}@${handoff.digest}`;
+			if (reused && reused !== line)
 				throw new Error(
 					`${id}: existing registry digest does not match verified OCI handoff`,
 				);
-			out.push({ id, line: reused });
+			out.push({ id, line, layout: handoff });
 			continue;
 		}
-		if (handoff) {
-			const repository = tag.slice(0, tag.lastIndexOf(":"));
-			out.push({
-				id,
-				line: `${repository}@${handoff.digest}`,
-				layout: handoff,
-			});
+		if (reused) {
+			out.push({ id, line: reused });
 			continue;
 		}
 		if (id === "hobo-mcp") {

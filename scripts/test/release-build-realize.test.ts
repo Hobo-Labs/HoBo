@@ -110,7 +110,7 @@ function clock(stepMs = 500): () => number {
 	return () => (at += stepMs);
 }
 
-function ghcrWorld() {
+function ghcrWorld(anonymousPull = true) {
 	return new fx.FakeRegistryWorld("latin1", [
 		{
 			host: "ghcr.io",
@@ -120,7 +120,7 @@ function ghcrWorld() {
 				service: "ghcr.io",
 				username: "hobo-release",
 				password: GHCR_TOKEN,
-				anonymousPull: true,
+				anonymousPull,
 			},
 		},
 	]);
@@ -437,13 +437,15 @@ describe.skipIf(!built)(
 			expect(world.paths("PUT")).toEqual(before);
 		});
 
-		it("OCI: candidate pushes a built image from the artifact store (config and layers, manifest by digest, tag), stable re-observes", async () => {
+		it("OCI: a private registry accepts a stored candidate, a retry and stable verification with one upload", async ({
+			onTestFinished,
+		}) => {
 			// Nothing in this proof may reach a real network.
 			const fetched = vi.fn(async () => {
 				throw new Error("the release reached the network");
 			});
 			vi.stubGlobal("fetch", fetched);
-			const world = ghcrWorld();
+			const world = ghcrWorld(false);
 			const fixture = fx.image({ platform: "amd64", binary: true });
 			const [config, layer] = fixture.blobs;
 			if (!config || !layer) throw new Error("fixture has no config/layer");
@@ -453,9 +455,11 @@ describe.skipIf(!built)(
 			const fixtures = seams(
 				fx.declareLatin1Transport(withProbes(world.transport, seen)),
 			);
-			const home = mkdtempSync(join(tmpdir(), "hobo-release-oci-push-"));
+			const root = mkdtempSync(join(tmpdir(), "hobo-release-oci-push-"));
+			onTestFinished(() => rmSync(root, { recursive: true, force: true }));
+			const home = join(root, "initial");
 			const manifest = new TextEncoder().encode(fixture.text);
-			const { verdict } = await qualifyReleaseCandidate({
+			const candidate = {
 				home,
 				family: "oci",
 				env,
@@ -476,7 +480,8 @@ describe.skipIf(!built)(
 					"hobo.cd/oci.tags": VERSION,
 					"hobo.cd/oci.mount-from": "hobo-labs/hobo/hobo-ci-worker",
 				},
-			});
+			} as const;
+			const { buildId, verdict } = await qualifyReleaseCandidate(candidate);
 			expect(verdict.outcome).toBe("qualified");
 			const repo = world.repo("ghcr.io", REPOSITORY);
 			expect(repo.manifests.has(fixture.digest)).toBe(true);
@@ -500,6 +505,15 @@ describe.skipIf(!built)(
 				`PUT ghcr.io/v2/${REPOSITORY}/manifests/${fixture.digest}`,
 				`PUT ghcr.io/v2/${REPOSITORY}/manifests/${VERSION}`,
 			]);
+			const retryHome = join(root, "retry");
+			const retry = await qualifyReleaseCandidate({
+				...candidate,
+				home: retryHome,
+			});
+			expect(retry.buildId).toBe(buildId);
+			expect(retry.verdict.outcome).toBe("qualified");
+			expect(await promoteReleaseStable(retryHome, env, fixtures)).toBe(true);
+			expect(world.paths("PUT")).toEqual(puts);
 			expect(fetched).not.toHaveBeenCalled();
 			expect(await promoteReleaseStable(home, env, fixtures)).toBe(true);
 			expect(world.paths("PUT")).toHaveLength(3);
