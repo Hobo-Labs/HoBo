@@ -1,0 +1,25 @@
+diff --git a/.github/workflows/runner-cache-prewarm.yml b/.github/workflows/runner-cache-prewarm.yml
+index fe42043d61..5e2cd78a2e 100644
+--- a/.github/workflows/runner-cache-prewarm.yml
++++ b/.github/workflows/runner-cache-prewarm.yml
+@@ -34,5 +34,7 @@ jobs:
+             pnpm-lock.yaml
+             scripts/ci/pnpm-install.mts
+             scripts/ci/prewarm-runner-store.mts
++            scripts/dev/build-workspace.mts
++            scripts/lib/workspace-packages.mts
+       - name: Fetch the lockfile into the shared store
+         run: node --experimental-strip-types --no-warnings scripts/ci/prewarm-runner-store.mts
+diff --git a/scripts/test/prewarm-runner-store.test.ts b/scripts/test/prewarm-runner-store.test.ts
+index f3d01df570..0220690ebd 100644
+--- a/scripts/test/prewarm-runner-store.test.ts
++++ b/scripts/test/prewarm-runner-store.test.ts
+@@ -135,6 +135,8 @@ describe("runner store prewarm", () => {
+ 			"pnpm-lock.yaml",
+ 			"scripts/ci/pnpm-install.mts",
+ 			"scripts/ci/prewarm-runner-store.mts",
++			"scripts/dev/build-workspace.mts",
++			"scripts/lib/workspace-packages.mts",
+ 		])
+ 			assert.ok(workflow.includes(`            ${path}\n`), path);
+ 		assert.ok(
