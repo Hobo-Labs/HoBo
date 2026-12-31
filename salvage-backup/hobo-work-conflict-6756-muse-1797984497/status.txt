@@ -1,0 +1,11 @@
+M  packages/internal/providers/ci/cf/package.json
+M  packages/internal/providers/iac/pulumi/README.md
+M  packages/internal/providers/iac/pulumi/contracts/pacts/iac_backend_boundary.pact.json
+M  packages/internal/providers/iac/pulumi/package.json
+M  packages/internal/providers/iac/pulumi/src/iac-pulumi-automation-adapter.ts
+M  packages/internal/ui/widgets/README.md
+M  packages/internal/ui/widgets/src/index.ts
+M  packages/internal/ui/widgets/test/render.test.tsx
+R  patches/@pulumi__pulumi@3.130.0.patch -> patches/@pulumi__pulumi@3.280.0.patch
+M  pnpm-lock.yaml
+M  pnpm-workspace.yaml
