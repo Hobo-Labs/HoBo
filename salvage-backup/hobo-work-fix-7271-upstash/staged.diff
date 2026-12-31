@@ -1,0 +1,87 @@
+diff --git a/packages/internal/providers/data/upstash/README.md b/packages/internal/providers/data/upstash/README.md
+index a464ced729..536db85110 100644
+--- a/packages/internal/providers/data/upstash/README.md
++++ b/packages/internal/providers/data/upstash/README.md
+@@ -80,16 +80,16 @@ deployed or failure-independent quorum.
+ 
+ | Aspect | Value | Source | Checked |
+ |---|---|---|---|
+-| Creation | `POST https://upstash.com/start-redis` | [start-redis](https://upstash.com/start-redis) | 2026-08-08 |
+-| Signup required | No | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
+-| Cost | Free, on the provider's own allowance | same | 2026-08-08 |
+-| Response | `text/markdown` — credentials embedded in a quickstart | [start-redis](https://upstash.com/start-redis) | 2026-08-08 |
+-| Idempotency | `Idempotency-Key: <uuidv4>`, and the key **becomes** the database id | same | 2026-08-08 |
+-| Lifetime unclaimed | ~72 hours; the response states a calendar date | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-08-08 |
+-| Claim | Open the console URL and attach it to your Upstash account | same | 2026-08-08 |
+-| Access while unclaimed | "anyone with it's ID can claim, view or edit its data", so the database ID is a secret | [announcement](https://upstash.com/blog/redis-database-for-agents) | no human check of this sentence recorded |
+-| Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-08-08 |
+-| REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | no human check recorded |
++| Creation | `POST https://upstash.com/start-redis`; agents send an identifying `User-Agent` | [start-redis](https://upstash.com/start-redis) | 2026-12-24 |
++| Signup required | No | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-12-24 |
++| Cost | Free, on the provider's own allowance | same | 2026-12-24 |
++| Response | `text/markdown` — credentials embedded in a quickstart | [start-redis](https://upstash.com/start-redis) | 2026-12-24 |
++| Idempotency | `Idempotency-Key: <uuidv4>`, and the key **becomes** the database id | same | 2026-12-24 |
++| Lifetime unclaimed | ~72 hours; the response states a calendar date | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-12-24 |
++| Claim | Open the console URL and attach it to your Upstash account | same | 2026-12-24 |
++| Access while unclaimed | "anyone with it's ID can claim, view or edit its data", so the database ID is a secret | [announcement](https://upstash.com/blog/redis-database-for-agents) | 2026-12-24 |
++| Data plane | Upstash Redis REST: `https://<host>.upstash.io` and a bearer token | [getstarted](https://upstash.com/docs/redis/sdks/ts/getstarted) | 2026-12-24 |
++| REST wire format | JSON command array in; `{result}` or `{error}` out; 400 for a failed command | [REST API](https://upstash.com/docs/redis/features/restapi) | 2026-12-24 |
+ 
+ ### Facts that could not be verified
+ 
+diff --git a/packages/internal/providers/data/upstash/src/definition.ts b/packages/internal/providers/data/upstash/src/definition.ts
+index 6dec0eee08..16a2607f49 100644
+--- a/packages/internal/providers/data/upstash/src/definition.ts
++++ b/packages/internal/providers/data/upstash/src/definition.ts
+@@ -35,7 +35,7 @@ export const UPSTASH_DEFINITION_ID = "upstash.temporary-redis/v1" as const;
+ 
+ /** Date a human read the official sources listed in the README. */
+ // public-contract: evidence date a trust policy ages against.
+-export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-08-08";
++export const UPSTASH_EVIDENCE_CHECKED_AT = "2026-12-24";
+ 
+ /**
+  * What the conformance claim actually covers.
+@@ -68,7 +68,7 @@ export const UPSTASH_PERMISSION_PROFILE_REF =
+ 	"permission.upstash.anonymous/v1" as const;
+ // public-contract: trust evidence locator a policy resolves and dates.
+ export const UPSTASH_TRUST_EVIDENCE_REF =
+-	"trust.upstash.temporary-redis@2026-08-08" as const;
++	"trust.upstash.temporary-redis@2026-12-24" as const;
+ 
+ /**
+  * Facts about the unclaimed tier.
+@@ -300,8 +300,9 @@ export const UPSTASH_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	},
+ 	{
+ 		url: "https://upstash.com/docs/redis/features/restapi",
+-		note: "REST wire format: bearer token, command-array request body, JSON {result} or {error} response, 400 for a failed command",
+-		verified: false,
++		checkedAt: UPSTASH_EVIDENCE_CHECKED_AT,
++		note: "REST wire format: bearer token, command-array request body, JSON {result} or {error} response, 400 for a failed command; resetting the password revokes the standard and read-only tokens",
++		verified: true,
+ 	},
+ 	{
+ 		url: "https://upstash.com/docs/redis/help/support",
+@@ -312,7 +313,7 @@ export const UPSTASH_SOURCE_REFS: readonly ProviderSourceRef[] = [
+ 	{
+ 		url: "https://upstash.com/start-redis",
+ 		checkedAt: UPSTASH_EVIDENCE_CHECKED_AT,
+-		note: "No-signup surface: POST with an Idempotency-Key UUIDv4 that becomes the database id; markdown response with Database ID, Endpoint, Token, console URL",
++		note: "No-signup surface: POST with an Idempotency-Key UUIDv4 that becomes the database id and an identifying User-Agent for agents; markdown response with Database ID, Endpoint, Token, console URL",
+ 		verified: true,
+ 	},
+ 	{
+diff --git a/packages/internal/providers/data/upstash/src/driver.ts b/packages/internal/providers/data/upstash/src/driver.ts
+index 6cee080698..d2114cedc4 100644
+--- a/packages/internal/providers/data/upstash/src/driver.ts
++++ b/packages/internal/providers/data/upstash/src/driver.ts
+@@ -309,7 +309,7 @@ export function createUpstashTemporaryRedisDriver(
+ ): UpstashTemporaryRedisDriver {
+ 	const producerEvidenceRef =
+ 		options.producerEvidenceRef ??
+-		"hobo.evidence/provider-upstash/temporary-redis@2026-08-08";
++		"hobo.evidence/provider-upstash/temporary-redis@2026-12-24";
+ 
+ 	/**
+ 	 * The only place a plaintext token exists. It is deposited before this
