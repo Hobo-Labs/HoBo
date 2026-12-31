@@ -246,6 +246,7 @@ export async function killableYard(
 		waited.stop();
 	};
 	async function host(plan: Plan, stop?: Point) {
+		if (port !== 0) writeVault(plan.active);
 		const running = waiting.shift() ?? standBy();
 		const stopped = stop && stopping(stop);
 		let current = clock();
@@ -260,11 +261,12 @@ export async function killableYard(
 			port = Number(/yard-port (\d+)/u.exec(running.output())?.[1]);
 			origin = `https://127.0.0.1:${port}`;
 		}
-		writeVault(plan.active);
-		if (command.port === 0)
+		if (command.port === 0) {
+			writeVault(plan.active);
 			running.child.stdin.write(
 				`${JSON.stringify({ aheadMs: current.aheadMs })}\n`,
 			);
+		}
 		await running.until(() => running.output().includes(origin));
 		return {
 			...running,
