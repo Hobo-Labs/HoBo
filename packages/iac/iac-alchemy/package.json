@@ -19,6 +19,14 @@
 			"types": "./dist/cloudflare.d.ts",
 			"default": "./dist/cloudflare.js"
 		},
+		"./aws": {
+			"types": "./dist/aws.d.ts",
+			"default": "./dist/aws.js"
+		},
+		"./aws/vite": {
+			"types": "./dist/aws-vite.d.ts",
+			"default": "./dist/aws-vite.js"
+		},
 		"./cloudflare/runtime": {
 			"types": "./dist/cloudflare-runtime.d.ts",
 			"default": "./dist/cloudflare-runtime.js"
@@ -79,120 +87,54 @@
 			"types": "./dist/cloudflare-native-r2.d.ts",
 			"default": "./dist/cloudflare-native-r2.js"
 		},
-		"./runners": {
-			"types": "./dist/runners/index.d.ts",
-			"default": "./dist/runners/index.js"
+		"./aws/kv": {
+			"types": "./dist/aws-kv.d.ts",
+			"default": "./dist/aws-kv.js"
 		},
-		"./environments": {
-			"types": "./dist/environments/index.d.ts",
-			"default": "./dist/environments/index.js"
-		},
-		"./sandboxes": {
-			"types": "./dist/sandbox/index.d.ts",
-			"default": "./dist/sandbox/index.js"
-		},
-		"./test-harness": {
-			"types": "./dist/test-harness/index.d.ts",
-			"default": "./dist/test-harness/index.js"
-		},
-		"./cluster": {
-			"types": "./dist/cluster/index.d.ts",
-			"default": "./dist/cluster/index.js"
-		},
-		"./sql": {
-			"types": "./dist/sql/index.d.ts",
-			"default": "./dist/sql/index.js"
-		},
-		"./git": {
-			"types": "./dist/git/index.d.ts",
-			"default": "./dist/git/index.js"
-		},
-		"./vercel": {
-			"types": "./dist/vercel/index.d.ts",
-			"default": "./dist/vercel/index.js"
+		"./aws/kv-mapper": {
+			"types": "./dist/aws-kv-mapper.d.ts",
+			"default": "./dist/aws-kv-mapper.js"
 		}
 	},
 	"dependencies": {
 		"@bufbuild/protobuf": "2.12.1"
 	},
 	"peerDependencies": {
-		"@alchemy.run/boat": "2.0.0-beta.87",
+		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",
-		"@alchemy.run/drizzle": "2.0.0-beta.87",
-		"@alchemy.run/effect-cluster": "2.0.0-beta.87",
-		"@alchemy.run/git": "2.0.0-beta.87",
-		"@alchemy.run/github": "2.0.0-beta.87",
-		"@alchemy.run/infisical": "2.0.0-beta.87",
-		"@alchemy.run/neon": "2.0.0-beta.87",
-		"@alchemy.run/planetscale": "2.0.0-beta.87",
-		"@alchemy.run/prisma": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"@alchemy.run/sql": "2.0.0-beta.87",
-		"@alchemy.run/turso": "2.0.0-beta.87",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "^4.1.4",
 		"@effect/platform-node": "^4.1.4",
 		"rivetkit": "3.0.0",
-		"ws": "^8.21.0"
+		"ws": "^8.21.0",
+		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"peerDependenciesMeta": {
-		"@alchemy.run/boat": {
+		"@alchemy.run/aws": {
 			"optional": true
 		},
 		"@alchemy.run/cloudflare": {
 			"optional": true
 		},
-		"@alchemy.run/drizzle": {
-			"optional": true
-		},
-		"@alchemy.run/effect-cluster": {
-			"optional": true
-		},
-		"@alchemy.run/git": {
-			"optional": true
-		},
-		"@alchemy.run/github": {
-			"optional": true
-		},
-		"@alchemy.run/infisical": {
-			"optional": true
-		},
-		"@alchemy.run/neon": {
-			"optional": true
-		},
-		"@alchemy.run/planetscale": {
-			"optional": true
-		},
-		"@alchemy.run/prisma": {
-			"optional": true
-		},
 		"@alchemy.run/rivet": {
-			"optional": true
-		},
-		"@alchemy.run/sql": {
-			"optional": true
-		},
-		"@alchemy.run/turso": {
 			"optional": true
 		},
 		"rivetkit": {
 			"optional": true
+		},
+		"@distilled.cloud/aws": {
+			"optional": true
 		}
 	},
 	"devDependencies": {
-		"@alchemy.run/boat": "2.0.0-beta.87",
+		"@hobo/identity": "workspace:*",
+		"@hobo/pack-better-auth": "workspace:*",
+		"@alchemy.run/aws": "2.0.0-beta.87",
 		"@alchemy.run/cloudflare": "2.0.0-beta.87",
-		"@alchemy.run/drizzle": "2.0.0-beta.87",
-		"@alchemy.run/effect-cluster": "2.0.0-beta.87",
-		"@alchemy.run/git": "2.0.0-beta.87",
-		"@alchemy.run/github": "2.0.0-beta.87",
-		"@alchemy.run/infisical": "2.0.0-beta.87",
-		"@alchemy.run/neon": "2.0.0-beta.87",
-		"@alchemy.run/planetscale": "2.0.0-beta.87",
-		"@alchemy.run/prisma": "2.0.0-beta.87",
 		"@alchemy.run/rivet": "2.0.0-beta.87",
-		"@alchemy.run/sql": "2.0.0-beta.87",
-		"@alchemy.run/turso": "2.0.0-beta.87",
+		"@emulators/aws": "0.13.1",
+		"@emulators/core": "0.13.1",
 		"alchemy": "2.0.0-beta.87",
 		"effect": "4.1.4",
 		"@effect/platform-node": "4.1.4",
@@ -200,14 +142,16 @@
 		"ws": "8.21.0",
 		"vitest": "^4.1.9",
 		"@types/node": "^24.13.2",
-		"miniflare": "4.20260722.0"
+		"miniflare": "4.20260722.0",
+		"@distilled.cloud/aws": "1.0.0-rc.20"
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
-		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json",
+		"pretest": "node --experimental-strip-types ../../../scripts/ensure-built.mts && node --experimental-strip-types test/ensure-integration-built.mts && tsc --noEmit -p tsconfig.secret-tests.json && tsc --noEmit -p tsconfig.kv-actor-tests.json && tsc --noEmit -p tsconfig.kv-tests.json && tsc --noEmit -p tsconfig.http-kv-tests.json && tsc --noEmit -p tsconfig.http-queue-tests.json && tsc --noEmit -p tsconfig.capability-tests.json && tsc --noEmit -p tsconfig.aws-tests.json && tsc --noEmit -p tsconfig.cloudflare-storage-tests.json",
 		"test": "vitest run",
+		"test:aws-emulator": "node --experimental-strip-types test/run-official-aws-emulator.mts",
 		"test:contract:consumer": "vitest run contracts/consumer"
 	}
 }

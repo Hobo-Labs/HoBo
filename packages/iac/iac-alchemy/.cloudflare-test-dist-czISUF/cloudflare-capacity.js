@@ -1,0 +1,69 @@
+/* oxlint-disable anti-slop/no-unknown-returns -- SAFETY: native cancellation results are validated by the observer. */
+import { observeCloudflareNativePromise } from "./cloudflare-native-promise.js";
+export const CLOUDFLARE_NATIVE_MAX_OUTSTANDING = 128;
+let outstanding = 0;
+const apply = Reflect.apply;
+const create = Object.create;
+const freeze = Object.freeze;
+const get = WeakMap.prototype.get;
+const set = WeakMap.prototype.set;
+const leases = new WeakMap();
+export function reserveCloudflareNative() {
+    if (outstanding >= CLOUDFLARE_NATIVE_MAX_OUTSTANDING)
+        return undefined;
+    // oxlint-disable-next-line anti-slop/require-safety-comment-for-type-assertion -- SAFETY: only this module creates and recognizes opaque lease tokens.
+    const lease = freeze(create(null));
+    apply(set, leases, [lease, "active"]);
+    outstanding++;
+    return lease;
+}
+export function releaseCloudflareNative(lease) {
+    if (apply(get, leases, [lease]) !== "active")
+        return;
+    apply(set, leases, [lease, "released"]);
+    outstanding--;
+}
+export function quarantineCloudflareNative(lease) {
+    const state = apply(get, leases, [lease]);
+    if (state === "active" || state === "cancellation")
+        apply(set, leases, [lease, "quarantined"]);
+}
+export function cloudflareNativeTransferred(lease) {
+    return apply(get, leases, [lease]) === "cancellation";
+}
+export function cloudflareNativeActive(lease) {
+    return apply(get, leases, [lease]) === "active";
+}
+export function cancelCloudflareNative(start, transferred, canRelease) {
+    const lease = transferred ?? reserveCloudflareNative();
+    if (lease === undefined || apply(get, leases, [lease]) !== "active")
+        return "unavailable";
+    apply(set, leases, [lease, "cancellation"]);
+    try {
+        const result = start();
+        if (!observeCloudflareNativePromise(result, () => {
+            try {
+                if (canRelease !== undefined && !canRelease()) {
+                    quarantineCloudflareNative(lease);
+                    return;
+                }
+                if (apply(get, leases, [lease]) !== "cancellation")
+                    return;
+                apply(set, leases, [lease, "released"]);
+                outstanding--;
+            }
+            catch {
+                quarantineCloudflareNative(lease);
+            }
+        }, () => quarantineCloudflareNative(lease))) {
+            quarantineCloudflareNative(lease);
+            return "unavailable";
+        }
+        return "pending";
+    }
+    catch {
+        quarantineCloudflareNative(lease);
+        return "unavailable";
+    }
+}
+//# sourceMappingURL=cloudflare-capacity.js.map

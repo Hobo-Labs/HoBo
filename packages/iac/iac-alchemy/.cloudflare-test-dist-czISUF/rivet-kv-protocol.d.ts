@@ -1,0 +1,33 @@
+export declare const RIVET_ASYNC_KV_LIMITS: Readonly<{
+    keyBytes: 1024;
+    valueBytes: 32768;
+    entries: 4096;
+    totalValueBytes: 16777216;
+    requestBytes: 98304;
+    responseBytes: 98304;
+}>;
+export declare const RIVET_ASYNC_KV_CAPABILITIES: Readonly<{
+    get: true;
+    set: true;
+    delete: true;
+    exists: true;
+    compareAndSet: false;
+    list: false;
+    ttl: false;
+    watch: false;
+    durableIdempotency: false;
+    automaticRetries: false;
+    singleDispatchRequired: true;
+    synchronousWit: false;
+    bindleDependencies: false;
+}>;
+export type RivetAsyncKvOperation = "get" | "set" | "delete" | "exists";
+export declare function kvKey(value: unknown): value is string;
+export declare function kvRequestId(value: unknown): value is string;
+export declare function kvDigest(value: unknown): value is string;
+export declare function kvActorName(value: unknown): value is string;
+export declare function kvActorKey(value: unknown): readonly string[] | undefined;
+export declare function kvBytes(value: unknown, maximum: number): Uint8Array | undefined;
+export declare function kvValue(value: unknown): Uint8Array | undefined;
+export declare function kvDecode(value: unknown): Uint8Array | undefined;
+export declare function kvFingerprint(semanticDigest: string, operation: RivetAsyncKvOperation, requestId: string, key: string, encoded?: string): string;
