@@ -697,14 +697,16 @@ fixes it. Remove one as soon as its parent allows the fixed version:
 | --- | --- |
 | `@ai-sdk/harness-opencode>ws` | the adapter depends on `ws` 8.23.0 or later |
 | `@dagger.io/dagger>adm-zip` | the Dagger SDK depends on `adm-zip` 0.6.1 or later |
-| `@dagger.io/dagger>tar`, and `patches/@dagger.io__dagger@0.21.12.patch` | the Dagger SDK depends on `tar` 8 and checks its CLI archive before unpacking it |
+| `@dagger.io/dagger>tar`, and `patches/@dagger.io__dagger@0.21.12.patch` | the Dagger SDK depends on `tar` 8.2.2 or later and checks its CLI archive before unpacking it |
 | `@opentelemetry/otlp-transformer@0.212.0>protobufjs` | `@agentv/core` no longer brings in `otlp-transformer` 0.212 |
 | `@opentelemetry/sdk-node@0.218.0>@opentelemetry/propagator-jaeger` | the Dagger SDK uses an `sdk-node` that depends on 2.9.0 or later |
 | `@vercel/cli-config>zod` | every `@vercel` package uses a `cli-config` that depends on zod 4.6.6 or later |
-| `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.10 and `semver` 7.8.6 or later |
+| `@earendil-works/pi-coding-agent>minimatch`, `@earendil-works/pi-coding-agent>semver` | the coding agent depends on `minimatch` 11.0.25 and `semver` 7.8.6 or later |
+| `@bytecodealliance/jco-std>minimatch` | `jco-std` depends on `minimatch` 11.0.25 or later instead of pinning 11.0.10 |
+| `cacache>glob` | `cacache` depends on `glob` 15.0.14 or later |
 | `@opencode/util>cross-spawn` | `@ai-sdk/harness-opencode` 2.0.11 or later is installed |
 | `@opentelemetry/core@2.5.1`, `@opentelemetry/core@2.7.1` | `@agentv/core` and the Dagger SDK use OpenTelemetry 2.8.0 or later |
-| `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.10 or later |
+| `@vercel/queue>minimatch` | `@vercel/queue` depends on `minimatch` 11.0.25 or later |
 | `jsdom>parse5` | `jsdom` 31 or later is installed |
 | `supports-color@10` | `@poppinss/dumper` depends on `supports-color` 11; until then a second version splits Vitest into two instances and `rejects.toThrow` fails |
 | `tuf-js>@tufjs/models` | `tuf-js` 6.0.3 or later is installed |
