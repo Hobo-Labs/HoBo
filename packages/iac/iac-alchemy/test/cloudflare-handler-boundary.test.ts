@@ -179,11 +179,7 @@ it("observes and rejects a native Promise returned by the entrypoint factory", (
 				"--outDir",
 				directory,
 			],
-			{
-				encoding: "utf8",
-				timeout: 120_000,
-				maxBuffer: 16 * 1024 * 1024,
-			},
+			{ encoding: "utf8", timeout: 30_000 },
 		);
 		expect(compiled.error).toBeUndefined();
 		expect(compiled.status, compiled.stderr).toBe(0);
@@ -211,7 +207,6 @@ await new Promise((resolve) => setTimeout(resolve, 20));
 			{
 				encoding: "utf8",
 				timeout: 15_000,
-				maxBuffer: 1024 * 1024,
 				env: { ...process.env, NODE_OPTIONS: "" },
 			},
 		);
