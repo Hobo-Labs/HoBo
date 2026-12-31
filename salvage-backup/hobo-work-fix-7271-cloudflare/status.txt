@@ -1,0 +1,4 @@
+M  packages/internal/providers/cloud/cloudflare/README.md
+M  packages/internal/providers/cloud/cloudflare/src/temporary-account-resources.ts
+M  packages/internal/providers/cloud/cloudflare/test/temporary-account-definitions.test.ts
+M  packages/internal/providers/cloud/cloudflare/test/temporary-account.test.ts

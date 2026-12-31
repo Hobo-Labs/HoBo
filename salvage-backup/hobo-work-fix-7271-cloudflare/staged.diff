@@ -1,0 +1,101 @@
+diff --git a/packages/internal/providers/cloud/cloudflare/README.md b/packages/internal/providers/cloud/cloudflare/README.md
+index f63080d07c..0c1ef6e193 100644
+--- a/packages/internal/providers/cloud/cloudflare/README.md
++++ b/packages/internal/providers/cloud/cloudflare/README.md
+@@ -171,7 +171,7 @@ reports `not-created`.
+ ### Verified supported resources and limits
+ 
+ Source: [Claim deployments (temporary accounts)](https://developers.cloudflare.com/workers/platform/claim-deployments/)
+-— doc "Last updated Jul 14, 2026", re-read **2026-08-08**. `assertTemporaryAccountResourceAllowed()`
++— doc "Last updated Jul 14, 2026", re-read **2026-12-24**. `assertTemporaryAccountResourceAllowed()`
+ fails closed on everything outside this table.
+ 
+ | Resource | Documented capability or limit | Verified |
+@@ -193,7 +193,7 @@ Corroborated independently: wrangler registers `--temporary` only on the
+ commands the preview token can serve — Workers, KV, D1, Hyperdrive, Queues, and
+ certificate commands — with "Pages/R2/AI/etc. aren't" stated in the same change
+ ([cloudflare/workers-sdk 1664d46](https://github.com/cloudflare/workers-sdk/commit/1664d4687e04e0cfb350fd931498eb59ac324f06),
+-read 2026-08-08).
++read 2026-12-24).
+ 
+ **Explicitly refused** — absent from that table on the checked date, so refused
+ with `RESOURCE_NOT_SUPPORTED` until both current docs and a conformance run say
+@@ -204,20 +204,20 @@ capability honesty: no temporary-account product claims
+ 
+ ### Documentation and native acceptance evidence
+ 
+-| Verified 2026-08-08 | Not verified |
++| Verified 2026-12-24 | Not verified |
+ |---|---|
+-| The supported-resources table above, verbatim | The REST **paths** (`/client/v4/provisioning/previews`, `…/previews/challenge`) |
+-| The 60-minute claim window, and that opening the claim URL is not itself enough | The request/response **JSON field names** (`account.id`, `account.apiToken`, `claim.url`, …) |
+-| Proof-of-work required before account creation; rate-limited creation | The proof-of-work challenge **wire shape** |
++| The supported-resources table above, verbatim | Live behavior beyond the recorded native acceptance run |
++| The 60-minute claim window, and that opening the claim URL is not itself enough | |
++| The REST **paths** (`/client/v4/provisioning/previews`, `…/previews/challenge`) and request/response JSON field names | |
++| Proof-of-work required before account creation, its `k * g <= 64,000,000` bound, and the challenge wire shape | |
+ | Terms of Service and Privacy Policy must be accepted in the product | |
+-| REST provisioning exists ([changelog, 2026-07-14](https://developers.cloudflare.com/changelog/post/2026-07-14-temporary-accounts-api/)) | |
+ 
+-The documentation review counts for 90 days, as for every provider. It expired on
+-2026-11-06, so selection rejects the temporary-account products with
+-`EVIDENCE_STALE` until a person reads the source again and updates
+-`CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT`.
++The documentation review counts for 90 days, as for every provider. The
++2026-12-24 review expires on 2027-03-24; selection then rejects the
++temporary-account products with `EVIDENCE_STALE` until the source is read again
++and `CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT` is updated.
+ 
+-The table records the original documentation review. Anonymous native acceptance
++The table records the current documentation review. Anonymous native acceptance
+ on **2026-10-30** subsequently exercised the preview challenge and provisioning
+ wire contract, then the generic Worker resolver's upload, source readback,
+ Workers.dev activation, HTTP response and deletion. That acceptance covers this
+diff --git a/packages/internal/providers/cloud/cloudflare/src/temporary-account-resources.ts b/packages/internal/providers/cloud/cloudflare/src/temporary-account-resources.ts
+index c8de9efeb9..d9ff6c2097 100644
+--- a/packages/internal/providers/cloud/cloudflare/src/temporary-account-resources.ts
++++ b/packages/internal/providers/cloud/cloudflare/src/temporary-account-resources.ts
+@@ -17,7 +17,7 @@ export const CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL =
+ 
+ /** Date a human re-read {@link CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL}. */
+ // public-contract: dates the provider evidence snapshot.
+-export const CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT = "2026-08-08";
++export const CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT = "2026-12-24";
+ 
+ /** "Last updated" stamp the doc itself carried on the checked date. */
+ // public-contract: provider-reported documentation revision date.
+diff --git a/packages/internal/providers/cloud/cloudflare/test/temporary-account-definitions.test.ts b/packages/internal/providers/cloud/cloudflare/test/temporary-account-definitions.test.ts
+index 4ed46be7ec..a74682d223 100644
+--- a/packages/internal/providers/cloud/cloudflare/test/temporary-account-definitions.test.ts
++++ b/packages/internal/providers/cloud/cloudflare/test/temporary-account-definitions.test.ts
+@@ -204,7 +204,7 @@ describe("cloudflare.temporary-hyperdrive/v1 is connectivity only", () => {
+ });
+ 
+ describe("the documentation reading expires after 90 days", () => {
+-	const EXPIRES_AT = Date.parse("2026-11-06T00:00:00.000Z");
++	const EXPIRES_AT = Date.parse("2027-03-24T00:00:00.000Z");
+ 	const select = (candidates: readonly SelectionCandidate[], nowMs: number) =>
+ 		selectCapabilityImplementation({
+ 			requirement: parseCapabilityRequirement({
+diff --git a/packages/internal/providers/cloud/cloudflare/test/temporary-account.test.ts b/packages/internal/providers/cloud/cloudflare/test/temporary-account.test.ts
+index cf81e27455..072e9d2ba5 100644
+--- a/packages/internal/providers/cloud/cloudflare/test/temporary-account.test.ts
++++ b/packages/internal/providers/cloud/cloudflare/test/temporary-account.test.ts
+@@ -102,7 +102,7 @@ describe("temporary-account resource allowlist", () => {
+ 		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_SOURCE_URL).toBe(
+ 			"https://developers.cloudflare.com/workers/platform/claim-deployments/",
+ 		);
+-		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-08-08");
++		expect(CLOUDFLARE_TEMPORARY_ACCOUNT_CHECKED_AT).toBe("2026-12-24");
+ 	});
+ 
+ 	it("records the documented numeric ceilings in the doc's own units", () => {
+@@ -296,7 +296,7 @@ describe("provisionTemporaryAccountYard", () => {
+ 		// The documented 60-minute window is recorded as documentation only.
+ 		expect(receipt.lease.documentedClaimWindowMinutes).toBe(60);
+ 		expect(receipt.lease.claimExpiresAtMs).not.toBe(NOW + 60 * 60_000);
+-		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-08-08");
++		expect(receipt.lease.documentedClaimWindowCheckedAt).toBe("2026-12-24");
+ 	});
+ 
+ 	it("declares reauthorization-required creator authority and one claim action", async () => {
