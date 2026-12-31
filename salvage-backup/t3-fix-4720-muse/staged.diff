@@ -1,0 +1,12 @@
+diff --git a/apps/cli/test/support/isolated-test-files.ts b/apps/cli/test/support/isolated-test-files.ts
+index 2bd729cf90..5c1efcfc2d 100644
+--- a/apps/cli/test/support/isolated-test-files.ts
++++ b/apps/cli/test/support/isolated-test-files.ts
+@@ -26,6 +26,7 @@ export const ISOLATED_TEST_FILES = [
+ 	"test/evals/mcp-store-choice.eval.test.ts",
+ 	"test/import-command.test.ts",
+ 	"test/journal-guard-preflight.test.ts",
++	"test/login-logout.test.ts",
+ 	"test/mcp-onepassword-session.test.ts",
+ 	"test/mcp-owner-detached.test.ts",
+ 	"test/mcp-owner-portability.test.ts",
