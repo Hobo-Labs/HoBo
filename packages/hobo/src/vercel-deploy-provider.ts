@@ -212,7 +212,9 @@ function gitDeploymentOf(
 				...(artifact.sha !== undefined ? { sha: artifact.sha } : undefined),
 			},
 			// Vercel reads a request with no `target` as preview.
-			...(asked === "production" ? { target: asked } : undefined),
+			...(asked === "production"
+				? { target: asked, autoAssignCustomDomains: false as const }
+				: undefined),
 			...(artifact.rootDirectory !== undefined
 				? { projectSettings: { rootDirectory: artifact.rootDirectory } }
 				: undefined),
