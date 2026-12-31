@@ -69,6 +69,61 @@ return `invalid-argument`. A lost reply, timeout, thrown provider call or
 contradictory mutation response likewise returns `unknown`; none is treated as a
 definite rejection.
 
+`createDurableTopicPolicy` provides a provider-independent allow list for
+application topic access. Each grant names a topic, whether publishing is
+allowed, and the exact consumer groups and dead-letter destinations allowed
+for subscriptions. It denies topic creation, compaction and unfiltered audit
+reads. Its `verify` callback receives the current request and the captured
+grant on dispatch and disclosure; the host must authenticate the principal and
+independently verify the current subscription and dead-letter authority. The
+policy snapshots its bounded grants and `revoke()` permanently denies access.
+Use its `authorize` function as the host authorizer; revoke the limits grant and
+fence in-flight work separately. A denied mutation returns `unknown` for its
+operation ID because an earlier attempt could have committed.
+
+`compileBindleTopicGrants` derives those grants from a Bindle application's
+topic dependency edges and each topic's declared `publish` and `subscribe`
+permissions. Supply one explicit runtime topic binding for every topic edge,
+including the consumer groups and dead-letter destinations for subscriptions.
+It rejects missing or extra bindings, duplicate runtime topic names and
+unconfigured subscriptions. It returns each source resource name alongside its
+grant so the host can attest the exact source-to-provider mapping. It does not
+provision topics, authenticate the Bindle or verify the provider's state.
+
+```ts
+import { bindle } from "@hobo/bindles";
+import {
+  compileBindleTopicGrants,
+  createDurableMessagingWitImports,
+  createDurableTopicPolicy,
+} from "@hobo/runtime/durable-messaging-host";
+
+const shop = bindle("shop", (b) => {
+  const orders = b.topic().allow("publish", "subscribe");
+  return { orders, web: b.web().dependsOn(orders) };
+});
+const bindings = compileBindleTopicGrants({
+  applicationName: "web",
+  resources: shop.resources,
+  edges: shop.edges,
+  bindings: [{
+    resourceName: "orders",
+    topic: "orders",
+    subscriptions: [{ consumerGroup: "fulfillment", deadLetterTopic: "orders-dlq" }],
+  }],
+});
+const topicPolicy = createDurableTopicPolicy({
+  grants: bindings.map((binding) => binding.grant),
+  verify: (claim) => host.verifyTopicBindingAndCurrentSubscription(bindings, claim),
+});
+
+const imports = createDurableMessagingWitImports(authorizedMessagingPort, {
+  lifecycle,
+  limitsGrant,
+  authorize: topicPolicy.authorize,
+});
+```
+
 ```ts
 import {
   createDurableMessagingLifecycle,
