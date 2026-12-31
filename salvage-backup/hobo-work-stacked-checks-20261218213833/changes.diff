@@ -1,0 +1,561 @@
+diff --git a/.agents/skills/ci-change/SKILL.md b/.agents/skills/ci-change/SKILL.md
+index a01681009a..c25170243d 100644
+--- a/.agents/skills/ci-change/SKILL.md
++++ b/.agents/skills/ci-change/SKILL.md
+@@ -48,12 +48,14 @@ aim for under three. The 30x goal from the 19m 42s merge-group baseline is
+ Pull requests, merge groups and pushes to `main` run one workflow,
+ `hobo-ci.yml` ("HoBo CI Fabric"). Its jobs, in order:
+ 
+-- `stack-top` ("Stack position") runs on `ubuntu-latest` only for a ready
+-  pull request into a branch other than `main`. It reports `below=true` when
+-  an open pull request uses this one's head branch as its base; validation and
+-  the gate then skip, so a stack runs CI once, on its top layer.
+-  It is skipped on every other run, so every job with `needs` must start its
+-  `if` with `!cancelled()`; an implicit `success()` skips it.
++- Every ready pull request layer validates and reports the required checks
++  on its own head, including a stacked layer with a pull request above it.
++  A layer based on another branch validates its whole stack prefix against
++  `main` (`PR_STACK_BASE`), like a stack top. There is no stack-position
++  skip: it left middle layers without 5 of the 6 required status checks,
++  and GitHub refused stack prefixes for it. Every job with `needs` must
++  start its `if` with `!cancelled()`; an implicit `success()` skips it
++  behind a skipped ancestor.
+ 
+ - `validate` ("Validate planned checks"; "Main integration" on `main`) plans
+   the lanes with `scripts/ci/workflow.mts distribute`. When the plan fits one
+@@ -169,7 +171,7 @@ for real ones. Known pins:
+ - A job that needs a job with an `if` (directly or through others) uses
+   `!cancelled()` or `always()`. GitHub otherwise adds `success()`, which is
+   false when any job up its `needs` chain was skipped, so a skipped
+-  `stack-top` would skip it too. Read `needs.X.result` wherever you read
++  ancestor would skip it too. Read `needs.X.result` wherever you read
+   `needs.X.outputs`: a skipped or failed job has no outputs. The PR impact gate
+   runs with `always()` for merge groups and reads every `needs.*.result`.
+   `pnpm run actions:lint` enforces all three, and the `SkipPropagation`
+@@ -347,12 +349,12 @@ ones already on `main`.
+   sessions share the owner's account, so it looks like the owner's action and
+   stops CI. Treat a draft that you did not create the same way: decide from the
+   evidence and mark it ready.
+-- `hobo-ci.yml` runs once per stack, on its top layer, and validates the whole
+-  stack against `main`; validate lower layers locally. The `stack-top` job
+-  skips a pull request into another branch when an open pull request is
+-  stacked on its head branch. The top layer plans and checks from its merge
+-  base with `main` (`PR_STACK_BASE`), and the gate posts the required checks
+-  on its head. A pull request into `main` always runs CI. Land stacks with
++- `hobo-ci.yml` runs on every stack layer. Each layer based on another
++  branch plans and checks from its merge base with `main`
++  (`PR_STACK_BASE`), so it validates the stack prefix containing it, and
++  the gate posts the required checks on its own head; a middle layer with
++  a pull request stacked above it is no exception. A pull request into
++  `main` always runs CI. Land stacks with
+   `pnpm run stack:land` (preview, then `--apply`): GitHub's stacked merge
+   merges the ready layers downward and queues the `main`-based pull request,
+   so the unit runs CI once. Never retarget layers to `main` or land them
+diff --git a/.agents/skills/verify-ci-impact-gate/VERIFY.md b/.agents/skills/verify-ci-impact-gate/VERIFY.md
+index 1571212da7..c6eb855626 100644
+--- a/.agents/skills/verify-ci-impact-gate/VERIFY.md
++++ b/.agents/skills/verify-ci-impact-gate/VERIFY.md
+@@ -90,8 +90,10 @@ when estimating elapsed time for a CPU request.
+ impact gate. Each job ends `success`, `failure`, `cancelled` or `skipped`. A
+ job whose `if` has no status function gets an implicit `success()`, which is
+ false when any job it needs, directly or through others, did not succeed. So a
+-skipped `stack-top` skips every such job below it, unless that job uses
+-`always()` or `!cancelled()`. `GateSound` requires the gate to report on every
++skipped ancestor skips every such job below it, unless that job uses
++`always()` or `!cancelled()`. Every pull request layer validates and reports,
++including a stacked middle layer, so `stackPr` settles like `mainPr`.
++`GateSound` requires the gate to report on every
+ merge group and every pull request it is required for, and to pass exactly when
+ every selected lane succeeded; groups that `validate` did not plan are
+ deselected, not missing. A merge group reports even when it is cancelled.
+@@ -106,8 +108,8 @@ and the gate ignoring the plan or the groups.
+ `tests/skip-propagation.mts` parses the gate job of every workflow in
+ `REQUIRED_CHECK_GATES` (`scripts/checks/lint-actions.ts`), builds its `needs`
+ graph and settles it with `scripts/ci/job-results.mts`, which evaluates each
+-real `if` with GitHub's status-function semantics. It enumerates events, stack
+-position, attempts, groups, whether `validate` reported, run cancellation, each lane's result and both
++real `if` with GitHub's status-function semantics. It enumerates events,
++attempts, groups, whether `validate` reported, run cancellation, each lane's result and both
+ recovery probes, and compares the gate's own `GATE` expression with GateSound in
+ every case. The copy of `hobo-ci.yml` from before the fix in
+ `scripts/test/fixtures/skip-propagation-hobo-ci.yml` must fail a clean split
+diff --git a/.agents/skills/verify-ci-impact-gate/models/SkipPropagation.tla b/.agents/skills/verify-ci-impact-gate/models/SkipPropagation.tla
+index fe83e95519..3e30fdc6fa 100644
+--- a/.agents/skills/verify-ci-impact-gate/models/SkipPropagation.tla
++++ b/.agents/skills/verify-ci-impact-gate/models/SkipPropagation.tla
+@@ -1,23 +1,21 @@
+ --------------------------- MODULE SkipPropagation ---------------------------
+ CONSTANTS PartsStatusFunction, GateStatusFunction, GateAlways, GateReadsPlan, GateReadsParts
+-VARIABLES event, below, groups, report, runCancelled, out
+-vars == <<event, below, groups, report, runCancelled, out>>
++VARIABLES event, groups, report, runCancelled, out
++vars == <<event, groups, report, runCancelled, out>>
+ 
+-Jobs == {"top", "relayPlan", "plan", "relayParts", "parts", "gate"}
+-Lanes == Jobs \ {"top", "gate"}
++Jobs == {"relayPlan", "plan", "relayParts", "parts", "gate"}
++Lanes == Jobs \ {"gate"}
+ Results == {"success", "failure", "cancelled", "skipped"}
+ 
+ Ancestors == [
+-  top |-> {},
+-  relayPlan |-> {"top"},
+-  plan |-> {"relayPlan", "top"},
+-  relayParts |-> {"plan", "relayPlan", "top"},
+-  parts |-> {"relayParts", "plan", "relayPlan", "top"},
+-  gate |-> {"plan", "parts", "relayParts", "relayPlan", "top"}
++  relayPlan |-> {},
++  plan |-> {"relayPlan"},
++  relayParts |-> {"plan", "relayPlan"},
++  parts |-> {"relayParts", "plan", "relayPlan"},
++  gate |-> {"plan", "parts", "relayParts", "relayPlan"}
+ ]
+ 
+ Mode == [
+-  top |-> "implicit",
+   relayPlan |-> "notCancelled",
+   plan |-> "notCancelled",
+   relayParts |-> IF PartsStatusFunction THEN "notCancelled" ELSE "implicit",
+@@ -27,7 +25,6 @@ Mode == [
+ 
+ Init ==
+   /\ event \in {"stackPr", "mainPr", "mergeGroup", "push"}
+-  /\ below \in BOOLEAN
+   /\ groups \in BOOLEAN
+   /\ report \in BOOLEAN
+   /\ runCancelled \in BOOLEAN
+@@ -44,24 +41,26 @@ Settle(job, r, guard) ==
+   ELSE out[job]
+ 
+ R0 == [j \in Jobs |-> "skipped"]
+-R1 == [R0 EXCEPT !["top"] = Settle("top", R0, event = "stackPr")]
+-StackBelow == R1["top"] = "success" /\ below
+-R2 == [R1 EXCEPT !["relayPlan"] = Settle("relayPlan", R1, event # "push" /\ ~StackBelow)]
+-R3 == [R2 EXCEPT !["plan"] = Settle("plan", R2, R2["relayPlan"] = "success")]
+-SplitPlan == R3["plan"] = "success" /\ groups
+-R4 == [R3 EXCEPT !["relayParts"] = Settle("relayParts", R3, SplitPlan)]
+-R5 == [R4 EXCEPT !["parts"] = Settle("parts", R4, R4["relayParts"] = "success")]
+-PlanReported == R3["plan"] = "success" /\ ~groups /\ report
++(***************************************************************************)
++(* Every pull request layer validates: there is no stack-position skip,   *)
++(* so a stacked middle layer (stackPr) settles exactly like a main PR.    *)
++(***************************************************************************)
++R1 == [R0 EXCEPT !["relayPlan"] = Settle("relayPlan", R0, event # "push")]
++R2 == [R1 EXCEPT !["plan"] = Settle("plan", R1, R1["relayPlan"] = "success")]
++SplitPlan == R2["plan"] = "success" /\ groups
++R3 == [R2 EXCEPT !["relayParts"] = Settle("relayParts", R2, SplitPlan)]
++R4 == [R3 EXCEPT !["parts"] = Settle("parts", R3, R3["relayParts"] = "success")]
++PlanReported == R2["plan"] = "success" /\ ~groups /\ report
+ GatePasses ==
+-  /\ ~GateReadsPlan \/ R5["plan"] = "success"
+-  /\ IF SplitPlan THEN ~GateReadsParts \/ R5["parts"] = "success" ELSE TRUE
+-GateRuns == StatusAllows("gate", R5) /\ ~PlanReported /\ (event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled /\ ~StackBelow))
++  /\ ~GateReadsPlan \/ R4["plan"] = "success"
++  /\ IF SplitPlan THEN ~GateReadsParts \/ R4["parts"] = "success" ELSE TRUE
++GateRuns == StatusAllows("gate", R4) /\ ~PlanReported /\ (event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled))
+ Result ==
+-  [R5 EXCEPT !["gate"] =
++  [R4 EXCEPT !["gate"] =
+     IF ~GateRuns THEN "skipped"
+     ELSE IF GatePasses THEN "success" ELSE "failure"]
+ 
+-GateRequired == event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled /\ ~StackBelow)
++GateRequired == event = "mergeGroup" \/ (event \in {"stackPr", "mainPr"} /\ ~runCancelled)
+ Selected == IF groups THEN Lanes ELSE Lanes \ {"relayParts", "parts"}
+ SelectedWorkPassed == ~runCancelled /\ \A lane \in Selected : out[lane] = "success"
+ 
+@@ -73,5 +72,5 @@ GateSound ==
+     IF PlanReported THEN SelectedWorkPassed
+     ELSE Result["gate"] \in {"success", "failure"} /\ (Result["gate"] = "success" <=> SelectedWorkPassed)
+ MergeGroupSound == event = "mergeGroup" => GateSound
+-SupersededPullRequestQuiet == event \in {"stackPr", "mainPr"} /\ (StackBelow \/ runCancelled) => Result["gate"] = "skipped"
++SupersededPullRequestQuiet == event \in {"stackPr", "mainPr"} /\ runCancelled => Result["gate"] = "skipped"
+ =============================================================================
+diff --git a/.agents/skills/verify-ci-impact-gate/tests/skip-propagation.mts b/.agents/skills/verify-ci-impact-gate/tests/skip-propagation.mts
+index 58656e4871..ea7df1b0bf 100644
+--- a/.agents/skills/verify-ci-impact-gate/tests/skip-propagation.mts
++++ b/.agents/skills/verify-ci-impact-gate/tests/skip-propagation.mts
+@@ -28,8 +28,6 @@ type Probe = "failure" | "stop" | "retryHere" | "retryElsewhere";
+ 
+ type Scenario = Readonly<{
+ 	event: Event;
+-	below: boolean;
+-	stackTop: JobOutcome["result"];
+ 	attempt: 1 | 2;
+ 	groups: boolean;
+ 	reported: boolean;
+@@ -52,11 +50,9 @@ function subsets<T>(items: readonly T[]): T[][] {
+ 
+ function* scenarios(): Generator<Scenario> {
+ 	for (const event of ["stackPr", "mainPr", "mergeGroup", "push"] as const)
+-		for (const below of event === "stackPr" ? [false, true] : [false])
+-			for (const stackTop of ["success", "failure", "cancelled"] as const)
+-			for (const attempt of [1, 2] as const)
+-				for (const groups of [false, true])
+-					for (const reported of groups ? [false] : [false, true])
++		for (const attempt of [1, 2] as const)
++			for (const groups of [false, true])
++				for (const reported of groups ? [false] : [false, true])
+ 					for (const runCancelled of [false, true])
+ 						for (const failed of subsets(RUNNERS))
+ 							for (const validationProbe of [
+@@ -68,8 +64,6 @@ function* scenarios(): Generator<Scenario> {
+ 								for (const directProbe of ["failure", "stop", "retryElsewhere"] as const)
+ 									yield {
+ 										event,
+-										below,
+-										stackTop,
+ 										attempt,
+ 										groups,
+ 										reported,
+@@ -118,7 +112,7 @@ function outcome(scenario: Scenario) {
+ 		if (id === "direct-probe") return probeOutcome(scenario.directProbe);
+ 		const result = scenario.failed.has(id) ? "failure" : "success";
+ 		if (id === "stack-top")
+-			return { result: scenario.stackTop, outputs: { below: String(scenario.below) } };
++			return { result: "success", outputs: { below: "false" } };
+ 		if (id === "validate")
+ 			return {
+ 				result,
+@@ -138,11 +132,7 @@ function outcome(scenario: Scenario) {
+ function gateRequired(scenario: Scenario): boolean {
+ 	if (scenario.event === "mergeGroup") return true;
+ 	if (scenario.event === "push" || scenario.runCancelled) return false;
+-	return (
+-		scenario.event === "mainPr" ||
+-		scenario.stackTop !== "success" ||
+-		!scenario.below
+-	);
++	return scenario.event === "mainPr" || scenario.event === "stackPr";
+ }
+ 
+ function gateSound(scenario: Scenario): boolean {
+@@ -228,7 +218,7 @@ function check(workflowText: string, gate: string): { patterns: number; mismatch
+ 
+ function describe(mismatch: Mismatch): string {
+ 	const { scenario } = mismatch;
+-	return `${scenario.event} stack-top ${scenario.stackTop} attempt ${scenario.attempt} groups=${scenario.groups} reported=${scenario.reported} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
++	return `${scenario.event} attempt ${scenario.attempt} groups=${scenario.groups} reported=${scenario.reported} cancelled=${scenario.runCancelled} failed=[${[...scenario.failed].join(",")}] probes=${scenario.validationProbe}/${scenario.directProbe}: gate ${mismatch.verdict}, GateSound ${mismatch.expected}`;
+ }
+ 
+ const gates = [...REQUIRED_CHECK_GATES].map((entry) => entry.split(":") as [string, string]);
+diff --git a/.github/workflows/hobo-ci.yml b/.github/workflows/hobo-ci.yml
+index 07fecfc63c..bc68af81aa 100644
+--- a/.github/workflows/hobo-ci.yml
++++ b/.github/workflows/hobo-ci.yml
+@@ -17,37 +17,8 @@ concurrency:
+   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
+ 
+ jobs:
+-  stack-top:
+-    name: Stack position
+-    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main' }}
+-    runs-on: ubuntu-latest
+-    timeout-minutes: 5
+-    permissions:
+-      pull-requests: read
+-    outputs:
+-      below: ${{ steps.above.outputs.below }}
+-    steps:
+-      - name: Find a pull request stacked above this one
+-        id: above
+-        env:
+-          GH_TOKEN: ${{ github.token }}
+-          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+-        run: |
+-          set -euo pipefail
+-          above=0
+-          if [ "$HEAD_REPO" = "$GITHUB_REPOSITORY" ]; then
+-            above="$(curl -fsS --retry 2 --max-time 15 -G -H "Authorization: Bearer $GH_TOKEN" \
+-              --data-urlencode state=open --data-urlencode "base=$HEAD_REF" --data-urlencode per_page=1 \
+-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/pulls" | jq length)"
+-          fi
+-          below=false
+-          [ "$above" -gt 0 ] && below=true
+-          echo "below=$below" >> "$GITHUB_OUTPUT"
+-
+   relay-validate:
+-    needs: [stack-top]
+-    if: ${{ !cancelled() && github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') }}
++    if: ${{ github.run_attempt == '1' && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+     permissions: {}
+     uses: relayrunner/actions/.github/workflows/relay.yml@75ca5b9bd0fefa7ef9d4dcac71d8d25841d70edf # v1.4.0
+     with:
+@@ -56,7 +27,7 @@ jobs:
+ 
+   validate:
+     name: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 'Validate planned checks' || 'Main integration' }}
+-    needs: [relay-validate, stack-top]
++    needs: [relay-validate]
+     if: ${{ !cancelled() && needs.relay-validate.result == 'success' }}
+     runs-on: ${{ needs.relay-validate.outputs.runner }}
+     timeout-minutes: &validation-timeout ${{ github.event_name == 'merge_group' && 40 || github.event_name == 'pull_request' && 90 || 40 }}
+@@ -526,8 +497,8 @@ jobs:
+ 
+   validate-retry:
+     name: Validate planned checks (retry)
+-    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate, stack-top]
+-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true') && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
++    needs: [validation-probe, validate-direct, direct-probe, relay-validate, validate]
++    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && ((github.run_attempt != '1' && needs.relay-validate.result == 'skipped') || (needs.validation-probe.result == 'success' && needs.validation-probe.outputs.retry == 'true' && needs.validate-direct.result == 'skipped') || (needs.direct-probe.result == 'success' && needs.direct-probe.outputs.retry == 'true')) }}
+     runs-on: ubuntu-latest
+     timeout-minutes: *validation-timeout
+     permissions: *validation-permissions
+@@ -536,8 +507,8 @@ jobs:
+ 
+   required-checks:
+     name: PR impact gate
+-    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]
+-    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true'))) }}
++    needs: [validate, validate-direct, validate-retry, validate-parts]
++    if: ${{ always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false)) }}
+     runs-on: ubuntu-latest
+     timeout-minutes: 5
+     permissions:
+diff --git a/docs/ci/lanes.md b/docs/ci/lanes.md
+index e1026036de..e5b867e7d4 100644
+--- a/docs/ci/lanes.md
++++ b/docs/ci/lanes.md
+@@ -129,8 +129,8 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
+     itself, or outputs `groups` and `indexes` and stops.
+   - `validate-parts` ("Validate group N") is a matrix with one worker per
+     group on a 4-CPU relay. Each worker uploads `validation-part-N`. Its relay
+-    runs whenever `validate` succeeds with groups, even when `stack-top` was
+-    skipped, as it is for every pull request into `main`, merge group and push.
++    runs whenever `validate` succeeds with groups, for every pull request
++    (stack layers included), merge group and push.
+   - `validation-probe`, `validate-direct`, `direct-probe` and `validate-retry`
+     form the recovery chain described under **Gate**.
+   - `required-checks` is `PR impact gate`. When `validate` passed a focused
+@@ -391,9 +391,9 @@ plus `scripts/ci/lanes/<id>.json`. `scripts/ci/ci-lanes.mts` plans, runs and gat
+   group runs it with `always()`, so a cancelled group reports failure instead
+   of leaving the queue waiting for checks that never come.
+   A relay that needs another job starts its `if` with `!cancelled()` and
+-  checks that job's result. Without the guard, a skipped ancestor such as
+-  `stack-top` on a pull request into `main` skips the relay and its job, so a
+-  split validation never runs its groups. `actions:lint` enforces this.
++  checks that job's result. Without the guard, a skipped ancestor skips the
++  relay and its job, so a split validation never runs its groups.
++  `actions:lint` enforces this.
+ 
+ Fabric flattens the planned buckets for PRs and merge groups and executes the
+ selected lanes in the validation checkout. The standalone actions lock, pricing and release workflows keep
+@@ -666,30 +666,30 @@ Run skill typechecking and the full scripts harness during local development
+ or manual verification. Neither is a product promotion prerequisite. A clean
+ local skills check needs the public core declarations built first.
+ 
+-Pull request CI runs once per stack, on its top layer. For a ready pull request
+-into a branch other than `main`, the `stack-top` job looks for an open pull
+-request based on its head branch. When one exists, validation and the PR impact
+-gate skip that layer. The top layer plans, scans and checks from its merge base
+-with `main` (`PR_STACK_BASE`), so the lanes cover every layer's changes, and the
+-`release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
++Pull request CI runs on every stack layer, including a middle layer with a
++pull request stacked above it. Each ready layer into a branch other than
++`main` plans, scans and checks from its merge base with `main`
++(`PR_STACK_BASE`), so the lanes cover the whole stack prefix containing it,
++and the `release-contract` shell lint diffs against `${PR_STACK_BASE:-HEAD^1}`
+ (the tested merge revision outside a stack). The
+-gate reports the required check names on the top layer's head. Lower layers are
+-validated locally. `lint:pr-scope` is the exception: it checks only the top layer's own diff
++gate reports the required check names on every layer's own head; skipping
++middle layers left five of the six required checks unreported there, and
++GitHub refused stack prefixes for it. `lint:pr-scope` is the exception: it checks only each layer's own diff
+ against its parent (`PR_BASE_SHA`), since each layer of a stack changes one
+ workspace package and the stack as a whole spans several. Deletions count the
+ same way as edits at each layer: a stack whose layers each delete files in a
+ different package fails when checked as a whole stack against `main`, passes
+ as a top layer whose own deletions stay in one package, and fails again once
+ the top layer also deletes in a second package
+-(`scripts/test/pr-scope.test.ts`). A pull request into `main` always validates as before. Because `stack-top` is skipped there, every job after another in
++(`scripts/test/pr-scope.test.ts`). A pull request into `main` always validates as before. Every job after another in
+ `hobo-ci.yml` names its status condition (`!cancelled()` or another status
+ function): GitHub skips a job whose implicit `success()` sees a skipped
+ ancestor, which once skipped every split validation group and failed the gate. The merge-group lookup below reuses only runs of pull
+-requests based on `main`, so a stack top's evidence is never reused.
++requests based on `main`, so a stack layer's evidence is never reused.
+ 
+-On every other run `stack-top` is skipped. GitHub skips a job whose `needs`
+-chain holds a skipped job unless its `if` uses a status function, so each job
+-that depends on another in `hobo-ci.yml` starts its `if` with `!cancelled()`.
++GitHub skips a job whose `needs` chain holds a skipped job unless its `if`
++uses a status function, so each job that depends on another in `hobo-ci.yml`
++starts its `if` with `!cancelled()`.
+ 
+ For a matching queue tree, the trusted lookup checks the successful PR run, both
+ parents of its tested commit and the exact queue base. A complete checkpoint
+diff --git a/scripts/checks/lint-actions.ts b/scripts/checks/lint-actions.ts
+index 7934f7d01c..5fd91c0166 100644
+--- a/scripts/checks/lint-actions.ts
++++ b/scripts/checks/lint-actions.ts
+@@ -536,11 +536,7 @@ export const REQUIRED_JOB_DRAFT_IF_MESSAGE = `job-level if must be ${CANONICAL_E
+ const ALLOWLISTED_ENTRY_JOB_DRAFT_IF = new Map<string, string>([
+ 	[
+ 		"hobo-ci.yml:required-checks",
+-		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false && (needs.stack-top.result != 'success' || needs.stack-top.outputs.below != 'true')))",
+-	],
+-	[
+-		"hobo-ci.yml:stack-top",
+-		"github.event_name == 'pull_request' && github.event.pull_request.draft == false && github.event.pull_request.base.ref != 'main'",
++		"always() && (needs.validate.result != 'success' || needs.validate.outputs.reported != 'true') && (github.event_name == 'merge_group' || (github.event_name == 'pull_request' && !cancelled() && github.event.pull_request.draft == false))",
+ 	],
+ 	[
+ 		"hobo-ci.yml:lint-cache-seed",
+@@ -994,16 +990,9 @@ const recoveryJobs = new Map<string, string[]>([
+ 	["ci-health.yml:ci-health", []],
+ 	["ci-health.yml:merge-flow", []],
+ 	["merge-queue-reaper.yml:recovery", []],
+-	["hobo-ci.yml:stack-top", []],
+ 	[
+ 		"hobo-ci.yml:required-checks",
+-		[
+-			"validate",
+-			"validate-direct",
+-			"validate-retry",
+-			"validate-parts",
+-			"stack-top",
+-		],
++		["validate", "validate-direct", "validate-retry", "validate-parts"],
+ 	],
+ 	[
+ 		"hobo-ci.yml:validation-probe",
+@@ -1019,7 +1008,6 @@ const recoveryJobs = new Map<string, string[]>([
+ 			"direct-probe",
+ 			"relay-validate",
+ 			"validate",
+-			"stack-top",
+ 		],
+ 	],
+ ]);
+diff --git a/scripts/test/ci-fabric-concurrency.test.ts b/scripts/test/ci-fabric-concurrency.test.ts
+index dbf5293497..7d05611b25 100644
+--- a/scripts/test/ci-fabric-concurrency.test.ts
++++ b/scripts/test/ci-fabric-concurrency.test.ts
+@@ -68,7 +68,6 @@ describe("HoBo CI Fabric concurrency", () => {
+ 			"validate-direct",
+ 			"validate-retry",
+ 			"validate-parts",
+-			"stack-top",
+ 		]);
+ 		const condition = String(asObject(evidence?.env)?.HOBO_CI_EVIDENCE);
+ 		for (const clause of [
+diff --git a/scripts/test/draft-pull-request-workflows.test.ts b/scripts/test/draft-pull-request-workflows.test.ts
+index b6192668ac..cab4d7c6d1 100644
+--- a/scripts/test/draft-pull-request-workflows.test.ts
++++ b/scripts/test/draft-pull-request-workflows.test.ts
+@@ -212,7 +212,7 @@ describe("draft pull request CI policy", () => {
+ 		const gated = draftGatedBlocks("hobo-ci.yml", text);
+ 		assert.ok(gated.length > 0);
+ 		for (const [jobId, block] of gated) {
+-			assert.match(jobId, /^(?:relay-|required-checks$|stack-top$)/u);
++			assert.match(jobId, /^(?:relay-|required-checks$)/u);
+ 			assert.equal(
+ 				jobLevelIfHasRequiredDraftGate("hobo-ci.yml", jobId, block),
+ 				true,
+@@ -324,7 +324,7 @@ describe("draft pull request CI policy", () => {
+ 			);
+ 	});
+ 
+-	it("validates a pull request stack once, on its top layer, against main", () => {
++	it("validates every layer of a pull request stack against main", () => {
+ 		const text = readFileSync(join(workflowDir, "hobo-ci.yml"), "utf8");
+ 		assert.doesNotMatch(
+ 			text.split("\n  merge_group:\n")[0] ?? "",
+@@ -337,25 +337,20 @@ describe("draft pull request CI policy", () => {
+ 					?.slice("    if: ".length) ?? ""
+ 			).replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/u, "$1");
+ 		const scenarios = [
+-			["push", "", "", false, true, false],
+-			["merge_group", "", "", false, true, true],
+-			["pull_request", "main", "", false, true, true],
+-			["pull_request", "feature/lower", "true", true, false, false],
+-			["pull_request", "feature/lower", "false", true, true, true],
+-			["pull_request", "feature/lower", "", true, true, true],
++			["push", "", true, false],
++			["merge_group", "", true, true],
++			["pull_request", "main", true, true],
++			["pull_request", "feature/lower", true, true],
+ 		] as const;
+-		for (const [event, base, below, stack, validate, report] of scenarios) {
++		for (const [event, base, validate, report] of scenarios) {
+ 			const values = new Map<string, string | boolean>([
+ 				["github.event_name", event],
+ 				["github.event.pull_request.draft", false],
+ 				["github.event.pull_request.base.ref", base],
+ 				["github.run_attempt", "1"],
+-				["needs.stack-top.result", stack ? "success" : "skipped"],
+-				["needs.stack-top.outputs.below", below],
+ 			]);
+ 			const read = (path: string) => values.get(path) ?? null;
+-			const at = `${event} into ${base || "-"} with below=${below || "-"}`;
+-			assert.equal(evaluateExpression(jobIf("stack-top"), read), stack, at);
++			const at = `${event} into ${base || "-"}`;
+ 			assert.equal(
+ 				evaluateExpression(jobIf("relay-validate"), read),
+ 				validate,
+@@ -381,7 +376,7 @@ describe("draft pull request CI policy", () => {
+ 			assert.match(
+ 				jobIf(jobId),
+ 				/!cancelled\(\)|always\(\)|failure\(\)/u,
+-				`${jobId} runs after a skipped stack-top job`,
++				`${jobId} runs after a skipped ancestor job`,
+ 			);
+ 		}
+ 		const steps = jobBlockFromText(text, "validate").join("\n");
+diff --git a/scripts/test/lint-actions-runner.test.ts b/scripts/test/lint-actions-runner.test.ts
+index 13a6a1e643..17d3bf118d 100644
+--- a/scripts/test/lint-actions-runner.test.ts
++++ b/scripts/test/lint-actions-runner.test.ts
+@@ -295,7 +295,7 @@ describe("Actions runner policy", () => {
+ 	it("requires independent hosted reporting after validation", async () => {
+ 		const header = "name: Fabric\non: push\njobs:\n";
+ 		const report =
+-			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts, stack-top]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }} ${{ needs.stack-top.result }}\n    steps:\n      - run: echo ok\n";
++			"  required-checks:\n    needs: [validate, validate-direct, validate-retry, validate-parts]\n    if: ${{ always() }}\n    runs-on: ubuntu-latest\n    env:\n      RESULTS: ${{ needs.validate.result }} ${{ needs.validate-direct.result }} ${{ needs.validate-retry.result }} ${{ needs.validate-parts.result }}\n    steps:\n      - run: echo ok\n";
+ 		const lint = (body: string) => lintFile("hobo-ci.yml", header + body);
+ 		assert.equal(await lint(report), 0);
+ 		assert.notEqual(await lint(report.replace("ubuntu-latest", "boat")), 0);
+diff --git a/scripts/test/pr-batch-route.test.ts b/scripts/test/pr-batch-route.test.ts
+index 229e6ebf19..06aac3be3b 100644
+--- a/scripts/test/pr-batch-route.test.ts
++++ b/scripts/test/pr-batch-route.test.ts
+@@ -1214,7 +1214,7 @@ describe("PR batch routing", () => {
+ 		assert.match(report, /^ {4}runs-on: ubuntu-latest$/mu);
+ 		assert.match(
+ 			report,
+-			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts, stack-top\]$/mu,
++			/^ {4}needs: \[validate, validate-direct, validate-retry, validate-parts\]$/mu,
+ 		);
+ 		assert.match(
+ 			report,
+@@ -1231,7 +1231,7 @@ describe("PR batch routing", () => {
+ 		assert.match(report, /steps\.tested\.outcome == 'success'/u);
+ 		assert.match(
+ 			report,
+-			/^ {4}if: \$\{\{ !cancelled\(\) && needs\.validate\.outputs\.reported != 'true' && /mu,
++			/^ {4}if: \$\{\{ always\(\) && \(needs\.validate\.result != 'success' \|\| needs\.validate\.outputs\.reported != 'true'\) && \(github\.event_name == 'merge_group' \|\| \(github\.event_name == 'pull_request' && !cancelled\(\) && github\.event\.pull_request\.draft == false\)\) \}\}$/mu,
+ 		);
+ 		assert.match(report, /^ {8}run: \*report-gate$/mu);
+ 		const gate =
+diff --git a/test/actions-policy.test.ts b/test/actions-policy.test.ts
+index a9d12f0bef..a135f1f366 100644
+--- a/test/actions-policy.test.ts
++++ b/test/actions-policy.test.ts
+@@ -186,7 +186,7 @@ test("Fabric retries interrupted validation without accepting failed checks", as
+ 	);
+ });
+ 
+-test("every Fabric job after another states its status condition, so a skipped stack-top never skips it", async () => {
++test("every Fabric job after another states its status condition, so a skipped ancestor never skips it", async () => {
+ 	const jobs = asObject(
+ 		workflowDocument(
+ 			await readFile(
+@@ -424,7 +424,6 @@ test("CI and release jobs use their relay except independent Fabric recovery and
+ 					"direct-probe",
+ 					"required-checks",
+ 					"validate-retry",
+-					"stack-top",
+ 				].includes(id)
+ 			) {
+ 				assert.match(block, /^ {4}runs-on: ubuntu-latest$/mu, at);
