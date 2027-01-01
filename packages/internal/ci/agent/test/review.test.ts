@@ -88,6 +88,112 @@ it("binds repeated defects to current lines, preserving identity after rebases",
 		).findings,
 	).toMatchObject([{ line: 13 }]);
 });
+const ageChange = {
+	...evidence,
+	files: [
+		{
+			path: "a.ts",
+			lines: [{ line: 10, text: "return age > 12 && age <= 17;" }],
+		},
+	],
+};
+const boundary = {
+	...candidate,
+	evidence: "age > 12",
+	confidence: 87,
+	severity: "medium",
+	observed: "Age 12 rejected",
+	expected: "Accept 12",
+	impact: "Eligible ages excluded",
+	fix: "Use >= 12",
+};
+const fractional = {
+	...candidate,
+	evidence: "age <= 17",
+	confidence: 87,
+	severity: "high",
+	observed: "Fractions accepted",
+	expected: "Require integers",
+	impact: "Invalid ages admitted",
+	fix: "Check Number.isInteger",
+};
+
+it("keeps distinct defects in one stable thread regardless of reply order", async () => {
+	const original = await reviewChanges(ageChange, runner([boundary]), signal);
+	const combined = await reviewChanges(
+		ageChange,
+		runner([boundary, fractional]),
+		signal,
+	);
+	expect(combined.findings).toEqual([
+		{
+			...boundary,
+			id: original.findings[0]?.id,
+			severity: "high",
+			observed: "1. Age 12 rejected 2. Fractions accepted",
+			expected: "1. Accept 12 2. Require integers",
+			impact: "1. Eligible ages excluded 2. Invalid ages admitted",
+			fix: "1. Use >= 12 2. Check Number.isInteger",
+		},
+	]);
+	expect(
+		await reviewChanges(ageChange, runner([fractional, boundary]), signal),
+	).toEqual(combined);
+	const known = new Set(original.findings.map((f) => f.id));
+	expect(
+		(
+			await reviewChanges(
+				ageChange,
+				runner([fractional, boundary]),
+				signal,
+				known,
+			)
+		).findings,
+	).toEqual([]);
+});
+
+it("selects the strongest duplicate before bounding confidence across claims", async () => {
+	const result = await reviewChanges(
+		ageChange,
+		runner([
+			{ ...boundary, confidence: 81, fix: "weaker wording" },
+			{ ...fractional, confidence: 99 },
+			{
+				...boundary,
+				confidence: 79,
+				severity: "critical",
+				observed: "below threshold",
+			},
+			boundary,
+		]),
+		signal,
+	);
+	expect(result.findings).toMatchObject([
+		{
+			confidence: 87,
+			severity: "high",
+			fix: "1. Use >= 12 2. Check Number.isInteger",
+		},
+	]);
+});
+
+it("abstains rather than losing a claim or retiring a thread on overflow", async () => {
+	const previous = { ...ageChange, unresolved: ["open"] };
+	const changed = { ...ageChange, headSha: "c".repeat(40) };
+	const result = await reReviewChanges(
+		changed,
+		runner([boundary, { ...fractional, impact: "x".repeat(1000) }]),
+		signal,
+		previous,
+		[{ ...changed, previousHead: previous.headSha, id: "open" }],
+	);
+	expect(result).toMatchObject({
+		review: { status: "abstained", reason: "finding-budget", findings: [] },
+		retired: [],
+		threads: { unresolved: ["open"] },
+	});
+});
+
 it("keeps clean and uncertain reviews advisory", async () => {
 	for (const findings of [[], [{ ...candidate, confidence: 79 }]]) {
 		expect(
