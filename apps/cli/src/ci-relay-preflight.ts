@@ -1,6 +1,6 @@
 import type { CredentialResolver } from "@hobo/cd-core";
 import { HOBO_CI_COMPONENTS } from "@hobo/cd-core/compose";
-import type { OwnerChannel } from "@hobo/ci-cli";
+import { type OwnerChannel, StoreOperationUncertainError } from "@hobo/ci-cli";
 import {
 	RELAY_SETUP_WRITER_CLIENT_ID,
 	RELAY_SETUP_WRITER_CLIENT_SECRET,
@@ -24,6 +24,7 @@ import { z } from "zod";
 import { readRelayDeployToken } from "./ci-relay-deploy-credential.js";
 import type { SecretStoreBindingStore } from "./ci-secret-store.js";
 import { type JsonObject, parseJsonObject } from "./json.js";
+import { relayReceiptMissing } from "./owner-device-failure.js";
 import type { RelayPlacement } from "./platform/ci-relay-yard.js";
 
 type PreflightOwner = Pick<
@@ -470,6 +471,8 @@ export async function checkRelayDeployment(
 			? undefined
 			: reject(credential.code, credential.message);
 	} catch (error) {
+		if (error instanceof StoreOperationUncertainError)
+			return relayReceiptMissing();
 		if (error instanceof SecretStoreBindingRefusal)
 			return reject(error.code, error.message);
 		return reject(

@@ -177,7 +177,7 @@ for an agent starting from nothing is [`apps/site/public/ci/setup.md`](../../app
 | [`HOBO_CI_SETUP_ERROR`](#hobo_ci_setup_error) | `apps/cli/src/ci-command.ts` |
 | [`HOBO_CI_STORE_CHOICE`](#hobo_ci_store_choice) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_STORE_NEEDS_SIGN_IN`](#hobo_ci_store_needs_sign_in) | `apps/ci/cli/src/platform/prepare.ts` |
-| [`HOBO_CI_STORE_OPERATION_UNCERTAIN`](#hobo_ci_store_operation_uncertain) | `apps/cli/src/mcp-store-choice.ts` |
+| [`HOBO_CI_STORE_OPERATION_UNCERTAIN`](#hobo_ci_store_operation_uncertain) | `apps/cli/src/mcp-store-choice.ts`, `apps/cli/src/owner-device-failure.ts` |
 | [`HOBO_CI_STORE_UNAVAILABLE`](#hobo_ci_store_unavailable) | `apps/ci/cli/src/platform/prepare.ts` |
 | [`HOBO_CI_TOOL_REQUIRED`](#hobo_ci_tool_required) | `apps/cli/src/ci-runs.ts` |
 | [`HOBO_CI_UP_NO_BRANCH`](#hobo_ci_up_no_branch) | `apps/cli/src/ci-up-relay.ts` |
@@ -2418,9 +2418,13 @@ What to do:
 
 ### HOBO_CI_STORE_OPERATION_UNCERTAIN
 
-Returned from `apps/cli/src/mcp-store-choice.ts`.
+Returned from `apps/cli/src/mcp-store-choice.ts`, `apps/cli/src/owner-device-failure.ts`.
 
-Message: composed when the command runs.
+Message:
+
+```text
+HoBo has no confirmed receipt for a store change. Keep the saved sign-in. Let the original operation finish or reconcile its provider receipt before continuing. Signing in again cannot confirm the save. A trusted host with a separate authorized Bitwarden reader can offer independent delivery.
+```
 
 What to do: follow the message.
 
