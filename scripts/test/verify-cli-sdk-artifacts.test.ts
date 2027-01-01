@@ -231,7 +231,7 @@ test("rejects missing CLI and unsafe artifact names before installation", async 
 	}
 });
 
-test("rejects archive asset bytes that differ from the source", async () => {
+test("checks archive asset bytes even with SemVer build metadata", async () => {
 	const root = await mkdtemp(join(tmpdir(), "hobo-cli-verify-"));
 	try {
 		const workspace = join(root, "workspace");
@@ -260,7 +260,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 			join(packageDir, "package.json"),
 			JSON.stringify({
 				name: "@hobo-labs/sdk",
-				version: "1.0.0",
+				version: "1.2.3-rc.1+build.7",
 				files: ["dist", "BUNDLE-PROVENANCE.json"],
 			}),
 		);
@@ -291,7 +291,7 @@ test("rejects archive asset bytes that differ from the source", async () => {
 		await writeFile(
 			join(stage, "MANIFEST.json"),
 			JSON.stringify({
-				version: "1.0.0",
+				version: "1.2.3-rc.1+build.7",
 				packages: [
 					{
 						workspace: "@hobo/bindles",

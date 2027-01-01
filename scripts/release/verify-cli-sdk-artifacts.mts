@@ -937,7 +937,7 @@ export async function verifyCliSdkArtifacts(
 		const published: Package[] = [];
 		let protobufRange: string | undefined;
 		for (const pkg of artifacts.packages) {
-			if (!/^[A-Za-z0-9][A-Za-z0-9._-]*\.tgz$/u.test(pkg.file))
+			if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*\.tgz$/u.test(pkg.file))
 				throw new Error("Unsafe SDK artifact name");
 			const file = join(stage, pkg.file);
 			const manifest = await manifestFromArchive(file);
