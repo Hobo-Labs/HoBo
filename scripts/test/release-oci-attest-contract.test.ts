@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { distributions } from "../release/distributions.mts";
+import { verifyOciInventory } from "../release/verify-oci-inventory.mts";
 
 const root = join(import.meta.dirname, "..", "..");
 
@@ -68,6 +70,22 @@ describe("release-oci-attest composite action", () => {
 		expect(syftIdx).toBeGreaterThan(0);
 		expect(sbomAttestIdx).toBeGreaterThan(syftIdx);
 		expect(actionYml).toMatch(/cyclonedx-json=/u);
+	});
+
+	it("records payload hashes and checks coverage before publishing the SBOM path", () => {
+		const step = parseCompositeStep(
+			actionYml,
+			"Generate CycloneDX SBOM for pushed digest",
+		);
+		const scan = step.indexOf("mise exec -- syft");
+		const verify = step.indexOf("scripts/release/verify-oci-inventory.mts");
+		expect(step.slice(0, scan)).toContain(
+			"hobo-sdk|hobo-site|hobo-fleet-relay)",
+		);
+		expect(step.slice(0, scan)).toContain("SYFT_FILE_METADATA_SELECTION=all");
+		expect(step.slice(0, scan)).toContain("SYFT_FILE_METADATA_DIGESTS=sha256");
+		expect(verify).toBeGreaterThan(scan);
+		expect(verify).toBeLessThan(step.indexOf('echo "path=${sbom_path}"'));
 	});
 
 	it("scans the pushed digest from the registry, not the local docker daemon", () => {
@@ -241,5 +259,90 @@ describe("digest list selection for attestation", () => {
 
 	it("returns undefined when image id absent", () => {
 		expect(selectDigestRefFromList(sample, "hobo-missing")).toBeUndefined();
+	});
+});
+
+describe("shipped OCI file inventory", () => {
+	const digest = `sha256:${"a".repeat(64)}`;
+	const version = "0.0.0-alpha.4957";
+	const sdk = "ghcr.io/hobo-labs/hobo/hobo-sdk";
+	const fleet = "ghcr.io/hobo-labs/hobo/hobo-fleet-relay";
+	const site = "ghcr.io/hobo-labs/hobo/hobo-site";
+	const relay = "/usr/local/bin/iroh-relay";
+	const archives = distributions.map(
+		({ name }) => `/sdk/artifacts/hobo-labs-${name}-${version}.tgz`,
+	);
+	const inventory = (name: string, paths: string[]) => ({
+		bomFormat: "CycloneDX",
+		metadata: {
+			component: { type: "container", name, version: digest },
+			properties: [
+				{
+					name: "syft:image:labels:org.opencontainers.image.version",
+					value: version,
+				},
+			],
+		},
+		components: paths.map((path) => ({
+			type: "file",
+			name: path,
+			hashes: [{ alg: "SHA-256", content: "b".repeat(64) }],
+		})),
+	});
+
+	it("checks the manifest and every SDK archive against the image's own version", () => {
+		const paths = ["/sdk/artifacts/MANIFEST.json", ...archives];
+		verifyOciInventory(inventory(sdk, paths), sdk, digest);
+		for (const path of paths) {
+			expect(() =>
+				verifyOciInventory(
+					inventory(
+						sdk,
+						paths.filter((entry) => entry !== path),
+					),
+					sdk,
+					digest,
+				),
+			).toThrow(path);
+		}
+		const bom = inventory(sdk, paths);
+		bom.metadata.properties = [];
+		expect(() => verifyOciInventory(bom, sdk, digest)).toThrow("version label");
+	});
+	it("rejects carrier-only inventories and missing site assets", () => {
+		for (const name of [sdk, fleet, site]) {
+			expect(() =>
+				verifyOciInventory(inventory(name, ["/bin/busybox"]), name, digest),
+			).toThrow("Expected one file");
+		}
+		verifyOciInventory(
+			inventory(site, ["/site/httpd.conf", "/site/dist/index.html"]),
+			site,
+			digest,
+		);
+		expect(() =>
+			verifyOciInventory(inventory(site, ["/site/httpd.conf"]), site, digest),
+		).toThrow("/site/dist/index.html");
+	});
+	it("rejects ambiguous files, malformed hashes and a different image or digest", () => {
+		const bom = inventory(fleet, [relay]);
+		verifyOciInventory(bom, fleet, digest);
+		expect(() => verifyOciInventory(bom, site, digest)).toThrow("pushed image");
+		expect(() =>
+			verifyOciInventory(bom, fleet, `sha256:${"c".repeat(64)}`),
+		).toThrow("pushed image");
+		expect(() =>
+			verifyOciInventory(inventory(fleet, [relay, relay]), fleet, digest),
+		).toThrow(relay);
+		for (const hashes of [
+			[],
+			[{ alg: "SHA-256", content: "bad" }],
+			[{ alg: "SHA-1", content: "d".repeat(64) }],
+		]) {
+			const components = [{ type: "file", name: relay, hashes }];
+			expect(() =>
+				verifyOciInventory({ ...bom, components }, fleet, digest),
+			).toThrow(relay);
+		}
 	});
 });

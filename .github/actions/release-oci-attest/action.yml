@@ -64,6 +64,14 @@ runs:
         mise install --locked syft
         sbom_path="${RUNNER_TEMP}/oci-sbom.cdx.json"
         image_ref="${SUBJECT_NAME}@${SUBJECT_DIGEST}"
+        verify_inventory=false
+        case "${SUBJECT_NAME##*/}" in
+          hobo-sdk|hobo-site|hobo-fleet-relay)
+            export SYFT_FILE_METADATA_SELECTION=all
+            export SYFT_FILE_METADATA_DIGESTS=sha256
+            verify_inventory=true
+            ;;
+        esac
         # GHCR can lag a few seconds in making a just-pushed digest readable;
         # retry the scan on a bounded budget instead of failing the attest.
         attempt=1
@@ -83,6 +91,9 @@ runs:
         if ! grep -q '"bomFormat"[[:space:]]*:[[:space:]]*"CycloneDX"' "${sbom_path}"; then
           echo "::error::syft SBOM at ${sbom_path} is not CycloneDX JSON"
           exit 1
+        fi
+        if [ "$verify_inventory" = true ]; then
+          node --no-warnings scripts/release/verify-oci-inventory.mts "$sbom_path" "$SUBJECT_NAME" "$SUBJECT_DIGEST"
         fi
         echo "path=${sbom_path}" >> "$GITHUB_OUTPUT"
     - name: SBOM attestation
