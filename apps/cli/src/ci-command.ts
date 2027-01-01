@@ -16,6 +16,7 @@ import {
 	REDIRECT_RECEIVER_SETTING,
 	type RedirectReceiver,
 	redirectReceiverFrom,
+	StoreOperationUncertainError,
 	withoutSecretEnv,
 } from "@hobo/ci-cli";
 import { loadCiProjectFromDirectory } from "@hobo/ci-gh-actions/cli-serve";
@@ -46,6 +47,7 @@ import { runGithubCeremony } from "./ci-github-connect.js";
 import { CI_HELP } from "./ci-help.js";
 import { runCiInit } from "./ci-init.js";
 import { runCiInsights } from "./ci-insights.js";
+import type { CiRelayDeployInput } from "./ci-relay-deploy.js";
 import type { VercelCliRunner } from "./ci-relay-provision.js";
 import { runCiRoute } from "./ci-route.js";
 import { runCiRuns } from "./ci-runs.js";
@@ -64,6 +66,7 @@ import { fleetViews } from "./fleet-command.js";
 import { createFleetRuntime } from "./fleet-runtime.js";
 import { type NamedFleetView, renderFleetStatus } from "./fleet-status.js";
 import type { loadOwnerDeployCredentials } from "./owner-deploy-credentials.js";
+import { relayReceiptMissing } from "./owner-device-failure.js";
 import type { OwnerStoreEntries } from "./owner-store-session.js";
 import { createFetchHttpTransport } from "./resolver-iac-provider.js";
 import type { VercelBuildCheckout } from "./vercel-build-checkout.js";
@@ -744,7 +747,14 @@ export function createCiCommand(
 			if (command === "deploy") {
 				const { providerRequired } = await import("./mcp-provider-host.js");
 				const independent = providerRequired();
-				const owner = independent ? undefined : deps.ownerFor?.(flags.cwd);
+				let owner: CiRelayDeployInput["owner"];
+				try {
+					if (!independent) owner = deps.ownerFor?.(flags.cwd);
+				} catch (error) {
+					if (error instanceof StoreOperationUncertainError)
+						return relayReceiptMissing();
+					throw error;
+				}
 				if (positionals.length !== 1)
 					return usage("hobo ci deploy takes no positional arguments.");
 				const { CI_DEPLOY_OPTIONS, runCiRelayDeploy } = await import(

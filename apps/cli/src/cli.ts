@@ -816,7 +816,12 @@ export function createComposedHoboCli(
 						);
 						return checkRelayDeployment(
 							cwd,
-							() => ownerSession?.entries(cwd, "ci"),
+							() => {
+								options.ownerChannel
+									?.storeSettingsFor?.("ci", cwd)
+									.assertCurrent?.();
+								return ownerSession?.entries(cwd, "ci");
+							},
 							() => ownerSession?.credentials(cwd, "ci"),
 						);
 					},

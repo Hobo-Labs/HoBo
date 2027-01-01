@@ -7,6 +7,16 @@ export const OWNER_READ_ATTEMPTS = 3;
 export const missingReceiptMessage =
 	"HoBo has no confirmed receipt for a store change. Keep the saved sign-in. Let the original operation finish or reconcile its provider receipt before continuing. Signing in again cannot confirm the save. A trusted host with a separate authorized Bitwarden reader can offer independent delivery.";
 
+export function relayReceiptMissing() {
+	return {
+		ok: false,
+		status: "rejected",
+		code: "HOBO_CI_STORE_OPERATION_UNCERTAIN",
+		message: missingReceiptMessage,
+		data: { status: "receipt-missing", action: "reconcile-store-operation" },
+	} as const;
+}
+
 const failureMessages = {
 	HOBO_OWNER_STORE_RECEIPT_MISSING: missingReceiptMessage,
 	HOBO_OWNER_SELECTION_INVALID:

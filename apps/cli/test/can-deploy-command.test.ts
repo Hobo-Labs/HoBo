@@ -1,13 +1,20 @@
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
+import { scopeForOwnerProject } from "@hobo/ci-cli";
 import type { CliContext } from "@hobo/commands";
 import { createBoundaryContract } from "@hobo/contracts";
 import { repoPath } from "@hobo/repo-root";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkRelayDeployment } from "../src/ci-relay-preflight.js";
 import { createComposedHoboCli } from "../src/cli.js";
 import { createCanDeployCommand } from "../src/index.js";
+import { withProviderHost } from "../src/mcp-provider-host.js";
+import { composeHoboMcp } from "../src/mcp-serve.js";
+import { localOperatorAuth } from "../src/mcp-stdio.js";
+import { ownerWriteGuard } from "../src/owner-write-guard.js";
+import { supportsOwnerGuard } from "./support/owner-guard-support.js";
 import { syntheticRelayBinding } from "./support/owner-store-stand-in.js";
 
 const HELLO_BINDLE = {
@@ -102,6 +109,79 @@ it("requires production configuration on the actual relay Bindle before reportin
 		code: "HOBO_CAN_DEPLOY",
 	});
 });
+it.skipIf(!supportsOwnerGuard())(
+	"keeps a missing receipt actionable across relay checks and deployment planning",
+	async () => {
+		const cwd = repoPath(import.meta.url, "apps/relay");
+		const home = await mkdtemp(path.join(tmpdir(), "hobo-relay-check-"));
+		vi.stubEnv("XDG_STATE_HOME", home);
+		vi.stubEnv("XDG_CONFIG_HOME", home);
+		const ownerSignIn = vi.fn(async () => {
+			throw new Error("unexpected sign-in");
+		});
+		const output = new PassThrough();
+		const guard = ownerWriteGuard(scopeForOwnerProject("ci", cwd), cwd);
+		guard.markUncertain();
+		const host = composeHoboMcp({
+			projectDir: cwd,
+			output,
+			remote: true,
+			ownerSignIn,
+		});
+		try {
+			const auth = localOperatorAuth({ HOBO_MCP_TOOLS: "can-deploy,ci" });
+			const args = [
+				"deploy",
+				"--ref",
+				"main",
+				"--sha",
+				"1".repeat(40),
+				"--target",
+				"preview",
+				"--provision",
+				"--wait",
+			];
+			const check = () => host.server.callTool("can-deploy", { cwd }, auth);
+			const deploy = (...extra: string[]) =>
+				host.server.callTool("ci", { cwd, args: [...args, ...extra] }, auth);
+			const checks = [await check(), await deploy("--dry-run"), await deploy()];
+			for (const check of checks) {
+				expect.soft(check.output).toMatchObject({
+					ok: false,
+					code: "HOBO_CI_STORE_OPERATION_UNCERTAIN",
+					message: expect.stringContaining("Keep the saved sign-in"),
+					data: {
+						status: "receipt-missing",
+						action: "reconcile-store-operation",
+					},
+				});
+			}
+			const discover = vi.fn(async () => []);
+			const prompt = vi.fn(async () => undefined);
+			const independent = await withProviderHost(
+				{ projectDir: cwd, discover },
+				prompt,
+				undefined,
+				async () => [await check(), await deploy()],
+				async () => undefined,
+			);
+			for (const result of independent)
+				expect(result.output).toMatchObject({
+					code: "HOBO_PROVIDER_UNAVAILABLE",
+				});
+			expect(discover).toHaveBeenCalledTimes(2);
+			expect(prompt).not.toHaveBeenCalled();
+			expect(ownerSignIn).not.toHaveBeenCalled();
+			expect(output.readableLength).toBe(0);
+			expect(() => guard.assertClear()).toThrow(/uncertain outcome/u);
+		} finally {
+			await host.close();
+			vi.unstubAllEnvs();
+			await rm(home, { recursive: true, force: true });
+		}
+	},
+);
+
 const CHANNEL = "orders.http";
 const deployed = createBoundaryContract({
 	id: "orders",
