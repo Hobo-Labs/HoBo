@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
 	checkReviewAnswer,
+	checkReviewCandidate,
 	parseReviewEvidence,
 } from "./_generated/cue/agent/parse.js";
 import type {
@@ -46,6 +47,46 @@ function parseReply(text: string) {
 	}
 }
 
+const severityRank = { low: 0, medium: 1, high: 2, critical: 3 };
+
+function preferClaim(next: ReviewCandidate, previous: ReviewCandidate) {
+	if (next.confidence !== previous.confidence)
+		return next.confidence > previous.confidence;
+	if (next.severity !== previous.severity)
+		return severityRank[next.severity] > severityRank[previous.severity];
+	return (
+		JSON.stringify([next.evidence, next.impact, next.fix]) <
+		JSON.stringify([previous.evidence, previous.impact, previous.fix])
+	);
+}
+
+function summarizeClaims(group: Map<string, ReviewCandidate>) {
+	const details = Array.from(group.entries())
+		.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+		.map(([, claim]) => claim);
+	const [first] = details;
+	if (!first) throw new Error("Missing review claim");
+	if (details.length === 1) return first;
+	const numbered = (field: "observed" | "expected" | "impact" | "fix") =>
+		details.map((claim, i) => `${i + 1}. ${claim[field]}`).join(" ");
+	const combined = checkReviewCandidate({
+		...first,
+		confidence: Math.min(...details.map((claim) => claim.confidence)),
+		severity: details.reduce(
+			(highest, claim) =>
+				severityRank[claim.severity] > severityRank[highest]
+					? claim.severity
+					: highest,
+			first.severity,
+		),
+		observed: numbered("observed"),
+		expected: numbered("expected"),
+		impact: numbered("impact"),
+		fix: numbered("fix"),
+	});
+	return combined.ok ? combined.value : undefined;
+}
+
 export async function reviewChanges(
 	evidence: ReviewEvidence,
 	runner: ReviewRunner,
@@ -80,7 +121,7 @@ export async function reviewChanges(
 	signal.throwIfAborted();
 	const candidates = parseReply(text);
 	if (!candidates) return abstain("invalid-answer");
-	const findings = new Map<string, ReviewCandidate>();
+	const groups = new Map<string, Map<string, ReviewCandidate>>();
 	for (const candidate of candidates) {
 		const { path, line, category, confidence } = candidate;
 		const lines = anchors.get(path);
@@ -103,13 +144,24 @@ export async function reviewChanges(
 				]),
 			)
 			.digest("hex");
-		if (!known.has(id) && confidence > (findings.get(id)?.confidence ?? 0))
-			findings.set(id, candidate);
+		if (known.has(id)) continue;
+		const group = groups.get(id) ?? new Map<string, ReviewCandidate>();
+		const claim = JSON.stringify([candidate.observed, candidate.expected]);
+		const previous = group.get(claim);
+		if (!previous || preferClaim(candidate, previous))
+			group.set(claim, candidate);
+		groups.set(id, group);
+	}
+	const findings = [];
+	for (const [id, group] of groups) {
+		const finding = summarizeClaims(group);
+		if (!finding) return abstain("finding-budget");
+		findings.push({ ...finding, id });
 	}
 	return {
 		...revision,
 		status: "reviewed" as const,
-		findings: Array.from(findings, ([id, finding]) => ({ ...finding, id })),
+		findings,
 	};
 }
 
