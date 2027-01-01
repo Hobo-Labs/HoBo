@@ -7,6 +7,7 @@ import {
 	type Json,
 	parseUnknownJson,
 } from "../lib/pins-json.ts";
+import { SEMVER_CORE } from "../lib/release-version.mts";
 import { distributions } from "./distributions.mts";
 
 const sha256 = /^[0-9a-f]{64}$/u;
@@ -31,7 +32,7 @@ function requiredFiles(name: string, properties: Json | undefined): string[] {
 				labels.length !== 1 ||
 				!isObject(label) ||
 				!isString(label.value) ||
-				!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(label.value)
+				!SEMVER_CORE.test(label.value)
 			) {
 				throw new Error("SDK inventory requires a single image version label");
 			}

@@ -309,6 +309,20 @@ describe("shipped OCI file inventory", () => {
 		bom.metadata.properties = [];
 		expect(() => verifyOciInventory(bom, sdk, digest)).toThrow("version label");
 	});
+	it("retains build metadata in SDK filenames and refuses malformed version labels", () => {
+		const release = "1.2.3-rc.1+build.7";
+		const paths = [
+			"/sdk/artifacts/MANIFEST.json",
+			...archives.map((path) => path.replace(version, release)),
+		];
+		const bom = inventory(sdk, paths);
+		const [label] = bom.metadata.properties;
+		if (!label) throw new Error("Missing version fixture");
+		label.value = release;
+		verifyOciInventory(bom, sdk, digest);
+		label.value = "1.2.3-rc..1";
+		expect(() => verifyOciInventory(bom, sdk, digest)).toThrow("version label");
+	});
 	it("rejects carrier-only inventories and missing site assets", () => {
 		for (const name of [sdk, fleet, site]) {
 			expect(() =>
