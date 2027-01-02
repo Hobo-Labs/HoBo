@@ -1206,7 +1206,8 @@ base and reads from npm when each added `name@version` came out. Development dep
 
 An exception is for a security fix that cannot wait. Add it to
 [`release_age.cue`](../../scripts/ci/data-models/release_age.cue) in the pull request that adds the version, and
-delete it once that has merged. It names the exact version, the advisory and a reason of at least 30 characters:
+delete it once that has merged, once the version is a week old or the lockfile no longer holds it. It names the exact
+version, the advisory and a reason of at least 30 characters:
 
 ```cue
 exceptions: [
