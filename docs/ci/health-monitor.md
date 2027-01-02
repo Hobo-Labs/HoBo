@@ -277,7 +277,10 @@ The npm latest is computed from the release times as of the recorded date, so a 
 Compare it with the pinned version when you next read the page. Quotes are compared without spaces or tags. Never
 cite an address whose request creates something, such as `https://upstash.com/start-redis`. When a provider page
 adds fields to a pricing line, copy the full visible line into `quotes` (for example Lizard's medium runner at
-`https://lizard.build/ci` now lists `40 GB disk` beside vCPU, memory, and price).
+`https://lizard.build/ci` now lists `40 GB disk` beside vCPU, memory, and price). When a page moves its size,
+memory, disk and price table to another address, copy the limits it still prints and the line pointing to the new
+page (as `https://lizard.build/docs/platform/limits.md` now does for
+`https://lizard.build/docs/sandboxes/templates.md`).
 
 `scripts/test/provider-evidence.test.ts` runs without the network on every pull request that touches root
 `package.json` or provider packages, a provider package's `src`, its contracts, or the records. When a dated
