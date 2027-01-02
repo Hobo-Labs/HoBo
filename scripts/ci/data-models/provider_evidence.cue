@@ -167,9 +167,13 @@ observations: {
 			}
 		}
 		"https://lizard.build/docs/platform/limits.md": {
-			checkedAt: "2026-12-26"
+			checkedAt: "2027-01-02"
 			readBy:    "agent"
-			quotes:    ["4 vCPU / 8 GB | 40 GB | $0.0324 per hour"]
+			quotes: [
+				"Pro, $19 | 60 vCPU | 60 vCPU | 5",
+				"Medium | 4 | 1 | 15 | 82 | 165 | 450",
+				"Memory, disk, price and the templates each size works with are on [Templates and sizes](https://lizard.build/docs/sandboxes/templates.md)",
+			]
 			usdPerMinute: "lizard-sandbox-4vcpu": 0.0324 / 60
 		}
 		"https://northflank.com/pricing": {
